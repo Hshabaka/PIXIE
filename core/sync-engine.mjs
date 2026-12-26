@@ -36,6 +36,8 @@ export function createSyncEngine({ store, deviceId }) {
     const pulled = [];
     const held = []; // remote changed while a local edit is unsynced
     const absentNow = [];
+    const newlyAbsent = [];
+    const operationSignals = []; // delete/restore/absent transitions only
     const remoteIds = new Set();
     let fetched = 0;
     let unchanged = 0;
@@ -63,6 +65,12 @@ export function createSyncEngine({ store, deviceId }) {
         fetched += 1;
         const remote = parsePage(entry.text);
         remoteIds.add(remote.id);
+        const baseBefore = base.get(remote.id)?.page;
+        if (remote.deleted && !baseBefore?.deleted) {
+          operationSignals.push({ type: 'delete', pageId: remote.id });
+        } else if (!remote.deleted && (baseBefore?.deleted || absent.has(remote.id))) {
+          operationSignals.push({ type: 'restore', pageId: remote.id });
+        }
         if (!isDirty(remote.id)) {
           local.set(remote.id, remote);
           base.set(remote.id, { page: remote, rev: entry.rev });
@@ -92,19 +100,35 @@ export function createSyncEngine({ store, deviceId }) {
       if (!base.has(id) && !absent.has(id)) continue;
       if (isDirty(id)) {
         if (!held.includes(id)) held.push(id);
+        if (!absent.has(id)) {
+          newlyAbsent.push(id);
+          operationSignals.push({ type: 'absent', pageId: id });
+        }
         absentNow.push(id);
         continue;
       }
       const mine = local.get(id) ?? base.get(id)?.page;
       if (mine) local.set(id, { ...mine, deleted: true });
       base.delete(id);
-      if (!absent.has(id)) pulled.push(id);
+      if (!absent.has(id)) {
+        pulled.push(id);
+        newlyAbsent.push(id);
+        operationSignals.push({ type: 'absent', pageId: id });
+      }
       absent.add(id);
       absentNow.push(id);
     }
 
     return {
-      pulled, held, absent: absentNow,
+      pulled, held, absent: absentNow, newlyAbsent,
+      // Ordinary remote edits carry no lifecycle signal, so Pull
+      // must not read the operation log or write presence for
+      // them. Delete/restore/newly-absent transitions do, because
+      // applied-operation accounting may need to advance.
+      operationReview: {
+        needed: operationSignals.length > 0,
+        signals: operationSignals,
+      },
       // Scoped index revisions from this Pull. Push may reuse a
       // revision that still equals the exact base instead of paying
       // a separate review read; the conditional write (If-Match)

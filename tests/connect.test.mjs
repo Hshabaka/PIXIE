@@ -393,6 +393,120 @@ test('live-shaped small edit after reload is exactly index + stat + PUT in the l
   );
 });
 
+
+test('ordinary remote edit Pull is exactly pages-index + page content', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = phone.createLocalPage({ id: 'page-remote', title: 'PC Page', lines: ['one'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  phone.setLocal({ ...page, lines: ['one', 'mobile'] });
+  await phone.syncAll();
+
+  const pulled = await laptop.syncAll();
+  assert.equal(pulled.pull.metrics.fetched, 1);
+  assert.equal(laptop.getLocal(page.id).lines.at(-1), 'mobile');
+  assert.deepEqual(
+    pulled.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content'],
+    'no metadata, watermark, trash, or presence work for an ordinary edit',
+  );
+  assert.equal(pulled.timings.otherMs <= 2, true);
+});
+
+test('remote delete and restore Pull pay only named lifecycle requests', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = phone.createLocalPage({ id: 'page-life', title: 'Life', lines: ['one'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+
+  phone.setLocal({ ...page, deleted: true });
+  await phone.syncAll();
+  const deleted = await laptop.pull();
+  assert.deepEqual(deleted.operationReview.signals, [{ type: 'delete', pageId: page.id }]);
+  assert.equal(deleted.appliedOp, 1);
+  assert.deepEqual(
+    deleted.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content', 'trash-index', 'operation-sequence-content', 'presence-write-put'],
+  );
+
+  phone.setLocal({ ...page, deleted: false });
+  await phone.syncAll();
+  const restored = await laptop.pull();
+  assert.deepEqual(restored.operationReview.signals, [{ type: 'restore', pageId: page.id }]);
+  assert.equal(restored.appliedOp, 2);
+  assert.deepEqual(
+    restored.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content', 'trash-index', 'operation-sequence-content', 'presence-write-put'],
+  );
+});
+
+test('newly absent page acknowledges once; next Pull is one index request', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = phone.createLocalPage({ id: 'page-gone', title: 'Gone', lines: ['one'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  const [listed] = await phoneStore.listEntries('pages/');
+  await phoneStore.write('trash/sequence.json', JSON.stringify({ schema: 1, nextSeq: 2 }) + '\n', null);
+  await phoneStore.remove(listed.path, listed.rev);
+
+  const absent = await laptop.pull();
+  assert.deepEqual(absent.newlyAbsent, [page.id]);
+  assert.equal(absent.appliedOp, 1);
+  assert.deepEqual(
+    absent.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'trash-index', 'operation-sequence-content', 'presence-write-put'],
+  );
+  const warm = await laptop.pull();
+  assert.deepEqual(warm.newlyAbsent, []);
+  assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index']);
+});
+
+test('stale held Pull is index + content and never acknowledges watermark', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = phone.createLocalPage({ id: 'page-stale-pull', title: 'Stale', lines: ['base', 'tail'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  laptop.setLocal({ ...page, lines: ['base', 'laptop tail'] });
+  phone.setLocal({ ...page, lines: ['phone head', 'tail'] });
+  await phone.syncAll();
+
+  const pulled = await laptop.pull();
+  assert.deepEqual(pulled.held, [page.id]);
+  assert.deepEqual(
+    pulled.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content'],
+  );
+  assert.equal(laptop.getLocal(page.id).lines[1], 'laptop tail');
+});
+
 test('stale persisted presence card refreshes content-only once, then budget is 3', async () => {
   const fake = fakeGraph();
   const storage = memoryStorage();

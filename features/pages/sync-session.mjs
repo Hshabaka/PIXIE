@@ -169,10 +169,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // upload. lastSyncAt updates only when a presence write is
     // already required (watermark, name, active state).
     if (type || appended.length || warning) {
-      await syncPresence({
-        lastSyncAt: new Date().toISOString(),
-        acknowledgeWatermark: true,
-      });
+      await syncPresence({ acknowledgeWatermark: true });
     }
     return { appended, warning };
   }
@@ -195,19 +192,33 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const result = await engine.pull();
     timings.indexMs = result.timings?.indexMs ?? 0;
     timings.fetchMs = result.timings?.fetchMs ?? 0;
-    const changed = result.metrics.changed > 0 || result.absent.length > 0;
 
-    // Warm no-change Pull is one scoped pages-index request when
-    // this device presence is already known. Presence/watermark
-    // work returns only for a first/unknown device or real change;
-    // a held edit never acknowledges the watermark.
-    if (!result.held.length && (changed || !presenceKnown)) {
+    // Request budget: warm no-change Pull is one scoped
+    // pages-index request; an ordinary remote edit is index +
+    // changed page content only. Operation watermark and presence
+    // work return only on a delete/restore/newly-absent signal, a
+    // first/unknown device, or an actual device-name change. A
+    // held edit never acknowledges the watermark, and no
+    // heartbeat timestamp write blocks synced content.
+    const lifecycleNeeded = result.operationReview?.needed === true;
+    const requestedName = deviceName();
+    const nameChanged = presenceKnown && requestedName
+      && requestedName !== 'Unnamed device' && ownName && requestedName !== ownName;
+    if (!result.held.length && lifecycleNeeded) {
       phase = performance.now();
-      await syncPresence({ lastSyncAt: new Date().toISOString(), acknowledgeWatermark: true });
+      await syncPresence({ acknowledgeWatermark: true });
       timings.watermarkMs = Math.round(performance.now() - phase);
     } else if (!presenceKnown) {
       phase = performance.now();
-      await readOwnPresence().catch(() => null);
+      const card = await readOwnPresence().catch(() => null);
+      if (!card) await syncPresence({ lastSyncAt: new Date().toISOString() });
+      else if (requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName) {
+        await syncPresence();
+      }
+      timings.presenceMs = Math.round(performance.now() - phase);
+    } else if (nameChanged) {
+      phase = performance.now();
+      await syncPresence();
       timings.presenceMs = Math.round(performance.now() - phase);
     }
 

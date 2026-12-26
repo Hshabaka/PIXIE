@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.5.7 — 2026-12-26
+
+- What: ordinary remote-change Pull request budget. Live
+  mobile-to-laptop proof arrived correctly and Synced, but took
+  4067 ms and 8 Graph requests for one fetched page: pages-index,
+  page metadata + content, operation resolve + trash index,
+  sequence metadata + content, and a presence write, although
+  applied operation stayed 2. Fixes: a fresh scoped listing
+  already carries item id/revision, so changed-page and sequence
+  reads are content-only with no duplicate metadata; sync engine
+  emits lifecycle signals only for delete, restore, or newly
+  absent pages; ordinary remote edits therefore Pull in exactly
+  pages-index + page-read-content. Watermark reads happen only
+  on those signals, use one trash index plus sequence content
+  only when the cached sequence/trash fingerprint changed, and
+  presence is written only when applied operation, name, or
+  active state actually changes, never as a heartbeat on the
+  Pull critical path. Known item-id conditional writes skip the
+  resolve listing; If-Match remains the guard.
+- Why: owner required the fastest safe sync, especially for a
+  small ordinary edit; lifecycle accounting must not tax every
+  remote change.
+- Layer: Data OneDrive store, Core sync engine/lifecycle,
+  Features sync session. Dependencies remain
+  Data -> Core -> Features -> UI -> Theme.
+- User impact: ordinary remote edit should be 2 Graph requests;
+  delete/restore pay named trash-index +
+  operation-sequence-content and a presence write only when
+  applied operation advances. Held/stale edits, deactivation,
+  conflict, cleanup accounting, and returning-device review are
+  unchanged.
+- Tests/QA: live-shaped ledger budgets for no-change (1),
+  ordinary remote edit (2), delete/restore (named lifecycle
+  requests), newly absent then warm Pull (1), and stale held
+  Pull (2, no watermark acknowledgement).
+
 ## 0.5.6 — 2026-12-26
 
 - What: recent-sync history in Settings > Diagnostics. Live

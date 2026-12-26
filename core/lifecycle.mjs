@@ -105,6 +105,7 @@ export function createLifecycle({
   }
 
   const presenceCache = new Map(); // deviceId -> card with rev
+  let watermarkCache = null; // { fingerprint, watermark }
 
   async function mapBounded(items, worker, limit = 4) {
     const results = new Array(items.length);
@@ -204,22 +205,35 @@ export function createLifecycle({
   // snapshot coverage. This watermark is accounting only: reading it
   // never resurrects a page or changes the log.
   async function readOperationWatermark() {
-    // Scoped accounting only: the sequence file plus operation file
-    // names in trash/. Snapshot contents are a fallback only when
-    // the sequence file is absent, never normal-Pull work.
-    const [sequenceEntry, trashEntries] = await Promise.all([
-      store.read(SEQUENCE_PATH),
-      store.listEntries ? store.listEntries('trash/') : store.list('trash/').then((paths) => paths.map((path) => ({ path }))),
-    ]);
+    // Scoped accounting only, and only on a delete/restore/absent
+    // signal: one trash/ index, then the sequence content only
+    // when its listed revision (or the operation names) changed
+    // since the cached watermark. Snapshot contents are a
+    // fallback only when the sequence file is absent.
+    const trashEntries = store.listEntries
+      ? await store.listEntries('trash/')
+      : (await store.list('trash/')).map((path) => ({ path, rev: null }));
     let watermark = 0;
     for (const entry of trashEntries) {
       const match = OPERATION_PATH.exec(entry.path);
       if (match) watermark = Math.max(watermark, Number(match[1]));
     }
-    if (sequenceEntry) {
+    const sequenceListed = trashEntries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
+    const fingerprint = trashEntries
+      .map((entry) => `${entry.path}@${entry.rev ?? ''}`)
+      .sort()
+      .join('|');
+    if (sequenceListed && watermarkCache?.fingerprint === fingerprint) {
+      return watermarkCache.watermark;
+    }
+    if (sequenceListed) {
+      const sequenceEntry = await store.read(SEQUENCE_PATH, { reason: 'operation-sequence' });
+      if (!sequenceEntry) throw new Error('operation sequence vanished while reading watermark');
       const raw = JSON.parse(sequenceEntry.text);
       if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
-      return Math.max(watermark, raw.nextSeq - 1);
+      watermark = Math.max(watermark, raw.nextSeq - 1);
+      watermarkCache = { fingerprint, watermark };
+      return watermark;
     }
     const snapshots = await readSnapshots();
     return Math.max(watermark, snapshots.at(-1)?.snapshot.throughSeq ?? 0);
@@ -230,11 +244,16 @@ export function createLifecycle({
   // permanent deletion, or a clean Pull confirming it). A held or
   // conflicting local edit must not acknowledge the watermark yet.
   async function acknowledgeOperationWatermark({
-    deviceId, name, appliedOp = 0, lastSyncAt = null,
+    deviceId, name, appliedOp = 0,
   }) {
     const watermark = await readOperationWatermark();
+    // Accounting acknowledgement is not a heartbeat: presence is
+    // written only when appliedOp, name, or active state actually
+    // changes (upsertPresence skips the write otherwise), never
+    // merely because a timestamp aged on the Pull critical path.
     return upsertPresence({
-      deviceId, name, appliedOp: Math.max(appliedOp ?? 0, watermark), lastSyncAt,
+      deviceId, name, appliedOp: Math.max(appliedOp ?? 0, watermark),
+      lastSyncAt: null,
     });
   }
 
@@ -283,10 +302,8 @@ export function createLifecycle({
     if (type !== 'delete' && type !== 'restore') throw new Error(`unknown operation: ${type}`);
     presencePath(deviceId);
     for (let attempt = 0; attempt < 10; attempt += 1) {
-      const [sequenceEntry, operations] = await Promise.all([
-        store.read(SEQUENCE_PATH),
-        readOperations(),
-      ]);
+      const operations = await readOperations();
+      const sequenceEntry = await store.read(SEQUENCE_PATH, { reason: 'operation-sequence' });
       let storedNext = 1;
       if (sequenceEntry) {
         const raw = JSON.parse(sequenceEntry.text);
