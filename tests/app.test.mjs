@@ -151,11 +151,33 @@ test('conflict summary names every differing field, never blank versions', () =>
   assert.deepEqual(titleOnly, {
     fields: ['Title'], local: 'Title: Mobile', cloud: 'Title: Laptop',
   });
+  const deleteVsEdit = summarizePageConflict(
+    createPage({ id: 'page-delete-edit', title: 'Laptop 222', lines: ['Auto sync off'] }),
+    {
+      ...createPage({ id: 'page-delete-edit', title: 'Laptop 222', lines: [''] }),
+      deleted: true,
+    },
+  );
+  assert.deepEqual(deleteVsEdit, {
+    fields: ['Text', 'Deleted'],
+    local: 'Text: Auto sync off; Deleted: No',
+    cloud: 'Text: (empty); Deleted: Yes',
+  });
+  const identical = summarizePageConflict(
+    createPage({ id: 'page-same', title: 'Same', lines: [''] }),
+    createPage({ id: 'page-same', title: 'Same', lines: [''] }),
+  );
+  assert.deepEqual(identical.fields, ['Title', 'Text', 'Deleted']);
   const removed = summarizePageConflict(local, null);
   assert.match(removed.local, /Title: Mobile/);
   assert.equal(removed.cloud, 'Permanently removed from OneDrive.');
   const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /summarizePageConflict\(page, conflict\.remote/);
+  assert.match(app, /pages: session\.listLocal\(\)/);
+  assert.doesNotMatch(app, /session\.listPages\(\)/,
+    'session has no listPages; calling it threw into the Title-only fallback');
+  assert.match(app, /Deleted: \$\{version\.deleted \? 'Yes' : 'No'\}/,
+    'summary fallback must name Text and Deleted, never identical Title only');
   assert.doesNotMatch(app, /conflict-local.*lines\.join/);
 });
 
@@ -258,11 +280,11 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.6\.8/);
+  assert.match(worker, /pixie-shell-v0\.6\.9/);
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.8');
+  assert.equal(pkg.version, '0.6.9');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
