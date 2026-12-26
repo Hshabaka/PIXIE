@@ -341,6 +341,35 @@ export function createLifecycle({
   // of every prior operation. A persisted sequence revision makes
   // the warm path optimistic: conditional sequence PUT first, and
   // any mismatch falls back to the scoped trash index + sequence.
+  // Read-only sequence cache warm-up: scoped trash index plus
+  // sequence content, exactly the cold allocation reads, with no
+  // write. Callers overlap it with the conditional page write so
+  // finish does not serialize those reads after the transition
+  // is already proven. Allocation itself still happens only in
+  // appendOperation, after the page write succeeds.
+  async function warmSequenceCache() {
+    if (sequenceCache) return { ...sequenceCache };
+    const entries = await listEntries('trash/');
+    let maxOp = 0;
+    for (const entry of entries) {
+      const match = OPERATION_PATH.exec(entry.path);
+      if (match) maxOp = Math.max(maxOp, Number(match[1]));
+    }
+    const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
+    let storedNext = 1;
+    let sequenceRev = null;
+    if (sequenceListed) {
+      const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
+      if (!sequenceEntry) throw new Error('operation sequence vanished while allocating');
+      const raw = JSON.parse(sequenceEntry.text);
+      if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+      storedNext = raw.nextSeq;
+      sequenceRev = sequenceEntry.rev;
+    }
+    sequenceCache = { nextSeq: Math.max(storedNext, maxOp + 1), rev: sequenceRev };
+    return { ...sequenceCache };
+  }
+
   async function appendOperation({ type, pageId, deviceId }) {
     if (type !== 'delete' && type !== 'restore') throw new Error(`unknown operation: ${type}`);
     presencePath(deviceId);
@@ -351,24 +380,9 @@ export function createLifecycle({
         seq = sequenceCache.nextSeq;
         sequenceRev = sequenceCache.rev;
       } else {
-        const entries = await listEntries('trash/');
-        let maxOp = 0;
-        for (const entry of entries) {
-          const match = OPERATION_PATH.exec(entry.path);
-          if (match) maxOp = Math.max(maxOp, Number(match[1]));
-        }
-        const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
-        let storedNext = 1;
-        sequenceRev = null;
-        if (sequenceListed) {
-          const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
-          if (!sequenceEntry) throw new Error('operation sequence vanished while allocating');
-          const raw = JSON.parse(sequenceEntry.text);
-          if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
-          storedNext = raw.nextSeq;
-          sequenceRev = sequenceEntry.rev;
-        }
-        seq = Math.max(storedNext, maxOp + 1);
+        const warmed = await warmSequenceCache();
+        seq = warmed.nextSeq;
+        sequenceRev = warmed.rev;
       }
       let sequenceWrite;
       try {
@@ -558,6 +572,7 @@ export function createLifecycle({
     setDeviceActive,
     readOperations,
     appendOperation,
+    warmSequenceCache,
     readSnapshots,
     createSnapshot,
     cleanup,

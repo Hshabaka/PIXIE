@@ -237,7 +237,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // upload. lastSyncAt updates only when a presence write is
     // already required (watermark, name, active state).
     if (appended.length && !warning) {
-      await syncPresence({ acknowledgeKnown: true });
+      // Presence acknowledgement of our own just-appended
+      // operation is accounting, not safety: deferring it keeps
+      // one serial Graph write off the delete/restore critical
+      // path. Cleanup stays safe in the conservative direction
+      // (this device looks lagging until its next Pull lifecycle
+      // acknowledgement or a devices refresh, which acknowledges
+      // a known appliedOp before any cleanup decision).
     } else if (type || warning || acknowledgeWatermark
         || (finalPage.deleted && (!remoteBefore || remoteBefore.page.deleted))) {
       // Accepting an already-recorded delete appends no duplicate
@@ -323,6 +329,19 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         reviewReason: 'relation-guard',
       };
     }
+    // A delete/restore transition will append a numbered
+    // operation in finish. Warm the sequence allocation cache in
+    // parallel with the active check, review, and page write, so
+    // a cold sequence (trash index + sequence content) does not
+    // serialize inside finish after the page already synced.
+    // Warming only reads; allocation still happens after the
+    // conditional page write proves the transition.
+    const baseDeleted = engine.basePage(page.id)?.deleted === true;
+    const transitionLikely = Boolean(page.deleted) !== baseDeleted
+      || (page.deleted && !engine.basePage(page.id) && !engine.isAbsent(page.id));
+    const warmSequence = transitionLikely
+      ? lifecycle.warmSequenceCache().catch(() => null)
+      : null;
     let phase = performance.now();
     await store.ensureLayout();
     timings.layoutMs = Math.round(performance.now() - phase);
@@ -385,7 +404,17 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       };
     }
     conflicts.delete(page.id);
+    // The conditional write just proved the new cloud revision.
+    // Record it in the Pull index so the next explicit Push of
+    // this page (for example Restore right after Delete) reuses
+    // it instead of paying a fresh review read for a revision
+    // this device itself just wrote.
+    if (result.rev) {
+      if (!pullIndex) pullIndex = new Map();
+      pullIndex.set(page.id, result.rev);
+    }
     const finalPage = result.page ?? page;
+    if (warmSequence) await warmSequence;
     phase = performance.now();
     const { appended, warning } = await finish(result.remoteBefore ?? null, finalPage, hadBaseBefore);
     timings.finishMs = Math.round(performance.now() - phase);
@@ -490,13 +519,17 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const conflict = conflicts.get(page.id);
     if (!conflict) throw new Error('No conflict is waiting for this page.');
     const started = performance.now();
+    const requestsBefore = requestSnapshot();
     engine.setLocal(page);
     const relationBlock = blockingRelationIssues(page);
     if (relationBlock.length) {
       const result = relationConflict(page, relationBlock);
       conflicts.set(page.id, result);
       heldIds.add(page.id);
-      return { ...result, durationMs: Math.round(performance.now() - started), appliedOp };
+      return {
+        ...result, durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore), appliedOp,
+      };
     }
     await store.ensureLayout();
     const [, remoteBefore] = await Promise.all([
@@ -510,7 +543,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const result = await engine.resolveWith(page, conflict.remoteRev);
     if (result.status === 'conflict') {
       conflicts.set(page.id, result);
-      return { ...result, durationMs: Math.round(performance.now() - started), appliedOp };
+      return {
+        ...result, durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore), appliedOp,
+      };
     }
     conflicts.delete(page.id);
     heldIds.delete(page.id);
@@ -519,9 +555,14 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         (item) => item.reason === 'delete-vs-edit',
       ) || conflict.reason === 'remote-deleted',
     });
+    if (result.rev) {
+      if (!pullIndex) pullIndex = new Map();
+      pullIndex.set(page.id, result.rev);
+    }
     return {
       ...result, page, appended, warning,
-      durationMs: Math.round(performance.now() - started), appliedOp,
+      durationMs: Math.round(performance.now() - started),
+      requests: requestDelta(requestsBefore), appliedOp,
     };
   }
 
@@ -573,8 +614,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     listLocal: () => engine.listLocal(),
     isDirty: (page) => engine.isDirty(page.id, page),
     conflictFor: (id) => conflicts.get(id) ?? null,
-    relationIssues: () => relationIssues(),
     heldFor: (id) => heldIds.has(id),
+    relationIssues: () => relationIssues(),
     reviewState: () => ({
       conflicts: [...conflicts.keys()],
       held: [...heldIds],
