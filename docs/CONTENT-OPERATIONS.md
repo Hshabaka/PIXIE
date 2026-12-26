@@ -44,7 +44,7 @@ content operations before shape.
 | Bulk move/tag/delete | Later feature | One write per changed page; parents before children | Per-page conflict/partial result explicit; no all-or-nothing claim | Formula: index/stat shared + 1 PUT/page; delete lifecycle per transition |
 | Offline/concurrent edit | Core now | Local-first page + exact base | Three-way merge or visible conflict; conditional PUT race re-review | Merge 4; conflict detection 3 |
 | Import | Later feature | Validate schema/tree, assign/preserve ids explicitly, write pages | Collision/cycle/orphan report before upload | Formula by page count |
-| Export/backup | Core snapshot now; export UI later | Plain page files + snapshot in `backups/` | Restore reviewed; no silent overwrite | Snapshot 3 Graph + 1 direct from reviewed state (upload session, scoped backups index + content readback) |
+| Export/backup | Core snapshot now; export UI later | Plain page files + snapshot in `backups/` | Restore reviewed; no silent overwrite | Snapshot 3 Graph + 1 direct from reviewed state (upload session, scoped resolve index + content readback) |
 | Restore backup | Later feature | Reviewed page writes + operation accounting | Per-page conflict report | Formula by changed pages |
 | Account/device/settings | Core now | Presence cards + local settings model; OneDrive reference, Dropbox mirror later | Deactivated upload blocked; explicit reactivate | Active stat overlapped in Push budget |
 | Voice/record capture | Later feature | Audio in `records/`; page/task reference | Capture deduplication id required | Separate upload + page create |
