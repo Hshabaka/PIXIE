@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.6.5 — 2026-12-26
+
+- What: proactive Microsoft session renewal. The access token is
+  renewed five minutes before expiry while the app is open, and
+  re-checked on return to the tab, focus, online, and first edit
+  after idle, so renewal overlaps the auto-sync debounce instead
+  of serializing ahead of the first Graph reads. Outside the lead
+  window the check is a no-op, so keystrokes cause no token
+  requests. Parallel Graph reads join one token acquisition, a
+  Web Lock serializes renewal across tabs with a re-read inside
+  the lock (refresh tokens rotate), the token request itself is
+  bounded at 6s, and sign-out bumps a generation guard so an
+  in-flight renewal cannot resurrect the session. Diagnostics
+  authMs now counts a shared wait once instead of once per
+  waiting request; ledger durations keep full per-request
+  latency. Same device-local token storage, same scopes, no new
+  permission, tokens never logged or shown.
+- Why: live full-line edit after idle measured 3222ms/3 Graph
+  requests, pushed 1, with auth 1524ms and pages-index 2502ms /
+  device-active-stat 2527ms overlapped before a 693ms page PUT.
+  Audit: that was one renewal waited on by two parallel reads
+  (authMs double-counted it), not duplicated token requests;
+  the cost was renewal starting only when sync started.
+- Budgets: unchanged Graph ledger (full-line edit stays 3:
+  pages-index + device-active-stat overlapped, then page-write
+  PUT). Renewal is one token request per expiry window, moved
+  off the sync critical path when the tab is open or the edit
+  debounce covers it; a first sync after long hidden idle with
+  an already-expired token still pays one renewal.
+- Layer: Data microsoft-auth/graph-client, UI sign-in warm-up
+  scheduling. No sync, merge, conflict, or lifecycle change.
+- Tests/QA: lead-window-only renewal, parallel callers share one
+  token request, cross-tab lock renews once, sign-out during
+  renewal does not resurrect, token timeout bounded and later
+  sync recovers, parallel Graph reads count shared auth wait
+  once with ledger budget unchanged.
+
 ## 0.6.4 — 2026-12-26
 
 - What: unknown-tag and applied-operation accounting fixes.

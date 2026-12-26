@@ -23,6 +23,13 @@ export const MICROSOFT_CONFIG = Object.freeze({
 const TOKEN_KEY = 'pixie.microsoft.tokens.v1';
 const PENDING_KEY = 'pixie.microsoft.pending.v1';
 const EXPIRY_SKEW_MS = 60_000;
+// Renew five minutes before expiry while the app is open, and on
+// return/first edit after idle, so renewal overlaps the auto-sync
+// debounce instead of serializing ahead of the first Graph reads.
+// This changes timing only: same refresh token, same device-local
+// storage, same scopes, no token is copied anywhere new.
+export const MICROSOFT_REFRESH_LEAD_MS = 5 * 60_000;
+export const MICROSOFT_TOKEN_TIMEOUT_MS = 6_000;
 
 export class AuthError extends Error {
   constructor(code, message) {
@@ -48,9 +55,14 @@ export function createMicrosoftAuth({
   fetchFn = (...args) => globalThis.fetch(...args),
   now = () => Date.now(),
   cryptoObj = globalThis.crypto,
+  lockManager = globalThis.navigator?.locks ?? null,
+  tokenTimeoutMs = MICROSOFT_TOKEN_TIMEOUT_MS,
 } = {}) {
   if (!storage || !pendingStorage) throw new AuthError('storage-unavailable', 'Browser storage is unavailable for sign-in.');
   let refreshInFlight = null;
+  // Bumped on sign-out so a renewal already in flight can never
+  // resurrect a session the user just ended on this device.
+  let sessionGeneration = 0;
 
   const readTokens = () => {
     try { return JSON.parse(storage.getItem(TOKEN_KEY) ?? 'null'); } catch { return null; }
@@ -66,17 +78,25 @@ export function createMicrosoftAuth({
     }
   }
 
-  async function tokenRequest(body) {
+  async function tokenRequest(body, generation = sessionGeneration) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), tokenTimeoutMs);
     let response;
     try {
       response = await fetchFn(`${config.authority}/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(body).toString(),
+        signal: controller.signal,
       });
     } catch (error) {
+      clearTimeout(timer);
+      if (error?.name === 'AbortError' || controller.signal.aborted) {
+        throw new AuthError('timeout', `Microsoft sign-in did not answer within ${tokenTimeoutMs} ms.`);
+      }
       throw new AuthError('network', `Could not reach Microsoft sign-in: ${error.message}`);
     }
+    clearTimeout(timer);
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.access_token) {
       const code = payload.error ?? `http-${response.status}`;
@@ -92,6 +112,9 @@ export function createMicrosoftAuth({
       expiresAt: now() + Number(payload.expires_in ?? 3600) * 1000,
       scope: payload.scope ?? previous?.scope ?? '',
     };
+    if (generation !== sessionGeneration) {
+      throw new AuthError('sign-in-required', 'Signed out on this device.');
+    }
     saveTokens(tokens);
     return tokens;
   }
@@ -146,33 +169,90 @@ export function createMicrosoftAuth({
     return { signedIn: true };
   }
 
-  async function getAccessToken(forceRefresh = false) {
+  const freshEnough = (tokens, withinMs) => Boolean(
+    tokens?.accessToken && tokens.expiresAt - withinMs > now(),
+  );
+
+  async function renewLocked(withinMs, staleAccessToken) {
+    // Re-read inside the cross-tab lock: another tab may already
+    // have renewed (refresh tokens rotate, so a second parallel
+    // renewal with the old token is wasteful and can fail).
     const tokens = readTokens();
     if (!tokens?.accessToken && !tokens?.refreshToken) {
       throw new AuthError('sign-in-required', 'Sign in with Microsoft first.');
     }
-    if (!forceRefresh && tokens.accessToken && tokens.expiresAt - EXPIRY_SKEW_MS > now()) {
+    if (freshEnough(tokens, withinMs)
+      && (!staleAccessToken || tokens.accessToken !== staleAccessToken)) {
       return tokens.accessToken;
     }
     if (!tokens.refreshToken) {
       clearTokens();
       throw new AuthError('sign-in-required', 'Microsoft session expired. Sign in again.');
     }
-    refreshInFlight ??= tokenRequest({
+    const generation = sessionGeneration;
+    const refreshed = await tokenRequest({
       client_id: config.clientId,
       grant_type: 'refresh_token',
       refresh_token: tokens.refreshToken,
       scope: config.scopes.join(' '),
-    }).finally(() => { refreshInFlight = null; });
-    const refreshed = await refreshInFlight;
+    }, generation);
     return refreshed.accessToken;
+  }
+
+  function ensureFresh(withinMs, staleAccessToken = null) {
+    const tokens = readTokens();
+    if (freshEnough(tokens, withinMs)
+      && (!staleAccessToken || tokens.accessToken !== staleAccessToken)) {
+      return Promise.resolve(tokens.accessToken);
+    }
+    // One renewal per tab instance; parallel Graph reads join it
+    // instead of each paying a token request. The Web Lock (when
+    // available) extends the same guarantee across tabs.
+    refreshInFlight ??= (async () => {
+      if (lockManager?.request) {
+        return lockManager.request('pixie.microsoft.refresh', () => renewLocked(withinMs, staleAccessToken));
+      }
+      return renewLocked(withinMs, staleAccessToken);
+    })().finally(() => { refreshInFlight = null; });
+    return refreshInFlight;
+  }
+
+  async function getAccessToken(forceRefresh = false, staleAccessToken = null) {
+    if (forceRefresh) {
+      // A 401 means the token we used is rejected even if its
+      // clock expiry looks fine; renew unless another tab already
+      // replaced exactly that token.
+      return ensureFresh(EXPIRY_SKEW_MS, staleAccessToken ?? readTokens()?.accessToken ?? null);
+    }
+    return ensureFresh(EXPIRY_SKEW_MS);
+  }
+
+  // Background warm-up: renew only inside the lead window, never
+  // a token request on every keystroke/focus. Returns whether a
+  // usable session exists; failures stay visible to the caller.
+  async function refreshIfNeeded() {
+    if (!readTokens()?.refreshToken && !readTokens()?.accessToken) return false;
+    await ensureFresh(MICROSOFT_REFRESH_LEAD_MS);
+    return true;
+  }
+
+  function msUntilRefresh() {
+    const tokens = readTokens();
+    if (!tokens?.accessToken || !Number.isFinite(tokens.expiresAt)) return null;
+    return Math.max(0, tokens.expiresAt - MICROSOFT_REFRESH_LEAD_MS - now());
   }
 
   return {
     beginSignIn,
     handleRedirect,
     getAccessToken,
+    refreshIfNeeded,
+    msUntilRefresh,
     isSignedIn: () => Boolean(readTokens()?.accessToken || readTokens()?.refreshToken),
-    signOut: () => { clearTokens(); pendingStorage.removeItem(PENDING_KEY); },
+    signOut: () => {
+      sessionGeneration += 1;
+      clearTokens();
+      pendingStorage.removeItem(PENDING_KEY);
+    },
   };
 }
