@@ -26,6 +26,12 @@ export function createMemoryStore() {
     async list(prefix) {
       return [...files.keys()].filter((p) => p.startsWith(prefix)).sort();
     },
+    async listEntries(prefix) {
+      return [...files.entries()]
+        .filter(([path]) => path.startsWith(prefix))
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([path, entry]) => ({ path, rev: entry.rev }));
+    },
     async remove(path, expectedRev) {
       const entry = files.get(path);
       if (!entry || entry.rev !== expectedRev) throw new RevMismatch(path);

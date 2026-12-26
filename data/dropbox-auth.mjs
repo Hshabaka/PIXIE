@@ -1,0 +1,157 @@
+// PIXIE data: Dropbox sign-in preparation for the backup mirror.
+// OAuth authorization code flow with PKCE (S256), public client, no
+// secret. The app key is public configuration supplied after the
+// owner registers a scoped App-folder Dropbox app; until then this
+// module reports setup-required and never invents credentials.
+// Tokens live only in device storage and never sync or log.
+export const DROPBOX_CONFIG = Object.freeze({
+  clientId: '',
+  redirectUri: 'https://hshabaka.github.io/PIXIE/dropbox-redirect.html',
+  authorizeUrl: 'https://www.dropbox.com/oauth2/authorize',
+  tokenUrl: 'https://api.dropbox.com/oauth2/token',
+  scopes: Object.freeze([
+    'files.metadata.read',
+    'files.metadata.write',
+    'files.content.read',
+    'files.content.write',
+  ]),
+});
+
+const TOKEN_KEY = 'pixie.dropbox.tokens.v1';
+const PENDING_KEY = 'pixie.dropbox.pending.v1';
+const EXPIRY_SKEW_MS = 60_000;
+
+export class DropboxAuthError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+function base64Url(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+function defaultStorage(kind) {
+  try { return globalThis[kind] ?? null; } catch { return null; }
+}
+
+export function createDropboxAuth({
+  config = DROPBOX_CONFIG,
+  storage = defaultStorage('localStorage'),
+  pendingStorage = defaultStorage('sessionStorage'),
+  fetchFn = (...args) => globalThis.fetch(...args),
+  now = () => Date.now(),
+  cryptoObj = globalThis.crypto,
+} = {}) {
+  const configured = Boolean(config.clientId);
+  const readTokens = () => {
+    try { return JSON.parse(storage?.getItem(TOKEN_KEY) ?? 'null'); } catch { return null; }
+  };
+  function requireConfigured() {
+    if (!configured) {
+      throw new DropboxAuthError(
+        'setup-required',
+        'Dropbox mirror setup is not finished: register a scoped App-folder Dropbox app, add the PIXIE redirect URI, and provide its public app key.',
+      );
+    }
+    if (!storage || !pendingStorage) {
+      throw new DropboxAuthError('storage-unavailable', 'Browser storage is unavailable for Dropbox sign-in.');
+    }
+  }
+  async function tokenRequest(body) {
+    requireConfigured();
+    let response;
+    try {
+      response = await fetchFn(config.tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(body).toString(),
+      });
+    } catch (error) {
+      throw new DropboxAuthError('network', `Could not reach Dropbox sign-in: ${error.message}`);
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.access_token) {
+      const code = payload.error ?? `http-${response.status}`;
+      if (code === 'invalid_grant') storage.removeItem(TOKEN_KEY);
+      throw new DropboxAuthError(code, String(payload.error_description ?? 'Dropbox did not return an access token.').slice(0, 300));
+    }
+    const previous = readTokens();
+    const tokens = {
+      accessToken: payload.access_token,
+      refreshToken: payload.refresh_token ?? previous?.refreshToken ?? null,
+      expiresAt: now() + Number(payload.expires_in ?? 14400) * 1000,
+      scope: payload.scope ?? previous?.scope ?? '',
+    };
+    storage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+    return tokens;
+  }
+  async function beginSignIn() {
+    requireConfigured();
+    const verifier = base64Url(cryptoObj.getRandomValues(new Uint8Array(48)));
+    const digest = await cryptoObj.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const challenge = base64Url(new Uint8Array(digest));
+    const state = base64Url(cryptoObj.getRandomValues(new Uint8Array(24)));
+    pendingStorage.setItem(PENDING_KEY, JSON.stringify({ state, verifier, createdAt: now() }));
+    const params = new URLSearchParams({
+      client_id: config.clientId,
+      response_type: 'code',
+      redirect_uri: config.redirectUri,
+      token_access_type: 'offline',
+      scope: config.scopes.join(' '),
+      state,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    });
+    return `${config.authorizeUrl}?${params}`;
+  }
+  async function handleRedirect(inputUrl) {
+    requireConfigured();
+    const url = new URL(inputUrl);
+    const error = url.searchParams.get('error');
+    if (error) {
+      pendingStorage.removeItem(PENDING_KEY);
+      throw new DropboxAuthError(error, String(url.searchParams.get('error_description') ?? error).slice(0, 300));
+    }
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    let pending = null;
+    try { pending = JSON.parse(pendingStorage.getItem(PENDING_KEY) ?? 'null'); } catch { pending = null; }
+    if (!code) throw new DropboxAuthError('missing-code', 'Dropbox returned without an authorization code. Start again.');
+    if (!pending || pending.state !== state) throw new DropboxAuthError('state-mismatch', 'Dropbox sign-in state did not match. Start again from PIXIE.');
+    pendingStorage.removeItem(PENDING_KEY);
+    await tokenRequest({
+      client_id: config.clientId,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: config.redirectUri,
+      code_verifier: pending.verifier,
+    });
+    return { signedIn: true };
+  }
+  async function getAccessToken(forceRefresh = false) {
+    requireConfigured();
+    const tokens = readTokens();
+    if (!tokens?.accessToken && !tokens?.refreshToken) {
+      throw new DropboxAuthError('sign-in-required', 'Connect Dropbox first.');
+    }
+    if (!forceRefresh && tokens.accessToken && tokens.expiresAt - EXPIRY_SKEW_MS > now()) return tokens.accessToken;
+    if (!tokens.refreshToken) {
+      storage.removeItem(TOKEN_KEY);
+      throw new DropboxAuthError('sign-in-required', 'Dropbox session expired. Connect Dropbox again.');
+    }
+    const refreshed = await tokenRequest({
+      client_id: config.clientId,
+      grant_type: 'refresh_token',
+      refresh_token: tokens.refreshToken,
+    });
+    return refreshed.accessToken;
+  }
+  return {
+    configured,
+    beginSignIn,
+    handleRedirect,
+    getAccessToken,
+    isSignedIn: () => configured && Boolean(readTokens()?.accessToken || readTokens()?.refreshToken),
+    signOut: () => { storage?.removeItem(TOKEN_KEY); pendingStorage?.removeItem(PENDING_KEY); },
+  };
+}

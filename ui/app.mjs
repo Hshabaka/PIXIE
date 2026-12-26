@@ -1,0 +1,497 @@
+// PIXIE ui: sync test surface plus User/Login/Settings foundation.
+// Home is intentionally only a page selector and two test input
+// lines. Shape and full UI come later. Settings state comes from
+// one persisted model; account, device, OneDrive, Dropbox, sync,
+// and diagnostics are sections of that single list, not scattered
+// command buttons.
+import { createPage } from '../core/page.mjs';
+import { createMirror } from '../core/mirror.mjs';
+import { createDropboxAuth } from '../data/dropbox-auth.mjs';
+import { createDropboxStore } from '../data/dropbox-store.mjs';
+import { newPageId, pageTitle, visiblePages } from '../features/pages/page-library.mjs';
+import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { normalizeSettings, settingsSections } from '../features/settings/settings-model.mjs';
+
+const APP_KEY = 'pixie.app.v1';
+const DEVICE_KEY = 'pixie.device.v1';
+
+function stableDeviceId() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? 'null');
+    if (/^device-[A-Za-z0-9-]+$/.test(saved?.id ?? '')) return saved.id;
+  } catch { /* create below */ }
+  const id = `device-${globalThis.crypto.randomUUID()}`;
+  localStorage.setItem(DEVICE_KEY, JSON.stringify({ id }));
+  return id;
+}
+
+export function initApp({ store, isSignedIn, describe }) {
+  const ids = [
+    'sync-pill', 'install', 'sync-now', 'page-select', 'page-title', 'page-text',
+    'new-page', 'save-local', 'push-page', 'delete-page', 'page-state',
+    'conflict-panel', 'conflict-note', 'conflict-local', 'conflict-cloud',
+    'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
+    'settings-list', 'account-status', 'device-name', 'device-list',
+    'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
+    'snapshot', 'cleanup', 'mirror-after-sync', 'dropbox-connect',
+    'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status',
+    'auto-sync', 'sync-debounce', 'diagnostics',
+  ];
+  const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
+  if (!el['page-select']) return { refresh() {} };
+
+  const deviceId = stableDeviceId();
+  let settings = normalizeSettings();
+  const session = createSyncSession({
+    store,
+    deviceId,
+    deviceName: () => settings.deviceName || 'Unnamed device',
+  });
+  const dropboxAuth = createDropboxAuth();
+  const dropboxStore = createDropboxStore({ auth: dropboxAuth });
+  let selectedId = null;
+  let activeSection = 'account';
+  let cards = [];
+  let saveTimer = null;
+  let syncTimer = null;
+  let syncing = false;
+  let installPrompt = null;
+  let lastMetrics = 'No sync measured yet on this device.';
+
+  function persist() {
+    localStorage.setItem(APP_KEY, JSON.stringify({
+      settings,
+      selectedId,
+      activeSection,
+      session: session.exportState(),
+      lastMetrics,
+    }));
+  }
+  function restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(APP_KEY) ?? 'null');
+      if (!saved) return;
+      settings = normalizeSettings(saved.settings ?? { deviceName: saved.deviceName ?? '' });
+      selectedId = saved.selectedId ?? null;
+      activeSection = saved.activeSection ?? 'account';
+      lastMetrics = saved.lastMetrics ?? lastMetrics;
+      session.importState(saved.session);
+    } catch { /* cloud is reviewed on Pull */ }
+  }
+  restore();
+
+  function selectedPage() { return selectedId ? session.getLocal(selectedId) : null; }
+  function setPill(text) { el['sync-pill'].textContent = text; }
+  function setDiagnostics(text) { lastMetrics = text; el.diagnostics.textContent = text; }
+  function pageState(page) {
+    if (!page) return 'Create a test page or Sync now to pull existing pages.';
+    if (session.conflictFor(page.id)) return 'Conflict waiting for your choice. Nothing was overwritten.';
+    if (page.deleted && session.isDirty(page)) return 'Deleted on this device. Push to record the delete operation.';
+    if (page.deleted) return 'Deleted page. Restore explicitly if needed.';
+    return session.isDirty(page) ? 'Saved on this device. Not synced yet.' : 'Synced with OneDrive.';
+  }
+
+  function renderSettings() {
+    const status = session.status();
+    const sections = settingsSections({
+      microsoftSignedIn: isSignedIn(),
+      deviceName: settings.deviceName,
+      deviceActive: status.ownActive,
+      appliedOp: status.appliedOp,
+      dropboxConfigured: dropboxAuth.configured,
+      dropboxSignedIn: dropboxAuth.isSignedIn(),
+      autoSync: settings.autoSync,
+      syncDebounceSeconds: settings.syncDebounceSeconds,
+      lastSyncSummary: lastMetrics.split('\n')[0],
+    });
+    if (!sections.some((section) => section.id === activeSection)) activeSection = 'account';
+    el['settings-list'].replaceChildren(...sections.map((section) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'settings-item';
+      button.setAttribute('role', 'listitem');
+      button.setAttribute('aria-current', String(section.id === activeSection));
+      const title = document.createElement('strong');
+      title.textContent = section.title;
+      const summary = document.createElement('span');
+      summary.textContent = section.summary;
+      button.append(title, summary);
+      button.addEventListener('click', () => {
+        activeSection = section.id;
+        persist();
+        render();
+      });
+      return button;
+    }));
+    document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.settingsPanel !== activeSection;
+    });
+    el['account-status'].textContent = isSignedIn()
+      ? 'Microsoft signed in on this device. OneDrive app folder is the sync reference.'
+      : 'Microsoft not signed in. Local test edits still save on this device.';
+    if (document.activeElement !== el['device-name']) el['device-name'].value = settings.deviceName;
+    el['auto-sync'].checked = settings.autoSync;
+    el['sync-debounce'].value = String(settings.syncDebounceSeconds);
+    el['mirror-after-sync'].checked = settings.mirrorAfterSync;
+  }
+
+  function render() {
+    const signedIn = isSignedIn();
+    const pages = [
+      ...visiblePages(session.listLocal(), { filter: 'active' }),
+      ...visiblePages(session.listLocal(), { filter: 'deleted' }),
+    ];
+    if (selectedId && !pages.some((page) => page.id === selectedId)) selectedId = pages[0]?.id ?? null;
+    if (!selectedId && pages.length) selectedId = pages[0].id;
+    el['page-select'].replaceChildren(...pages.map((page) => {
+      const option = document.createElement('option');
+      option.value = page.id;
+      option.textContent = `${page.deleted ? '[deleted] ' : ''}${pageTitle(page)}${session.isDirty(page) ? ' · local' : ''}`;
+      return option;
+    }));
+    el['page-select'].value = selectedId ?? '';
+    el['page-select'].disabled = !pages.length;
+    const page = selectedPage();
+    if (page) {
+      if (document.activeElement !== el['page-title']) el['page-title'].value = page.title ?? '';
+      if (document.activeElement !== el['page-text']) el['page-text'].value = page.lines.join(' ');
+      el['delete-page'].textContent = page.deleted ? 'Restore page' : 'Delete page';
+    } else {
+      if (document.activeElement !== el['page-title']) el['page-title'].value = '';
+      if (document.activeElement !== el['page-text']) el['page-text'].value = '';
+    }
+    el['page-state'].textContent = pageState(page);
+    const conflict = page && session.conflictFor(page.id);
+    el['conflict-panel'].hidden = !conflict;
+    if (conflict) {
+      el['conflict-note'].textContent = conflict.remote
+        ? 'The cloud changed while you edited. Both versions are preserved.'
+        : 'This page was permanently removed from OneDrive. Nothing was uploaded or resurrected.';
+      el['conflict-local'].textContent = page.lines.join(' ');
+      el['conflict-cloud'].textContent = conflict.remote
+        ? conflict.remote.lines.join(' ')
+        : 'Permanently removed from OneDrive.';
+      el['conflict-cloud-use'].hidden = !conflict.remote;
+      el['conflict-accept-delete'].hidden = Boolean(conflict.remote);
+      el['conflict-mine'].textContent = conflict.remote ? 'Use edited page as final' : 'Restore my version';
+    }
+    el['sync-now'].disabled = !signedIn || syncing;
+    el['push-page'].disabled = !signedIn || !page || syncing;
+    el['delete-page'].disabled = !page || syncing;
+    el['refresh-devices'].disabled = !signedIn || syncing;
+    el.snapshot.disabled = !signedIn || syncing;
+    el.cleanup.disabled = !signedIn || syncing;
+    const selectedCard = cards.find((card) => card.deviceId === el['device-list'].value);
+    el['device-list'].disabled = !signedIn || !cards.length;
+    el.deactivate.disabled = !signedIn || !selectedCard?.active;
+    el.reactivate.disabled = !signedIn || !selectedCard || selectedCard.active;
+    el['dropbox-connect'].disabled = !dropboxAuth.configured || dropboxAuth.isSignedIn();
+    el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || syncing;
+    el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
+    el.diagnostics.textContent = lastMetrics;
+    renderSettings();
+  }
+
+  function currentEditedPage() {
+    const page = selectedPage();
+    if (!page) return null;
+    return {
+      ...createPage({
+        id: page.id,
+        title: el['page-title'].value,
+        lines: el['page-text'].value ? [el['page-text'].value] : [''],
+      }),
+      deleted: page.deleted,
+    };
+  }
+  function saveLocal({ schedule = true } = {}) {
+    const page = currentEditedPage();
+    if (page) session.setLocal(page);
+    persist();
+    setPill('Saved on this device');
+    render();
+    clearTimeout(syncTimer);
+    if (schedule && settings.autoSync && isSignedIn() && navigator.onLine) {
+      syncTimer = setTimeout(
+        () => { void syncNow({ background: true }); },
+        settings.syncDebounceSeconds * 1000,
+      );
+    }
+  }
+  function scheduleSave() {
+    setPill('Saving on this device…');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveLocal(), 250);
+  }
+
+  async function mirrorInBackground() {
+    if (!settings.mirrorAfterSync || !dropboxAuth.isSignedIn()) return;
+    try {
+      await dropboxStore.ensureLayout();
+      const result = await createMirror({ source: store, target: dropboxStore }).run();
+      el['dropbox-status'].textContent =
+        `Dropbox mirror updated: ${result.metrics.copied} copied, ${result.metrics.removed} removed, ${result.metrics.unchanged} unchanged. OneDrive remains the reference.`;
+    } catch (error) {
+      el['dropbox-status'].textContent = `Dropbox mirror failed; OneDrive sync is unaffected.\n${describe(error)}`;
+    }
+  }
+
+  async function syncNow({ background = false } = {}) {
+    if (syncing || !isSignedIn()) return;
+    syncing = true;
+    setPill(background ? 'Syncing in background…' : 'Syncing…');
+    render();
+    const started = performance.now();
+    try {
+      const pull = await session.pull();
+      const pushes = await session.pushDirty();
+      const conflicts = pushes.filter((result) => result.status === 'conflict');
+      const duration = Math.round(performance.now() - started);
+      setDiagnostics(
+        `Last sync: ${duration} ms total. Pull ${pull.durationMs} ms; ` +
+        `scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
+        `unchanged ${pull.metrics.unchanged}, held ${pull.held.length}. ` +
+        `Pushed ${pushes.length - conflicts.length}; conflicts ${conflicts.length}. ` +
+        `Applied delete/restore operation ${session.status().appliedOp}.`,
+      );
+      setPill(conflicts.length
+        ? 'Conflict — your choice needed'
+        : pull.held.length ? 'Cloud changed — review needed' : 'Synced');
+      persist();
+      render();
+      void mirrorInBackground();
+    } catch (error) {
+      setPill(navigator.onLine ? 'Sync failed — saved on this device' : 'Offline — saved on this device');
+      setDiagnostics(`Last sync failed after ${Math.round(performance.now() - started)} ms.\n${describe(error)}`);
+      persist();
+      render();
+    } finally {
+      syncing = false;
+      render();
+    }
+  }
+
+  async function pushSelected() {
+    const page = currentEditedPage();
+    if (!page || syncing) return;
+    session.setLocal(page);
+    persist();
+    syncing = true;
+    setPill('Pushing page…');
+    render();
+    try {
+      const result = await session.pushPage(page);
+      setDiagnostics(
+        `Last page Push: ${result.durationMs} ms; status ${result.status}; ` +
+        `applied operation ${result.appliedOp}.${result.warning ? `\n${result.warning}` : ''}`,
+      );
+      setPill(result.status === 'conflict' ? 'Conflict — your choice needed' : 'Synced');
+      void mirrorInBackground();
+    } catch (error) {
+      setPill('Push failed — saved on this device');
+      setDiagnostics(`Last page Push failed.\n${describe(error)}`);
+    } finally {
+      syncing = false;
+      persist();
+      render();
+    }
+  }
+
+  el['page-select'].addEventListener('change', () => {
+    selectedId = el['page-select'].value || null;
+    persist();
+    render();
+  });
+  el['new-page'].addEventListener('click', () => {
+    const page = session.createLocalPage({ id: newPageId(), title: '', lines: [''] });
+    selectedId = page.id;
+    persist();
+    setPill('Saved on this device');
+    render();
+    el['page-title'].focus();
+  });
+  el['page-title'].addEventListener('input', scheduleSave);
+  el['page-text'].addEventListener('input', scheduleSave);
+  el['save-local'].addEventListener('click', () => saveLocal({ schedule: false }));
+  el['push-page'].addEventListener('click', () => { void pushSelected(); });
+  el['sync-now'].addEventListener('click', () => { void syncNow(); });
+  el['delete-page'].addEventListener('click', () => {
+    const page = currentEditedPage();
+    if (!page) return;
+    session.setLocal({ ...page, deleted: !page.deleted });
+    persist();
+    setPill(page.deleted ? 'Restore saved on this device' : 'Delete saved on this device');
+    render();
+    if (isSignedIn()) void pushSelected();
+  });
+
+  async function resolve(page) {
+    if (!page || syncing) return;
+    syncing = true;
+    render();
+    try {
+      const result = await session.resolvePage(page);
+      setPill(result.status === 'conflict' ? 'Conflict changed — review again' : 'Synced');
+      setDiagnostics(`Conflict resolution: ${result.durationMs} ms; status ${result.status}.`);
+      void mirrorInBackground();
+    } catch (error) {
+      setDiagnostics(`Conflict resolution failed.\n${describe(error)}`);
+    } finally {
+      syncing = false;
+      persist();
+      render();
+    }
+  }
+  el['conflict-mine'].addEventListener('click', () => { void resolve(currentEditedPage()); });
+  el['conflict-cloud-use'].addEventListener('click', () => {
+    const page = selectedPage();
+    const conflict = page && session.conflictFor(page.id);
+    if (conflict?.remote) void resolve(conflict.remote);
+  });
+  el['conflict-accept-delete'].addEventListener('click', () => {
+    const page = currentEditedPage();
+    if (page) void resolve({ ...page, deleted: true });
+  });
+
+  async function refreshDevices() {
+    const result = await session.refreshDevices();
+    cards = result.cards;
+    const previous = el['device-list'].value;
+    el['device-list'].replaceChildren(...cards.map((card) => {
+      const option = document.createElement('option');
+      option.value = card.deviceId;
+      option.textContent = `${card.name}${card.deviceId === deviceId ? ' (this device)' : ''} — ${card.active ? 'active' : 'deactivated'} — applied op ${card.appliedOp}`;
+      return option;
+    }));
+    el['device-list'].value = cards.some((card) => card.deviceId === previous) ? previous : deviceId;
+    el['devices-status'].textContent = [
+      ...cards.map((card) => `${card.name}${card.deviceId === deviceId ? ' (this device)' : ''}: ${card.active ? 'active' : 'deactivated'}, applied op ${card.appliedOp}, last sync ${card.lastSyncAt ?? 'not recorded'}`),
+      `Delete/restore log: ${result.operations.length ? result.operations.map((op) => `#${op.seq} ${op.type}`).join(', ') : 'empty'}`,
+      `Latest snapshot: ${result.snapshots.length ? `through operation ${result.snapshots.at(-1).snapshot.throughSeq}` : 'none'}`,
+    ].join('\n');
+    render();
+    return result;
+  }
+  async function settingsAction(label, action) {
+    if (syncing) return;
+    syncing = true;
+    render();
+    try { return await action(); } catch (error) {
+      el['devices-status'].textContent = `${label} failed.\n${describe(error)}`;
+      return null;
+    } finally {
+      syncing = false;
+      persist();
+      render();
+    }
+  }
+  el['refresh-devices'].addEventListener('click', () => {
+    void settingsAction('Refresh devices', refreshDevices);
+  });
+  el.snapshot.addEventListener('click', () => {
+    void settingsAction('Snapshot', async () => {
+      const { operations, cards: listed } = await refreshDevices();
+      const result = await session.lifecycle.createSnapshot({
+        deviceId, page: null, operations, presenceCards: listed,
+      });
+      await refreshDevices();
+      el['devices-status'].textContent =
+        `Snapshot created and read back: ${result.path}\nCovers operations through #${result.snapshot.throughSeq}. Weekly automation is not claimed yet.`;
+    });
+  });
+  el.cleanup.addEventListener('click', () => {
+    void settingsAction('Cleanup', async () => {
+      if (!globalThis.confirm('Clean up only operations every active device applied, with a snapshot covering them?')) {
+        el['devices-status'].textContent = 'Cleanup cancelled. Nothing was removed.';
+        return;
+      }
+      const result = await session.lifecycle.cleanup();
+      for (const id of result.removedPageIds) {
+        const page = session.getLocal(id);
+        if (page && !session.isDirty(page)) session.engine.markAbsent(page);
+      }
+      await refreshDevices();
+      el['devices-status'].textContent = result.status === 'nothing'
+        ? 'Deletion log is already empty.'
+        : result.status === 'blocked'
+          ? 'Cleanup blocked safely. Nothing was removed.'
+          : `Cleanup ${result.status}: removed operation(s) ${result.cleanedSeqs.map((seq) => `#${seq}`).join(', ')}.`;
+    });
+  });
+  async function setSelectedActive(active) {
+    const card = cards.find((item) => item.deviceId === el['device-list'].value);
+    if (!card) throw new Error('Refresh devices and select one first.');
+    const verb = active ? 'Reactivate' : 'Deactivate';
+    if (!globalThis.confirm(`${verb} ${card.name}?`)) return;
+    const updated = await session.lifecycle.setDeviceActive(card.deviceId, active);
+    await refreshDevices();
+    el['devices-status'].textContent = `${updated.name} is now ${updated.active ? 'active' : 'deactivated'}.`;
+  }
+  el.deactivate.addEventListener('click', () => { void settingsAction('Deactivate', () => setSelectedActive(false)); });
+  el.reactivate.addEventListener('click', () => { void settingsAction('Reactivate', () => setSelectedActive(true)); });
+  el['device-list'].addEventListener('change', render);
+
+  el['device-name'].addEventListener('input', () => {
+    settings = normalizeSettings({ ...settings, deviceName: el['device-name'].value });
+    persist();
+    renderSettings();
+  });
+  el['auto-sync'].addEventListener('change', () => {
+    settings = normalizeSettings({ ...settings, autoSync: el['auto-sync'].checked });
+    if (!settings.autoSync) clearTimeout(syncTimer);
+    persist();
+    render();
+  });
+  el['sync-debounce'].addEventListener('change', () => {
+    settings = normalizeSettings({ ...settings, syncDebounceSeconds: Number(el['sync-debounce'].value) });
+    persist();
+    render();
+  });
+  el['mirror-after-sync'].addEventListener('change', () => {
+    settings = normalizeSettings({ ...settings, mirrorAfterSync: el['mirror-after-sync'].checked });
+    persist();
+    render();
+  });
+
+  el['dropbox-status'].textContent = dropboxAuth.configured
+    ? dropboxAuth.isSignedIn()
+      ? 'Dropbox mirror connected. It runs in the background after OneDrive sync.'
+      : 'Dropbox mirror is ready to connect.'
+    : 'Dropbox mirror code is prepared, but setup is not finished: register a scoped App-folder Dropbox app, add redirect https://hshabaka.github.io/PIXIE/dropbox-redirect.html, enable files.metadata.read, files.metadata.write, files.content.read, and files.content.write, then provide the public app key. No app secret is needed.';
+  el['dropbox-connect'].addEventListener('click', async () => {
+    try { location.assign(await dropboxAuth.beginSignIn()); }
+    catch (error) { el['dropbox-status'].textContent = describe(error); }
+  });
+  el['dropbox-mirror'].addEventListener('click', () => { void mirrorInBackground(); });
+  el['dropbox-sign-out'].addEventListener('click', () => {
+    dropboxAuth.signOut();
+    el['dropbox-status'].textContent = 'Dropbox disconnected on this device. OneDrive pages are untouched.';
+    render();
+  });
+
+  globalThis.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    el.install.hidden = false;
+  });
+  el.install.addEventListener('click', async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    installPrompt = null;
+    el.install.hidden = true;
+  });
+  globalThis.addEventListener('online', () => {
+    setPill('Back online — syncing…');
+    if (settings.autoSync) void syncNow({ background: true });
+  });
+  globalThis.addEventListener('offline', () => setPill('Offline — saved on this device'));
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js').catch((error) => {
+      setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
+    });
+  }
+  render();
+  if (isSignedIn() && navigator.onLine) void syncNow({ background: true });
+  else setPill(isSignedIn() ? 'Offline — saved on this device' : 'Saved on this device — sign in to sync');
+  return { refresh: render, syncNow };
+}

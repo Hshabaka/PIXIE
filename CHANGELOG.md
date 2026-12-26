@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.5.0 — 2026-12-26
+
+- What: sync content and settings foundation over the live-proven
+  core. A multi-page local-first session reads real page records
+  from `pages/`, saves offline, Pushes/Pulls with visible conflicts
+  and delete/restore operations, and hides the synthetic proof page.
+  Home is deliberately only a page selector plus title and text test
+  input lines. Account, device, OneDrive, Dropbox, sync behaviour,
+  and diagnostics live in one structured User/Login/Settings list
+  backed by one normalized persisted settings model, instead of
+  scattered command buttons. Normal Pull is scoped delta sync: it
+  lists only the known `pages/` index, compares revisions with the
+  cached base, fetches changed pages with bounded parallelism, and
+  reports listed/fetched/unchanged/held counts and timing. It never
+  searches all OneDrive or scans the whole app folder on every
+  update. The web surface gains a minimal PWA shell whose service
+  worker caches app files only, never provider data. Dropbox PKCE,
+  app-folder store, redirect page, and one-way mirror are prepared
+  and tested against documented behaviour, but remain
+  setup-required until a scoped Dropbox app key is configured.
+- Why: shape and full UI are deferred; the current work is sync,
+  its content/data model, fast scoped updates, and the settings
+  foundation. Dropbox is a live backup mirror only and must never
+  become a second reference.
+- Layer: Core sync/mirror, Data OneDrive/Dropbox adapters, Features
+  pages/settings, UI test/settings surface, Theme functional tokens.
+- User impact: test pages can be created and synced between
+  devices; settings are one organized list; local save is immediate
+  and cloud sync is explicit/background with diagnostics. Full UI
+  is not claimed. Android, local single HTML, and live Dropbox
+  remain remaining work. Weekly snapshot automation, concurrent
+  large upload, and seconds-level live timing remain unproven.
+- Tests/QA: `npm run verify`, including changed-only delta Pull,
+  create/delete/restore operations, conflict resolution, settings
+  normalization/sections, mirror direction/deletion scope, Dropbox
+  setup-required and conditional store behaviour, and PWA shell
+  cache boundaries.
+
 ## 0.4.1 — 2026-12-26
 
 - What: operation-watermark accounting after deletion-log cleanup.

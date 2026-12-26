@@ -1,0 +1,19 @@
+{
+  "name": "PIXIE",
+  "short_name": "PIXIE",
+  "description": "Your pages in your own OneDrive app folder.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": [
+    {
+      "src": "assets/pixie-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

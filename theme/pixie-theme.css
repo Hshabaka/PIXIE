@@ -1,4 +1,4 @@
-/* PIXIE theme: the single place colors, fonts, and sizes live. */
+/* PIXIE theme: functional tokens only; visual design comes later. */
 :root {
   --pixie-bg: #0b1020;
   --pixie-surface: #141b33;
@@ -12,33 +12,44 @@
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; min-height: 100vh; display: grid; place-items: center;
-  background: var(--pixie-bg); color: var(--pixie-text);
-  font-family: var(--pixie-font); padding: 24px;
+  margin: 0; min-height: 100vh; background: var(--pixie-bg); color: var(--pixie-text);
+  font-family: var(--pixie-font); padding: 20px;
 }
 main {
-  width: min(520px, 100%); background: var(--pixie-surface);
-  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
-  padding: 28px;
+  width: min(760px, 100%); margin: 0 auto; background: var(--pixie-surface);
+  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius); padding: 24px;
 }
-h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: 0.04em; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+h1 { margin: 0; font-size: 28px; letter-spacing: .04em; }
+h2 { margin: 28px 0 8px; font-size: 20px; }
+h3 { margin: 0 0 8px; font-size: 17px; }
 p { color: var(--pixie-muted); line-height: 1.55; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
+#sync-pill { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+header .actions { margin-inline-start: auto; }
 button {
-  font: inherit; cursor: pointer; border-radius: 999px; padding: 10px 18px;
+  font: inherit; cursor: pointer; border-radius: 999px; padding: 10px 16px; min-height: 44px;
   border: 1px solid var(--pixie-border); background: transparent; color: var(--pixie-text);
 }
-button.primary { background: var(--pixie-accent); color: var(--pixie-on-accent); border-color: transparent; font-weight: 600; }
-button:disabled { opacity: 0.45; cursor: default; }
-#status { white-space: pre-wrap; word-break: break-word; min-height: 3em; }
-h2 { margin: 28px 0 8px; font-size: 20px; }
+button.primary { background: var(--pixie-accent); color: var(--pixie-on-accent); border-color: transparent; font-weight: 700; }
+button:disabled { opacity: .45; cursor: default; }
 label { display: block; color: var(--pixie-muted); margin: 14px 0; }
-input, textarea, select {
-  display: block; width: 100%; margin-top: 6px; font: inherit;
-  color: var(--pixie-text); background: var(--pixie-bg);
-  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
-  padding: 10px 12px;
+input, select {
+  display: block; width: 100%; margin-top: 6px; font: inherit; color: var(--pixie-text);
+  background: var(--pixie-bg); border: 1px solid var(--pixie-border);
+  border-radius: var(--pixie-radius); padding: 11px 13px; min-height: 44px;
 }
-#proof-status, #proof-devices { white-space: pre-wrap; word-break: break-word; min-height: 3em; }
-h3 { margin: 24px 0 8px; font-size: 17px; }
-button, select { min-height: 44px; }
+input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; margin: 0 8px 0 0; }
+.settings-list { display: grid; gap: 8px; margin: 16px 0; }
+.settings-item {
+  width: 100%; text-align: start; border-radius: var(--pixie-radius);
+  display: grid; gap: 3px; padding: 13px 15px;
+}
+.settings-item[aria-current="true"] { border-color: var(--pixie-accent); }
+.settings-item span { color: var(--pixie-muted); }
+.settings-panel { border-top: 1px solid var(--pixie-border); padding-top: 18px; margin-top: 18px; }
+#status, #devices-status, #dropbox-status, #diagnostics, #account-status {
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#conflict-panel { border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius); padding: 16px; }
+.redirect-card { margin-top: 12vh; }

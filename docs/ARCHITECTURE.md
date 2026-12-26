@@ -38,17 +38,22 @@ Theme / Assets
 
 ## Surfaces
 
-Web, single-file HTML, and Android are small adapters over the
-one shared codebase — never forks. A change reaches every agreed
-surface in the same change.
+PWA/web, single-file HTML, and Android are small adapters over the
+one shared Core/Features/UI codebase — never forks, with no
+duplicated logic or state. Current order: minimal PWA shell with
+the sync test/settings foundation, then Android, then generated
+local HTML after its Microsoft `file://` session design is proven.
+Shape and full UI come after sync content and settings stabilize.
 
 ## Storage direction
 
 OneDrive is the single reference store, limited to the
 application's own app folder with least-privilege permission and
-organized folders (see `ONEDRIVE-LAYOUT.md`). No second provider
-in the sync path; a future second provider is a backup mirror
-only, never a second reference.
+organized folders (see `ONEDRIVE-LAYOUT.md`). Normal sync is scoped
+delta work over known folders/IDs/paths and cached revisions; it
+never searches all OneDrive or scans the whole app folder on every
+update. Dropbox is a one-way backup mirror only, never a second
+reference and never part of conflict/deletion decisions.
 
 ## Construction rules
 

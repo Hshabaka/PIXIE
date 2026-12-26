@@ -11,23 +11,35 @@ source file missing from this registry or a reverse dependency.
 | `core/page.mjs` | Page record shape, serialize/parse, file path | Programmatic | Sync engine | Every page file |
 | `core/merge.mjs` | Three-way line/page merge, conflict detection | Programmatic | Sync engine | Offline edits, delete-vs-edit |
 | `core/deletion-log.mjs` | Pure cleanup eligibility, pending operations, deactivate rule | Programmatic | Lifecycle | Permanent delete, restore, cleanup safety |
-| `core/lifecycle.mjs` | Presence cards, numbered operation files, operation watermark acknowledgement, proof snapshots, guarded cleanup | Programmatic | Proof surface, Settings > Sync (later) | Devices, deletion log, snapshots, deactivation |
-| `core/sync-engine.mjs` | Cloud-review-before-upload push, pull, merge-or-conflict, absent-page guard | Programmatic | Proof surface, all surfaces (later) | Every synced page, returning devices |
+| `core/lifecycle.mjs` | Presence cards, numbered operation files, operation watermark acknowledgement, snapshots, guarded cleanup | Programmatic | Settings foundation, all surfaces | Devices, deletion log, snapshots, deactivation |
+| `core/sync-engine.mjs` | Scoped delta Pull, cloud-review-before-upload Push, merge-or-conflict, absent-page guard | Programmatic | Sync session, all surfaces | Every synced page, returning devices |
+| `core/mirror.mjs` | One-way backup mirror from reference store to target, known folders only | Programmatic | Settings > Dropbox | Backup copy only; never sync decisions |
 | `data/memory-store.mjs` | Provider contract reference store for tests | Programmatic | Tests | Test fidelity to OneDrive contract |
 | `tools/check.mjs` | Publish gate: registry, import direction, secret scan, English-only | CLI | CI | Every change |
 | `tests/sync.test.mjs` | Sync foundation tests, synthetic data | CLI | CI | Sync core |
 | `data/provider-contract.mjs` | Provider contract incl. conditional remove, revision-mismatch error | Programmatic | Every store, sync engine, lifecycle | All synced files |
 | `data/microsoft-auth.mjs` | Microsoft PKCE sign-in, token renewal, scope check | Programmatic | Sign-in surface, Graph client | OneDrive session |
 | `data/graph-client.mjs` | Graph requests: timeout, refresh, Retry-After, error detail | Programmatic | OneDrive store | Every Graph call |
-| `data/onedrive-store.mjs` | OneDrive app-folder store, organized folders, verified writes and conditional deletes | Programmatic | Sync engine, lifecycle, sign-in surface | All cloud files |
-| `ui/sign-in.mjs` | Sign-in, connect, and synthetic write-check surface | Buttons + status line | `index.html` | Connection proof |
+| `data/onedrive-store.mjs` | OneDrive app-folder store, organized folders, scoped children index, verified writes and conditional deletes | Programmatic | Sync engine, lifecycle, settings | All cloud files |
+| `data/dropbox-auth.mjs` | Dropbox PKCE sign-in preparation; setup-required until public app key is configured | Programmatic | Settings > Dropbox | Dropbox mirror session |
+| `data/dropbox-store.mjs` | Dropbox app-folder store, scoped listing, conditional verified writes/deletes | Programmatic | Mirror | Backup mirror files |
+| `features/pages/page-library.mjs` | Page titles, previews, visible-page selection, new page IDs | Programmatic | Sync test surface | Page list |
+| `features/pages/sync-session.mjs` | Multi-page local-first sync session over engine and lifecycle | Programmatic | Sync test surface, settings | Pages, conflicts, operations, presence |
+| `features/settings/settings-model.mjs` | Structured User/Login/Settings sections and one normalized persisted settings model | Programmatic | Settings list | Device name, auto-sync, mirror behaviour |
+| `ui/app.mjs` | Sync test surface and structured settings list rendering/actions | Two test input lines + settings list | `index.html` | Sync testing and settings |
+| `ui/sign-in.mjs` | Microsoft sign-in wiring, app-folder check, verified write check | Settings actions + status | `index.html` | Account and OneDrive connection |
+| `ui/dropbox-redirect.mjs` | Dropbox redirect landing and code exchange | Redirect | `dropbox-redirect.html` | Dropbox mirror sign-in |
 | `ui/redirect.mjs` | Microsoft redirect landing and code exchange | Redirect | `auth-redirect.html` | Sign-in completion |
 | `theme/pixie-theme.css` | Colors, fonts, sizes owned once | Stylesheet | Every surface | Whole appearance |
-| `index.html` | Connection-phase entry page | Browser | GitHub Pages | Sign-in surface |
+| `index.html` | Sync test surface plus User/Login/Settings foundation; shape deferred | Browser | GitHub Pages, PWA shell | Sync testing and settings |
+| `manifest.webmanifest` | Minimal installable PWA manifest | Browser | PWA surface | Installability |
+| `service-worker.js` | Offline app-shell cache only; never provider data | Browser | PWA surface | Offline shell |
+| `assets/pixie-icon.svg` | PIXIE PWA icon | Asset | Manifest, entry page | Install identity |
+| `dropbox-redirect.html` | Registered Dropbox redirect page | Browser | Dropbox sign-in | Mirror sign-in completion |
 | `auth-redirect.html` | Registered Microsoft redirect page | Browser | Microsoft sign-in | Sign-in completion |
-| `ui/proof.mjs` | Synthetic proof: returning-device review, presence, operations, snapshot, deactivate, cleanup | Buttons + text box + device list | `index.html` | Sync and lifecycle proof scenarios |
 | `tests/lifecycle.test.mjs` | Presence, cleanup, deactivation, concurrent append, returning-device tests | CLI | CI | Lifecycle safety |
 | `tests/connect.test.mjs` | Sign-in and OneDrive adapter tests, synthetic data | CLI | CI | Connection phase |
+| `tests/app.test.mjs` | Scoped delta sync, sync session, settings model, mirror, Dropbox preparation, PWA shell tests | CLI | CI | Sync content and settings foundation |
 
 ## Consistency rules
 

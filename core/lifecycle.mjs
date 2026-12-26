@@ -103,29 +103,34 @@ export function createLifecycle({
     throw new Error('lifecycle requires a store with read/write/list/remove');
   }
 
+  const presenceCache = new Map(); // deviceId -> card with rev
+
   async function readPresenceCards() {
     const paths = await store.list('devices/');
     const cards = [];
     for (const path of paths) {
       if (!/^devices\/device-[A-Za-z0-9-]+\.json$/.test(path)) continue;
       const entry = await store.read(path);
-      if (entry) cards.push({ ...parsePresence(entry.text), path, rev: entry.rev });
+      if (entry) { const card = { ...parsePresence(entry.text), path, rev: entry.rev }; presenceCache.set(card.deviceId, card); cards.push(card); }
     }
     return cards.sort((a, b) => a.name.localeCompare(b.name) || a.deviceId.localeCompare(b.deviceId));
   }
 
-  async function readPresence(deviceId) {
+  async function readPresence(deviceId, { fresh = false } = {}) {
+    if (!fresh && presenceCache.has(deviceId)) return presenceCache.get(deviceId);
     const path = presencePath(deviceId);
     const entry = await store.read(path);
-    return entry ? { ...parsePresence(entry.text), path, rev: entry.rev } : null;
+    const card = entry ? { ...parsePresence(entry.text), path, rev: entry.rev } : null;
+    if (card) presenceCache.set(deviceId, card); else presenceCache.delete(deviceId);
+    return card;
   }
 
   // Presence updates are monotonic in appliedOp. A normal sync never
   // reactivates a deactivated card; rejoining is an explicit action.
-  async function upsertPresence({ deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false }) {
+  async function upsertPresence({ deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false, fresh = false }) {
     const path = presencePath(deviceId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const existing = await readPresence(deviceId);
+      const existing = await readPresence(deviceId, { fresh: fresh || attempt > 0 });
       const at = now();
       const card = {
         deviceId,
@@ -138,7 +143,9 @@ export function createLifecycle({
       };
       try {
         const { rev } = await store.write(path, serializePresence(card), existing?.rev ?? null);
-        return { ...card, path, rev };
+        const saved = { ...card, path, rev };
+        presenceCache.set(deviceId, saved);
+        return saved;
       } catch (error) {
         if (!isRevMismatch(error) || attempt === 4) throw error;
       }
@@ -185,7 +192,7 @@ export function createLifecycle({
   async function setDeviceActive(deviceId, active) {
     const path = presencePath(deviceId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const existing = await readPresence(deviceId);
+      const existing = await readPresence(deviceId, { fresh: true });
       if (!existing) throw new Error(`unknown device: ${deviceId}`);
       const at = now();
       const card = {
@@ -196,7 +203,9 @@ export function createLifecycle({
       };
       try {
         const { rev } = await store.write(path, serializePresence(card), existing.rev);
-        return { ...card, path, rev };
+        const saved = { ...card, path, rev };
+        presenceCache.set(deviceId, saved);
+        return saved;
       } catch (error) {
         if (!isRevMismatch(error) || attempt === 4) throw error;
       }
