@@ -7,7 +7,9 @@
 // page id (and therefore filename) never changes on rename/move.
 // Tag definitions live under tags/ and are written only when a
 // definition itself is created or changed.
-export const PAGE_SCHEMA = 3;
+import { PAGE_SCHEMA, RECORD_SCHEMAS, isStableId, requireStableId } from './schema-registry.mjs';
+
+export { PAGE_SCHEMA };
 
 // Parse/validation failures carry a safe machine code so sync
 // history can retain why an attempt broke (for example an older
@@ -26,6 +28,7 @@ function normalizeTags(tags) {
   for (const tag of tags) {
     if (typeof tag !== 'string' || !tag.trim()) throw pageError('malformed-page', 'malformed page tag');
     const value = tag.trim();
+    if (!isStableId(value)) throw pageError('malformed-page', 'malformed page tag id');
     if (!seen.has(value)) { seen.add(value); normalized.push(value); }
   }
   return normalized;
@@ -45,6 +48,7 @@ function normalizeParentId(parentId, id) {
     throw pageError('malformed-page', 'malformed page parent');
   }
   const value = parentId.trim();
+  if (!isStableId(value)) throw pageError('malformed-page', 'malformed page parent id');
   if (value === id) throw pageError('malformed-page', 'page cannot be its own parent');
   return value;
 }
@@ -72,6 +76,7 @@ function normalizeLinks(links, id) {
   for (const link of links) {
     if (typeof link !== 'string' || !link.trim()) throw pageError('malformed-page', 'malformed page link');
     const value = link.trim();
+    if (!isStableId(value)) throw pageError('malformed-page', 'malformed page link id');
     if (value === id) throw pageError('malformed-page', 'page cannot link to itself');
     if (!seen.has(value)) { seen.add(value); normalized.push(value); }
   }
@@ -87,19 +92,28 @@ function normalizeDate(date) {
 }
 
 export function normalizePage(page) {
+  if (!page || typeof page !== 'object') throw pageError('malformed-page', 'malformed page record');
+  const id = requireStableId(page.id, 'page id');
+  if (page.title !== undefined && typeof page.title !== 'string') {
+    throw pageError('malformed-page', 'malformed page title');
+  }
+  if (page.lines !== undefined && (!Array.isArray(page.lines)
+      || page.lines.some((line) => typeof line !== 'string'))) {
+    throw pageError('malformed-page', 'malformed page lines');
+  }
   return {
     schema: PAGE_SCHEMA,
-    id: page.id,
+    id,
     title: page.title ?? '',
     lines: [...(page.lines ?? [])],
     tags: normalizeTags(page.tags ?? []),
     date: normalizeDate(page.date ?? null),
     icon: normalizeIcon(page.icon ?? null),
     color: normalizeToken(page.color ?? null, 'color'),
-    parentId: normalizeParentId(page.parentId ?? null, page.id),
+    parentId: normalizeParentId(page.parentId ?? null, id),
     order: normalizeOrder(page.order ?? 0),
     tabId: normalizeToken(page.tabId ?? null, 'tab'),
-    links: normalizeLinks(page.links ?? [], page.id),
+    links: normalizeLinks(page.links ?? [], id),
     taskDone: page.taskDone === true,
     reminderAt: normalizeDate(page.reminderAt ?? null),
     repeat: normalizeToken(page.repeat ?? null, 'repeat'),
@@ -108,7 +122,7 @@ export function normalizePage(page) {
 }
 
 export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) {
-  if (!id || typeof id !== 'string') throw pageError('malformed-page', 'page id required');
+  requireStableId(id, 'page id');
   return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, deleted: false });
 }
 
@@ -138,8 +152,8 @@ export function parsePage(text) {
   // silently dropping icon/parent/order on a later write. The
   // coded error lets that older shell's sync history say exactly
   // this instead of an unexplained failed attempt.
-  if (![1, 2, PAGE_SCHEMA].includes(raw.schema)) {
-    throw pageError('unsupported-page-schema', `unsupported page schema: ${raw.schema}`);
+  if (!RECORD_SCHEMAS.page.readable.includes(raw?.schema)) {
+    throw pageError('unsupported-page-schema', `unsupported page schema: ${raw?.schema}`);
   }
   if (!raw.id || !Array.isArray(raw.lines)) {
     throw pageError('malformed-page', 'malformed page record');
@@ -147,7 +161,7 @@ export function parsePage(text) {
   return normalizePage(raw);
 }
 
-export function pagePath(id) { return `pages/${id}.json`; }
+export function pagePath(id) { return `pages/${requireStableId(id, 'page id')}.json`; }
 
 // Duplicate is a new stable id with copied content/relations.
 // It is never deleted, and links do not point back to the source

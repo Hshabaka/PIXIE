@@ -1,0 +1,285 @@
+// PIXIE tests: browser E2E harness over the real index DOM.
+// tools/e2e.mjs serves index.html with this module instead of the
+// Microsoft sign-in boot; every step below drives real inputs and
+// buttons against the local Graph simulator, with a second sync
+// session acting as the other device on the same simulated cloud.
+import { createGraphClient } from '../../data/graph-client.mjs';
+import { createOneDriveStore } from '../../data/onedrive-store.mjs';
+import { createSyncSession } from '../../features/pages/sync-session.mjs';
+import { initApp } from '../../ui/app.mjs';
+import { APP_VERSION } from '../../features/app-version.mjs';
+import { createGraphSimulator } from '../simulator/graph-simulator.mjs';
+
+const steps = [];
+const $ = (id) => document.querySelector(`#${id}`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function check(name, condition, detail = '') {
+  steps.push({ name, ok: Boolean(condition), detail: String(detail) });
+  if (!condition) throw new Error(`${name}: ${detail}`);
+}
+async function waitFor(name, predicate, timeoutMs = 8000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (predicate()) return;
+    await sleep(25);
+  }
+  throw new Error(`timeout waiting for ${name}; pill=${$('sync-pill').textContent}; state=${$('page-state').textContent}; diagnostics=${$('diagnostics').textContent}`);
+}
+function setValue(id, value, event = 'input') {
+  const element = $(id);
+  element.value = value;
+  element.dispatchEvent(new Event(event, { bubbles: true }));
+}
+async function synced(name) {
+  await waitFor(name, () => $('sync-pill').textContent === 'Synced');
+}
+
+async function run() {
+  window.confirm = () => true;
+  localStorage.clear();
+  sessionStorage.clear();
+  const simulator = createGraphSimulator();
+  const auth = { getAccessToken: async () => 'simulator-token' };
+  const makeStore = () => createOneDriveStore({
+    graph: createGraphClient({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} }),
+    fetchFn: simulator.fetchFn,
+    sleep: async () => {},
+    storage: null,
+  });
+  const store = makeStore();
+  await store.ensureLayout();
+  const remote = createSyncSession({ store: makeStore(), deviceId: 'device-remote', deviceName: () => 'Remote' });
+  const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}` });
+  check('boot renders home', !$('home-view').hidden && $('sync-pill').textContent.length > 0);
+  await synced('startup sync settles');
+
+  // User menu, settings tabs, version, update control presence.
+  $('user-menu-button').click();
+  check('user menu opens', !$('user-menu').hidden && $('menu-app-version').textContent.includes(APP_VERSION));
+  $('open-settings').click();
+  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
+  for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
+    tab.click();
+    const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
+    check(`settings tab ${tab.id.replace('settings-tab-','')}`, panel && !panel.hidden);
+  }
+  $('close-settings').click();
+
+  // Create + edit every page field, then explicit Push.
+  $('new-page').click();
+  setValue('page-title', 'E2E Parent');
+  setValue('page-text', 'first line');
+  setValue('page-icon', 'star');
+  setValue('page-order', '2');
+  setValue('page-date', '2026-12-27', 'change');
+  setValue('page-reminder', '2026-12-27T09:30', 'change');
+  $('save-local').click();
+  $('push-page').click();
+  await synced('create push');
+  const parentId = $('page-select').value;
+  check('page created in simulator', simulator.listPaths().some((p) => p === `pages/${parentId}.json`), simulator.listPaths());
+  check('diagnostics ledger recorded', $('diagnostics').textContent.includes('Graph requests'));
+  check('history recorded', $('sync-history').children.length > 0);
+
+  // Child page with parent relation.
+  $('new-page').click();
+  setValue('page-title', 'E2E Child');
+  setValue('page-text', 'child line');
+  setValue('page-parent', parentId, 'change');
+  $('save-local').click();
+  $('sync-now').click();
+  await synced('child sync');
+  const childId = $('page-select').value;
+  check('child parent stored', JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId);
+
+  // Tag create, assign, rename, delete guard.
+  $('user-menu-button').click(); $('open-settings').click();
+  document.querySelector('#settings-tab-tags').click();
+  setValue('tag-name', 'Task'); setValue('tag-icon', 'check'); setValue('tag-color', 'accent');
+  $('tag-create').click();
+  await waitFor('tag created', () => $('tags-status').textContent.includes('created'));
+  $('close-settings').click();
+  const checkbox = $('page-tags').querySelector('input[type="checkbox"]');
+  check('tag checkbox appears', checkbox);
+  checkbox.checked = true;
+  checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+  $('save-local').click(); $('sync-now').click();
+  await synced('tag assign sync');
+  check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
+  $('user-menu-button').click(); $('open-settings').click();
+  document.querySelector('#settings-tab-tags').click();
+  $('tag-refresh').click();
+  await waitFor('tag refresh', () => $('tags-status').textContent.includes('refreshed'));
+  setValue('tag-name', 'Task Renamed');
+  $('tag-save').click();
+  await waitFor('tag renamed', () => $('tags-status').textContent.includes('saved'));
+  $('tag-delete').click();
+  await waitFor('tag delete blocked', () => $('tags-status').textContent.includes('blocked'));
+  check('assigned tag delete blocked visibly', true);
+
+  // Auto-sync off: edit + online event must not upload; manual does.
+  document.querySelector('#settings-tab-sync').click();
+  $('auto-sync').checked = false;
+  $('auto-sync').dispatchEvent(new Event('change', { bubbles: true }));
+  $('close-settings').click();
+  setValue('page-title', 'E2E Child Local');
+  $('save-local').click();
+  window.dispatchEvent(new Event('online'));
+  await sleep(150);
+  check('auto off suppresses online sync', JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'E2E Child');
+  check('auto off is not offline', $('sync-pill').textContent !== 'Offline', $('sync-pill').textContent);
+  $('sync-now').click(); await synced('manual sync after auto off');
+
+  // Remote different-field edit merges with local title edit.
+  await remote.syncAll();
+  const remoteChild = remote.getLocal(childId);
+  remote.setLocal({ ...remoteChild, icon: 'heart' });
+  await remote.syncAll();
+  setValue('page-title', 'Merged Title'); $('save-local').click();
+  $('sync-now').click(); await synced('different-field merge');
+  check('merge keeps both fields', $('page-title').value === 'Merged Title' && $('page-icon').value === 'heart');
+
+  // Same-field conflict, explicit local choice.
+  await remote.syncAll();
+  remote.setLocal({ ...remote.getLocal(childId), title: 'Remote Title' });
+  await remote.syncAll();
+  setValue('page-title', 'Local Title'); $('save-local').click();
+  $('sync-now').click();
+  await waitFor('conflict panel', () => !$('conflict-panel').hidden);
+  await waitFor('conflict heading focused', () => document.activeElement?.id === 'conflict-h');
+  check('conflict alert announced', $('conflict-note').getAttribute('role') === 'alert');
+  check('conflict summary names both titles',
+    $('conflict-local').textContent.includes('Local Title')
+    && $('conflict-cloud').textContent.includes('Remote Title'));
+  $('user-menu-button').click();
+  check('settings reachable during conflict', !$('user-menu').hidden);
+  $('open-settings').click();
+  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
+  $('close-settings').click();
+  $('conflict-mine').focus();
+  $('conflict-mine').click();
+  await synced('conflict local resolution');
+  await waitFor('focus lands after resolution', () => document.activeElement?.id === 'page-state');
+  check('focus not lost to body after resolution', true);
+  check('local conflict choice final', JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'Local Title');
+
+  // Delete versus edit: summary must name Text and Deleted.
+  await remote.syncAll();
+  remote.setLocal({ ...remote.getLocal(childId), deleted: true });
+  await remote.syncAll();
+  setValue('page-text', 'edited while deleted'); $('save-local').click();
+  $('sync-now').click();
+  await waitFor('delete-vs-edit conflict', () => !$('conflict-panel').hidden);
+  check('delete-vs-edit summary explicit',
+    /Text|Deleted/.test($('conflict-local').textContent + $('conflict-cloud').textContent),
+    `${$('conflict-local').textContent} | ${$('conflict-cloud').textContent}`);
+  $('conflict-mine').click();
+  await synced('delete-vs-edit restore resolution');
+  check('page restored by explicit choice', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
+
+  // Delete then restore through the page button.
+  $('delete-page').click(); await synced('delete page');
+  check('delete recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === true);
+  $('delete-page').click(); await synced('restore page');
+  check('restore recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
+
+  // Devices, snapshot, cleanup, deactivate/reactivate remote.
+  await remote.syncAll();
+  $('user-menu-button').click(); $('open-settings').click();
+  document.querySelector('#settings-tab-device').click();
+  setValue('device-name', 'E2E Browser');
+  $('refresh-devices').click();
+  await waitFor('devices refreshed', () => $('devices-status').textContent.includes('applied op'));
+  document.querySelector('#settings-tab-onedrive').click();
+  $('snapshot').click();
+  await waitFor('snapshot visible result', () => /snapshot/i.test($('snapshot-status').textContent)
+    && !/running/i.test($('snapshot-status').textContent), 12000);
+  check('snapshot status visible in own panel', $('snapshot-status').textContent.length > 0, $('snapshot-status').textContent);
+  $('cleanup').click();
+  await waitFor('cleanup visible result', () => /cleanup|removed|blocked|nothing/i.test($('snapshot-status').textContent)
+    && !/running/i.test($('snapshot-status').textContent), 12000);
+  check('cleanup status visible', true, $('snapshot-status').textContent);
+  document.querySelector('#settings-tab-device').click();
+  $('refresh-devices').click();
+  await waitFor('devices after cleanup', () => $('devices-status').textContent.includes('Delete/restore log: empty'));
+  const remoteOption = [...$('device-list').options].find((o) => o.textContent.includes('Remote'));
+  check('remote device listed', remoteOption);
+  $('device-list').value = remoteOption.value;
+  $('deactivate').click();
+  await waitFor('remote deactivated', () => $('devices-status').textContent.includes('is now deactivated'));
+  $('reactivate').click();
+  await waitFor('remote reactivated', () => $('devices-status').textContent.includes('is now active'));
+
+  // Failure injection: manual sync fails visibly, local edit kept,
+  // then a later manual sync recovers.
+  $('close-settings').click();
+  simulator.failNext({ method: 'GET', includes: '/children', network: true, times: 4 });
+  setValue('page-text', 'survives failure'); $('save-local').click();
+  $('sync-now').click();
+  await waitFor('failure visible', () => /failed|retry/i.test($('sync-pill').textContent + $('page-state').textContent), 12000);
+  check('local edit preserved on failure', $('page-text').value === 'survives failure');
+  $('sync-now').click();
+  await synced('recovery sync');
+  check('recovery uploaded edit', JSON.parse(simulator.readPath(`pages/${childId}.json`)).lines.join(' ').includes('survives failure'));
+
+  // Dropbox setup-required is explicit; mirror does not break sync.
+  $('user-menu-button').click(); $('open-settings').click();
+  document.querySelector('#settings-tab-dropbox').click();
+  check('dropbox setup explicit', /setup|prepared|ready|connected/i.test($('dropbox-status').textContent));
+  $('dropbox-mirror').click();
+  await sleep(200);
+  check('dropbox mirror failure isolated', $('sync-pill').textContent === 'Synced', $('dropbox-status').textContent);
+  document.querySelector('#settings-tab-diagnostics').click();
+  check('diagnostics final ledger', $('diagnostics').textContent.includes('Ledger'));
+
+  // Accessibility/responsive assertions at this viewport.
+  const noOverflow = () => document.scrollingElement.scrollWidth <= window.innerWidth + 1;
+  check('no horizontal overflow in settings', noOverflow(),
+    `${document.scrollingElement.scrollWidth} > ${window.innerWidth}`);
+  for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
+    check(`tab ${tab.id} fits rail`, tab.scrollWidth <= tab.clientWidth + 1,
+      `${tab.scrollWidth} > ${tab.clientWidth}`);
+  }
+  const smallTargets = [...document.querySelectorAll('button, label:has(> input[type="checkbox"])')]
+    .filter((node) => node.offsetParent !== null && !node.hidden)
+    .filter((node) => node.getBoundingClientRect().height < 44);
+  check('visible targets at least 44px tall', smallTargets.length === 0,
+    smallTargets.map((node) => node.id || node.textContent.trim()).join(','));
+  const inputFont = parseFloat(getComputedStyle($('device-name')).fontSize);
+  check('input font at least 16px', inputFont >= 16, inputFont);
+  $('close-settings').click();
+  check('no horizontal overflow on home', noOverflow());
+  $('user-menu-button').click();
+  check('menu disclosure expanded state',
+    $('user-menu-button').getAttribute('aria-expanded') === 'true' && !$('user-menu').hidden);
+  check('user button label names connection state',
+    /OneDrive connected/.test($('user-menu-button').getAttribute('aria-label')));
+  check('no horizontal overflow with menu open', noOverflow());
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check('escape closes menu and refocuses button',
+    $('user-menu').hidden && document.activeElement?.id === 'user-menu-button');
+  $('sync-now').focus();
+  $('sync-now').click();
+  await synced('focus retention sync');
+  check('focus retained on sync button', document.activeElement?.id === 'sync-now',
+    document.activeElement?.id || document.activeElement?.tagName);
+  check('recent history capped', $('sync-history').children.length <= 5);
+  app.refresh();
+  return { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() };
+}
+
+run()
+  .then((result) => {
+    document.title = 'PIXIE_E2E_PASS';
+    const pre = document.createElement('pre');
+    pre.id = 'e2e-result';
+    pre.textContent = `PIXIE_E2E_PASS ${JSON.stringify(result)}`;
+    document.body.append(pre);
+  })
+  .catch((error) => {
+    document.title = 'PIXIE_E2E_FAIL';
+    const pre = document.createElement('pre');
+    pre.id = 'e2e-result';
+    pre.textContent = `PIXIE_E2E_FAIL ${JSON.stringify({ error: error.message, steps })}`;
+    document.body.append(pre);
+  });

@@ -1,16 +1,20 @@
 // PIXIE ui: Microsoft redirect landing.
 // Exchanges the single-use code, then returns to the sign-in
-// surface. A failure stays on this page with the exact provider
-// error instead of disappearing into a generic message.
+// surface. The query (code/state) is scrubbed from the address
+// bar and history before the exchange, and failures show a fixed
+// local message: provider/URL error text is never echoed under
+// PIXIE branding, where a crafted link could phish with it.
 import { createMicrosoftAuth } from '../data/microsoft-auth.mjs';
 
 const statusEl = document.querySelector('#status');
+const landingUrl = location.href;
+history.replaceState(null, '', location.pathname);
 
 try {
-  await createMicrosoftAuth().handleRedirect(location.href);
+  await createMicrosoftAuth().handleRedirect(landingUrl);
   location.replace('./index.html?connected=1');
 } catch (error) {
+  const code = /^[a-z0-9_-]+$/i.test(error?.code ?? '') ? error.code : 'error';
   statusEl.textContent =
-    `Sign-in failed.\n${error?.code ?? 'error'} — ${error?.message ?? String(error)}\n` +
-    'Go back to PIXIE and start sign-in again.';
+    `Sign-in failed (${code}).\nGo back to PIXIE and start sign-in again.`;
 }

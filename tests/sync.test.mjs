@@ -5,7 +5,8 @@ import { createPage, duplicatePage, parsePage, serializePage } from '../core/pag
 import { analyzePageTree, sortedSiblings } from '../core/page-tree.mjs';
 import { mergeLines, mergePages } from '../core/merge.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
-import { appendOperation, cleanupEligible, deactivateDevice, pendingFor } from '../core/deletion-log.mjs';
+import { cleanupEligible } from '../core/deletion-log.mjs';
+import { RECORD_SCHEMAS, recordIdFromPath } from '../core/schema-registry.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
 
@@ -58,22 +59,49 @@ test('delete versus edit is a conflict, never a silent delete', async () => {
   assert.equal(result.status, 'conflict');
 });
 
-test('mergeLines appends from both sides at different indexes', () => {
-  const result = mergeLines(['a'], ['a', 'phone'], ['A', 'b']);
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.lines, ['A', 'phone', 'b']);
+test('mergeLines uses diff hunks, so insertions do not shift later edits', () => {
+  assert.deepEqual(
+    mergeLines(['a', 'b', 'c'], ['x', 'a', 'b', 'c'], ['a', 'B', 'c']).lines,
+    ['x', 'a', 'B', 'c'],
+  );
+  assert.deepEqual(
+    mergeLines(['a', 'b', 'c'], ['a', 'c'], ['a', 'b', 'C']).lines,
+    ['a', 'C'],
+  );
+  assert.deepEqual(
+    mergeLines(['a', 'b'], ['a', 'x', 'b'], ['a', 'y', 'b']).lines,
+    ['a', 'x', 'y', 'b'],
+  );
+  const conflict = mergeLines(['a', 'b'], ['x', 'a', 'B-local'], ['a', 'B-remote']);
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.conflicts[0].reason, 'line-conflict');
+  assert.deepEqual(mergeLines(['a'], ['a', 'phone'], ['A', 'b']).lines, ['A', 'b', 'phone']);
+});
+
+test('schema registry owns versions and stable-id filenames', async () => {
+  assert.equal(RECORD_SCHEMAS.page.current, 3);
+  assert.deepEqual(RECORD_SCHEMAS.page.readable, [1, 2, 3]);
+  assert.equal(recordIdFromPath('page', 'pages/page-1.json'), 'page-1');
+  assert.equal(recordIdFromPath('page', 'pages/bad/id.json'), null);
+  assert.throws(() => createPage({ id: '../escape' }), /malformed page id/);
+  assert.throws(() => createPage({ id: 'page-1', tags: ['bad/tag'] }), /malformed page tag id/);
+  const store = createMemoryStore();
+  await store.write('pages/page-a.json', serializePage(createPage({ id: 'page-b' })), null);
+  const engine = createSyncEngine({ store, deviceId: 'phone' });
+  await assert.rejects(engine.pull(), /filename does not match/);
 });
 
 test('deletion log cleanup waits for every active device and a snapshot', () => {
-  let log = appendOperation([], { type: 'delete', pageId: 'p1', deviceId: 'phone' });
-  log = appendOperation(log, { type: 'restore', pageId: 'p1', deviceId: 'laptop' });
+  const log = [
+    { seq: 1, type: 'delete', pageId: 'p1', deviceId: 'phone' },
+    { seq: 2, type: 'restore', pageId: 'p1', deviceId: 'laptop' },
+  ];
   const cards = [
     { deviceId: 'phone', appliedOp: 2, active: true },
     { deviceId: 'laptop', appliedOp: 1, active: true },
   ];
-  assert.deepEqual(pendingFor(log, cards[1]).map((op) => op.seq), [2]);
   assert.deepEqual(cleanupEligible(log, cards, 2).map((op) => op.seq), [1]);
-  const retired = deactivateDevice(cards, 'laptop');
+  const retired = cards.map((card) => card.deviceId === 'laptop' ? { ...card, active: false } : card);
   assert.deepEqual(cleanupEligible(log, retired, 2).map((op) => op.seq), [1, 2]);
   assert.deepEqual(cleanupEligible(log, retired, 0), []);
 });

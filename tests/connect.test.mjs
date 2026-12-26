@@ -4,13 +4,13 @@
 // error bodies with request ids, so green here means the code
 // honours the provider contract, not its own assumptions.
 import test from 'node:test';
-import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createMicrosoftAuth, MICROSOFT_CONFIG } from '../data/microsoft-auth.mjs';
 import { createGraphClient, GraphError } from '../data/graph-client.mjs';
 import { createOneDriveStore, ONEDRIVE_FOLDERS, quickXorHash } from '../data/onedrive-store.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
+import { createGraphSimulator } from './simulator/graph-simulator.mjs';
 
 function memoryStorage() {
   const map = new Map();
@@ -201,159 +201,8 @@ test('parallel Graph reads count shared auth wait once in authMs', async () => {
   assert.equal(graph.stats().authMs, 762, 'shared wait counted once, not per waiting request');
 });
 
-// Minimal documented-behaviour Graph fake: app root, children by
-// parent id, content by item id, upload sessions with conflict
-// rules. eTags change on every write.
-function fakeGraph({ omitHashes = false } = {}) {
-  let counter = 0;
-  const items = new Map();
-  const sessions = new Map();
-  const root = { id: 'approot-id', name: 'PIXIE', eTag: 'etag-root', folder: {}, parent: null };
-  items.set(root.id, root);
-  const calls = [];
-
-  // Documented Graph behaviour: sha256Hash is unsupported.
-  // quickXorHash is guaranteed for OneDrive home/work; sha1Hash
-  // may also be present. The old fake invented sha256Hash, which
-  // hid a read-back request on every live write.
-  const view = (item) => ({
-    id: item.id, name: item.name, eTag: item.eTag,
-    ...(item.folder ? { folder: item.folder } : {
-      size: Buffer.byteLength(item.text ?? ''),
-      file: omitHashes ? {} : { hashes: {
-        quickXorHash: quickXorHash(new TextEncoder().encode(item.text ?? '')),
-        sha1Hash: createHash('sha1').update(item.text ?? '').digest('hex'),
-      } },
-    }),
-  });
-  const childrenOf = (parentId) => [...items.values()].filter((i) => i.parent === parentId);
-  const error = (status, code, message) => jsonResponse(status, {
-    error: { code, message, innerError: { 'request-id': 'req-123' } },
-  });
-
-  const fetchFn = async (url, options = {}) => {
-    const method = options.method ?? 'GET';
-    calls.push({ url: String(url), method, headers: options.headers ?? {} });
-    const u = new URL(url);
-
-    if (u.hostname === 'upload.example') {
-      const session = sessions.get(u.pathname);
-      if (method === 'GET') return jsonResponse(200, { nextExpectedRanges: [`${session.received}-`] });
-      const range = /bytes (\d+)-(\d+)\/(\d+)/.exec(options.headers['Content-Range']);
-      const [start, end, total] = [Number(range[1]), Number(range[2]), Number(range[3])];
-      session.data = Buffer.concat([session.data ?? Buffer.alloc(0), Buffer.from(options.body)]);
-      session.received = end + 1;
-      if (end + 1 < total) return jsonResponse(202, { nextExpectedRanges: [`${end + 1}-`] });
-      let item = session.itemId ? items.get(session.itemId) : null;
-      if (!item) {
-        item = { id: `item-${++counter}`, name: session.name, parent: session.parentId };
-        items.set(item.id, item);
-      }
-      item.text = session.data.toString('utf8');
-      item.eTag = `etag-${++counter}`;
-      delete item.folder;
-      return jsonResponse(201, view(item));
-    }
-
-    const path = decodeURIComponent(u.pathname);
-    if (path.endsWith('/me/drive/special/approot')) return jsonResponse(200, view(root));
-
-    let match = /\/me\/drive\/items\/([^/]+)\/children$/.exec(path);
-    if (match && method === 'GET') {
-      return jsonResponse(200, { value: childrenOf(match[1]).map(view) });
-    }
-    if (match && method === 'POST') {
-      const body = JSON.parse(options.body);
-      if (childrenOf(match[1]).some((i) => i.name === body.name)) {
-        return error(409, 'nameAlreadyExists', 'Name already exists.');
-      }
-      const item = { id: `item-${++counter}`, name: body.name, eTag: `etag-${counter}`, folder: {}, parent: match[1] };
-      items.set(item.id, item);
-      return jsonResponse(201, view(item));
-    }
-
-    match = /\/me\/drive\/items\/([^/]+):\/(.+):\/content$/.exec(path);
-    if (match && method === 'PUT') {
-      // Documented simple-upload create guard for operation files.
-      if (u.searchParams.get('@microsoft.graph.conflictBehavior') !== 'fail') {
-        return error(400, 'invalidRequest', 'conflictBehavior=fail is required.');
-      }
-      if (childrenOf(match[1]).some((i) => i.name === match[2])) {
-        return error(409, 'nameAlreadyExists', 'Name already exists.');
-      }
-      const item = {
-        id: `item-${++counter}`, name: match[2], parent: match[1],
-        text: Buffer.from(options.body).toString('utf8'),
-      };
-      item.eTag = `etag-${++counter}`;
-      items.set(item.id, item);
-      return jsonResponse(201, view(item));
-    }
-
-    match = /\/me\/drive\/items\/([^/]+):\/(.+):\/createUploadSession$/.exec(path);
-    if (match && method === 'POST') {
-      const body = JSON.parse(options.body);
-      if (childrenOf(match[1]).some((i) => i.name === match[2])) {
-        return error(409, 'nameAlreadyExists', 'Name already exists.');
-      }
-      const id = `/session-${++counter}`;
-      sessions.set(id, { parentId: match[1], name: body.item.name, received: 0 });
-      return jsonResponse(200, { uploadUrl: `https://upload.example${id}` });
-    }
-
-    match = /\/me\/drive\/items\/([^/]+)\/createUploadSession$/.exec(path);
-    if (match && method === 'POST') {
-      const item = items.get(match[1]);
-      if (!item) return error(404, 'itemNotFound', 'Item not found.');
-      if (options.headers['If-Match'] !== item.eTag) {
-        return error(412, 'preconditionFailed', 'ETag does not match.');
-      }
-      const id = `/session-${++counter}`;
-      sessions.set(id, { itemId: item.id, received: 0 });
-      return jsonResponse(200, { uploadUrl: `https://upload.example${id}` });
-    }
-
-    match = /\/me\/drive\/items\/([^/]+)\/content$/.exec(path);
-    if (match && method === 'PUT') {
-      const item = items.get(match[1]);
-      if (!item) return error(404, 'itemNotFound', 'Item not found.');
-      if (options.headers['If-Match'] !== item.eTag) {
-        return error(412, 'preconditionFailed', 'ETag does not match.');
-      }
-      item.text = Buffer.from(options.body).toString('utf8');
-      item.eTag = `etag-${++counter}`;
-      return jsonResponse(200, view(item));
-    }
-    if (match && method === 'GET') {
-      const item = items.get(match[1]);
-      if (!item) return error(404, 'itemNotFound', 'Item not found.');
-      return {
-        ok: true, status: 200, statusText: '',
-        headers: { get: () => null },
-        json: async () => { throw new Error('not json'); },
-        text: async () => item.text ?? '',
-      };
-    }
-
-    match = /\/me\/drive\/items\/([^/]+)$/.exec(path);
-    if (match && method === 'GET') {
-      const item = items.get(match[1]);
-      return item ? jsonResponse(200, view(item)) : error(404, 'itemNotFound', 'Item not found.');
-    }
-    if (match && method === 'DELETE') {
-      const item = items.get(match[1]);
-      if (!item) return error(404, 'itemNotFound', 'Item not found.');
-      if (options.headers['If-Match'] !== item.eTag) {
-        return error(412, 'preconditionFailed', 'ETag does not match.');
-      }
-      items.delete(match[1]);
-      return { ok: true, status: 204, statusText: '', headers: { get: () => null },
-        json: async () => null, text: async () => '' };
-    }
-    return error(404, 'notFound', `No fake route for ${method} ${path}`);
-  };
-  return { fetchFn, calls, items, root };
-}
+// Shared documented-behaviour Graph simulator (also used by browser E2E).
+const fakeGraph = createGraphSimulator;
 
 function connectedStore(fake, storage = null) {
   const auth = { getAccessToken: async () => 'test-token' };
@@ -387,11 +236,11 @@ test('write is create-only, conditional, and read back', async () => {
     /outside organized PIXIE folders/);
   await assert.rejects(store.list('outside/'), /outside organized PIXIE folders/);
   const uploadCalls = fake.calls.filter((c) => c.url.includes('upload.example'));
-  assert.ok(uploadCalls.length > 0);
-  const putCalls = fake.calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/content'));
-  assert.equal(putCalls.length, 1, 'small existing-file edit uses one conditional PUT, no upload session');
-  assert.ok(putCalls[0].headers['If-Match']);
-  const putIndex = fake.calls.indexOf(putCalls[0]);
+  assert.equal(uploadCalls.length, 0, 'small create and edit both avoid upload sessions');
+  const putCalls = fake.calls.filter((c) => c.method === 'PUT' && c.url.includes('/content'));
+  assert.equal(putCalls.length, 3, 'create PUT, rejected duplicate create PUT, conditional edit PUT');
+  assert.ok(putCalls[2].headers['If-Match']);
+  const putIndex = fake.calls.indexOf(putCalls[2]);
   assert.equal(
     fake.calls.slice(putIndex + 1).filter((c) => c.method === 'GET' && c.url.endsWith('/content')).length,
     0, 'PUT response QuickXorHash verifies the write; no read-back request');
@@ -801,18 +650,18 @@ test('request audit: create, full-line, tag/date, delete, restore, deactivated b
   let uploadsBefore = directUploads(fake);
   const created = await session.syncAll();
   assert.deepEqual(ledgerReasons(created).sort(),
-    ['page-upload-session', 'pages-index', 'presence-resolve-index', 'presence-upload-session'],
+    ['page-write-put', 'pages-index', 'presence-resolve-index', 'presence-write-put'],
     'first sync also registers this device once, with no presence race');
-  assert.equal(directUploads(fake) - uploadsBefore, 2,
-    'first create direct uploads: presence card + create-only page');
+  assert.equal(directUploads(fake) - uploadsBefore, 0,
+    'first create: presence and page are small create-only PUTs');
 
   const warmPage = session.createLocalPage({ id: 'page-audit-warm', lines: ['warm'] });
   uploadsBefore = directUploads(fake);
   const warmCreated = await session.syncAll();
   assert.deepEqual(ledgerReasons(warmCreated).sort(),
-    ['device-active-stat', 'page-upload-session', 'pages-index']);
-  assert.equal(directUploads(fake) - uploadsBefore, 1,
-    'warm create-only page: 3 Graph ledger requests + 1 direct upload PUT');
+    ['device-active-stat', 'page-write-put', 'pages-index']);
+  assert.equal(directUploads(fake) - uploadsBefore, 0,
+    'warm create-only page: 3 Graph requests, no direct upload');
   assert.equal(warmPage.deleted, false);
 
   session.setLocal({ ...page, lines: ['a completely replaced full line, not one word'] });
@@ -983,10 +832,10 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   assert.deepEqual(
     phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
     [
-      'backups-index', 'devices-index', 'operation-content', 'operation-sequence-content',
-      'presence-card-content', 'presence-card-content', 'presence-write-put', 'trash-index',
+      'backups-index', 'devices-index', 'operation-content',
+      'presence-card-content', 'presence-write-put', 'trash-index',
     ],
-    'device refresh: 3 scoped indexes + contents in parallel, deferred presence ack lands here',
+    'device refresh: revision caches skip own card + sequence contents',
   );
 
   ledgerBefore = phoneStore.stats().graph.ledger.length;
@@ -998,16 +847,16 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   assert.equal(snapshot.verified, true, 'snapshot is read back from the cloud backups folder');
   assert.deepEqual(
     phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason),
-    ['snapshot-upload-session', 'snapshot-resolve-index', 'snapshot-content'],
-    'snapshot create = upload session + direct upload + scoped resolve-index/content readback',
+    ['snapshot-write-put', 'snapshot-content'],
+    'snapshot create = small create-only PUT + content readback from cached item id',
   );
-  assert.equal(directUploads(fake) - uploads, 1);
+  assert.equal(directUploads(fake) - uploads, 0);
 
   ledgerBefore = phoneStore.stats().graph.ledger.length;
   const blocked = await phone.lifecycle.cleanup();
   assert.equal(blocked.status, 'blocked');
-  assert.equal(phoneStore.stats().graph.ledger.length - ledgerBefore, 8,
-    'blocked cleanup reads cards/ops/snapshot only and deletes nothing');
+  assert.equal(phoneStore.stats().graph.ledger.length - ledgerBefore, 3,
+    'blocked cleanup reuses revision-cached cards/ops/snapshot: scoped indexes only');
 
   await phone.lifecycle.setDeviceActive('device-laptop', false);
   ledgerBefore = phoneStore.stats().graph.ledger.length;
@@ -1015,13 +864,11 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   assert.equal(cleaned.status, 'cleaned');
   assert.deepEqual(cleaned.removedPageIds, [page.id]);
   const cleanupLedger = phoneStore.stats().graph.ledger.slice(ledgerBefore);
-  assert.equal(cleanupLedger.length, 14);
+  assert.equal(cleanupLedger.length, 9);
   assert.deepEqual(cleanupLedger.map((entry) => entry.reason).sort(), [
-    'backups-index', 'devices-index', 'operation-content', 'operation-delete',
-    'operation-sequence-content', 'page-content', 'page-delete', 'pages-index',
-    'pages-index', 'presence-card-content', 'presence-card-content', 'snapshot-content',
-    'trash-index', 'trash-index',
-  ], 'parallel conditional deletes + one pages/trash batch absence verify');
+    'backups-index', 'devices-index', 'operation-delete', 'page-content',
+    'page-delete', 'pages-index', 'pages-index', 'trash-index', 'trash-index',
+  ], 'revision caches skip unchanged contents; parallel deletes + batch verify');
 });
 
 test('request audit: returning edit after permanent cleanup conflicts in 5, accepts in 2', async () => {
@@ -1145,18 +992,18 @@ test('tag definition ledger budgets: create, rename, assign, refresh, delete gua
   assert.deepEqual(ledgerReasons(warm), ['pages-index'],
     'warm no-change stays one request; tags/ is not listed');
 
-  // Inside the fresh active window a create is the upload
-  // session plus one direct upload PUT; outside it the fresh
+  // Inside the fresh active window a create is one small
+  // create-only PUT; outside it the fresh
   // device-active-stat returns (asserted on the second create).
   const directBefore = fake.calls.filter((call) => call.url.includes('upload.example')).length;
   const created = await laptop.tags.createTag({
     id: 'tag-work', name: 'Work', icon: 'briefcase', color: 'blue',
   });
   assert.equal(created.status, 'created');
-  assert.deepEqual(ledgerReasons(created), ['tag-upload-session']);
+  assert.deepEqual(ledgerReasons(created), ['tag-write-put']);
   assert.equal(
     fake.calls.filter((call) => call.url.includes('upload.example')).length,
-    directBefore + 1, 'create pays exactly one direct upload PUT',
+    directBefore, 'small tag create pays no direct upload',
   );
 
   const renamed = await laptop.tags.updateTag('tag-work', { name: 'Job' });
@@ -1184,7 +1031,7 @@ test('tag definition ledger budgets: create, rename, assign, refresh, delete gua
   try {
     const second = await laptop.tags.createTag({ id: 'tag-home', name: 'Home' });
     assert.deepEqual(ledgerReasons(second).sort(),
-      ['device-active-stat', 'tag-upload-session']);
+      ['device-active-stat', 'tag-write-put']);
   } finally {
     Date.now = realNow;
   }
@@ -1381,4 +1228,22 @@ test('stale sequence id falls back to resolve; stale revision rewarms without re
   assert.ok(ledgerReasons(restored).includes('operation-resolve-index'));
   assert.ok(ledgerReasons(restored).includes('trash-index'));
   assert.equal(restored.appended[0].seq, 4, 'stale revision never reuses a sequence');
+});
+
+test('graph ledger is bounded with monotonic sequence', async () => {
+  const graph = createGraphClient({
+    auth: { getAccessToken: async () => 'token' },
+    fetchFn: async () => jsonResponse(200, { id: 'ok' }),
+    sleep: async () => {},
+  });
+  for (let index = 0; index < 1005; index += 1) {
+    await graph.request('/me/drive/special/approot', { reason: 'pages-index' });
+  }
+  const stats = graph.stats();
+  assert.equal(stats.requests, 1005);
+  assert.equal(stats.ledger.length, 1000);
+  assert.equal(stats.ledgerSeq, 1005);
+  assert.equal(stats.ledgerDropped, 5);
+  assert.equal(stats.ledger[0].seq, 6);
+  assert.equal(stats.ledger.at(-1).seq, 1005);
 });

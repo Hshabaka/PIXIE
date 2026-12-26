@@ -173,7 +173,7 @@ test('conflict summary names every differing field, never blank versions', () =>
   assert.equal(removed.cloud, 'Permanently removed from OneDrive.');
   const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /summarizePageConflict\(page, conflict\.remote/);
-  assert.match(app, /pages: session\.listLocal\(\)/);
+  assert.match(app, /pages: localPages/);
   assert.doesNotMatch(app, /session\.listPages\(\)/,
     'session has no listPages; calling it threw into the Title-only fallback');
   assert.match(app, /Deleted: \$\{version\.deleted \? 'Yes' : 'No'\}/,
@@ -199,9 +199,14 @@ test('mirror copies reference to target only and propagates scoped deletions', a
   assert.equal(first.metrics.removed, 1);
   assert.ok(await target.read('pages/page-a.json'));
   assert.equal(await target.read('pages/stale.json'), null);
-  const second = await createMirror({ source, target, folders: ['pages'] }).run();
+  const second = await createMirror({ source, target, folders: ['pages'], state: first.state }).run();
   assert.equal(second.metrics.unchanged, 1);
+  assert.equal(second.metrics.skipped, 1);
+  assert.equal(second.metrics.fetched, 0, 'recorded revision pair skips both content reads');
   assert.equal(second.metrics.copied, 0);
+  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /mirrorInBackground\(\{ explicit: true \}\)/);
+  assert.match(app, /!explicit && !settings\.mirrorAfterSync/);
 });
 
 test('dropbox auth reports setup-required without inventing credentials', async () => {
@@ -280,11 +285,12 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.6\.9/);
+  const pkgForCache = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(worker.includes(`pixie-shell-v${pkgForCache.version}`));
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.9');
+  assert.equal(pkg.version, '0.6.13');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -300,7 +306,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(theme, /--pixie-page-max: 1180px/);
   assert.match(theme, /grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
   assert.match(theme, /@media \(max-width: 700px\)/);
-  assert.match(theme, /--pixie-settings-rail: 118px/);
+  assert.match(theme, /--pixie-settings-rail: 104px/);
   assert.match(theme, /@media \(min-width: 1000px\)/);
 });
 
@@ -559,12 +565,10 @@ test('small-edit syncAll request budget: index + active stat + one write, nothin
   const laptop = createSyncSession({ store: counted, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
   const page = laptop.createLocalPage({ id: 'page-small', title: 'Small', lines: ['one'] });
   await laptop.syncAll();
-  await laptop.flushHeartbeat();
   counts.listEntries.length = 0; counts.read.length = 0;
   counts.write.length = 0; counts.stat.length = 0;
   laptop.setLocal({ ...page, lines: ['two'] });
   const result = await laptop.syncAll();
-  await laptop.flushHeartbeat();
   assert.equal(result.pushed, 1);
   assert.equal(result.pushes[0].reviewReason, 'pull-index-reused');
   // Strict budget (Graph mapping: listEntries=1 children request,
@@ -605,7 +609,6 @@ test('deactivated device is blocked by the fresh active stat before upload', asy
   const laptop = createSyncSession({ store, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
   const page = laptop.createLocalPage({ id: 'page-deact', title: 'D', lines: ['one'] });
   await laptop.syncAll();
-  await laptop.flushHeartbeat();
   await createLifecycle({ store }).setDeviceActive('device-laptop', false);
   laptop.setLocal({ ...page, lines: ['two'] });
   await assert.rejects(laptop.syncAll(), /deactivated/);
@@ -839,7 +842,7 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
   // Laptop rail and mobile rail both keep tabs left, content right.
   assert.match(theme, /--pixie-settings-rail: 248px/);
-  assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 118px/);
+  assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 104px/);
   assert.match(theme, /\.settings-shell \{[\s\S]*?grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
   // Opening Settings rebuilds tabs if the rail is empty/mismatched,
   // even during sync/conflict; navigation stays enabled.
@@ -886,7 +889,7 @@ test('snapshot and cleanup report visibly in their own panel with ledger history
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
   ]);
   assert.match(index, /id="snapshot-status"/, 'OneDrive panel owns a visible snapshot/cleanup status line');
-  assert.match(app, /Snapshot not started|not started: a sync is already running/);
+  assert.match(app, /Snapshot queued|queued: it will run/);
   assert.match(app, /running…/, 'explicit running state');
   assert.match(app, /read back from OneDrive/, 'success names cloud readback and coverage');
   assert.match(app, /operation, writes, reads/, 'snapshot/cleanup record Recent history with counts');
@@ -894,4 +897,46 @@ test('snapshot and cleanup report visibly in their own panel with ledger history
   assert.match(app, /lifecycleAction\('Cleanup', 'cleanup'/);
   assert.doesNotMatch(app, /Snapshot created and hash-verified/,
     'no success text written only to the hidden Device panel');
+});
+
+test('dirty pushes run bounded-parallel, parents first, children held on parent conflict', async () => {
+  const store = createMemoryStore();
+  store.ensureLayout = async () => ({ folders: [] });
+  const session = createSyncSession({ store, deviceId: 'device-parallel', deviceName: () => 'Parallel' });
+  const parent = session.createLocalPage({ id: 'page-parent-parallel', lines: ['parent'] });
+  const child = session.createLocalPage({ id: 'page-child-parallel', parentId: parent.id, lines: ['child'] });
+  for (let index = 0; index < 6; index += 1) {
+    session.createLocalPage({ id: `page-parallel-${index}`, lines: [`line ${index}`] });
+  }
+  const originalWrite = store.write.bind(store);
+  let active = 0;
+  let maxActive = 0;
+  const started = [];
+  store.write = async (path, text, rev, options) => {
+    if (path.startsWith('pages/')) {
+      active += 1; maxActive = Math.max(maxActive, active); started.push(path);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active -= 1;
+    }
+    return originalWrite(path, text, rev, options);
+  };
+  const results = await session.pushDirty();
+  assert.equal(results.every((result) => result.status === 'synced'), true);
+  assert.ok(maxActive > 1 && maxActive <= 4, `bounded parallelism, saw ${maxActive}`);
+  assert.ok(started.indexOf(`pages/${parent.id}.json`) < started.indexOf(`pages/${child.id}.json`));
+
+  const conflictStore = createMemoryStore();
+  conflictStore.ensureLayout = async () => ({ folders: [] });
+  const writer = createSyncSession({ store: conflictStore, deviceId: 'device-writer', deviceName: () => 'Writer' });
+  const reader = createSyncSession({ store: conflictStore, deviceId: 'device-reader', deviceName: () => 'Reader' });
+  const base = writer.createLocalPage({ id: 'page-parent-conflict', lines: ['base'] });
+  await writer.pushPage(base);
+  await reader.pull();
+  await writer.pushPage({ ...base, lines: ['cloud'] });
+  reader.setLocal({ ...base, lines: ['local'] });
+  reader.createLocalPage({ id: 'page-child-held', parentId: base.id, lines: ['child'] });
+  const held = await reader.pushDirty();
+  assert.equal(held.find((result) => result.page?.id === base.id || result.local?.id === base.id).status, 'conflict');
+  assert.equal(held.find((result) => result.page?.id === 'page-child-held').status, 'held');
+  assert.equal(await conflictStore.read('pages/page-child-held.json'), null);
 });

@@ -4,6 +4,7 @@
    classes and never hardcode visual values. Full shape comes
    later; component boundaries are ready for it now. */
 :root {
+  color-scheme: dark;
   --pixie-bg: #0b1020;
   --pixie-surface: #141b33;
   --pixie-surface-raised: #1a2342;
@@ -11,7 +12,7 @@
   --pixie-muted: #a7b0d4;
   --pixie-accent: #6ee7ff;
   --pixie-on-accent: #06202b;
-  --pixie-border: #2a3560;
+  --pixie-border: #5563a8;
   --pixie-connected: #43d17c;
   --pixie-disconnected: #f0b35e;
   --pixie-radius: 14px;
@@ -54,7 +55,19 @@ body {
   margin: 0; min-height: 100vh; min-height: 100svh;
   background: var(--pixie-bg); color: var(--pixie-text);
   font-family: var(--pixie-font); font-size: var(--pixie-font-size-body);
-  line-height: var(--pixie-line-height); padding: var(--pixie-page-pad);
+  line-height: var(--pixie-line-height);
+  padding: max(var(--pixie-page-pad), env(safe-area-inset-top))
+    max(var(--pixie-page-pad), env(safe-area-inset-right))
+    max(var(--pixie-page-pad), env(safe-area-inset-bottom))
+    max(var(--pixie-page-pad), env(safe-area-inset-left));
+}
+::placeholder { color: var(--pixie-muted); opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  .connection-dot, .settings-tab[aria-selected="true"] { forced-color-adjust: none; }
+  button, input, select, .settings-tab { border: 1px solid ButtonText; }
 }
 main {
   width: min(var(--pixie-page-max), 100%); margin: 0 auto; background: var(--pixie-surface);
@@ -96,7 +109,17 @@ input, select {
   background: var(--pixie-bg); border: 1px solid var(--pixie-border);
   border-radius: var(--pixie-radius); padding: 11px 13px; min-height: var(--pixie-touch-target);
 }
-input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; margin: 0 8px 0 0; }
+input[type="checkbox"] {
+  display: inline-block; width: 20px; height: 20px; min-height: auto;
+  margin: 0 8px 0 0; accent-color: var(--pixie-accent); flex: none;
+}
+label:has(> input[type="checkbox"]) {
+  display: flex; align-items: center; min-height: var(--pixie-touch-target);
+}
+label:has(> input[type="checkbox"]:focus-visible) {
+  outline: 2px solid var(--pixie-accent); outline-offset: 2px; border-radius: var(--pixie-radius);
+}
+input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 
 /* Clear Home: test inputs and one notification line only. */
 .home-view { width: min(var(--pixie-home-max), 100%); margin: 28px auto 0; }
@@ -104,7 +127,7 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 .test-inputs label { margin-bottom: 0; }
 .relation-inputs { display: grid; grid-template-columns: minmax(140px,.7fr) minmax(200px,1.3fr) minmax(110px,.5fr); gap: 18px; }
 .relation-inputs label { margin-bottom: 0; }
-.notification { min-height: 1.55em; }
+.notification { min-height: 1.55em; overflow-wrap: anywhere; }
 #conflict-panel { border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius); padding: 16px; }
 
 /* User icon and connection menu, anchored top-right. */
@@ -126,6 +149,7 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 .user-menu {
   position: absolute; z-index: var(--pixie-z-menu); top: calc(100% + 10px); right: 0;
   width: min(340px, calc(100vw - 32px)); padding: 18px;
+  max-height: calc(100svh - 96px); overflow: auto; overflow-wrap: anywhere;
   background: var(--pixie-surface-raised); border: 1px solid var(--pixie-border);
   border-radius: var(--pixie-radius); box-shadow: var(--pixie-shadow-menu);
 }
@@ -146,6 +170,7 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 }
 .settings-tabs {
   display: grid; gap: 8px; position: sticky; top: 20px;
+  max-height: calc(100svh - 40px); overflow: auto;
   padding-inline-end: var(--pixie-settings-gap);
   border-inline-end: 1px solid var(--pixie-border);
 }
@@ -156,11 +181,14 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 .settings-tab[aria-selected="true"] {
   border-color: var(--pixie-accent); background: var(--pixie-surface-raised);
 }
+.settings-tab strong, .settings-tab span { overflow-wrap: anywhere; }
 .settings-tab span { color: var(--pixie-muted); font-size: .92em; }
 .settings-content { min-width: 0; }
 .settings-panel { max-width: 760px; }
 .settings-panel[hidden] { display: none; }
-#status, #devices-status, #dropbox-status, #diagnostics, #account-status {
+#status, #devices-status, #dropbox-status, #diagnostics, #account-status,
+#connection-status, #snapshot-status, #sync-pill, #conflict-panel p,
+.tag-held-item p, .connection-line {
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 #sync-history { margin: 8px 0 0; padding-left: 22px; }
@@ -171,10 +199,10 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 @media (max-width: 700px) {
   :root {
     --pixie-page-pad: 12px;
-    --pixie-settings-rail: 118px;
+    --pixie-settings-rail: 104px;
     --pixie-settings-gap: 14px;
   }
-  main { padding: 18px 16px 24px; }
+  main { padding: 18px 12px 24px; }
   header { gap: 8px; }
   h1 { font-size: var(--pixie-font-size-title-mobile); }
   #sync-pill { order: 3; width: 100%; }
@@ -208,7 +236,7 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 }
 .tag-assign legend { color: var(--pixie-muted); padding: 0 var(--pixie-space-1); }
 .tag-assign-list { display: flex; flex-wrap: wrap; gap: var(--pixie-space-2) var(--pixie-space-4); }
-.tag-assign-list label { margin: 0; display: inline-flex; align-items: center; min-height: var(--pixie-touch-target); }
+.tag-assign-list label { margin: 0; display: inline-flex; align-items: center; min-height: var(--pixie-touch-target); min-width: var(--pixie-touch-target); overflow-wrap: anywhere; }
 .tag-note { margin: var(--pixie-space-2) 0 0; }
 .tag-held { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
 .tag-held[hidden] { display: none; }

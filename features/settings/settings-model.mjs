@@ -2,7 +2,9 @@
 // One persisted model is the source of truth for device identity,
 // sync behaviour, and mirror behaviour. Connection state is derived
 // from the providers at render time; secrets never enter settings.
-export const SETTINGS_SCHEMA = 2;
+import { SETTINGS_SCHEMA } from '../../core/schema-registry.mjs';
+
+export { SETTINGS_SCHEMA };
 export const DEFAULT_SETTINGS = Object.freeze({
   schema: SETTINGS_SCHEMA,
   deviceName: '',

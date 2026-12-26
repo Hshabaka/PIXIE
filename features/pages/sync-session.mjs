@@ -32,6 +32,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let deferredWatermarkCheck = false; // clean fetched Pull owes one later check
   let locallyAuthoredUnknownTagIds = new Set();
   let presenceEnsurePromise = null; // one first-registration, never a race
+  let activeCheckPromise = null; // parallel pushes share one fresh stat
+  let finishQueue = Promise.resolve(); // operation-record appends never race
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -47,7 +49,11 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       childrenRequests: stats.childrenRequests ?? null,
       contentReads: stats.contentReads ?? null,
       writes: stats.writes ?? null,
-      ledger: stats.graph?.ledger ?? [],
+      ledger: (stats.graph?.ledger ?? []).map((entry, index) => ({
+        ...entry, seq: entry.seq ?? index + 1,
+      })),
+      ledgerSeq: stats.graph?.ledgerSeq ?? stats.graph?.ledger?.length ?? 0,
+      ledgerDropped: stats.graph?.ledgerDropped ?? 0,
     };
   }
   function requestDelta(before) {
@@ -60,7 +66,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       ]));
     // Actual per-request ledger for this operation: reason,
     // method, status, duration. No budget text substitutes for it.
-    delta.ledger = after.ledger.slice(before.ledger?.length ?? 0);
+    delta.ledger = after.ledger.filter((entry) => entry.seq > (before.ledgerSeq ?? 0));
+    delta.ledgerTruncated = (after.ledgerDropped ?? 0) > (before.ledgerDropped ?? 0)
+      && delta.ledger.length < (delta.graphRequests ?? 0);
     return delta;
   }
   function attachFailure(error, started, requestsBefore, operation) {
@@ -77,9 +85,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         durationMs: Math.round(performance.now() - started),
         requests,
         failedRequest: failed,
-        dirty: engine.listLocal()
-          .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
-          .map((page) => page.id),
+        dirty: engine.dirtyIds(PROOF_PAGE_ID),
         held: [...heldIds],
         conflicts: [...conflicts.keys()],
         pendingOps: pendingOps.map((op) => ({ ...op })),
@@ -106,9 +112,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   }
 
   function dirtyPageIds() {
-    return engine.listLocal()
-      .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
-      .map((page) => page.id);
+    return engine.dirtyIds(PROOF_PAGE_ID);
   }
   function cleanForAcknowledgement(held = heldIds) {
     return !pendingOps.length && !held.length && !conflicts.size
@@ -226,13 +230,23 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // once. The result covers one sync window (see ACTIVE_WINDOW_MS).
   async function requireActive(action, { force = false } = {}) {
     if (!force && Date.now() - activeCheckedAt < ACTIVE_WINDOW_MS && presenceKnown && ownActive) return;
-    let card = presenceKnown ? await readOwnPresence() : await ensureOwnPresence();
-    if (!card) card = await syncPresence({ lastSyncAt: new Date().toISOString(), knownExisting: null });
-    if (!card.active) {
-      activeCheckedAt = 0;
-      throw new Error(`This device is deactivated, so ${action} is blocked. Review with Pull, then explicitly reactivate this device before uploading. Your local edits are preserved.`);
+    if (!activeCheckPromise) {
+      activeCheckPromise = (async () => {
+        let card = presenceKnown ? await readOwnPresence() : await ensureOwnPresence();
+        if (!card) card = await syncPresence({ lastSyncAt: new Date().toISOString(), knownExisting: null });
+        if (!card.active) {
+          activeCheckedAt = 0;
+          throw new Error(`This device is deactivated, so ${action} is blocked. Review with Pull, then explicitly reactivate this device before uploading. Your local edits are preserved.`);
+        }
+        activeCheckedAt = Date.now();
+      })().finally(() => { activeCheckPromise = null; });
     }
-    activeCheckedAt = Date.now();
+    return activeCheckPromise;
+  }
+  function queueFinish(action) {
+    const run = finishQueue.then(action, action);
+    finishQueue = run.then(() => {}, () => {});
+    return run;
   }
   function transitionType(remote, finalPage, hadBaseBefore) {
     if (finalPage.deleted && remote && !remote.page.deleted) return 'delete';
@@ -436,7 +450,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     let watermarkCheck = {
       deferred: deferredBefore, checked: false, watermark: null, advanced: false,
     };
-    if (clean && (lifecycleNeeded || (deferredBefore && !result.pulled?.length))) {
+    if (clean && (lifecycleNeeded || deferredBefore)) {
       phase = performance.now();
       try {
         const beforeAppliedOp = appliedOp;
@@ -632,9 +646,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
     const finalPage = result.page ?? page;
     phase = performance.now();
-    const { appended, warning, pendingOperation } = await finish(
+    const { appended, warning, pendingOperation } = await queueFinish(() => finish(
       result.remoteBefore ?? null, finalPage, hadBaseBefore, { allocationOutcome },
-    );
+    ));
     timings.finishMs = Math.round(performance.now() - phase);
     return {
       ...result,
@@ -661,21 +675,68 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       seen.add(page.id);
       return 1 + depth(localById.get(page.parentId), seen);
     };
-    // Parents upload before children in the same sync, so a new
-    // child never points at a parent that is still only local.
-    const dirty = engine.listLocal()
-      .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
+    const dirty = engine.dirtyPages(PROOF_PAGE_ID)
       .sort((a, b) => depth(a) - depth(b) || a.order - b.order || a.id.localeCompare(b.id));
-    const results = [];
+    const pending = new Map();
     for (const page of dirty) {
       // Created and deleted before ever syncing: nothing exists in
       // the cloud to delete, so no marker or operation is uploaded.
       if (page.deleted && !engine.basePage(page.id) && !engine.isAbsent(page.id)) {
         engine.markAbsent(page);
         heldIds.delete(page.id);
-        continue;
+      } else pending.set(page.id, page);
+    }
+    const resultsById = new Map();
+    const errors = [];
+    const succeeded = (result) => ['synced', 'merged', 'already-deleted'].includes(result?.status);
+    // Independent dirty pages upload with bounded parallelism.
+    // A dirty parent always completes before its child starts; if
+    // the parent conflicts/fails, the child is held locally rather
+    // than uploaded pointing at a parent the cloud does not have.
+    // Result order remains the deterministic parent-first order.
+    while (pending.size) {
+      let progressed = false;
+      for (const page of [...pending.values()]) {
+        if (!page.parentId || !resultsById.has(page.parentId)) continue;
+        if (!succeeded(resultsById.get(page.parentId))) {
+          resultsById.set(page.id, {
+            status: 'held', reason: 'parent-not-synced', page,
+            conflicts: [{ line: -1, reason: 'parent-not-synced', parentId: page.parentId }],
+          });
+          heldIds.add(page.id);
+          pending.delete(page.id);
+          progressed = true;
+        }
       }
-      results.push(await pushPage(page));
+      const ready = [...pending.values()]
+        .filter((page) => !page.parentId || !pending.has(page.parentId));
+      if (!ready.length) {
+        if (progressed) continue;
+        // Parent cycle: let the relation guard judge one page
+        // explicitly instead of spinning or uploading the cycle.
+        ready.push(pending.values().next().value);
+      }
+      let cursor = 0;
+      async function worker() {
+        while (cursor < ready.length) {
+          const page = ready[cursor++];
+          pending.delete(page.id);
+          try {
+            resultsById.set(page.id, await pushPage(page));
+          } catch (error) {
+            errors.push(error);
+            resultsById.set(page.id, { status: 'failed', page, error });
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(4, ready.length) }, worker));
+    }
+    const results = dirty
+      .filter((page) => resultsById.has(page.id))
+      .map((page) => resultsById.get(page.id));
+    if (errors.length) {
+      errors[0].pushResults = results;
+      throw errors[0];
     }
     return results;
   }
@@ -691,8 +752,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // serial phases. No dirty page = no active check at all, so
     // warm no-change sync stays exactly one scoped index request.
     rememberLocallyAuthoredUnknownTags();
-    const dirtyBefore = engine.listLocal()
-      .some((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page));
+    const deferredBeforeSync = deferredWatermarkCheck;
+    const dirtyBefore = engine.dirtyIds(PROOF_PAGE_ID).length > 0;
     const activeStarted = performance.now();
     let activeMs = 0;
     const activePromise = dirtyBefore
@@ -744,6 +805,24 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs - tagRefreshMs);
     const pushStarted = performance.now();
     const pushes = await pushDirty();
+    // A deferred watermark debt must not starve behind a stream of
+    // fetched/dirty syncs: once this sync's pushes leave the device
+    // clean, acknowledge it in this same sync. Ordinary first
+    // remote-edit Pull still sets the debt without paying lifecycle
+    // reads; only the bounded follow-up pays them.
+    let postPushWatermark = null;
+    if (deferredBeforeSync && deferredWatermarkCheck && cleanForAcknowledgement()
+        && !pushes.some((result) => ['conflict', 'held', 'pending-operation'].includes(result.status))) {
+      try {
+        const beforeAppliedOp = appliedOp;
+        const watermark = await lifecycle.readOperationWatermark();
+        await syncPresence({ knownWatermark: watermark, knownExisting: ownCard ?? undefined });
+        deferredWatermarkCheck = false;
+        postPushWatermark = { checked: true, watermark, advanced: appliedOp > beforeAppliedOp };
+      } catch (error) {
+        postPushWatermark = { checked: false, failed: true, warning: error.message };
+      }
+    }
     const pushMs = Math.round(performance.now() - pushStarted);
     const otherMs = Math.max(0, Math.round(performance.now() - started) - phase1Ms - pushMs);
     const totalMs = phase1Ms + pushMs + otherMs;
@@ -775,6 +854,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       tagRefreshWarning,
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
+      postPushWatermark,
+      deferredWatermarkCheck,
     };
   }
 
@@ -818,12 +899,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
     conflicts.delete(page.id);
     heldIds.delete(page.id);
-    const { appended, warning, pendingOperation } = await finish(remoteBefore, page, hadBaseBefore, {
+    const { appended, warning, pendingOperation } = await queueFinish(() => finish(remoteBefore, page, hadBaseBefore, {
       allocationOutcome,
       acknowledgeWatermark: conflict.conflicts?.some(
         (item) => item.reason === 'delete-vs-edit',
       ) || conflict.reason === 'remote-deleted',
-    });
+    }));
     if (result.rev) {
       if (!pullIndex) pullIndex = new Map();
       pullIndex.set(page.id, result.rev);
@@ -922,6 +1003,20 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       throw attachFailure(error, started, requestsBefore, 'snapshot');
     }
   }
+  async function previewSnapshotRetention(options = {}) {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    try {
+      const result = await lifecycle.previewSnapshotRetention(options);
+      return {
+        ...result,
+        durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore),
+      };
+    } catch (error) {
+      throw attachFailure(error, started, requestsBefore, 'snapshot-retention-preview');
+    }
+  }
   async function cleanup() {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
@@ -947,8 +1042,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     resolvePage,
     refreshDevices,
     createSnapshot,
+    previewSnapshotRetention,
     cleanup,
-    flushHeartbeat: () => Promise.resolve(), // ordinary edits write no heartbeat
     createLocalPage: ({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) => {
       const page = createPage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat });
       engine.setLocal(page);
@@ -968,9 +1063,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     reviewState: () => ({
       conflicts: [...conflicts.keys()],
       held: [...heldIds],
-      dirty: engine.listLocal()
-        .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
-        .map((page) => page.id),
+      dirty: engine.dirtyIds(PROOF_PAGE_ID),
       relationIssues: relationIssues(),
       pendingOps: pendingOps.map((op) => ({ ...op })),
       deferredWatermarkCheck,

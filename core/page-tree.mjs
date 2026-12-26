@@ -18,26 +18,34 @@ export function analyzePageTree(pagesInput) {
   const cycleMembers = new Set();
   const state = new Map(); // id -> visiting | done
 
-  function visit(id, trail) {
-    if (state.get(id) === 'done') return;
-    if (state.get(id) === 'visiting') {
-      const cycle = trail.slice(trail.indexOf(id));
-      for (const member of cycle) cycleMembers.add(member);
-      if (cycle.length) {
-        issues.push({ type: 'parent-cycle', pageIds: [...cycle].sort() });
+  // Iterative parent-chain walk: a deep chain (thousands of
+  // nested pages) must not depend on call-stack depth, and the
+  // path is built once per walk instead of copied per level.
+  function visit(startId) {
+    if (state.get(startId) === 'done') return;
+    const path = [];
+    const inPath = new Map(); // id -> index in path
+    let current = startId;
+    while (true) {
+      if (state.get(current) === 'done') break;
+      if (inPath.has(current)) {
+        const cycle = path.slice(inPath.get(current));
+        for (const member of cycle) cycleMembers.add(member);
+        if (cycle.length) {
+          issues.push({ type: 'parent-cycle', pageIds: [...cycle].sort() });
+        }
+        break;
       }
-      return;
+      const page = pages.get(current);
+      if (!page || page.deleted || !page.parentId) break;
+      inPath.set(current, path.length);
+      path.push(current);
+      const parent = pages.get(page.parentId);
+      if (!parent || parent.deleted) break;
+      current = page.parentId;
     }
-    const page = pages.get(id);
-    if (!page || page.deleted || !page.parentId) {
-      state.set(id, 'done');
-      return;
-    }
-    state.set(id, 'visiting');
-    if (pages.has(page.parentId) && !pages.get(page.parentId).deleted) {
-      visit(page.parentId, [...trail, id]);
-    }
-    state.set(id, 'done');
+    for (const id of path) state.set(id, 'done');
+    state.set(startId, 'done');
   }
 
   for (const page of pages.values()) {
@@ -49,7 +57,7 @@ export function analyzePageTree(pagesInput) {
       issues.push({ type: 'deleted-parent', pageId: page.id, parentId: page.parentId });
     }
   }
-  for (const id of pages.keys()) visit(id, []);
+  for (const id of pages.keys()) visit(id);
 
   const uniqueIssues = [];
   const seen = new Set();
@@ -76,11 +84,6 @@ export function analyzePageTree(pagesInput) {
   return { pages, issues: uniqueIssues, cycleMembers, effectiveParentId };
 }
 
-export function relationIssuesFor(pages, pageId) {
-  return analyzePageTree(pages).issues.filter((issue) =>
-    issue.pageId === pageId || issue.pageIds?.includes(pageId));
-}
-
 export function sortedSiblings(pagesInput, parentId = null) {
   const tree = analyzePageTree(pagesInput);
   return [...tree.pages.values()]
@@ -92,23 +95,25 @@ export function childrenOf(pages, parentId) {
   return sortedSiblings(pages, parentId);
 }
 
-export function orderBetween(before = null, after = null) {
-  if (before === null && after === null) return 0;
-  if (before === null) return after - 1;
-  if (after === null) return before + 1;
-  return before + ((after - before) / 2);
-}
-
 export function descendantIds(pagesInput, pageId) {
   const pages = byId(pagesInput);
+  // One adjacency pass, then BFS by index pointer: scanning every
+  // page per descendant (and shift() per queue step) made a deep
+  // 5000-page chain quadratic.
+  const children = new Map();
+  for (const page of pages.values()) {
+    if (page.deleted || !page.parentId) continue;
+    const siblings = children.get(page.parentId) ?? [];
+    siblings.push(page.id);
+    children.set(page.parentId, siblings);
+  }
   const result = new Set();
   const queue = [pageId];
-  while (queue.length) {
-    const current = queue.shift();
-    for (const page of pages.values()) {
-      if (!page.deleted && page.parentId === current && !result.has(page.id)) {
-        result.add(page.id);
-        queue.push(page.id);
+  for (let head = 0; head < queue.length; head += 1) {
+    for (const childId of children.get(queue[head]) ?? []) {
+      if (!result.has(childId)) {
+        result.add(childId);
+        queue.push(childId);
       }
     }
   }

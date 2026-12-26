@@ -64,7 +64,7 @@ export function summarizeLedger(entries = []) {
   const list = Array.isArray(entries) ? entries : [];
   if (!list.length) return '0 req';
   const parts = list.map((entry) =>
-    `${String(entry?.reason ?? 'request')} ${String(entry?.method ?? '')} ` +
+    `${safeToken(entry?.reason) ?? 'request'} ${/^[A-Z]+$/.test(entry?.method ?? '') ? entry.method : ''} ` +
     `${count(entry?.durationMs)}ms/${count(entry?.status)}` +
     `${count(entry?.attempt) > 1 ? ` attempt ${count(entry.attempt)}` : ''}`.trimEnd());
   return `${list.length} req: ${parts.join(', ')}`;

@@ -11,13 +11,23 @@ export class DropboxError extends Error {
   constructor(code, message, status = null) { super(message); this.code = code; this.status = status; }
 }
 
+const DROPBOX_FOLDERS = ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'];
 function dropboxPath(path) {
-  if (typeof path !== 'string' || !path || path.startsWith('/') || path.includes('\\')) {
-    throw new DropboxError('bad-path', `Invalid PIXIE path: ${path}`);
+  // Same organized-folder allowlist as OneDrive: even if the
+  // registered Dropbox app were ever full-access instead of
+  // App-folder, the mirror can only address known PIXIE folders.
+  if (typeof path !== 'string' || !path || path.startsWith('/')
+    || path.includes('\\') || /[\u0000-\u001f\u007f]/.test(path)) {
+    throw new DropboxError('bad-path', 'Invalid PIXIE path.');
   }
   const segments = path.split('/');
+  if (!DROPBOX_FOLDERS.includes(segments[0])) {
+    throw new DropboxError('bad-path', 'Invalid PIXIE path.');
+  }
   for (const segment of segments) {
-    if (!segment || segment === '.' || segment === '..') throw new DropboxError('bad-path', `Invalid PIXIE path: ${path}`);
+    if (!segment || segment === '.' || segment === '..') {
+      throw new DropboxError('bad-path', 'Invalid PIXIE path.');
+    }
   }
   return `/${path}`;
 }
@@ -37,7 +47,7 @@ export function createDropboxStore({
     const token = await auth.getAccessToken();
     const response = await fetchFn(url, {
       ...options,
-      headers: { Authorization: `Bearer ${token}`, ...(options.headers ?? {}) },
+      headers: { ...(options.headers ?? {}), Authorization: `Bearer ${token}` },
     });
     if (response.status === 401 && retry) {
       await auth.getAccessToken(true);
@@ -84,7 +94,10 @@ export function createDropboxStore({
     while (page) {
       for (const entry of page.entries ?? []) {
         if (entry['.tag'] !== 'file') continue;
-        entries.push({ path: `${clean}/${entry.name}`, rev: entry.rev ?? null, id: entry.id ?? null });
+        entries.push({
+          path: `${clean}/${entry.name}`, rev: entry.rev ?? null, id: entry.id ?? null,
+          ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
+        });
       }
       if (!page.has_more) break;
       page = await rpc('files/list_folder/continue', { cursor: page.cursor });
@@ -110,6 +123,17 @@ export function createDropboxStore({
       throw new DropboxError('read-unstable', `${path} changed while it was being read. Try again.`);
     }
     return { text, rev: meta.rev, id: meta.id ?? null };
+  }
+  async function stat(path) {
+    const meta = await metadata(path);
+    return meta ? { rev: meta.rev ?? null, id: meta.id ?? null } : null;
+  }
+  async function readContent(path, { knownRev = null } = {}) {
+    // Dropbox has no content-by-revision endpoint; download and
+    // prove the revision still equals the caller's fresh revision.
+    const entry = await read(path);
+    if (entry && knownRev && entry.rev !== knownRev) throw new RevMismatch(path);
+    return entry;
   }
   async function write(path, text, expectedRev, _options = {}) {
     const existing = await metadata(path);
@@ -152,5 +176,5 @@ export function createDropboxStore({
     if (after) throw new DropboxError('delete-unverified', `${path} still exists in Dropbox after delete.`);
     return { removed: true, verified: true };
   }
-  return { ensureLayout, read, write, list, listEntries, remove, stats: () => ({ ...stats }) };
+  return { ensureLayout, read, readContent, stat, write, list, listEntries, remove, stats: () => ({ ...stats }) };
 }

@@ -6,7 +6,9 @@
 // writes a tombstone (deleted: true) in the same file instead of
 // removing it: a concurrent assignment on another device then
 // meets a visible held state, never a silent orphan or cascade.
-export const TAG_SCHEMA = 1;
+import { TAG_SCHEMA, RECORD_SCHEMAS, isStableId } from './schema-registry.mjs';
+
+export { TAG_SCHEMA };
 
 function tagError(code, message) {
   const error = new Error(message);
@@ -27,7 +29,7 @@ function normalizeToken(value, label, { required = false, max = 80 } = {}) {
 
 export function normalizeTag(tag) {
   const id = normalizeToken(tag?.id, 'id', { required: true, max: 128 });
-  if (/[/\\]/.test(id)) throw tagError('malformed-tag', 'malformed tag id');
+  if (!isStableId(id)) throw tagError('malformed-tag', 'malformed tag id');
   return {
     schema: TAG_SCHEMA,
     id,
@@ -55,13 +57,16 @@ export function parseTag(text) {
   try { raw = JSON.parse(text); } catch {
     throw tagError('malformed-tag', 'malformed tag record');
   }
-  if (raw?.schema !== TAG_SCHEMA) {
+  if (!RECORD_SCHEMAS.tag.readable.includes(raw?.schema)) {
     throw tagError('unsupported-tag-schema', `unsupported tag schema: ${raw?.schema}`);
   }
   return normalizeTag(raw);
 }
 
-export function tagPath(id) { return `tags/${id}.json`; }
+export function tagPath(id) {
+  if (!isStableId(id)) throw tagError('malformed-tag', 'malformed tag id');
+  return `tags/${id}.json`;
+}
 
 // Three-way definition merge. Independent field edits merge;
 // divergent edits to the same field, and delete versus a field

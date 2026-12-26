@@ -70,15 +70,30 @@ export function createMicrosoftAuth({
   const saveTokens = (tokens) => storage.setItem(TOKEN_KEY, JSON.stringify(tokens));
   const clearTokens = () => storage.removeItem(TOKEN_KEY);
 
+  // Benign previously-granted extras (User.Read) are tolerated so
+  // sign-in does not break, but a token carrying broad file/mail
+  // access must never be stored: it would widen the blast radius
+  // of any token leak far beyond the PIXIE app folder.
+  const DANGEROUS_SCOPES = /^(Files\.(Read|ReadWrite)\.All|Files\.(Read|ReadWrite)$|Mail\.|Sites\.|User\.ReadWrite|Directory\.)/;
   function assertRequiredScope(scopeText) {
     if (!scopeText) return; // Microsoft may omit scope; Graph enforces access.
     const granted = new Set(scopeText.split(/\s+/).map((s) => s.split('/').pop()));
+    const dangerous = [...granted].find((scope) => DANGEROUS_SCOPES.test(scope));
+    if (dangerous) {
+      throw new AuthError('excess-scope',
+        `Sign-in granted broader access than PIXIE allows (${dangerous}). Revoke PIXIE consent and sign in again.`);
+    }
     if (!granted.has(config.requiredScope)) {
-      throw new AuthError('missing-scope', `Sign-in did not grant ${config.requiredScope}. Granted: ${scopeText}`);
+      throw new AuthError('missing-scope', `Sign-in did not grant ${config.requiredScope}.`);
     }
   }
 
+  const SIGNED_OUT_KEY = 'pixie.microsoft.signed-out.v1';
+  const readTombstone = () => {
+    try { return storage.getItem(SIGNED_OUT_KEY); } catch { return null; }
+  };
   async function tokenRequest(body, generation = sessionGeneration) {
+    const tombstoneAtStart = readTombstone();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), tokenTimeoutMs);
     let response;
@@ -112,10 +127,15 @@ export function createMicrosoftAuth({
       expiresAt: now() + Number(payload.expires_in ?? 3600) * 1000,
       scope: payload.scope ?? previous?.scope ?? '',
     };
-    if (generation !== sessionGeneration) {
+    // Same-tab generation plus a persisted tombstone: a refresh
+    // in another tab completing after sign-out must not resurrect
+    // the session. A fresh sign-in clears the tombstone on save,
+    // which itself invalidates any older in-flight renewal.
+    if (generation !== sessionGeneration || readTombstone() !== tombstoneAtStart) {
       throw new AuthError('sign-in-required', 'Signed out on this device.');
     }
     saveTokens(tokens);
+    try { storage.removeItem(SIGNED_OUT_KEY); } catch { /* ignore */ }
     return tokens;
   }
 
@@ -141,19 +161,27 @@ export function createMicrosoftAuth({
 
   async function handleRedirect(inputUrl) {
     const url = new URL(inputUrl);
-    const error = url.searchParams.get('error');
-    if (error) {
-      pendingStorage.removeItem(PENDING_KEY);
-      const detail = String(url.searchParams.get('error_description') ?? error).slice(0, 300);
-      throw new AuthError(error, detail);
-    }
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     let pending = null;
     try { pending = JSON.parse(pendingStorage.getItem(PENDING_KEY) ?? 'null'); } catch { pending = null; }
-    if (!code) throw new AuthError('missing-code', 'Microsoft returned without an authorization code. Start sign-in again.');
-    if (!pending || pending.state !== state) {
+    // State is validated before anything else acts: a crafted
+    // error link must not burn a legitimate in-flight sign-in,
+    // and URL error text is never echoed. Every terminal outcome
+    // burns the pending attempt; stale attempts expire.
+    if (!pending || pending.state !== state
+      || !Number.isFinite(pending.createdAt) || now() - pending.createdAt > 600_000) {
+      pendingStorage.removeItem(PENDING_KEY);
       throw new AuthError('state-mismatch', 'Sign-in state did not match. Start sign-in again from PIXIE.');
+    }
+    const error = url.searchParams.get('error');
+    if (error) {
+      pendingStorage.removeItem(PENDING_KEY);
+      throw new AuthError('provider-error', 'Microsoft sign-in did not complete. Start sign-in again from PIXIE.');
+    }
+    if (!code) {
+      pendingStorage.removeItem(PENDING_KEY);
+      throw new AuthError('missing-code', 'Microsoft returned without an authorization code. Start sign-in again.');
     }
     // Codes are single-use and short-lived: burn the attempt before
     // exchanging so a failed exchange is never resubmitted.
@@ -252,6 +280,7 @@ export function createMicrosoftAuth({
     signOut: () => {
       sessionGeneration += 1;
       clearTokens();
+      try { storage.setItem(SIGNED_OUT_KEY, String(now())); } catch { /* ignore */ }
       pendingStorage.removeItem(PENDING_KEY);
     },
   };

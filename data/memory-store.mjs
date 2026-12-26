@@ -12,6 +12,9 @@ export function createMemoryStore() {
   const files = new Map();
   let counter = 0;
   return {
+    async ensureLayout() {
+      return { folders: ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'], cached: true };
+    },
     async read(path) {
       const entry = files.get(path);
       return entry ? { text: entry.text, rev: entry.rev, id: `memory:${path}` } : null;
@@ -38,14 +41,18 @@ export function createMemoryStore() {
       return [...files.entries()]
         .filter(([path]) => path.startsWith(prefix))
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([path, entry]) => ({ path, rev: entry.rev, id: `memory:${path}` }));
+        .map(([path, entry]) => ({
+          path, rev: entry.rev, id: `memory:${path}`,
+          size: new TextEncoder().encode(entry.text).length,
+        }));
     },
-    async remove(path, expectedRev) {
+    async remove(path, expectedRev, { verify = true } = {}) {
       const entry = files.get(path);
       if (!entry || entry.rev !== expectedRev) throw new RevMismatch(path);
       files.delete(path);
-      return { removed: true };
+      return { removed: true, verified: Boolean(verify) };
     },
+    stats() { return { files: files.size }; },
     paths() { return [...files.keys()].sort(); },
   };
 }

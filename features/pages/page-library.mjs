@@ -10,12 +10,6 @@ export function pageTitle(page) {
   const first = (page?.lines ?? []).find((line) => String(line).trim());
   return first ? String(first).trim().slice(0, 80) : 'Untitled page';
 }
-export function pagePreview(page) {
-  const lines = (page?.lines ?? []).map((line) => String(line).trim()).filter(Boolean);
-  const title = pageTitle(page);
-  const rest = lines[0] === title ? lines.slice(1) : lines;
-  return rest.join(' ').slice(0, 140);
-}
 export function visiblePages(pages, { filter = 'active', query = '' } = {}) {
   const needle = query.trim().toLowerCase();
   return pages
@@ -28,4 +22,17 @@ export function visiblePages(pages, { filter = 'active', query = '' } = {}) {
 }
 export function newPageId(cryptoObj = globalThis.crypto) {
   return `page-${cryptoObj.randomUUID()}`;
+}
+// One sort + one partition for render: active pages first, then
+// deleted, each title-ordered. Calling visiblePages twice sorted
+// the whole library twice on every render.
+export function partitionVisiblePages(pages) {
+  const sorted = [...pages]
+    .filter((page) => page.id !== PROOF_PAGE_ID)
+    .sort((a, b) => pageTitle(a).localeCompare(pageTitle(b)) || a.id.localeCompare(b.id));
+  return {
+    active: sorted.filter((page) => !page.deleted),
+    deleted: sorted.filter((page) => page.deleted),
+    all: [...sorted.filter((page) => !page.deleted), ...sorted.filter((page) => page.deleted)],
+  };
 }

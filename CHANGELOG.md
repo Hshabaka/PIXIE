@@ -1,5 +1,151 @@
 # Changelog
 
+## 0.6.13 — 2026-12-26
+
+- What: fuzz/property, stress, security/privacy, and
+  accessibility loop, local only pending push approval.
+  Deterministic seeded fuzz (tests/fuzz.test.mjs) proves merge
+  identity/disjoint-commutativity/no-silent-loss/conflict
+  preservation, page/tag set+scalar rules, delete-vs-edit, tree
+  effective-parent acyclicity with stored links untouched, tag
+  held/unknown/delete-plan, cleanup/retention invariants, and
+  hostile-record rejection; it caught an uncoded TypeError on
+  parsePage('null'), now a coded schema error. Stress
+  (tests/stress.test.mjs) asserts correctness at 500/5000 pages
+  (cold pull, warm pull, dirty scan, edit convergence), tree/tag
+  analysis, a 5000-deep chain and stored cycle, 5000-line
+  spread-edit merge, 10000-operation cleanup, 2000-snapshot
+  retention, and 200 concurrent disjoint writers; descendantIds
+  and cycle analysis are now linear (deep-chain descendants
+  411ms -> ~9ms locally). Security (tests/security.test.mjs):
+  dangerous Microsoft scope deny-list, Dropbox scope subset and
+  organized-folder path allowlist, state-first redirect handling
+  with fixed error text, 10-minute pending expiry, query
+  scrubbing and no-referrer on redirect pages, service worker
+  deletes only its own pixie-shell caches and serves the cached
+  shell for code/state navigations, sign-out tombstone stops
+  cross-instance renewal resurrection, sign-out clears cached
+  OneDrive layout and Dropbox mirror state, full diagnostics stay
+  in memory (first summary line persisted), graph error token
+  non-enumerable with URL redaction, Authorization header last,
+  upload/graph port checks, ledger token validation. Shared-
+  origin trust boundary and account binding are documented open
+  owner decisions in docs/DECISIONS.md. Accessibility: focus
+  preservation across disabling/rebuilding renders, conflict
+  alert + heading focus and focus landing after resolution,
+  disclosure user menu (no false menu roles) closing on
+  focus-out with connection state in its label, retry countdown
+  muted in the live region, tag validation aria-invalid + focus,
+  group roles, tabpanel ids/tabindex, 104px mobile rail with
+  wrapping tab titles, overflow-wrap on status/conflict text,
+  44px checkbox targets, AA border token, color-scheme,
+  safe-area, forced-colors, reduced-motion, placeholder color.
+  E2E now asserts overflow, tab fit, target size, input font,
+  aria-expanded, escape/refocus, conflict focus, and sync focus
+  retention at laptop, mobile, and small-mobile (360px) sizes.
+- Budgets: normal sync unchanged (no-change 1, small edit 3).
+- Tests: 147/147, check green (46 source files registered),
+  browser E2E 55 checks green at 1366/390/360 widths.
+- Risks: border token lightened for contrast (visual change,
+  shape phase may retune); mobile rail narrowed 118px -> 104px
+  keeping the left-tabs model; dedicated origin and account
+  binding remain owner decisions, not silently built.
+
+## 0.6.12 — 2026-12-26
+
+- What: next autonomous audit loop, local only pending push
+  approval. Machine-readable docs/contracts.json is generated
+  from code and gate-enforced: SPEC registry bijection with
+  shell/source files, dependency matrix with cycle and reverse-
+  layer detection, PWA shell completeness (entry-page import/
+  asset closure equals service-worker SHELL exactly), version
+  contract (package = APP_VERSION = shell cache), provider
+  methods/capabilities, cache expiry/version contracts, record
+  schemas, and non-destructive snapshot-retention policy.
+  Provider contract is complete and assertable; Dropbox and
+  memory stores now implement stat/readContent/ensureLayout/
+  stats and verified-remove results like OneDrive. Persisted
+  OneDrive layout cache is version 2 with 30-day expiry (older
+  or expired caches rediscover inside the app folder); folder
+  listings expire after 15s and item IDs after 60s; lifecycle
+  revision caches prune to the latest scoped listing. Dirty
+  checks cache each immutable page object's serialized form and
+  expose dirtyIds/dirtyPages, so library scans no longer
+  re-serialize every page; render uses one local snapshot, one
+  sort/partition, and one status derivation; persist skips
+  unchanged text and coalesces non-critical bursts while explicit
+  offline-edit persist stays synchronous. Snapshot retention is
+  preview-only: latest + cleanup-coverage + daily/weekly/monthly
+  buckets are named keep/candidates with requiresApproval, and
+  nothing is deleted without Hossam's explicit policy approval.
+  Large uploads report progress, retain an in-process resumable
+  session keyed by exact path/digest/length/expected revision
+  (preauthenticated URL never persisted), resume from the
+  session's next expected range after failures, verify exact
+  stored bytes after a lost final-chunk response, and re-check
+  the reviewed revision immediately before the final chunk so a
+  concurrent writer during a long upload aborts visibly instead
+  of being silently replaced.
+- Budgets: normal sync unchanged (no-change 1, small edit 3).
+  Large update adds one named final-guard metadata request;
+  resumed retry allocates no second upload session.
+- Safety: conditional writes, explicit conflicts, delete-vs-edit,
+  cleanup guards, folder scope, and permissions unchanged. A
+  writer landing in the final-chunk instant remains a provider
+  limitation; real concurrent large upload still needs live proof.
+
+## 0.6.11 — 2026-12-26
+
+- What: autonomous sync loop, local only pending push approval.
+  True diff-hunk three-way line merge (insert/delete/replace
+  ranges; insertions no longer shift later edits into false
+  conflicts; equal-length replacements split line-for-line).
+  Independent dirty pages push bounded-parallel (max 4) with a
+  dirty parent completing before its child and the child held if
+  the parent conflicts/fails. Every small create (page/tag/
+  presence/snapshot/operation/sequence) is one create-only PUT
+  with exact-byte ambiguous-response reconciliation; only large
+  files keep resumable upload sessions. Lifecycle presence/
+  operation/snapshot/sequence/marker reads reuse revision caches,
+  so refresh/cleanup list indexes without re-reading unchanged
+  contents. Dropbox mirror persists source/target revision pairs
+  and skips unchanged files with zero content fetches, runs
+  bounded-parallel, and Mirror now works independently of the
+  mirror-after-sync setting. Deferred watermark debt is consumed
+  on the next clean sync even if it fetches again, or after that
+  sync pushes clean, so acknowledgement cannot starve. Graph
+  ledger is bounded to the latest 1000 entries with monotonic
+  sequence/dropped count. Central schema registry owns record
+  versions and stable-id filename validation; copied/renamed
+  page/tag/presence/operation files cannot impersonate another
+  record. Dead deletion-log/page-preview/relation/order/heartbeat
+  helpers removed.
+- Budgets: warm create 3 Graph + 0 direct; tag create inside the
+  active window 1 PUT; snapshot create PUT + readback; blocked
+  cleanup with warm caches 3 scoped indexes; warm mirror indexes
+  only for unchanged files. No-change 1 and small edit 3 unchanged.
+- Safety: conditional writes, explicit conflicts, delete-vs-edit,
+  cleanup guards, folder scope, and permissions unchanged.
+
+## 0.6.10 — 2026-12-26
+
+- What: autonomous test loop. Extracted the Graph fake into a
+  shared local simulator (pagination, fault injection, seed/read
+  paths) used by unit tests and a new dependency-free browser
+  E2E (real index DOM and buttons, CDP headless Chrome, laptop
+  and mobile, second session as remote device) covering every
+  current operation. E2E found and fixed: sign-in boot queried
+  a non-existent #status element (now #connection-status in the
+  OneDrive panel), Auto-sync-off startup labelled the device
+  Offline while online, and explicit Settings/Tags/Snapshot
+  actions pressed during a sync were silently swallowed (now
+  queued FIFO with visible queued status). Added generated
+  docs/FUNCTION-REGISTRY.md (every file/function, inputs,
+  outputs, listens-to, hands-to) enforced by the check gate,
+  plus a DOM-id contract check. CI runs E2E on Node 22.
+- Why: live testing must not be the defect-discovery mechanism;
+  only real-account/device confirmation should remain manual.
+
 ## 0.6.9 — 2026-12-26
 
 - What: delete-vs-edit conflict summary and restore-resolution

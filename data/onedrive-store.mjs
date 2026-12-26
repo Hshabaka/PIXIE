@@ -2,9 +2,10 @@
 // Everything lives inside the app folder (Files.ReadWrite.AppFolder)
 // in organized folders. Items are addressed by verified item id
 // after the app root is resolved; folders are created by parent id
-// with conflictBehavior fail. Small delete/restore operation and
-// sequence files use one create-only/conditional PUT; other creates
-// keep an upload session. Updates carry If-Match
+// with conflictBehavior fail. Every small create (page, tag,
+// presence, snapshot, operation, sequence) uses one create-only
+// PUT; only large files keep a resumable upload session. Updates
+// carry If-Match
 // with the revision last read, and every write is verified before
 // it is reported as saved: by the QuickXorHash (guaranteed for
 // OneDrive home and work/school) or SHA-1 hash Graph returns in
@@ -82,6 +83,18 @@ function splitPath(path) {
 }
 
 const LAYOUT_KEY = 'pixie.onedrive.layout.v1';
+// Cache contracts (machine-readable copy in docs/contracts.json):
+// persisted layout IDs are versioned and expire; in-memory folder
+// listings and item IDs expire quickly. Expiry only costs a scoped
+// rediscovery/listing inside the app folder; conditional writes
+// still guard every mutation if a cache is used before expiry.
+export const ONEDRIVE_CACHE_CONTRACT = Object.freeze({
+  layoutVersion: 2,
+  layoutTtlMs: 30 * 24 * 60 * 60 * 1000,
+  childrenTtlMs: 15_000,
+  itemTtlMs: 60_000,
+  uploadSessionTtlMs: 60 * 60 * 1000,
+});
 
 function defaultStorage() {
   try { return globalThis.localStorage ?? null; } catch { return null; }
@@ -92,12 +105,14 @@ export function createOneDriveStore({
   fetchFn = (...args) => globalThis.fetch(...args),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   storage = defaultStorage(),
+  now = () => Date.now(),
 } = {}) {
   if (!graph?.request) throw new Error('onedrive store requires a graph client');
   let rootId = null;
   const folderIds = new Map(); // 'pages' or 'a/b' -> item id
   const childrenCache = new Map(); // folder id -> { items, fresh, at }
-  const itemCache = new Map(); // path -> { id, parentId, rev }
+  const itemCache = new Map(); // path -> { id, parentId, rev, at }
+  const uploadSessions = new Map(); // path -> resumable session state
   const stats = { childrenRequests: 0, contentReads: 0, writes: 0, removes: 0, layoutRecoveries: 0 };
   let layoutPromise = null;
   let layoutReady = false;
@@ -105,7 +120,10 @@ export function createOneDriveStore({
 
   try {
     const saved = JSON.parse(storage?.getItem(LAYOUT_KEY) ?? 'null');
-    if (saved?.rootId && saved.folders && typeof saved.folders === 'object') {
+    if (saved?.version === ONEDRIVE_CACHE_CONTRACT.layoutVersion
+        && Number.isFinite(saved.expiresAt) && saved.expiresAt > now()
+        && typeof saved.rootId === 'string' && saved.rootId
+        && saved.folders && typeof saved.folders === 'object') {
       rootId = saved.rootId;
       for (const folder of ONEDRIVE_FOLDERS) {
         if (typeof saved.folders[folder] === 'string') folderIds.set(folder, saved.folders[folder]);
@@ -117,7 +135,11 @@ export function createOneDriveStore({
 
   function saveLayout() {
     try {
+      const savedAt = now();
       storage?.setItem(LAYOUT_KEY, JSON.stringify({
+        version: ONEDRIVE_CACHE_CONTRACT.layoutVersion,
+        savedAt,
+        expiresAt: savedAt + ONEDRIVE_CACHE_CONTRACT.layoutTtlMs,
         rootId,
         folders: Object.fromEntries(folderIds),
       }));
@@ -133,9 +155,25 @@ export function createOneDriveStore({
     try { storage?.removeItem(LAYOUT_KEY); } catch { /* ignore */ }
   }
 
+  function cacheItem(path, entry) {
+    if (entry?.id) itemCache.set(path, { ...entry, at: now() });
+  }
+  function cachedItem(path) {
+    const entry = itemCache.get(path);
+    if (!entry) return null;
+    if (now() - (entry.at ?? 0) > ONEDRIVE_CACHE_CONTRACT.itemTtlMs) {
+      itemCache.delete(path);
+      return null;
+    }
+    return entry;
+  }
+
   async function children(parentId, { fresh = false, reason = 'children-index' } = {}) {
     const cached = childrenCache.get(parentId);
-    if (!fresh && cached) return cached.items;
+    if (!fresh && cached
+        && now() - cached.at <= ONEDRIVE_CACHE_CONTRACT.childrenTtlMs) {
+      return cached.items;
+    }
     stats.childrenRequests += 1;
     const items = [];
     let next = `/me/drive/items/${encodeURIComponent(parentId)}/children?${SELECT}`;
@@ -144,11 +182,11 @@ export function createOneDriveStore({
       items.push(...(page.value ?? []));
       next = page['@odata.nextLink'] ?? null;
     }
-    childrenCache.set(parentId, { items, fresh: true, at: Date.now() });
+    childrenCache.set(parentId, { items, fresh: true, at: now() });
     const folder = [...folderIds.entries()].find(([, id]) => id === parentId)?.[0];
     if (folder) {
       for (const item of items) {
-        if (!item.folder) itemCache.set(`${folder}/${item.name}`, {
+        if (!item.folder) cacheItem(`${folder}/${item.name}`, {
           id: item.id, parentId, rev: item.eTag ?? null,
         });
       }
@@ -235,7 +273,7 @@ export function createOneDriveStore({
       item = (await children(parentId, { fresh: true, reason })).find((entry) => entry.name === name) ?? null;
     }
     const listedAt = childrenCache.get(parentId)?.at ?? 0;
-    return { item, parentId, name, listingAgeMs: Date.now() - listedAt };
+    return { item, parentId, name, listingAgeMs: now() - listedAt };
   }
 
   // A listing fetched moments ago (pages index before a changed
@@ -290,7 +328,25 @@ export function createOneDriveStore({
   // item revision; a writer landing after the stat changes the
   // next stat, so staleness is detected, never silently trusted
   // for a conditional write without re-review.
-  async function readContentOnce(path, { reason = null } = {}) {
+  async function readContentOnce(path, { reason = null, knownRev = null } = {}) {
+    // Caller already holds a fresh revision (stat/listing/write
+    // response) and the item id is cached from it: content-only
+    // means no resolve listing either. A stale cached id falls
+    // back once to the scoped resolve below.
+    const cached = cachedItem(path);
+    if (cached?.id && knownRev && cached.rev === knownRev) {
+      try {
+        stats.contentReads += 1;
+        const content = await graph.request(
+          `/me/drive/items/${encodeURIComponent(cached.id)}/content`,
+          { raw: true, reason: reason ? `${reason}-content` : `${pathKind(path)}-read-content` },
+        );
+        return { text: content.text, rev: cached.rev, id: cached.id };
+      } catch (error) {
+        if (error?.status !== 404) throw error;
+        itemCache.delete(path);
+      }
+    }
     const { item } = await resolveItem(path);
     if (!item) return null;
     if (item.folder) throw new OneDriveError('is-folder', `${path} is a folder, not a file.`);
@@ -334,7 +390,10 @@ export function createOneDriveStore({
       reason: reason ?? (clean === 'pages' ? 'pages-index' : `${clean}-index`),
     })))
       .filter((item) => !item.folder)
-      .map((item) => ({ path: `${clean}/${item.name}`, rev: item.eTag ?? null, id: item.id ?? null }))
+      .map((item) => ({
+        path: `${clean}/${item.name}`, rev: item.eTag ?? null, id: item.id ?? null,
+        ...(Number.isFinite(item.size) ? { size: item.size } : {}),
+      }))
       .sort((a, b) => a.path.localeCompare(b.path));
   }
   async function list(prefix) {
@@ -346,18 +405,45 @@ export function createOneDriveStore({
     try { url = new URL(uploadUrl); } catch {
       throw new OneDriveError('bad-upload-url', 'Microsoft returned an unreadable upload address.');
     }
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash) {
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash
+      || (url.port && url.port !== '443')) {
       throw new OneDriveError('bad-upload-url', 'Refused an unsafe upload address from Microsoft.');
     }
     return url.toString();
   }
 
-  async function uploadBytes(uploadUrl, bytes) {
-    let offset = 0;
+  async function uploadStatus(uploadUrl) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const response = await fetchFn(uploadUrl, { method: 'GET', signal: controller.signal });
+      if (response.status === 404) return { gone: true, offset: null };
+      const payload = await response.json().catch(() => null);
+      const ranges = payload?.nextExpectedRanges ?? [];
+      if (!ranges.length) return { gone: false, offset: null, complete: true };
+      const offset = Number(String(ranges[0]).split('-')[0]);
+      return { gone: false, offset: Number.isFinite(offset) ? offset : null };
+    } catch {
+      return { gone: false, offset: null };
+    } finally { clearTimeout(timer); }
+  }
+  async function uploadBytes(uploadUrl, bytes, {
+    initialOffset = 0, onProgress = null, beforeFinalChunk = null,
+  } = {}) {
+    let offset = Math.min(Math.max(0, initialOffset), bytes.length);
     let failures = 0;
     let finalItem = null;
+    let finalGuardDone = false;
+    const progress = () => {
+      try { onProgress?.({ uploaded: offset, total: bytes.length }); } catch { /* observer only */ }
+    };
+    progress();
     while (offset < bytes.length) {
       const end = Math.min(offset + CHUNK_BYTES, bytes.length);
+      if (end === bytes.length && beforeFinalChunk && !finalGuardDone) {
+        finalGuardDone = true;
+        await beforeFinalChunk();
+      }
       let response;
       try {
         // Chunk uploads are resumable by range, so a bounded
@@ -378,27 +464,59 @@ export function createOneDriveStore({
         } finally { clearTimeout(timer); }
       } catch (error) {
         response = null;
-        if (failures >= 3) throw new OneDriveError('upload-network', `Upload stopped: ${error.message}`);
+        failures += 1;
+        if (failures > 3) {
+          throw new OneDriveError('upload-network', `Upload stopped: ${error.message}`);
+        }
       }
-      if (response?.status === 202) { offset = end; failures = 0; continue; }
+      if (response?.status === 202) {
+        const payload = await response.json().catch(() => null);
+        const next = Number(String(payload?.nextExpectedRanges?.[0] ?? '').split('-')[0]);
+        offset = Number.isFinite(next) && next > offset ? next : end;
+        failures = 0;
+        progress();
+        continue;
+      }
       if (response && (response.status === 200 || response.status === 201)) {
         finalItem = await response.json().catch(() => null);
         offset = end;
+        progress();
         continue;
       }
-      failures += 1;
+      if (response) failures += 1;
       if (failures > 3) {
         throw new OneDriveError('upload-failed', `Upload failed with HTTP ${response?.status ?? 'network error'}.`);
       }
       const retryAfter = Number(response?.headers?.get?.('retry-after'));
-      await sleep(Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, 30_000) : 1000 * failures);
+      await sleep(Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 30_000) : 1000 * failures);
       // Ask the session which ranges it already holds, then resume.
-      const status = await fetchFn(uploadUrl, { method: 'GET' }).then((r) => r.json()).catch(() => null);
-      const next = status?.nextExpectedRanges?.[0];
-      const resume = next ? Number(String(next).split('-')[0]) : NaN;
-      if (Number.isFinite(resume) && resume >= 0 && resume < bytes.length) offset = resume;
+      // A lost final-chunk response can mean the item already
+      // landed: session gone/complete returns null and the caller
+      // verifies exact stored bytes by read-back before success.
+      const status = await uploadStatus(uploadUrl);
+      if (status.complete || (status.gone && end === bytes.length)) {
+        offset = bytes.length;
+        progress();
+        break;
+      }
+      if (status.gone) {
+        throw new OneDriveError('upload-session-gone', 'Upload session expired before completion; retry creates a new session.');
+      }
+      if (Number.isFinite(status.offset) && status.offset >= 0
+          && status.offset < bytes.length) {
+        offset = status.offset;
+        progress();
+      }
     }
     return finalItem;
+  }
+  async function bytesDigest(bytes) {
+    if (globalThis.crypto?.subtle) {
+      const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+      return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+    return `quickxor:${quickXorHash(bytes)}`;
   }
 
 
@@ -431,7 +549,7 @@ export function createOneDriveStore({
     const verification = uploaded?.id && uploaded?.eTag
       ? await verifiedByHash(uploaded, bytes) : null;
     if (verification) {
-      itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
+      cacheItem(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
       return { rev: uploaded.eTag, id: uploaded.id, verification };
     }
     if (uploaded?.id && uploaded?.eTag) {
@@ -446,7 +564,7 @@ export function createOneDriveStore({
       if (content.text !== text) {
         throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
       }
-      itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
+      cacheItem(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
       return { rev: uploaded.eTag, id: uploaded.id, verification: 'read-back-hash-absent' };
     }
     const saved = await readOnce(path);
@@ -464,16 +582,11 @@ export function createOneDriveStore({
     });
   }
 
-  // Delete/restore operation records and the sequence allocation
-  // file are tiny immutable/conditional JSON. One small PUT with
-  // conflictBehavior=fail is the create-only guard; an upload
-  // session plus a second direct-upload round trip bought no
-  // extra safety for these files. Scope is deliberately only
-  // trash/op-*.json and trash/sequence.json: page/tag/presence/
-  // snapshot creates keep their existing upload-session path.
-  function isOperationFile(path) {
-    return path === 'trash/sequence.json' || /^trash\/op-\d+\.json$/.test(path);
-  }
+  // Small creates are one PUT with conflictBehavior=fail: the
+  // create-only guard is identical to an upload session's, without
+  // the session POST plus direct-upload round trip. Ambiguous
+  // responses reconcile by exact bytes below; different existing
+  // bytes are never overwritten. Large files keep upload sessions.
 
   async function reconcileCreateOnly(path, text, parentId, name, reason) {
     invalidateChildren(parentId);
@@ -486,11 +599,11 @@ export function createOneDriveStore({
       { raw: true, reason: `${reason}-reconcile-content` },
     );
     if (content.text !== text) throw new RevMismatch(path);
-    itemCache.set(path, { id: item.id, parentId, rev: item.eTag });
+    cacheItem(path, { id: item.id, parentId, rev: item.eTag });
     return { rev: item.eTag, id: item.id, verification: 'reconcile-identical' };
   }
 
-  async function createOperationPut(path, text, bytes, parentId, name, reason) {
+  async function createSmallPut(path, text, bytes, parentId, name, reason) {
     let uploaded;
     try {
       uploaded = await graph.request(
@@ -568,16 +681,16 @@ export function createOneDriveStore({
       );
     }
 
-    if (expectedRev === null && isOperationFile(path)
-        && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
-      const parentId = await ensureFolder(['trash']);
-      return createOperationPut(path, text, bytes, parentId, segments.at(-1), reason);
+    if (expectedRev === null && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
+      const parentId = segments.length > 1
+        ? await ensureFolder(segments.slice(0, -1)) : await appRoot();
+      return createSmallPut(path, text, bytes, parentId, segments.at(-1), reason);
     }
 
     // A known item id+revision from a recent scoped listing needs
     // no resolve listing before a conditional write; If-Match on
     // that exact revision is the guard, and a mismatch re-reviews.
-    const cachedItem = expectedRev ? itemCache.get(path) : null;
+    const knownItem = expectedRev ? cachedItem(path) : null;
     // Other create-only writes need no resolve listing: the upload
     // session's conflictBehavior=fail is the existence guard, and
     // a 409 becomes RevMismatch.
@@ -589,10 +702,10 @@ export function createOneDriveStore({
           : await appRoot(),
         name: segments.at(-1),
       }
-      : cachedItem?.rev === expectedRev
+      : knownItem?.rev === expectedRev
         ? {
-          item: { id: cachedItem.id, eTag: cachedItem.rev },
-          parentId: cachedItem.parentId,
+          item: { id: knownItem.id, eTag: knownItem.rev },
+          parentId: knownItem.parentId,
           name: segments.at(-1),
         }
         : await resolveItem(path);
@@ -623,28 +736,94 @@ export function createOneDriveStore({
       );
     }
 
-    let session;
-    try {
-      session = item
-        ? await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/createUploadSession`, {
-            method: 'POST', reason: `${kind}-upload-session`,
-            headers: { 'If-Match': expectedRev },
-            body: { item: { '@microsoft.graph.conflictBehavior': 'replace' } },
-          })
-        : await graph.request(
-            `/me/drive/items/${encodeURIComponent(parentId)}:/${encodeURIComponent(name)}:/createUploadSession`,
-            {
+    // Large upload: reuse an in-process resumable session only for
+    // the exact same path, byte digest/length, and expected
+    // revision. The preauthenticated URL is never persisted (it is
+    // a bearer capability); after an app restart a fresh session is
+    // created and conditional/revision guards still apply.
+    const digest = await bytesDigest(bytes);
+    let resumable = uploadSessions.get(path);
+    let initialOffset = 0;
+    if (resumable && (resumable.digest !== digest
+        || resumable.length !== bytes.length
+        || resumable.expectedRev !== (expectedRev ?? null)
+        || resumable.expiresAt <= now())) {
+      uploadSessions.delete(path);
+      resumable = null;
+    }
+    if (resumable) {
+      const status = await uploadStatus(resumable.uploadUrl);
+      if (status.gone || status.complete || !Number.isFinite(status.offset)) {
+        uploadSessions.delete(path);
+        resumable = null;
+      } else {
+        initialOffset = status.offset;
+      }
+    }
+    if (!resumable) {
+      let session;
+      try {
+        session = item
+          ? await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/createUploadSession`, {
               method: 'POST', reason: `${kind}-upload-session`,
-              body: { item: { '@microsoft.graph.conflictBehavior': 'fail', name } },
-            },
-          );
+              headers: { 'If-Match': expectedRev },
+              body: { item: { '@microsoft.graph.conflictBehavior': 'replace' } },
+            })
+          : await graph.request(
+              `/me/drive/items/${encodeURIComponent(parentId)}:/${encodeURIComponent(name)}:/createUploadSession`,
+              {
+                method: 'POST', reason: `${kind}-upload-session`,
+                body: { item: { '@microsoft.graph.conflictBehavior': 'fail', name } },
+              },
+            );
+      } catch (error) {
+        if (error.status === 412 || error.status === 409) throw new RevMismatch(path);
+        throw error;
+      }
+      if (!session?.uploadUrl) throw new OneDriveError('no-upload-session', 'Microsoft did not return an upload session.');
+      resumable = {
+        uploadUrl: checkedUploadUrl(session.uploadUrl),
+        digest,
+        length: bytes.length,
+        expectedRev: expectedRev ?? null,
+        expiresAt: now() + ONEDRIVE_CACHE_CONTRACT.uploadSessionTtlMs,
+      };
+      uploadSessions.set(path, resumable);
+    }
+    stats.writes += 1;
+    let uploaded;
+    try {
+      uploaded = await uploadBytes(resumable.uploadUrl, bytes, {
+        initialOffset,
+        onProgress: options.onUploadProgress ?? null,
+        // Graph upload sessions carry If-Match only at creation.
+        // Re-check the reviewed revision immediately before the
+        // final chunk so a concurrent writer during a long upload
+        // is detected and the session aborted instead of silently
+        // replaced. A writer in the final-chunk instant remains a
+        // provider limitation, recorded in the plan.
+        beforeFinalChunk: item ? async () => {
+          const current = await graph.request(
+            `/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`,
+            { reason: `${kind}-upload-final-guard` },
+          ).catch((error) => {
+            if (error.status === 404) throw new RevMismatch(path);
+            throw error;
+          });
+          if (current.eTag !== expectedRev) {
+            await fetchFn(resumable.uploadUrl, { method: 'DELETE' }).catch(() => null);
+            uploadSessions.delete(path);
+            throw new RevMismatch(path);
+          }
+        } : null,
+      });
     } catch (error) {
-      if (error.status === 412 || error.status === 409) throw new RevMismatch(path);
+      if (error.code === 'rev-mismatch' || error.code === 'upload-session-gone') {
+        uploadSessions.delete(path);
+      }
       throw error;
     }
-    if (!session?.uploadUrl) throw new OneDriveError('no-upload-session', 'Microsoft did not return an upload session.');
-    stats.writes += 1;
-    const uploaded = await uploadBytes(checkedUploadUrl(session.uploadUrl), bytes);
+    uploadSessions.delete(path);
     invalidateChildren(parentId);
     return verifiedWrite(
       uploaded, bytes, text, path, parentId,
@@ -656,9 +835,9 @@ export function createOneDriveStore({
   }
 
   async function removeOnce(path, expectedRev, { verify = true } = {}) {
-    const cachedItem = expectedRev ? itemCache.get(path) : null;
-    const { item, parentId } = cachedItem?.rev === expectedRev
-      ? { item: { id: cachedItem.id, eTag: cachedItem.rev }, parentId: cachedItem.parentId }
+    const knownItem = expectedRev ? cachedItem(path) : null;
+    const { item, parentId } = knownItem?.rev === expectedRev
+      ? { item: { id: knownItem.id, eTag: knownItem.rev }, parentId: knownItem.parentId }
       : await resolveItem(path);
     if (!item || item.folder || item.eTag !== expectedRev) throw new RevMismatch(path);
     try {
@@ -688,6 +867,7 @@ export function createOneDriveStore({
 
   return {
     ensureLayout, read, readContent, stat, write, list, listEntries, remove,
+    clearCachedLayout: clearLayoutCache,
     stats: () => ({ ...stats, graph: graph.stats?.() ?? null }),
   };
 }

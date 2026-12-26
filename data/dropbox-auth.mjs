@@ -57,7 +57,13 @@ export function createDropboxAuth({
       throw new DropboxAuthError('storage-unavailable', 'Browser storage is unavailable for Dropbox sign-in.');
     }
   }
-  async function tokenRequest(body) {
+  let sessionGeneration = 0;
+  const SIGNED_OUT_KEY = 'pixie.dropbox.signed-out.v1';
+  const readTombstone = () => {
+    try { return storage?.getItem(SIGNED_OUT_KEY) ?? null; } catch { return null; }
+  };
+  async function tokenRequest(body, generation = sessionGeneration) {
+    const tombstoneAtStart = readTombstone();
     requireConfigured();
     let response;
     try {
@@ -75,6 +81,17 @@ export function createDropboxAuth({
       if (code === 'invalid_grant') storage.removeItem(TOKEN_KEY);
       throw new DropboxAuthError(code, String(payload.error_description ?? 'Dropbox did not return an access token.').slice(0, 300));
     }
+    if (payload.scope) {
+      const granted = payload.scope.split(/\s+/).filter(Boolean);
+      const excess = granted.find((scope) => !config.scopes.includes(scope));
+      if (excess) {
+        throw new DropboxAuthError('excess-scope',
+          `Dropbox granted broader access than PIXIE allows (${excess}). Disconnect and reconnect the scoped app.`);
+      }
+    }
+    if (generation !== sessionGeneration || readTombstone() !== tombstoneAtStart) {
+      throw new DropboxAuthError('sign-in-required', 'Disconnected on this device.');
+    }
     const previous = readTokens();
     const tokens = {
       accessToken: payload.access_token,
@@ -83,6 +100,7 @@ export function createDropboxAuth({
       scope: payload.scope ?? previous?.scope ?? '',
     };
     storage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+    try { storage.removeItem(SIGNED_OUT_KEY); } catch { /* ignore */ }
     return tokens;
   }
   async function beginSignIn() {
@@ -107,17 +125,23 @@ export function createDropboxAuth({
   async function handleRedirect(inputUrl) {
     requireConfigured();
     const url = new URL(inputUrl);
-    const error = url.searchParams.get('error');
-    if (error) {
-      pendingStorage.removeItem(PENDING_KEY);
-      throw new DropboxAuthError(error, String(url.searchParams.get('error_description') ?? error).slice(0, 300));
-    }
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     let pending = null;
     try { pending = JSON.parse(pendingStorage.getItem(PENDING_KEY) ?? 'null'); } catch { pending = null; }
-    if (!code) throw new DropboxAuthError('missing-code', 'Dropbox returned without an authorization code. Start again.');
-    if (!pending || pending.state !== state) throw new DropboxAuthError('state-mismatch', 'Dropbox sign-in state did not match. Start again from PIXIE.');
+    if (!pending || pending.state !== state
+      || !Number.isFinite(pending.createdAt) || now() - pending.createdAt > 600_000) {
+      pendingStorage.removeItem(PENDING_KEY);
+      throw new DropboxAuthError('state-mismatch', 'Dropbox sign-in state did not match. Start again from PIXIE.');
+    }
+    if (url.searchParams.get('error')) {
+      pendingStorage.removeItem(PENDING_KEY);
+      throw new DropboxAuthError('provider-error', 'Dropbox connection did not complete. Start again from PIXIE.');
+    }
+    if (!code) {
+      pendingStorage.removeItem(PENDING_KEY);
+      throw new DropboxAuthError('missing-code', 'Dropbox returned without an authorization code. Start again.');
+    }
     pendingStorage.removeItem(PENDING_KEY);
     await tokenRequest({
       client_id: config.clientId,
@@ -152,6 +176,11 @@ export function createDropboxAuth({
     handleRedirect,
     getAccessToken,
     isSignedIn: () => configured && Boolean(readTokens()?.accessToken || readTokens()?.refreshToken),
-    signOut: () => { storage?.removeItem(TOKEN_KEY); pendingStorage?.removeItem(PENDING_KEY); },
+    signOut: () => {
+      sessionGeneration += 1;
+      storage?.removeItem(TOKEN_KEY);
+      try { storage?.setItem(SIGNED_OUT_KEY, String(now())); } catch { /* ignore */ }
+      pendingStorage?.removeItem(PENDING_KEY);
+    },
   };
 }

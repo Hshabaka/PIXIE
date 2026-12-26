@@ -22,7 +22,7 @@ content operations before shape.
 
 | Operation | Stage | Storage/write | Merge/conflict | Budget |
 |---|---|---|---|---|
-| Create page/node | Core now | New page file, create-only upload | Existing id collision fails create-only | Warm 3 Graph + 1 direct |
+| Create page/node | Core now | New page file, create-only upload | Existing id collision fails create-only | Warm 3 Graph + 0 direct |
 | Edit text/line | Core now | Same page file | Different lines merge; same line conflicts | Push 3 / Pull 2 |
 | Rename | Core now | `title` in same file; stable id/path | Same-field divergent rename conflicts | Push 3 / Pull 2 |
 | Icon/color | Core now | `icon`/`color` tokens in same file | Independent merge; divergent same field conflicts | Push 3 / Pull 2 |
@@ -32,7 +32,7 @@ content operations before shape.
 | Delete/restore page | Core now | Deleted flag + numbered operation + presence | Delete-vs-edit conflicts; children never cascade-deleted | Warm explicit 4 Graph + 0 direct (~3 rounds); via syncAll 5 Graph + 0 direct |
 | Delete parent with children | Core now, product choice pending | Parent marker only; child stored parent preserved, effective root + explicit orphan issue | Restore parent relinks; user may reparent/root | Delete budget; no child writes |
 | Tag assign/remove | Core now | Tag ids in page file | Three-way set merge | Push 3 / Pull 2 |
-| Tag create/rename/color/delete definition | Core now | Separate `tags/<stable-id>.json` definition (name/icon/color/tombstone); assignments keep stable tag id, rename rewrites no pages | Independent fields merge; same-field and delete-vs-edit conflict; assigned delete blocked with count, explicit unassign-all only; concurrent assign-vs-delete held, assignment preserved, restore or unassign | Refresh explicit/unknown-id only: 1 tags-index + changed contents (warm 1); create stat + upload-session + 1 direct; warm edit/rename/delete/restore stat + PUT (2); blocked delete 0; unassign-all Pull + 1 PUT/page + tombstone PUT; warm no-change sync stays 1 |
+| Tag create/rename/color/delete definition | Core now | Separate `tags/<stable-id>.json` definition (name/icon/color/tombstone); assignments keep stable tag id, rename rewrites no pages | Independent fields merge; same-field and delete-vs-edit conflict; assigned delete blocked with count, explicit unassign-all only; concurrent assign-vs-delete held, assignment preserved, restore or unassign | Refresh explicit/unknown-id only: 1 tags-index + changed contents (warm 1); create stat + small create-only PUT; warm edit/rename/delete/restore stat + PUT (2); blocked delete 0; unassign-all Pull + 1 PUT/page + tombstone PUT; warm no-change sync stays 1 |
 | Date/time | Core now | `date` in page file | Divergent date conflicts | Push 3 / Pull 2 |
 | Task done/reminder/repeat | Core fields now; delivery later | `taskDone`, `reminderAt`, `repeat` in page file | Independent merge; divergent same field conflicts; notification delivery is surface adapter | Push 3 / Pull 2 |
 | Tabs/classifications | Core field now; definitions/UI later | `tabId` in page file; tab definitions separate later | Divergent tab conflicts; rename definition does not rewrite pages | Assign Push 3 / Pull 2 |
@@ -44,7 +44,7 @@ content operations before shape.
 | Bulk move/tag/delete | Later feature | One write per changed page; parents before children | Per-page conflict/partial result explicit; no all-or-nothing claim | Formula: index/stat shared + 1 PUT/page; delete lifecycle per transition |
 | Offline/concurrent edit | Core now | Local-first page + exact base | Three-way merge or visible conflict; conditional PUT race re-review | Merge 4; conflict detection 3 |
 | Import | Later feature | Validate schema/tree, assign/preserve ids explicitly, write pages | Collision/cycle/orphan report before upload | Formula by page count |
-| Export/backup | Core snapshot now; export UI later | Plain page files + snapshot in `backups/` | Restore reviewed; no silent overwrite | Snapshot 3 Graph + 1 direct from reviewed state (upload session, scoped resolve index + content readback) |
+| Export/backup | Core snapshot now; export UI later | Plain page files + snapshot in `backups/` | Restore reviewed; no silent overwrite | Snapshot small create-only PUT + content readback from reviewed state |
 | Restore backup | Later feature | Reviewed page writes + operation accounting | Per-page conflict report | Formula by changed pages |
 | Account/device/settings | Core now | Presence cards + local settings model; OneDrive reference, Dropbox mirror later | Deactivated upload blocked; explicit reactivate | Active stat overlapped in Push budget |
 | Voice/record capture | Later feature | Audio in `records/`; page/task reference | Capture deduplication id required | Separate upload + page create |

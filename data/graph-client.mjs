@@ -46,11 +46,13 @@ const MAX_RETRY_AFTER_MS = 30_000;
 // two attempts; the UI whole-sync retry is separately backed off.
 export const GRAPH_TIMEOUT_MS = 4_000;
 export const GRAPH_MAX_RETRIES = 1;
+export const GRAPH_LEDGER_LIMIT = 1000;
 
 function sanitize(text, cap = 300) {
   return String(text ?? '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
+    .replace(/https?:\/\/\S+/gi, '[url redacted]')
     .slice(0, cap)
     .trim();
 }
@@ -75,7 +77,7 @@ export function createGraphClient({
   newRequestId = () => globalThis.crypto.randomUUID(),
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('graph client requires auth.getAccessToken');
-  const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0, ledger: [] };
+  const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0, ledger: [], ledgerSeq: 0, ledgerDropped: 0 };
   let authInFlight = null;
 
   // Parallel Graph reads after idle join one token acquisition.
@@ -99,7 +101,8 @@ export function createGraphClient({
   function resolveUrl(pathOrUrl) {
     if (pathOrUrl.startsWith('/')) return GRAPH_BASE + pathOrUrl;
     const url = new URL(pathOrUrl);
-    if (url.protocol !== 'https:' || url.hostname !== 'graph.microsoft.com') {
+    if (url.protocol !== 'https:' || url.hostname !== 'graph.microsoft.com'
+      || (url.port && url.port !== '443') || url.username || url.password) {
       throw new GraphError({ status: 0, code: 'untrusted-graph-url', message: 'Refused a non-Graph URL.' });
     }
     return url.toString();
@@ -131,8 +134,9 @@ export function createGraphClient({
       if (recorded) return;
       recorded = true;
       stats.durationMs += Math.max(0, now() - requestStarted);
+      stats.ledgerSeq += 1;
       stats.ledger.push({
-        seq: stats.ledger.length + 1,
+        seq: stats.ledgerSeq,
         method,
         reason: ledgerReason,
         phase: ledgerReason,
@@ -141,6 +145,11 @@ export function createGraphClient({
         attempt: attemptNumber,
         outcome,
       });
+      if (stats.ledger.length > GRAPH_LEDGER_LIMIT) {
+        const dropped = stats.ledger.length - GRAPH_LEDGER_LIMIT;
+        stats.ledger.splice(0, dropped);
+        stats.ledgerDropped += dropped;
+      }
     };
     stats.requests += 1;
     let tokenUsed = null;
@@ -163,11 +172,11 @@ export function createGraphClient({
       response = await fetchFn(url, {
         method,
         headers: {
-          Authorization: `Bearer ${token}`,
           'client-request-id': newRequestId(),
           ...(body !== undefined && typeof body === 'object' && !(body instanceof Uint8Array)
             ? { 'Content-Type': 'application/json' } : {}),
           ...headers,
+          Authorization: `Bearer ${token}`,
         },
         body: body === undefined || typeof body === 'string' || body instanceof Uint8Array
           ? body : JSON.stringify(body),
@@ -234,7 +243,7 @@ export function createGraphClient({
     // Internal only: lets a 401 renewal prove whether another
     // tab already replaced this exact token. Never described,
     // logged, or put in the ledger.
-    httpError.accessTokenUsed = tokenUsed;
+    Object.defineProperty(httpError, 'accessTokenUsed', { value: tokenUsed });
     throw httpError;
   }
 

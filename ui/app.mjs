@@ -5,10 +5,10 @@
 // and selected content on the right on mobile and laptop alike.
 // Settings state comes from one persisted model, not scattered
 // command buttons. Shape and full UI come later.
-import { createMirror } from '../core/mirror.mjs';
+import { createMirror, normalizeMirrorState } from '../core/mirror.mjs';
 import { createDropboxAuth } from '../data/dropbox-auth.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
-import { newPageId, pageTitle, visiblePages } from '../features/pages/page-library.mjs';
+import { newPageId, pageTitle, partitionVisiblePages } from '../features/pages/page-library.mjs';
 import { descendantIds } from '../core/page-tree.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import {
@@ -49,7 +49,7 @@ export function initApp({ store, isSignedIn, describe }) {
     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
     'tag-conflict-mine', 'tag-conflict-cloud',
     'new-page', 'save-local', 'push-page', 'delete-page', 'page-state',
-    'conflict-panel', 'conflict-note', 'conflict-local', 'conflict-cloud',
+    'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
     'settings-list', 'account-status', 'device-name', 'device-list',
     'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
@@ -92,7 +92,10 @@ export function initApp({ store, isSignedIn, describe }) {
   let operationGeneration = 0;
   let activeOperationGeneration = 0;
   let queuedResolvePage = null;
+  let pendingFocusId = null;
+  let conflictWasVisible = false;
   let queuedSyncTrigger = null;
+  const queuedExplicitOperations = [];
   let installPrompt = null;
   let updateStatus = '';
   let restoreFailed = false;
@@ -100,6 +103,8 @@ export function initApp({ store, isSignedIn, describe }) {
   // Last five sync attempts (content-free) so an auto-sync push
   // is not erased by a later manual no-change Sync now.
   let syncHistory = [];
+  let mirrorState = { entries: {} };
+  let mirrorRunning = false;
   // One activity state feeds header pill, Home notice, and the
   // Diagnostics summary through deriveSyncStatus: syncing,
   // retrying (with next attempt), offline, or failed. No separate
@@ -111,6 +116,16 @@ export function initApp({ store, isSignedIn, describe }) {
   let retryAt = 0;
   const RETRY_DELAYS_SECONDS = [5, 15, 30, 60];
 
+  let lastPersistedText = null;
+  let persistQueued = false;
+  function persistSoon() {
+    // Coalesce bursts (sync completion + history + settings) into
+    // one serialization/write. Explicit persist() stays synchronous
+    // for offline edits and before reload/update.
+    if (persistQueued) return;
+    persistQueued = true;
+    queueMicrotask(() => { persistQueued = false; persist(); });
+  }
   function persist() {
     if (restoreFailed) {
       // A state blob that failed to restore is preserved once
@@ -124,14 +139,21 @@ export function initApp({ store, isSignedIn, describe }) {
       } catch { /* storage unavailable; cloud is reviewed on Pull */ }
       restoreFailed = false;
     }
-    localStorage.setItem(APP_KEY, JSON.stringify({
+    const text = JSON.stringify({
       settings,
       selectedId,
       activeSection,
       session: session.exportState(),
-      lastMetrics,
+      // Full diagnostics (provider detail, page titles) stay in
+      // memory for this session only; the persisted copy is the
+      // first summary line, like content-free sync history.
+      lastMetrics: String(lastMetrics).split('\n')[0].slice(0, 300),
       syncHistory,
-    }));
+      mirrorState,
+    });
+    if (text === lastPersistedText) return;
+    localStorage.setItem(APP_KEY, text);
+    lastPersistedText = text;
   }
   function restore() {
     let saved;
@@ -148,6 +170,7 @@ export function initApp({ store, isSignedIn, describe }) {
       activeSection = saved.activeSection ?? 'account';
       lastMetrics = saved.lastMetrics ?? lastMetrics;
       syncHistory = normalizeSyncHistory(saved.syncHistory);
+      mirrorState = normalizeMirrorState(saved.mirrorState);
     } catch { restoreFailed = true; }
     try { session.importState(saved.session); }
     catch { restoreFailed = true; }
@@ -209,6 +232,10 @@ export function initApp({ store, isSignedIn, describe }) {
   }
   function drainQueuedOperation() {
     if (syncing) return;
+    if (queuedExplicitOperations.length) {
+      void queuedExplicitOperations.shift()();
+      return;
+    }
     if (queuedResolvePage) {
       const page = queuedResolvePage;
       queuedResolvePage = null;
@@ -246,7 +273,7 @@ export function initApp({ store, isSignedIn, describe }) {
       })
       : [Object.assign(document.createElement('li'), { textContent: 'No sync attempts recorded yet.' })]));
   }
-  function pageState(page) {
+  function pageState(page, localPages = session.listLocal(), status = currentStatus()) {
     if (!page && !syncActivity) return 'Create a test page or Sync now to pull existing pages.';
     const issue = page && session.relationIssues().find((item) =>
       item.pageId === page.id || item.pageIds?.includes(page.id));
@@ -256,7 +283,7 @@ export function initApp({ store, isSignedIn, describe }) {
     if (issue?.type === 'missing-parent' || issue?.type === 'deleted-parent') {
       return 'Parent is missing or deleted. This page is preserved at effective Root; choose Root, another parent, or restore the parent.';
     }
-    const children = page && session.listLocal()
+    const children = page && localPages
       .filter((candidate) => !candidate.deleted && candidate.parentId === page.id);
     if (page?.deleted && children?.length) {
       return `Deleted parent: ${children.length} child page(s) preserved at effective Root, not cascade-deleted.`;
@@ -270,7 +297,7 @@ export function initApp({ store, isSignedIn, describe }) {
     if (unknownTags?.length) {
       return 'This page references a tag definition not loaded yet. Sync now refreshes tags once for the unknown id, or refresh in Settings > Tags.';
     }
-    return currentStatus().notice;
+    return status.notice;
   }
   function formatLedger(entries = []) {
     return entries.map((entry, index) =>
@@ -351,6 +378,8 @@ export function initApp({ store, isSignedIn, describe }) {
     const oneDriveConnected = isSignedIn();
     const dropboxConnected = dropboxAuth.isSignedIn();
     el['user-connection-dot'].dataset.connected = String(oneDriveConnected);
+    el['user-menu-button'].setAttribute('aria-label',
+      `User and connections, OneDrive ${oneDriveConnected ? 'connected' : 'not connected'}, Dropbox ${!dropboxAuth.configured ? 'setup required' : dropboxConnected ? 'connected' : 'not connected'}`);
     setText(el['menu-onedrive-status'], oneDriveConnected
       ? 'OneDrive: connected'
       : 'OneDrive: not connected');
@@ -405,7 +434,7 @@ export function initApp({ store, isSignedIn, describe }) {
       button.append(title, summary);
       button.addEventListener('click', () => {
         activeSection = section.id;
-        persist();
+        persistSoon();
         renderViewChrome();
       });
       button.addEventListener('keydown', (event) => {
@@ -416,7 +445,7 @@ export function initApp({ store, isSignedIn, describe }) {
           : event.key === 'End' ? sections.length - 1
             : (index + (event.key === 'ArrowDown' ? 1 : -1) + sections.length) % sections.length;
         activeSection = sections[next].id;
-        persist();
+        persistSoon();
         renderViewChrome();
         document.querySelector(`#settings-tab-${activeSection}`)?.focus();
       });
@@ -467,6 +496,7 @@ export function initApp({ store, isSignedIn, describe }) {
           const label = document.createElement('label');
           const box = document.createElement('input');
           box.type = 'checkbox';
+          box.id = `page-tag-${tag.id}`;
           box.dataset.tagId = tag.id;
           box.checked = Boolean(page?.tags.includes(tag.id));
           box.disabled = !page || page.deleted;
@@ -557,11 +587,13 @@ export function initApp({ store, isSignedIn, describe }) {
   }
 
   function render() {
+    // Focus preservation: disabling or rebuilding the focused
+    // control drops keyboard focus to <body>. Remember it, and
+    // restore once it is enabled/visible again in a later render.
+    const focusedId = document.activeElement?.id || null;
     const signedIn = isSignedIn();
-    const pages = [
-      ...visiblePages(session.listLocal(), { filter: 'active' }),
-      ...visiblePages(session.listLocal(), { filter: 'deleted' }),
-    ];
+    const localPages = session.listLocal();
+    const pages = partitionVisiblePages(localPages).all;
     if (selectedId && !pages.some((page) => page.id === selectedId)) selectedId = pages[0]?.id ?? null;
     if (!selectedId && pages.length) selectedId = pages[0].id;
     const pageOptions = pages.map((page) => [
@@ -581,7 +613,7 @@ export function initApp({ store, isSignedIn, describe }) {
     setValue(el['page-select'], selectedId ?? '');
     el['page-select'].disabled = !pages.length;
     const page = selectedPage();
-    const descendants = page ? descendantIds(session.listLocal(), page.id) : new Set();
+    const descendants = page ? descendantIds(localPages, page.id) : new Set();
     const parentOptions = [
       { id: '', title: 'Root (no parent)' },
       ...pages.filter((candidate) => !candidate.deleted && candidate.id !== page?.id
@@ -627,10 +659,26 @@ export function initApp({ store, isSignedIn, describe }) {
     el['page-icon'].disabled = !page;
     el['page-parent'].disabled = !page || page.deleted;
     el['page-order'].disabled = !page;
-    setText(el['page-state'], pageState(page));
-    setText(el['sync-pill'], currentStatus().pill);
+    const status = currentStatus();
+    setText(el['page-state'], pageState(page, localPages, status));
+    // The pill is the one status live region; the per-second
+    // retry countdown must not chatter through it.
+    el['sync-pill'].setAttribute('aria-live',
+      syncActivity?.kind === 'retrying' ? 'off' : 'polite');
+    setText(el['sync-pill'], status.pill);
     const conflict = page && session.conflictFor(page.id);
     el['conflict-panel'].hidden = !conflict;
+    if (conflict && !conflictWasVisible) {
+      // The choice is the most important decision on the page:
+      // announce via the alert note and land focus on its heading.
+      queueMicrotask(() => el['conflict-h']?.focus());
+    }
+    if (!conflict && conflictWasVisible
+      && (document.activeElement === document.body
+        || el['conflict-panel'].contains(document.activeElement))) {
+      queueMicrotask(() => el['page-state']?.focus());
+    }
+    conflictWasVisible = Boolean(conflict);
     if (conflict) {
       const relationConflict = ['parent-cycle', 'missing-parent', 'deleted-parent']
         .includes(conflict.reason);
@@ -645,7 +693,7 @@ export function initApp({ store, isSignedIn, describe }) {
       let summary;
       try {
         summary = summarizePageConflict(page, conflict.remote ?? null, {
-          pages: session.listLocal(),
+          pages: localPages,
           tags: session.listTags(),
         });
       } catch {
@@ -682,12 +730,25 @@ export function initApp({ store, isSignedIn, describe }) {
     el.deactivate.disabled = !signedIn || !selectedCard?.active;
     el.reactivate.disabled = !signedIn || !selectedCard || selectedCard.active;
     el['dropbox-connect'].disabled = !dropboxAuth.configured || dropboxAuth.isSignedIn();
-    el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || syncing;
+    el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || mirrorRunning;
     el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
     setText(el.diagnostics, lastMetrics);
     renderSyncHistory();
     renderSettings();
     renderTagsPanel();
+    const focusTargetId = document.activeElement === document.body
+      ? (focusedId || pendingFocusId) : null;
+    if (focusTargetId) {
+      const target = document.getElementById(focusTargetId);
+      if (target && !target.disabled && !target.closest('[hidden]')) {
+        target.focus();
+        pendingFocusId = null;
+      } else if (target && target.closest('[hidden]')) {
+        pendingFocusId = null;
+      } else {
+        pendingFocusId = focusTargetId;
+      }
+    }
   }
 
   function currentEditedPage() {
@@ -746,19 +807,34 @@ export function initApp({ store, isSignedIn, describe }) {
     saveTimer = setTimeout(() => saveLocal(), 250);
   }
 
-  async function mirrorInBackground() {
-    if (!settings.mirrorAfterSync || !dropboxAuth.isSignedIn()) return;
+  async function mirrorInBackground({ explicit = false } = {}) {
+    // Mirror now is independent of the mirror-after-sync setting.
+    // Automatic mirrors coalesce behind other work; an explicit
+    // press queues visibly and always runs once signed in.
+    if ((!explicit && !settings.mirrorAfterSync) || !dropboxAuth.isSignedIn()) return;
+    if (mirrorRunning) {
+      if (explicit) el['dropbox-status'].textContent = 'Dropbox mirror is already running.';
+      return;
+    }
+    mirrorRunning = true;
+    if (explicit) el['dropbox-status'].textContent = 'Dropbox mirror running...';
+    render();
     try {
       const locked = await operationLock.run(async () => {
         await dropboxStore.ensureLayout();
-        return createMirror({ source: store, target: dropboxStore }).run();
-      }, { coalesce: true });
+        return createMirror({ source: store, target: dropboxStore, state: mirrorState }).run();
+      }, { coalesce: !explicit });
       if (locked.status === 'coalesced') return;
       const result = locked.value;
+      mirrorState = normalizeMirrorState(result.state);
+      persist();
       el['dropbox-status'].textContent =
         `Dropbox mirror updated: ${result.metrics.copied} copied, ${result.metrics.removed} removed, ${result.metrics.unchanged} unchanged. OneDrive remains the reference.`;
     } catch (error) {
       el['dropbox-status'].textContent = `Dropbox mirror failed; OneDrive sync is unaffected.\n${describe(error)}`;
+    } finally {
+      mirrorRunning = false;
+      render();
     }
   }
 
@@ -935,6 +1011,11 @@ export function initApp({ store, isSignedIn, describe }) {
     renderViewChrome();
   });
   el['user-menu'].addEventListener('click', (event) => event.stopPropagation());
+  document.querySelector('.user-menu-wrap').addEventListener('focusout', (event) => {
+    if (!userMenuOpen || event.currentTarget.contains(event.relatedTarget)) return;
+    userMenuOpen = false;
+    renderViewChrome();
+  });
   document.addEventListener('click', (event) => {
     if (!userMenuOpen || event.target.closest?.('.user-menu-wrap')) return;
     userMenuOpen = false;
@@ -1108,7 +1189,11 @@ export function initApp({ store, isSignedIn, describe }) {
     return renderDevices(await session.refreshDevices());
   }
   async function settingsAction(label, action) {
-    if (syncing) return;
+    if (syncing) {
+      el['devices-status'].textContent = `${label} queued: it will run when the current sync finishes.`;
+      queuedExplicitOperations.push(() => settingsAction(label, action));
+      return null;
+    }
     clearTimeout(syncTimer);
     const generation = beginSyncAttempt({ background: true });
     const started = performance.now();
@@ -1134,10 +1219,13 @@ export function initApp({ store, isSignedIn, describe }) {
   // in Recent syncs. A press while syncing or signed out says
   // so visibly instead of silently doing nothing.
   async function lifecycleAction(label, operation, action, describeResult, counts) {
-    if (syncing || !isSignedIn()) {
-      el['snapshot-status'].textContent = syncing
-        ? `${label} not started: a sync is already running. Press again when it finishes.`
-        : `${label} not started: sign in with Microsoft first.`;
+    if (syncing) {
+      el['snapshot-status'].textContent = `${label} queued: it will run when the current sync finishes.`;
+      queuedExplicitOperations.push(() => lifecycleAction(label, operation, action, describeResult, counts));
+      return null;
+    }
+    if (!isSignedIn()) {
+      el['snapshot-status'].textContent = `${label} not started: sign in with Microsoft first.`;
       return null;
     }
     clearTimeout(syncTimer);
@@ -1258,7 +1346,15 @@ export function initApp({ store, isSignedIn, describe }) {
   // it was held to. Blocked/conflict/partial outcomes record as
   // 'held', never as a silent success.
   async function tagAction(label, budget, action, describeResult, counts = () => ({ writes: 1, reads: 0 })) {
-    if (syncing || !isSignedIn()) return null;
+    if (syncing) {
+      el['tags-status'].textContent = `Tag ${label} queued: it will run when the current sync finishes.`;
+      queuedExplicitOperations.push(() => tagAction(label, budget, action, describeResult, counts));
+      return null;
+    }
+    if (!isSignedIn()) {
+      el['tags-status'].textContent = `Tag ${label} not started: sign in with Microsoft first.`;
+      return null;
+    }
     clearTimeout(syncTimer);
     const generation = beginSyncAttempt({ background: true });
     const started = performance.now();
@@ -1329,19 +1425,21 @@ export function initApp({ store, isSignedIn, describe }) {
     return session.listTags().some((tag) => !tag.deleted && tag.id !== exceptId
       && tag.name.toLocaleLowerCase() === name.toLocaleLowerCase());
   }
+  el['tag-name'].addEventListener('input', () => el['tag-name'].removeAttribute('aria-invalid'));
   el['tag-create'].addEventListener('click', () => {
     const name = el['tag-name'].value.trim();
-    if (!name) {
-      el['tags-status'].textContent = 'Type a tag name first. Nothing was created.';
+    if (!name || duplicateTagName(name)) {
+      el['tag-name'].setAttribute('aria-invalid', 'true');
+      el['tags-status'].textContent = !name
+        ? 'Type a tag name first. Nothing was created.'
+        : `A tag named "${name}" already exists in the loaded list. Select it instead of creating a duplicate.`;
+      el['tag-name'].focus();
       return;
     }
-    if (duplicateTagName(name)) {
-      el['tags-status'].textContent = `A tag named "${name}" already exists in the loaded list. Select it instead of creating a duplicate.`;
-      return;
-    }
+    el['tag-name'].removeAttribute('aria-invalid');
     void tagAction(
       'create',
-      'device-active-stat + tag-upload-session + 1 direct upload',
+      'device-active-stat + tag-write-put (small create-only PUT)',
       () => session.tags.createTag({
         id: `tag-${globalThis.crypto.randomUUID()}`,
         name,
@@ -1361,14 +1459,15 @@ export function initApp({ store, isSignedIn, describe }) {
   el['tag-save'].addEventListener('click', () => {
     if (!selectedTagId) return;
     const name = el['tag-name'].value.trim();
-    if (!name) {
-      el['tags-status'].textContent = 'Tag name cannot be empty. Nothing was written.';
+    if (!name || duplicateTagName(name, selectedTagId)) {
+      el['tag-name'].setAttribute('aria-invalid', 'true');
+      el['tags-status'].textContent = !name
+        ? 'Tag name cannot be empty. Nothing was written.'
+        : `Another loaded tag is already named "${name}". Nothing was written.`;
+      el['tag-name'].focus();
       return;
     }
-    if (duplicateTagName(name, selectedTagId)) {
-      el['tags-status'].textContent = `Another loaded tag is already named "${name}". Nothing was written.`;
-      return;
-    }
+    el['tag-name'].removeAttribute('aria-invalid');
     void tagAction(
       'edit',
       'warm device-active-stat + tag-write-put (2); rename writes no page files',
@@ -1503,9 +1602,13 @@ export function initApp({ store, isSignedIn, describe }) {
     try { location.assign(await dropboxAuth.beginSignIn()); }
     catch (error) { el['dropbox-status'].textContent = describe(error); }
   });
-  el['dropbox-mirror'].addEventListener('click', () => { void mirrorInBackground(); });
+  el['dropbox-mirror'].addEventListener('click', () => { void mirrorInBackground({ explicit: true }); });
   el['dropbox-sign-out'].addEventListener('click', () => {
     dropboxAuth.signOut();
+    // Mirror revision pairs belong to the disconnected account;
+    // a different account must not inherit skip/delete state.
+    mirrorState = { entries: {} };
+    persist();
     el['dropbox-status'].textContent = 'Dropbox disconnected on this device. OneDrive pages are untouched.';
     render();
   });
@@ -1619,6 +1722,6 @@ export function initApp({ store, isSignedIn, describe }) {
   if (isSignedIn() && navigator.onLine && settings.autoSync) {
     void syncNow({ trigger: 'startup' });
   }
-  else if (isSignedIn()) { syncActivity = { kind: 'offline' }; render(); }
+  else if (isSignedIn() && !navigator.onLine) { syncActivity = { kind: 'offline' }; render(); }
   return { refresh: render, syncNow };
 }

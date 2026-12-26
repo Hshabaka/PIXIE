@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "check": "node tools/check.mjs",
+    "e2e": "node tools/e2e.mjs",
     "test": "node --test",
     "verify": "npm test && npm run check"
   },
   "type": "module",
-  "version": "0.6.9"
+  "version": "0.6.13"
 }
