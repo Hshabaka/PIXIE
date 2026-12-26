@@ -19,7 +19,7 @@ function walk(dir) {
   return readdirSync(join(root, dir), { withFileTypes: true })
     .flatMap((e) => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
 }
-const sources = ['core', 'data', 'tools', 'tests']
+const sources = ['core', 'data', 'features', 'ui', 'theme', 'tools', 'tests']
   .filter((d) => existsSync(join(root, d))).flatMap(walk)
   .filter((f) => f.endsWith('.mjs'));
 

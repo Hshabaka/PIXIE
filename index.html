@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://login.microsoftonline.com https://graph.microsoft.com https:; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>PIXIE — Connect OneDrive</title>
+<link rel="stylesheet" href="./theme/pixie-theme.css">
+</head>
+<body>
+<main>
+  <h1>PIXIE</h1>
+  <p>Connection phase. Sign in, check the organized app folder in your
+     OneDrive, then verify one synthetic write that is read back.</p>
+  <div class="actions">
+    <button id="sign-in" class="primary" type="button">Sign in with Microsoft</button>
+    <button id="connect" type="button">Connect</button>
+    <button id="verify" type="button">Verify write</button>
+    <button id="sign-out" type="button">Sign out</button>
+  </div>
+  <p id="status" role="status" aria-live="polite">Loading…</p>
+</main>
+<script type="module" src="./ui/sign-in.mjs"></script>
+</body>
+</html>
