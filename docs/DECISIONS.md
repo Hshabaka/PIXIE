@@ -155,3 +155,28 @@ orphans, warn/block, reparent, or cascade) remains the owner's;
 the implemented safe default is preserve as explicit orphans at
 effective root. The full independently designed operation map is
 docs/CONTENT-OPERATIONS.md.
+
+## 2026-12-26 — Shared-origin trust boundary (open owner decision)
+
+PIXIE is served from a path on the owner's GitHub Pages user site.
+Browser storage is per-origin, not per-path, so any script running
+on any sibling project on that origin could read PIXIE's stored
+tokens and local page state. No in-code change removes this; only
+a dedicated origin (custom subdomain) isolates PIXIE, and it also
+unlocks real response headers (frame-ancestors, referrer policy)
+that meta CSP cannot set. Until the owner chooses a dedicated
+origin, the shared origin is the documented trust boundary: sibling
+projects on the same origin must be treated as trusted code.
+Mitigations already in place: PKCE + state, scope deny-list for
+broad file/mail grants, Dropbox scope subset and folder allowlist,
+no DOM XSS sinks, script-src 'self', redirect query scrubbing.
+
+Account binding is the related open item: PIXIE does not yet store
+which Microsoft/Dropbox account local state belongs to, so signing
+into a different account on the same browser profile could sync
+local pages into that account's app folder. Sign-out now clears
+tokens, the cached OneDrive layout, and Dropbox mirror state, and
+a persisted tombstone stops in-flight renewals resurrecting a
+session, but binding local state to an account id (Microsoft
+oid/tid, Dropbox account_id) with a wipe-or-quarantine choice on
+mismatch needs the owner's product decision before it is built.

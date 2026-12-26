@@ -3,6 +3,8 @@
 // missing binding docs, unjustified dependency.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildFunctionRegistry, listRepoFiles } from './spec-registry.mjs';
+import { buildContracts, contractsText } from './contracts.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const problems = [];
@@ -82,6 +84,116 @@ if (!onedrive.includes('ONEDRIVE_FOLDERS.includes(segments[0])')) {
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 if (pkg.dependencies && Object.keys(pkg.dependencies).length) {
   problems.push('dependency declared without DECISIONS justification');
+}
+
+// Function registry must match code exactly: every file and
+// named function with inputs/outputs/listens-to/hands-to.
+const registryPath = join(root, 'docs/FUNCTION-REGISTRY.md');
+if (!existsSync(registryPath)) problems.push('missing docs/FUNCTION-REGISTRY.md');
+else if (readFileSync(registryPath, 'utf8') !== buildFunctionRegistry(root)) {
+  problems.push('function registry drift: run node tools/spec-registry.mjs --write');
+}
+for (const file of listRepoFiles(root)) {
+  if (file !== 'docs/FUNCTION-REGISTRY.md'
+    && !readFileSync(registryPath, 'utf8').includes('## `' + file + '`')) {
+    problems.push(`file missing from function registry: ${file}`);
+  }
+}
+// DOM id contract: every #id a UI module queries must exist in
+// the page that loads it (boot crash on missing #status class).
+const domPages = {
+  'ui/app.mjs': 'index.html', 'ui/sign-in.mjs': 'index.html',
+  'ui/redirect.mjs': 'auth-redirect.html',
+  'ui/dropbox-redirect.mjs': 'dropbox-redirect.html',
+};
+for (const [moduleFile, pageFile] of Object.entries(domPages)) {
+  const page = readFileSync(join(root, pageFile), 'utf8');
+  const moduleText = readFileSync(join(root, moduleFile), 'utf8');
+  const ids = new Set([
+    ...[...moduleText.matchAll(/querySelector\(['"]#([\w-]+)['"]\)/g)].map((m) => m[1]),
+    ...(moduleFile === 'ui/app.mjs'
+      ? [...moduleText.matchAll(/'([a-z][\w-]*)',/g)].map((m) => m[1])
+        .filter((id) => page.includes(`id="${id}"`) || id.includes('-'))
+      : []),
+  ]);
+  for (const id of ids) {
+    if (moduleFile === 'ui/app.mjs' && !page.includes(`id="${id}"`)
+      && !['settings-tab-', 'settings-panel-'].some((prefix) => id.startsWith(prefix))) {
+      // app.mjs id list is explicit; only flag ids it dereferences.
+      if (!moduleText.includes(`el['${id}']`) && !moduleText.includes(`el.${id}`)) continue;
+    }
+    if (!page.includes(`id="${id}"`)) {
+      problems.push(`DOM id #${id} queried by ${moduleFile} missing from ${pageFile}`);
+    }
+  }
+}
+
+// Machine-readable contracts: generated file must match code, the
+// SPEC registry must be a bijection with shell/source files, the
+// dependency matrix must be acyclic and layer-downward, and the
+// service-worker shell must equal the entry-page import closure.
+const contractsPath = join(root, 'docs/contracts.json');
+if (!existsSync(contractsPath)) problems.push('missing docs/contracts.json');
+else if (readFileSync(contractsPath, 'utf8') !== contractsText(root)) {
+  problems.push('contracts drift: run node tools/contracts.mjs --write');
+}
+const contracts = buildContracts(root);
+{
+  const rows = contracts.registry.specRows;
+  const source = contracts.registry.sourceFiles;
+  if (new Set(rows).size !== rows.length) problems.push('SPEC registry has duplicate rows');
+  for (const file of source) if (!rows.includes(file)) problems.push(`SPEC bijection missing row: ${file}`);
+  for (const row of rows) if (!source.includes(row)) problems.push(`SPEC bijection extra row: ${row}`);
+  const shell = contracts.shell.entries.filter((entry) => entry !== './')
+    .map((entry) => entry.replace(/^\.\//, ''));
+  if (new Set(shell).size !== shell.length) problems.push('service-worker SHELL has duplicates');
+  for (const file of contracts.shell.closure) {
+    if (!shell.includes(file)) problems.push(`shell closure missing from SHELL: ${file}`);
+  }
+  for (const file of shell) {
+    if (!contracts.shell.closure.includes(file)) problems.push(`SHELL entry outside closure: ${file}`);
+  }
+  const { version } = contracts;
+  if (version.appVersion !== version.package
+      || version.serviceWorkerCache !== version.expectedCache) {
+    problems.push(`version contract mismatch: ${JSON.stringify(version)}`);
+  }
+  for (const [name, file] of Object.entries(contracts.provider.stores)) {
+    const text = readFileSync(join(root, file), 'utf8');
+    for (const method of contracts.provider.methods) {
+      if (!new RegExp(`\\b${method}\\b`).test(text)) {
+        problems.push(`provider ${name} missing contract method ${method}`);
+      }
+    }
+  }
+  for (const [name, value] of Object.entries(contracts.caches.onedrive)) {
+    if (!Number.isFinite(value) || value <= 0) problems.push(`cache contract ${name} must be positive`);
+  }
+  // Dependency matrix: no cycles; production layers point down
+  // only (tools/tests may import production code to verify it).
+  const rank = { data: 0, core: 1, features: 2, ui: 3, theme: 4 };
+  const visiting = new Set();
+  const visited = new Set();
+  const visit = (file, trail) => {
+    if (visiting.has(file)) {
+      problems.push(`dependency cycle: ${[...trail, file].join(' -> ')}`);
+      return;
+    }
+    if (visited.has(file)) return;
+    visiting.add(file);
+    for (const target of contracts.dependencies[file] ?? []) {
+      const fromLayer = contracts.layers[file];
+      const toLayer = contracts.layers[target];
+      if (rank[fromLayer] !== undefined && rank[toLayer] !== undefined
+          && rank[toLayer] > rank[fromLayer]) {
+        problems.push(`reverse dependency: ${file} imports ${target}`);
+      }
+      if (contracts.dependencies[target]) visit(target, [...trail, file]);
+    }
+    visiting.delete(file);
+    visited.add(file);
+  };
+  for (const file of Object.keys(contracts.dependencies)) visit(file, []);
 }
 
 if (problems.length) {

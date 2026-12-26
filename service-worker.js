@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.8';
+const CACHE = 'pixie-shell-v0.6.13';
 const SHELL = [
   './',
   './index.html',
@@ -22,6 +22,7 @@ const SHELL = [
   './features/pages/operation-lock.mjs',
   './features/settings/settings-model.mjs',
   './features/tags/tag-session.mjs',
+  './core/schema-registry.mjs',
   './core/page.mjs',
   './core/page-tree.mjs',
   './core/tag.mjs',
@@ -46,17 +47,21 @@ self.addEventListener('install', (event) => {
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
+  if (event.data?.type === 'SKIP_WAITING'
+    && event.source?.url?.startsWith(self.registration.scope)) {
+    void self.skipWaiting();
+  }
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+    .then((keys) => Promise.all(keys
+      .filter((key) => key.startsWith('pixie-shell-') && key !== CACHE)
+      .map((key) => caches.delete(key))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (url.search.includes('code=') || url.search.includes('state=')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(event.request, { ignoreSearch: true });

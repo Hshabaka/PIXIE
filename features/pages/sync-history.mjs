@@ -15,7 +15,7 @@
 // alone cannot distinguish a network drop from an older shell
 // rejecting a newer page schema.
 export const SYNC_HISTORY_LIMIT = 5;
-const TRIGGERS = new Set(['auto', 'manual', 'retry', 'online', 'tag']);
+const TRIGGERS = new Set(['auto', 'manual', 'retry', 'online', 'startup', 'tag']);
 const OUTCOMES = new Set(['synced', 'failed', 'held']);
 // Phase and code are machine tokens from our own code (request
 // reasons, operation names, coded errors). Anything that is not
@@ -64,7 +64,7 @@ export function summarizeLedger(entries = []) {
   const list = Array.isArray(entries) ? entries : [];
   if (!list.length) return '0 req';
   const parts = list.map((entry) =>
-    `${String(entry?.reason ?? 'request')} ${String(entry?.method ?? '')} ` +
+    `${safeToken(entry?.reason) ?? 'request'} ${/^[A-Z]+$/.test(entry?.method ?? '') ? entry.method : ''} ` +
     `${count(entry?.durationMs)}ms/${count(entry?.status)}` +
     `${count(entry?.attempt) > 1 ? ` attempt ${count(entry.attempt)}` : ''}`.trimEnd());
   return `${list.length} req: ${parts.join(', ')}`;

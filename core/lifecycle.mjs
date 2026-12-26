@@ -3,20 +3,22 @@
 // OneDrive remains the single reference. Presence cards live in
 // devices/, immutable operations in trash/, snapshots in backups/.
 // Cleanup never runs ahead of every active device or its snapshot.
-import { cleanupEligible } from './deletion-log.mjs';
+import { cleanupEligible, snapshotRetentionPlan } from './deletion-log.mjs';
 import { pagePath, parsePage } from './page.mjs';
+import {
+  OPERATION_SCHEMA, PRESENCE_SCHEMA, RECORD_SCHEMAS, SEQUENCE_SCHEMA,
+  SNAPSHOT_SCHEMA, assertRecordFilename, isDeviceId, isStableId,
+  recordIdFromPath,
+} from './schema-registry.mjs';
 
-export const PRESENCE_SCHEMA = 1;
-export const OPERATION_SCHEMA = 1;
-export const SNAPSHOT_SCHEMA = 1;
+export { OPERATION_SCHEMA, PRESENCE_SCHEMA, SNAPSHOT_SCHEMA };
 export const SEQUENCE_PATH = 'trash/sequence.json';
 
-const DEVICE_ID = /^device-[A-Za-z0-9-]+$/;
 const OPERATION_PATH = /^trash\/op-(\d+)\.json$/;
 const SNAPSHOT_PATH = /^backups\/proof-snapshot-.*\.json$/;
 
 export function presencePath(deviceId) {
-  if (!DEVICE_ID.test(deviceId ?? '')) throw new Error(`invalid device id: ${deviceId}`);
+  if (!isDeviceId(deviceId)) throw new Error(`invalid device id: ${deviceId}`);
   return `devices/${deviceId}.json`;
 }
 
@@ -44,7 +46,7 @@ export function serializePresence(card) {
 
 export function parsePresence(text) {
   const raw = JSON.parse(text);
-  if (raw.schema !== PRESENCE_SCHEMA || !DEVICE_ID.test(raw.deviceId ?? '')) {
+  if (!RECORD_SCHEMAS.presence.readable.includes(raw.schema) || !isDeviceId(raw.deviceId)) {
     throw new Error('malformed presence card');
   }
   return {
@@ -72,8 +74,9 @@ export function serializeOperation(op) {
 
 export function parseOperation(text) {
   const raw = JSON.parse(text);
-  if (raw.schema !== OPERATION_SCHEMA || !Number.isInteger(raw.seq) || raw.seq < 1
-      || (raw.type !== 'delete' && raw.type !== 'restore') || !raw.pageId || !raw.deviceId) {
+  if (!RECORD_SCHEMAS.operation.readable.includes(raw.schema) || !Number.isInteger(raw.seq) || raw.seq < 1
+      || (raw.type !== 'delete' && raw.type !== 'restore')
+      || !isStableId(raw.pageId) || !isDeviceId(raw.deviceId)) {
     throw new Error('malformed delete/restore operation');
   }
   return {
@@ -84,7 +87,7 @@ export function parseOperation(text) {
 
 export function parseSnapshot(text) {
   const raw = JSON.parse(text);
-  if (raw.schema !== SNAPSHOT_SCHEMA || raw.kind !== 'proof-snapshot'
+  if (!RECORD_SCHEMAS.snapshot.readable.includes(raw.schema) || raw.kind !== 'proof-snapshot'
       || !Number.isInteger(raw.throughSeq) || raw.throughSeq < 0) {
     throw new Error('malformed proof snapshot');
   }
@@ -107,6 +110,16 @@ export function createLifecycle({
   const presenceCache = new Map(); // deviceId -> card with rev
   let watermarkCache = null; // { fingerprint, watermark }
   let sequenceCache = null; // { id, nextSeq, rev } allocation point
+  const operationCache = new Map(); // path -> { rev, op }
+  const snapshotCache = new Map(); // path -> { rev, snapshot }
+  const markerCache = new Map(); // page path -> { rev, deleted }
+  // Revision caches are exact only for paths in the latest scoped
+  // listing. Prune vanished paths after every listing so a long
+  // session with many devices/operations/snapshots cannot grow
+  // these maps without bound or resurrect stale content.
+  function pruneCache(cache, livePaths) {
+    for (const path of cache.keys()) if (!livePaths.has(path)) cache.delete(path);
+  }
 
   async function mapBounded(items, worker, limit = 4) {
     const results = new Array(items.length);
@@ -126,24 +139,32 @@ export function createLifecycle({
       ? store.listEntries(prefix)
       : (await store.list(prefix)).map((path) => ({ path, rev: null }));
   }
-  async function readListed(path, reason) {
+  async function readListed(path, reason, knownRev = null) {
     // A scoped listing moments ago carries id+revision, so the
     // following read is content-only, never content+metadata.
     return store.readContent
-      ? store.readContent(path, { reason })
+      ? store.readContent(path, { reason, knownRev })
       : store.read(path, { reason });
   }
 
   async function readPresenceCards() {
     const entries = (await listEntries('devices/'))
       .filter((entry) => /^devices\/device-[A-Za-z0-9-]+\.json$/.test(entry.path));
-    const cards = (await mapBounded(entries, async ({ path }) => {
-      const entry = await readListed(path, 'presence-card');
+    const cards = (await mapBounded(entries, async ({ path, rev }) => {
+      const deviceId = path.slice('devices/'.length, -'.json'.length);
+      const cached = presenceCache.get(deviceId)?.path === path
+        ? presenceCache.get(deviceId) : null;
+      if (cached && rev && cached.rev === rev) return cached;
+      const entry = await readListed(path, 'presence-card', rev);
       if (!entry) return null;
-      const card = { ...parsePresence(entry.text), path, rev: entry.rev };
+      const card = { ...assertRecordFilename('presence', path, parsePresence(entry.text)), path, rev: entry.rev };
       presenceCache.set(card.deviceId, card);
       return card;
     })).filter(Boolean);
+    const liveIds = new Set(cards.map((card) => card.deviceId));
+    for (const deviceId of presenceCache.keys()) {
+      if (!liveIds.has(deviceId)) presenceCache.delete(deviceId);
+    }
     return cards.sort((a, b) => a.name.localeCompare(b.name) || a.deviceId.localeCompare(b.deviceId));
   }
 
@@ -167,7 +188,7 @@ export function createLifecycle({
     const entry = fresh && presenceCache.has(deviceId) && store.readContent
       ? await store.readContent(path, { reason: 'presence-refresh' })
       : await store.read(path);
-    const card = entry ? { ...parsePresence(entry.text), path, rev: entry.rev } : null;
+    const card = entry ? { ...assertRecordFilename('presence', path, parsePresence(entry.text)), path, rev: entry.rev } : null;
     if (card) presenceCache.set(deviceId, card); else presenceCache.delete(deviceId);
     return card;
   }
@@ -246,7 +267,8 @@ export function createLifecycle({
       const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
       if (!sequenceEntry) throw new Error('operation sequence vanished while reading watermark');
       const raw = JSON.parse(sequenceEntry.text);
-      if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+      if (raw.schema !== undefined && !RECORD_SCHEMAS.sequence.readable.includes(raw.schema)
+          || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
       watermark = Math.max(watermark, raw.nextSeq - 1);
       sequenceCache = { id: sequenceEntry.id ?? sequenceListed?.id ?? null, nextSeq: Math.max(raw.nextSeq, watermark + 1), rev: sequenceEntry.rev };
       watermarkCache = { fingerprint, watermark };
@@ -333,21 +355,27 @@ export function createLifecycle({
     const operationEntries = entries.filter((entry) => OPERATION_PATH.test(entry.path));
     const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
     const [operations, sequenceEntry] = await Promise.all([
-      mapBounded(operationEntries, async ({ path }) => {
-        const entry = await readListed(path, 'operation');
+      mapBounded(operationEntries, async ({ path, rev }) => {
+        const cached = operationCache.get(path);
+        if (cached && rev && cached.rev === rev) return { ...cached.op, path, rev };
+        const entry = await readListed(path, 'operation', rev);
         if (!entry) return null;
-        const op = parseOperation(entry.text);
-        if (op.seq !== Number(OPERATION_PATH.exec(path)[1])) {
+        const op = assertRecordFilename('operation', path, parseOperation(entry.text));
+        if (op.seq !== recordIdFromPath('operation', path)) {
           throw new Error(`operation sequence mismatch: ${path}`);
         }
+        operationCache.set(path, { rev: entry.rev, op });
         return { ...op, path, rev: entry.rev };
       }),
-      sequenceListed ? readListed(SEQUENCE_PATH, 'operation-sequence') : null,
+      sequenceListed && sequenceListed.rev !== sequenceCache?.rev
+        ? readListed(SEQUENCE_PATH, 'operation-sequence', sequenceListed.rev) : null,
     ]);
     const sorted = operations.filter(Boolean).sort((a, b) => a.seq - b.seq);
+    pruneCache(operationCache, new Set(sorted.map((op) => op.path)));
     if (sequenceEntry) {
       const raw = JSON.parse(sequenceEntry.text);
-      if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+      if (raw.schema !== undefined && !RECORD_SCHEMAS.sequence.readable.includes(raw.schema)
+          || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
       sequenceCache = {
         id: sequenceEntry.id ?? sequenceListed?.id ?? null,
         nextSeq: Math.max(raw.nextSeq, (sorted.at(-1)?.seq ?? 0) + 1),
@@ -383,7 +411,8 @@ export function createLifecycle({
       const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
       if (!sequenceEntry) throw new Error('operation sequence vanished while allocating');
       const raw = JSON.parse(sequenceEntry.text);
-      if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+      if (raw.schema !== undefined && !RECORD_SCHEMAS.sequence.readable.includes(raw.schema)
+          || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
       storedNext = raw.nextSeq;
       sequenceRev = sequenceEntry.rev;
       sequenceId = sequenceEntry.id ?? sequenceId;
@@ -404,7 +433,7 @@ export function createLifecycle({
       try {
         sequenceWrite = await store.write(
           SEQUENCE_PATH,
-          jsonText({ schema: 1, nextSeq: seq + 1 }),
+          jsonText({ schema: SEQUENCE_SCHEMA, nextSeq: seq + 1 }),
           current.rev,
           {
             reason: 'operation-sequence-write-put',
@@ -459,10 +488,16 @@ export function createLifecycle({
   async function readSnapshots() {
     const entries = (await listEntries('backups/'))
       .filter((entry) => SNAPSHOT_PATH.test(entry.path));
-    const snapshots = (await mapBounded(entries, async ({ path }) => {
-      const entry = await readListed(path, 'snapshot');
-      return entry ? { path, rev: entry.rev, snapshot: parseSnapshot(entry.text) } : null;
+    const snapshots = (await mapBounded(entries, async ({ path, rev }) => {
+      const cached = snapshotCache.get(path);
+      if (cached && rev && cached.rev === rev) return { path, rev, snapshot: cached.snapshot };
+      const entry = await readListed(path, 'snapshot', rev);
+      if (!entry) { snapshotCache.delete(path); return null; }
+      const snapshot = parseSnapshot(entry.text);
+      snapshotCache.set(path, { rev: entry.rev, snapshot });
+      return { path, rev: entry.rev, snapshot };
     })).filter(Boolean);
+    pruneCache(snapshotCache, new Set(snapshots.map((entry) => entry.path)));
     return snapshots.sort((a, b) => a.snapshot.throughSeq - b.snapshot.throughSeq);
   }
 
@@ -495,12 +530,41 @@ export function createLifecycle({
       const path = `backups/proof-snapshot-through-${throughSeq}-${stamp}-${deviceId.slice(-8)}${suffix}.json`;
       try {
         const { rev } = await store.write(path, jsonText(snapshot), null);
-        return { path, rev, snapshot };
+        // Hash verification proves the bytes landed; one scoped
+        // content readback proves the snapshot is actually in the
+        // cloud backups folder with the coverage it claims, so the
+        // UI never reports a snapshot that cannot be read back.
+        const readback = await readListed(path, 'snapshot', rev);
+        const stored = readback ? parseSnapshot(readback.text) : null;
+        if (!stored || stored.throughSeq !== throughSeq
+          || stored.createdAt !== createdAt || stored.createdBy !== deviceId) {
+          throw new Error(`snapshot readback verification failed: ${path}`);
+        }
+        snapshotCache.set(path, { rev: readback.rev ?? rev, snapshot: stored });
+        return { path, rev: readback.rev ?? rev, snapshot: stored, verified: true };
       } catch (error) {
         if (!isRevMismatch(error) || attempt === 4) throw error;
       }
     }
     throw new Error('snapshot creation kept conflicting');
+  }
+
+  // Preview only: names retention candidates, deletes nothing.
+  // Actual snapshot pruning needs Hossam's explicit policy
+  // approval and a separate conditional-delete implementation.
+  async function previewSnapshotRetention(options = {}) {
+    const [operations, presenceCards, snapshots] = await Promise.all([
+      readOperations(), readPresenceCards(), readSnapshots(),
+    ]);
+    const active = presenceCards.filter((card) => card.active !== false);
+    const cleanupFloorSeq = active.length
+      ? Math.min(...active.map((card) => card.appliedOp ?? 0),
+        snapshots.at(-1)?.snapshot.throughSeq ?? 0)
+      : 0;
+    return {
+      ...snapshotRetentionPlan(snapshots, { cleanupFloorSeq, ...options }),
+      latestSeq: operations.at(-1)?.seq ?? 0,
+    };
   }
 
   async function cleanup() {
@@ -549,9 +613,16 @@ export function createLifecycle({
     const markers = (await mapBounded(markerOps, async (op) => {
       const path = pagePath(op.pageId);
       if (!pageRevByPath.has(path)) return null;
-      const entry = await readListed(path, 'page');
-      if (!entry || !parsePage(entry.text).deleted) return null;
-      return { op, path, rev: entry.rev };
+      const rev = pageRevByPath.get(path);
+      const cached = markerCache.get(path);
+      if (cached && rev && cached.rev === rev) {
+        return cached.deleted ? { op, path, rev } : null;
+      }
+      const entry = await readListed(path, 'page', rev);
+      if (!entry) { markerCache.delete(path); return null; }
+      const deleted = parsePage(entry.text).deleted;
+      markerCache.set(path, { rev: entry.rev, deleted });
+      return deleted ? { op, path, rev: entry.rev } : null;
     })).filter(Boolean);
     const removals = [
       ...markers.map((marker) => ({ path: marker.path, rev: marker.rev, pageId: marker.op.pageId })),
@@ -563,6 +634,8 @@ export function createLifecycle({
     // a removed path is still listed.
     await mapBounded(removals, async (removal) => {
       await store.remove(removal.path, removal.rev, { verify: false });
+      operationCache.delete(removal.path);
+      markerCache.delete(removal.path);
     });
     const [remainingPages, remainingTrash] = await Promise.all([
       markers.length ? listEntries('pages/') : [],
@@ -576,6 +649,7 @@ export function createLifecycle({
     if (unverified.length) {
       throw new Error(`cleanup delete unverified: ${unverified.map((r) => r.path).join(', ')}`);
     }
+    pruneCache(markerCache, new Set());
     const removedPageIds = markers.map((marker) => marker.op.pageId);
     const remainingSeqs = operations.filter((op) => !eligibleSeqs.has(op.seq)).map((op) => op.seq);
     return {
@@ -626,6 +700,7 @@ export function createLifecycle({
     appendOperation,
     warmSequenceCache,
     readSnapshots,
+    previewSnapshotRetention,
     createSnapshot,
     cleanup,
   };

@@ -9,7 +9,7 @@ import { createGraphClient } from '../data/graph-client.mjs';
 import { createOneDriveStore } from '../data/onedrive-store.mjs';
 import { initApp } from './app.mjs';
 
-const statusEl = document.querySelector('#status');
+const statusEl = document.querySelector('#connection-status');
 const buttons = {
   signIn: document.querySelector('#sign-in'),
   connect: document.querySelector('#connect'),
@@ -118,12 +118,15 @@ buttons.verify.addEventListener('click', () => run('Verifying write', async () =
 buttons.signOut.addEventListener('click', () => {
   clearTimeout(authWarmTimer);
   auth.signOut();
+  // Cached folder/item IDs belong to the signed-out account;
+  // never let a different account inherit them.
+  store.clearCachedLayout?.();
   render('Signed out on this device. Your OneDrive files are untouched.');
 });
 
 void warmAuth();
 const params = new URLSearchParams(location.search);
-render(params.has('connected')
+render(params.has('connected') && auth.isSignedIn()
   ? 'Signed in. Pages sync in the background; open Sync, devices, and backup to check the app folder.'
   : auth.isSignedIn()
     ? 'Signed in on this device. OneDrive is the sync reference.'

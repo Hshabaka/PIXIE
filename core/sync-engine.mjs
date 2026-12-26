@@ -7,6 +7,7 @@
 // stale device without an explicit final choice.
 import { normalizePage, pagePath, parsePage, serializePage } from './page.mjs';
 import { mergePages } from './merge.mjs';
+import { assertRecordFilename, recordIdFromPath } from './schema-registry.mjs';
 
 export function createSyncEngine({ store, deviceId }) {
   // base: pageId -> { page, rev } as last synced with the store.
@@ -14,13 +15,40 @@ export function createSyncEngine({ store, deviceId }) {
   const base = new Map();
   const local = new Map();
   const absent = new Set();
-
+  // Page objects are replaced, never mutated in place, by every
+  // engine/session write path. Cache each object's exact serialized
+  // form once so dirty scans over a large library are comparisons,
+  // not a full re-serialization of every page on every render/sync.
+  const serialized = new WeakMap();
+  function serializedPage(page) {
+    let text = serialized.get(page);
+    if (text === undefined) {
+      text = serializePage(page);
+      serialized.set(page, text);
+    }
+    return text;
+  }
   function isDirty(id, page = local.get(id)) {
     if (!page) return false;
     const known = base.get(id);
-    if (known) return serializePage(page) !== serializePage(known.page);
+    if (known) return page !== known.page
+      && serializedPage(page) !== serializedPage(known.page);
     if (absent.has(id)) return !page.deleted;
     return true;
+  }
+  function dirtyIds(excludeId = null) {
+    const ids = [];
+    for (const [id, page] of local) {
+      if (id !== excludeId && isDirty(id, page)) ids.push(id);
+    }
+    return ids;
+  }
+  function dirtyPages(excludeId = null) {
+    const pages = [];
+    for (const [id, page] of local) {
+      if (id !== excludeId && isDirty(id, page)) pages.push(page);
+    }
+    return pages;
   }
 
   async function pull() {
@@ -45,7 +73,12 @@ export function createSyncEngine({ store, deviceId }) {
     const changed = [];
 
     for (const item of entries) {
-      const id = item.path.slice('pages/'.length).replace(/\.json$/, '');
+      const id = recordIdFromPath('page', item.path);
+      if (!id) {
+        const error = new Error(`malformed page filename: ${item.path}`);
+        error.code = 'malformed-page-filename';
+        throw error;
+      }
       remoteIds.add(id);
       const known = base.get(id);
       if (item.rev && known?.rev === item.rev) {
@@ -70,7 +103,7 @@ export function createSyncEngine({ store, deviceId }) {
         const entry = await store.read(item.path);
         if (!entry) continue;
         fetched += 1;
-        const remote = parsePage(entry.text);
+        const remote = assertRecordFilename('page', item.path, parsePage(entry.text));
         remoteIds.add(remote.id);
         const baseBefore = base.get(remote.id)?.page;
         if (remote.deleted && !baseBefore?.deleted) {
@@ -145,7 +178,7 @@ export function createSyncEngine({ store, deviceId }) {
       // still guards any writer landing after the index, and a
       // mismatch falls back to a fresh review/merge/conflict.
       index: entries.map((item) => ({
-        id: item.path.slice('pages/'.length).replace(/\.json$/, ''),
+        id: recordIdFromPath('page', item.path),
         rev: item.rev ?? null,
       })),
       metrics: { listed: entries.length, fetched, unchanged, changed: changed.length },
@@ -192,7 +225,7 @@ export function createSyncEngine({ store, deviceId }) {
           return conflict(page, null, null, 'remote-deleted');
         }
         try {
-          const { rev } = await store.write(path, serializePage(page), null);
+          const { rev } = await store.write(path, serializedPage(page), null);
           base.set(page.id, { page, rev });
           absent.delete(page.id);
           return { status: 'synced', reviewed: true, rev, remoteBefore: null };
@@ -202,14 +235,14 @@ export function createSyncEngine({ store, deviceId }) {
         }
       }
 
-      const remote = parsePage(entry.text);
+      const remote = assertRecordFilename('page', path, parsePage(entry.text));
       absent.delete(page.id);
       // A conditional PUT may have landed while its response was
       // lost to a network failure; the safe replay then gets 412
       // and re-review finds identical bytes already in the cloud.
       // Adopt that revision instead of manufacturing a conflict
       // or writing the same page again.
-      if (serializePage(remote) === serializePage(page)) {
+      if (serializedPage(remote) === serializedPage(page)) {
         local.set(page.id, remote);
         base.set(page.id, { page: remote, rev: entry.rev });
         return {
@@ -219,7 +252,7 @@ export function createSyncEngine({ store, deviceId }) {
       }
       if (known?.rev === entry.rev) {
         try {
-          const { rev } = await store.write(path, serializePage(page), entry.rev);
+          const { rev } = await store.write(path, serializedPage(page), entry.rev);
           base.set(page.id, { page, rev });
           return { status: 'synced', reviewed: true, rev, remoteBefore: { page: remote, rev: entry.rev } };
         } catch (error) {
@@ -275,7 +308,7 @@ export function createSyncEngine({ store, deviceId }) {
       return { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null };
     }
     try {
-      const { rev } = await store.write(pagePath(page.id), serializePage(page), remoteRev);
+      const { rev } = await store.write(pagePath(page.id), serializedPage(page), remoteRev);
       base.set(page.id, { page, rev });
       absent.delete(page.id);
       return { status: 'synced', reviewed: true, rev };
@@ -283,11 +316,11 @@ export function createSyncEngine({ store, deviceId }) {
       if (error.code !== 'rev-mismatch') throw error;
       const entry = await store.read(pagePath(page.id));
       if (!entry) return conflict(page, null, null, 'remote-deleted');
-      const remote = parsePage(entry.text);
+      const remote = assertRecordFilename('page', pagePath(page.id), parsePage(entry.text));
       // The explicit final choice may have landed while its
       // response was lost. Identical bytes are success, not a
       // manufactured second conflict.
-      if (serializePage(remote) === serializePage(page)) {
+      if (serializedPage(remote) === serializedPage(page)) {
         local.set(page.id, remote);
         base.set(page.id, { page: remote, rev: entry.rev });
         absent.delete(page.id);
@@ -301,7 +334,7 @@ export function createSyncEngine({ store, deviceId }) {
   }
 
   return {
-    deviceId, pull, push, resolveWith, exportState, importState, isDirty,
+    deviceId, pull, push, resolveWith, exportState, importState, isDirty, dirtyIds, dirtyPages,
     getLocal: (id) => local.get(id) ?? null,
     listLocal: () => [...local.values()],
     listBase: () => [...base.values()].map((entry) => entry.page),

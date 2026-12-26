@@ -202,10 +202,11 @@ test('explicit delete/restore budgets: no review re-read, no presence write', as
 test('every sync path records history with ledger in the UI wiring', () => {
   const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
   // syncAll success/failure, explicit Push/Delete/Restore
-  // success/failure, conflict resolution success/failure, and
-  // tag definition success/held/failure.
-  assert.equal((app.match(/recordSyncHistory\(\{/g) ?? []).length, 8);
-  assert.equal((app.match(/failure: failureSummary\(error\)/g) ?? []).length, 4);
+  // success/failure, conflict resolution success/failure,
+  // tag definition success/held/failure, and snapshot/cleanup
+  // success/held/failure.
+  assert.equal((app.match(/recordSyncHistory\(\{/g) ?? []).length, 10);
+  assert.equal((app.match(/failure: failureSummary\(error\)/g) ?? []).length, 5);
   assert.match(app, /Last page Push:[\s\S]*Ledger: \$\{formatLedger/);
   assert.match(app, /Conflict resolution:[\s\S]*Ledger: \$\{formatLedger/);
 });
@@ -397,10 +398,9 @@ test('no acknowledgement with dirty, held, conflict, or pending operation', asyn
   let devices = await phone.refreshDevices();
   assert.equal(devices.appliedOp, 2, 'dirty local edit blocks acknowledgement');
   assert.equal(devices.cards.find((card) => card.deviceId === 'device-phone').appliedOp, 2);
-  await phone.syncAll(); // pushes the edit; pull phase was dirty, debt remains
-  assert.equal(phone.status().appliedOp, 2);
-  const checked = await phone.syncAll();
-  assert.equal(checked.appliedOp, 4, 'clean later sync finally acknowledges');
+  const pushed = await phone.syncAll(); // pushes edit, then consumes pre-existing debt
+  assert.equal(pushed.appliedOp, 4, 'post-push clean state acknowledges without starvation');
+  assert.equal(pushed.postPushWatermark.checked, true);
 
   // Held/conflict: phone edits while laptop delete+restores again.
   await laptop.syncAll(); // laptop base now includes phone's edit

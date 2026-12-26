@@ -9,7 +9,7 @@
 // Budgets (Graph; direct upload PUT named separately):
 //   explicit refresh: 1 tags-index + 1 content read per changed
 //     or new definition; warm refresh with no change is 1.
-//   create: device-active-stat + tag-upload-session + 1 direct.
+//   create: device-active-stat + tag-write-put (small create-only PUT).
 //   edit/rename/delete/restore warm: device-active-stat +
 //     tag-write-put (2); after reload a tags-resolve-index may
 //     precede the PUT (3). Rename writes no page files.
@@ -23,6 +23,7 @@ import {
   analyzeTagAssignments, createTag, mergeTagDefinitions, normalizeTag,
   parseTag, planTagDelete, serializeTag, tagPath,
 } from '../../core/tag.mjs';
+import { assertRecordFilename, recordIdFromPath } from '../../core/schema-registry.mjs';
 
 export function createTagSession({
   store,
@@ -64,7 +65,7 @@ export function createTagSession({
     const entry = store.readContent
       ? await store.readContent(tagPath(id))
       : await store.read(tagPath(id));
-    return entry ? { tag: parseTag(entry.text), rev: stat.rev } : null;
+    return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev: stat.rev } : null;
   }
 
   async function refreshInner() {
@@ -74,11 +75,15 @@ export function createTagSession({
     const changed = [];
     let unchanged = 0;
     for (const item of index) {
-      const match = /^tags\/(.+)\.json$/.exec(item.path);
-      if (!match) continue;
-      seen.add(match[1]);
-      if (entries.get(match[1])?.rev === item.rev) unchanged += 1;
-      else changed.push({ id: match[1], rev: item.rev });
+      const id = recordIdFromPath('tag', item.path);
+      if (!id) {
+        const error = new Error(`malformed tag filename: ${item.path}`);
+        error.code = 'malformed-tag-filename';
+        throw error;
+      }
+      seen.add(id);
+      if (entries.get(id)?.rev === item.rev) unchanged += 1;
+      else changed.push({ id, rev: item.rev });
     }
     // Changed/new definitions only, in parallel; the index
     // listing already seeded exact item ids, so each fetch is
@@ -87,7 +92,7 @@ export function createTagSession({
       const entry = store.readContent
         ? await store.readContent(tagPath(id))
         : await store.read(tagPath(id));
-      return entry ? { tag: parseTag(entry.text), rev } : null;
+      return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev } : null;
     }));
     for (const item of fetched) if (item) entries.set(item.tag.id, item);
     let removed = 0;
