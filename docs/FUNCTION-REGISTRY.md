@@ -180,11 +180,14 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `sortedSiblings` | yes | pagesInput, parentId = null | [...tree.pages.values()] |
 | `childrenOf` | yes | pages, parentId | sortedSiblings(pages, parentId) |
 | `descendantIds` | yes | pagesInput, pageId | result |
+| `deleteParentPlan` | yes | pagesInput, parentId, { cascade = false } = {} | { targetParentId: null, reparent: [], cascadeIds: [] } |
 | `(true)` | yes | none | null |
 | `(cycle.length)` | yes | none | null |
 | `(!parent)` | yes | none | null |
 | `(const issue of issues)` | yes | none | null |
 | `(let head = 0; head < queue.length; head += 1)` | yes | none | result |
+| `(cascade)` | yes | none | { targetParentId: null, reparent: [], cascadeIds } |
+| `(!ancestor.deleted)` | yes | none | { targetParentId, reparent, cascadeIds: [] } |
 
 ## `core/page.mjs`
 
@@ -611,13 +614,17 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(deletedTagIds.length)` | yes | none | { |
 | `(result.status === 'conflict')` | yes | none | { |
 | `(result.rev)` | yes | none | { |
+| `(cursor < plan.reparent.length)` | yes | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |
 | `(const page of dirty)` | yes | none | results |
 | `(pending.size)` | yes | none | results |
 | `(!ready.length)` | yes | none | results |
 | `(cursor < ready.length)` | yes | none | results |
+| `(const related of result.relatedResults ?? [])` | yes | none | results |
 | `(errors.length)` | yes | none | results |
 | `(activePromise)` | yes | none | exported value |
 | `(snapshots.length)` | yes | none | { |
+| `(const id of plan.cascadeIds)` | yes | none | plan |
+| `(descendant && !descendant.deleted)` | yes | none | plan |
 
 ## `features/pages/sync-status.mjs`
 
@@ -1051,7 +1058,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(queuedSyncTrigger)` | yes | none | item |
 | `(issue?.type === 'parent-cycle')` | yes | none | 'Parent cycle detected. Stored links are preserved |
 | `(issue?.type === 'missing-parent' || issue?.type === 'deleted-parent')` | yes | none | 'Parent is missing or deleted. This page is preserved at effective Root |
-| `(page?.deleted && children?.length)` | yes | none | `Deleted parent: ${children.length} child page(s) preserved at effective Root, not cascade |
+| `(page?.deleted && children?.length)` | yes | none | `Deleted parent: ${children.length} child page(s) will move to the nearest live ancestor o |
 | `(tagHeld?.length)` | yes | none | 'A tag assigned to this page was deleted on another device. The assignment is preserved an |
 | `(unknownTags?.length)` | yes | none | 'This page references a tag definition not loaded yet. Sync now refreshes tags once for th |
 | `(!navigator.onLine)` | yes | none | list.length |
