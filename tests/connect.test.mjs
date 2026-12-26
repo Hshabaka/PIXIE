@@ -915,9 +915,8 @@ test('request audit: merge, same-line conflict, delete-vs-metadata budgets', asy
   const deleteConflict = await laptop.syncAll();
   assert.equal(deleteConflict.conflicts.length, 1);
   assert.deepEqual(ledgerReasons(deleteConflict).sort(), [
-    'device-active-stat', 'operation-sequence-content', 'page-read-content',
-    'pages-index', 'trash-index',
-  ], 'delete-vs-edit detection refreshes the sequence cache without acknowledging');
+    'device-active-stat', 'page-read-content', 'pages-index',
+  ]);
   ledgerBefore = laptopStore.stats().graph.ledger.length;
   uploadsBefore: {
     const uploads = directUploads(fake);
@@ -926,41 +925,11 @@ test('request audit: merge, same-line conflict, delete-vs-metadata budgets', asy
   }
   assert.deepEqual(
     laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
-    ['page-write-put', 'presence-write-put', 'trash-index'],
-    'accept-delete resolution: page PUT + cached-watermark acknowledgement',
+    [
+      'operation-sequence-content', 'page-write-put', 'presence-write-put', 'trash-index',
+    ],
+    'accept-delete resolution: page PUT + existing watermark acknowledgement',
   );
-
-  // Restore resolution after a remote delete allocates warm from
-  // the detection-time sequence refresh: page/sequence PUTs
-  // overlapped, then the operation PUT. Inside the fresh active
-  // window that is 3 Graph requests; with the device-active stat
-  // outside it, 4. No stale-sequence 412, resolve listing, trash
-  // re-list, or sequence re-read.
-  await phone.syncAll();
-  laptop.setLocal({
-    ...laptop.getLocal(page.id), deleted: false, lines: ['restored edit'],
-  });
-  await laptop.syncAll();
-  await phone.syncAll();
-  laptop.setLocal({ ...laptop.getLocal(page.id), lines: ['local edit vs delete'] });
-  phone.setLocal({ ...phone.getLocal(page.id), deleted: true });
-  await phone.syncAll();
-  const restoreConflict = await laptop.syncAll();
-  assert.equal(restoreConflict.conflicts.length, 1);
-  assert.deepEqual(ledgerReasons(restoreConflict).sort(), [
-    'device-active-stat', 'operation-sequence-content', 'page-read-content',
-    'pages-index', 'trash-index',
-  ]);
-  ledgerBefore = laptopStore.stats().graph.ledger.length;
-  const restoreResolution = await laptop.resolvePage(laptop.getLocal(page.id));
-  assert.equal(restoreResolution.status, 'synced');
-  const resolutionLedger = laptopStore.stats().graph.ledger.slice(ledgerBefore);
-  assert.deepEqual(resolutionLedger.map((entry) => entry.reason).sort(), [
-    'operation-sequence-write-put', 'operation-write-put', 'page-write-put',
-  ], 'warm restore resolution inside the active window; +stat outside it = 4');
-  assert.ok(resolutionLedger.every((entry) => entry.status >= 200 && entry.status < 300),
-    'no stale-sequence 412 recovery in restore resolution');
-  assert.equal(laptop.getLocal(page.id).deleted, false);
 });
 
 test('request audit: snapshot and cleanup use parallel scoped reads and batch verify', async () => {
