@@ -11,7 +11,7 @@ source file missing from this registry or a reverse dependency.
 | `core/page.mjs` | Page record shape, serialize/parse, file path | Programmatic | Sync engine | Every page file |
 | `core/merge.mjs` | Three-way line/page merge, conflict detection | Programmatic | Sync engine | Offline edits, delete-vs-edit |
 | `core/deletion-log.mjs` | Pure cleanup eligibility, pending operations, deactivate rule | Programmatic | Lifecycle | Permanent delete, restore, cleanup safety |
-| `core/lifecycle.mjs` | Presence cards, numbered operation files, proof snapshots, guarded cleanup | Programmatic | Proof surface, Settings > Sync (later) | Devices, deletion log, snapshots, deactivation |
+| `core/lifecycle.mjs` | Presence cards, numbered operation files, operation watermark acknowledgement, proof snapshots, guarded cleanup | Programmatic | Proof surface, Settings > Sync (later) | Devices, deletion log, snapshots, deactivation |
 | `core/sync-engine.mjs` | Cloud-review-before-upload push, pull, merge-or-conflict, absent-page guard | Programmatic | Proof surface, all surfaces (later) | Every synced page, returning devices |
 | `data/memory-store.mjs` | Provider contract reference store for tests | Programmatic | Tests | Test fidelity to OneDrive contract |
 | `tools/check.mjs` | Publish gate: registry, import direction, secret scan, English-only | CLI | CI | Every change |

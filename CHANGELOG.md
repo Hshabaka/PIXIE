@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.1 — 2026-12-26
+
+- What: operation-watermark accounting after deletion-log cleanup.
+  The latest allocated delete/restore operation is recovered from
+  the sequence file, remaining log entries, and snapshot coverage
+  even when cleanup has emptied the log. Explicit acceptance of a
+  cleaned permanent deletion, an already-deleted Push review, a
+  successful reviewed sync, and a clean Pull now advance the
+  device presence card to that watermark. Snapshot coverage also
+  uses the watermark so it cannot regress after cleanup.
+- Why: live final-deletion proof on PC and mobile showed the
+  returning mobile correctly conflicted, preserved its offline
+  edit, and accepted permanent deletion, but its presence card
+  stayed at applied operation 1 while PC and the snapshot were at
+  operation 2 because the cleaned log was empty.
+- Layer: Core lifecycle accounting and the synthetic proof surface.
+- User impact: after accepting the final deletion or Pulling the
+  confirmed removed state, the returning device shows the correct
+  applied operation. Held edits and unresolved conflicts still do
+  not acknowledge it; no page is resurrected and no log entry is
+  rewritten.
+- Tests/QA: regression test reproduces restore #1, delete #2,
+  snapshot through #2, deactivation, cleanup, reactivation,
+  explicit permanent-deletion conflict, acceptance, Pull, and
+  post-cleanup snapshot coverage; `npm run verify`.
+
 ## 0.4.0 — 2026-12-26
 
 - What: lifecycle proof over the proven two-device sync: stable

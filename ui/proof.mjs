@@ -134,10 +134,14 @@ export function initProof({ store, isSignedIn, describe }) {
     persist();
   }
 
-  async function syncPresence({ lastSyncAt = null } = {}) {
-    const card = await lifecycle.upsertPresence({
-      deviceId, name: deviceName(), appliedOp, lastSyncAt,
-    });
+  async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false } = {}) {
+    const card = acknowledgeWatermark
+      ? await lifecycle.acknowledgeOperationWatermark({
+        deviceId, name: deviceName(), appliedOp, lastSyncAt,
+      })
+      : await lifecycle.upsertPresence({
+        deviceId, name: deviceName(), appliedOp, lastSyncAt,
+      });
     ownActive = card.active;
     appliedOp = Math.max(appliedOp, card.appliedOp);
     return card;
@@ -211,9 +215,10 @@ export function initProof({ store, isSignedIn, describe }) {
     } catch (error) {
       warning = `\nPage synced, but the ${pendingOp?.type ?? 'delete/restore'} log append failed and will retry on Refresh/Pull: ${describe(error)}`;
     }
-    const operations = await lifecycle.readOperations().catch(() => []);
-    appliedOp = Math.max(appliedOp, operations.at(-1)?.seq ?? 0);
-    await syncPresence({ lastSyncAt: new Date().toISOString() });
+    await syncPresence({
+      lastSyncAt: new Date().toISOString(),
+      acknowledgeWatermark: true,
+    });
     await refreshDeviceList();
     return { appended, warning };
   }
@@ -231,14 +236,16 @@ export function initProof({ store, isSignedIn, describe }) {
     const appended = await appendPendingIfCloudMatches().catch(() => null);
     const { pulled, held, absent } = await engine.pull();
     const page = engine.getLocal(PAGE_ID);
-    const { operations } = await refreshDeviceList();
+    await refreshDeviceList();
     if (held.includes(PAGE_ID)) {
       return 'Returning-device review: the cloud changed while this device has an unsynced edit. ' +
         'Your local text was preserved and nothing was uploaded. Press Push to merge or see the conflict.' +
         (absent.includes(PAGE_ID) ? '\nThe proof page was permanently removed from the cloud; Push will show that conflict instead of resurrecting it silently.' : '');
     }
-    appliedOp = Math.max(appliedOp, operations.at(-1)?.seq ?? 0);
-    await syncPresence({ lastSyncAt: new Date().toISOString() });
+    await syncPresence({
+      lastSyncAt: new Date().toISOString(),
+      acknowledgeWatermark: true,
+    });
     await refreshDeviceList();
     if (page && pulled.includes(PAGE_ID)) {
       show(page);
@@ -286,7 +293,7 @@ export function initProof({ store, isSignedIn, describe }) {
     const { appended, warning } = await finishSuccessfulSync(remoteBefore, finalPage);
     const opNote = appended ? `\nRecorded ${appended.type} operation #${appended.seq} in trash/.` : '';
     if (result.status === 'already-deleted') {
-      return `Cloud review confirmed the proof page is already permanently removed. Nothing was uploaded.${opNote}${warning}`;
+      return `Cloud review confirmed the proof page is already permanently removed. Nothing was uploaded. Presence card updated at operation ${appliedOp}.${opNote}${warning}`;
     }
     if (result.status === 'merged') {
       return `Returning-device review merged automatically: both edits are in the text above. Revision: ${result.rev}${opNote}${warning}`;
@@ -322,7 +329,7 @@ export function initProof({ store, isSignedIn, describe }) {
     const { appended, warning } = await finishSuccessfulSync(remoteBefore, currentPage());
     const opNote = appended ? `\nRecorded ${appended.type} operation #${appended.seq} in trash/.` : '';
     return result.status === 'already-deleted'
-      ? `Final choice accepted: the proof page stays permanently removed.${opNote}${warning}`
+      ? `Final choice accepted: the proof page stays permanently removed. Presence card updated at operation ${appliedOp}.${opNote}${warning}`
       : `Final version synced by your explicit choice. Revision: ${result.rev}${opNote}${warning}`;
   }));
 

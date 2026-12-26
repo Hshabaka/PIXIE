@@ -146,6 +146,42 @@ export function createLifecycle({
     throw new Error('presence update kept conflicting');
   }
 
+  // Cleanup empties the operation log, so the latest allocated
+  // operation must still be recoverable from the sequence file and
+  // snapshot coverage. This watermark is accounting only: reading it
+  // never resurrects a page or changes the log.
+  async function readOperationWatermark() {
+    const [sequenceEntry, operations, snapshots] = await Promise.all([
+      store.read(SEQUENCE_PATH),
+      readOperations(),
+      readSnapshots(),
+    ]);
+    let sequenceWatermark = 0;
+    if (sequenceEntry) {
+      const raw = JSON.parse(sequenceEntry.text);
+      if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+      sequenceWatermark = raw.nextSeq - 1;
+    }
+    return Math.max(
+      sequenceWatermark,
+      operations.at(-1)?.seq ?? 0,
+      snapshots.at(-1)?.snapshot.throughSeq ?? 0,
+    );
+  }
+
+  // Call only after this device has reviewed and accepted current
+  // cloud state (for example explicit acceptance of a cleaned
+  // permanent deletion, or a clean Pull confirming it). A held or
+  // conflicting local edit must not acknowledge the watermark yet.
+  async function acknowledgeOperationWatermark({
+    deviceId, name, appliedOp = 0, lastSyncAt = null,
+  }) {
+    const watermark = await readOperationWatermark();
+    return upsertPresence({
+      deviceId, name, appliedOp: Math.max(appliedOp ?? 0, watermark), lastSyncAt,
+    });
+  }
+
   async function setDeviceActive(deviceId, active) {
     const path = presencePath(deviceId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -239,7 +275,7 @@ export function createLifecycle({
     presencePath(deviceId);
     const ops = operations ?? await readOperations();
     const cards = presenceCards ?? await readPresenceCards();
-    const throughSeq = ops.at(-1)?.seq ?? 0;
+    const throughSeq = Math.max(ops.at(-1)?.seq ?? 0, await readOperationWatermark());
     const createdAt = now();
     const stamp = createdAt.replace(/[^0-9]/g, '').slice(0, 14) || 'snapshot';
     const snapshot = {
@@ -330,6 +366,8 @@ export function createLifecycle({
     readPresenceCards,
     readPresence,
     upsertPresence,
+    readOperationWatermark,
+    acknowledgeOperationWatermark,
     setDeviceActive,
     readOperations,
     appendOperation,

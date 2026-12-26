@@ -118,6 +118,74 @@ test('returning stale device reviews cloud first and cannot overwrite newer edit
   assert.deepEqual(result.page.lines, ['one from phone', 'two from laptop']);
 });
 
+test('accepting a cleaned permanent deletion advances presence to the operation watermark', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const phone = createSyncEngine({ store, deviceId: PHONE });
+  const returning = createSyncEngine({ store, deviceId: OLD });
+  const base = createPage({ id: 'proof-page', lines: ['one', 'two'] });
+  await phone.push(base);
+  await returning.pull();
+
+  // Operation #1 is a restore both devices applied. The returning
+  // device then saves an offline edit while operation #2 deletes
+  // the page, a snapshot covers #2, and cleanup removes #2 and the
+  // deleted page marker after the returning device is deactivated.
+  const restore = await life.appendOperation({ type: 'restore', pageId: base.id, deviceId: PHONE });
+  assert.equal(restore.seq, 1);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: restore.seq });
+  await life.upsertPresence({ deviceId: OLD, name: 'Returning', appliedOp: restore.seq });
+  returning.setLocal({ ...base, lines: ['one', 'two final-delete-test'] });
+
+  const deleted = { ...base, deleted: true };
+  await phone.push(deleted);
+  const deletion = await life.appendOperation({ type: 'delete', pageId: base.id, deviceId: PHONE });
+  assert.equal(deletion.seq, 2);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: deletion.seq });
+  await life.setDeviceActive(OLD, false);
+  const snapshot = await life.createSnapshot({ deviceId: PHONE, page: deleted });
+  assert.equal(snapshot.snapshot.throughSeq, 2);
+  assert.equal((await life.cleanup()).status, 'cleaned');
+  assert.deepEqual(await life.readOperations(), []);
+  assert.equal(await store.read(pagePath(base.id)), null);
+  assert.equal(await life.readOperationWatermark(), 2);
+
+  // Reactivation and the explicit conflict do not acknowledge the
+  // cleaned deletion yet, and nothing is resurrected.
+  await life.setDeviceActive(OLD, true);
+  const conflict = await returning.push(returning.getLocal(base.id));
+  assert.equal(conflict.status, 'conflict');
+  assert.equal(conflict.reason, 'remote-deleted');
+  assert.equal((await life.readPresence(OLD)).appliedOp, 1);
+  assert.equal(await store.read(pagePath(base.id)), null);
+
+  // Explicit acceptance advances accounting to the watermark even
+  // though the log is empty; the page and log stay untouched.
+  const accepted = await returning.resolveWith(
+    { ...returning.getLocal(base.id), deleted: true },
+    null,
+  );
+  assert.equal(accepted.status, 'already-deleted');
+  const card = await life.acknowledgeOperationWatermark({
+    deviceId: OLD, name: 'Returning', appliedOp: 1,
+  });
+  assert.equal(card.active, true);
+  assert.equal(card.appliedOp, 2);
+  assert.deepEqual(await life.readOperations(), []);
+  assert.equal(await store.read(pagePath(base.id)), null);
+
+  // A clean Pull confirming the same permanently removed state
+  // keeps the card at the watermark, and a later snapshot does not
+  // regress its coverage to operation 0.
+  const pulled = await returning.pull();
+  assert.deepEqual(pulled.held, []);
+  assert.deepEqual(pulled.absent, [base.id]);
+  assert.equal((await life.acknowledgeOperationWatermark({
+    deviceId: OLD, name: 'Returning', appliedOp: card.appliedOp,
+  })).appliedOp, 2);
+  assert.equal((await life.createSnapshot({ deviceId: PHONE })).snapshot.throughSeq, 2);
+});
+
 test('returning stale device cannot silently resurrect a cleaned-up deleted page', async () => {
   const store = createMemoryStore();
   const life = lifecycle(store);
