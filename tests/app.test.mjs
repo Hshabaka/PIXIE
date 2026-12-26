@@ -13,6 +13,9 @@ import { visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
+import {
+  appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger,
+} from '../features/pages/sync-history.mjs';
 
 function memoryStorage() {
   const map = new Map();
@@ -195,7 +198,8 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.5\.5/);
+  assert.match(worker, /pixie-shell-v0\.5\.6/);
+  assert.match(worker, /features\/pages\/sync-history\.mjs/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -234,6 +238,56 @@ test('settings foundation is one normalized persisted model', async () => {
   );
 });
 
+
+test('recent sync history keeps auto push evidence past a manual no-change sync', () => {
+  const at = (second) => `2026-12-26T13:26:${String(second).padStart(2, '0')}.000Z`;
+  let history = appendSyncHistory([], {
+    at: at(1), trigger: 'auto', outcome: 'synced', totalMs: 2100,
+    pushed: 1, fetched: 0, held: 0, conflicts: 0,
+    ledger: summarizeLedger([
+      { reason: 'pages-index', method: 'GET', durationMs: 482, status: 200 },
+      { reason: 'device-active-stat', method: 'GET', durationMs: 300, status: 200 },
+      { reason: 'page-write-put', method: 'PUT', durationMs: 900, status: 200 },
+    ]),
+    title: 'must not persist', pageId: 'page-secret',
+  });
+  history = appendSyncHistory(history, {
+    at: at(2), trigger: 'manual', outcome: 'synced', totalMs: 482,
+    pushed: 0, fetched: 0, held: 0, conflicts: 0,
+    ledger: summarizeLedger([
+      { reason: 'pages-index', method: 'GET', durationMs: 481, status: 200 },
+    ]),
+  });
+  // The manual no-change result is newest, but the auto push
+  // evidence survives directly under it.
+  assert.equal(history.length, 2);
+  assert.match(formatSyncHistoryEntry(history[0]), /manual · synced · 482 ms · pushed 0/);
+  assert.match(formatSyncHistoryEntry(history[1]), /auto · synced · 2100 ms · pushed 1/);
+  assert.match(history[1].ledger, /^3 req: pages-index GET 482ms\/200, device-active-stat/);
+  assert.doesNotMatch(JSON.stringify(history), /must not persist|page-secret/);
+  // Cap is five, newest first; corrupt persisted entries drop out.
+  for (let second = 3; second <= 8; second += 1) {
+    history = appendSyncHistory(history, {
+      at: at(second), trigger: 'retry', outcome: 'failed', totalMs: 10,
+      pushed: 0, fetched: 0, held: 1, conflicts: 0, ledger: '1 req: pages-index GET 10ms/0',
+    });
+  }
+  assert.equal(history.length, 5);
+  assert.equal(history[0].at, at(8));
+  assert.deepEqual(normalizeSyncHistory([{ trigger: 'bogus' }, null, 'x']), []);
+  assert.equal(normalizeSyncHistory('nope').length, 0);
+  // Surface wiring: history list lives in Diagnostics, triggers
+  // are labelled at every sync entry point.
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(index, /Recent syncs \(last 5\)/);
+  assert.match(index, /id="sync-history"/);
+  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  for (const trigger of ['auto', 'manual', 'retry', 'online']) {
+    assert.match(app, new RegExp(`trigger: '${trigger}'|trigger = 'manual'`));
+  }
+  assert.match(app, /syncHistory,/);
+  assert.match(app, /normalizeSyncHistory\(saved\.syncHistory\)/);
+});
 
 test('warm no-change session Pull touches only the scoped pages index', async () => {
   const base = createMemoryStore();

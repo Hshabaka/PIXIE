@@ -125,6 +125,8 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 #status, #devices-status, #dropbox-status, #diagnostics, #account-status {
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
+#sync-history { margin: 8px 0 0; padding-left: 22px; }
+#sync-history li { overflow-wrap: anywhere; margin: 6px 0; }
 .redirect-card { margin-top: 12vh; }
 
 /* Mobile: compact and touch-friendly, same left-tabs model. */

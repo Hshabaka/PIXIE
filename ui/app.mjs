@@ -12,6 +12,9 @@ import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { newPageId, pageTitle, visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
+import {
+  appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger,
+} from '../features/pages/sync-history.mjs';
 import { normalizeSettings, settingsSections } from '../features/settings/settings-model.mjs';
 
 const APP_KEY = 'pixie.app.v1';
@@ -40,7 +43,7 @@ export function initApp({ store, isSignedIn, describe }) {
     'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
     'snapshot', 'cleanup', 'mirror-after-sync', 'dropbox-connect',
     'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status',
-    'auto-sync', 'sync-debounce', 'diagnostics',
+    'auto-sync', 'sync-debounce', 'diagnostics', 'sync-history',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['page-select']) return { refresh() {} };
@@ -64,6 +67,9 @@ export function initApp({ store, isSignedIn, describe }) {
   let syncing = false;
   let installPrompt = null;
   let lastMetrics = 'No sync measured yet on this device.';
+  // Last five sync attempts (content-free) so an auto-sync push
+  // is not erased by a later manual no-change Sync now.
+  let syncHistory = [];
   // One activity state feeds header pill, Home notice, and the
   // Diagnostics summary through deriveSyncStatus: syncing,
   // retrying (with next attempt), offline, or failed. No separate
@@ -82,6 +88,7 @@ export function initApp({ store, isSignedIn, describe }) {
       activeSection,
       session: session.exportState(),
       lastMetrics,
+      syncHistory,
     }));
   }
   function restore() {
@@ -92,6 +99,7 @@ export function initApp({ store, isSignedIn, describe }) {
       selectedId = saved.selectedId ?? null;
       activeSection = saved.activeSection ?? 'account';
       lastMetrics = saved.lastMetrics ?? lastMetrics;
+      syncHistory = normalizeSyncHistory(saved.syncHistory);
       session.importState(saved.session);
     } catch { /* cloud is reviewed on Pull */ }
   }
@@ -116,6 +124,18 @@ export function initApp({ store, isSignedIn, describe }) {
     });
   }
   function setDiagnostics(text) { lastMetrics = text; el.diagnostics.textContent = text; }
+  function recordSyncHistory(entry) {
+    syncHistory = appendSyncHistory(syncHistory, { at: new Date().toISOString(), ...entry });
+  }
+  function renderSyncHistory() {
+    el['sync-history'].replaceChildren(...(syncHistory.length
+      ? syncHistory.map((entry) => {
+        const item = document.createElement('li');
+        item.textContent = formatSyncHistoryEntry(entry);
+        return item;
+      })
+      : [Object.assign(document.createElement('li'), { textContent: 'No sync attempts recorded yet.' })]));
+  }
   function pageState(page) {
     if (!page && !syncActivity) return 'Create a test page or Sync now to pull existing pages.';
     return currentStatus().notice;
@@ -167,7 +187,7 @@ export function initApp({ store, isSignedIn, describe }) {
     retryCountdownTimer = setInterval(() => { el['sync-pill'].textContent = currentStatus().pill; }, 1000);
     retryTimer = setTimeout(() => {
       clearRetryTimers();
-      void syncNow({ background: true });
+      void syncNow({ trigger: 'retry' });
     }, delaySeconds * 1000);
   }
 
@@ -302,6 +322,7 @@ export function initApp({ store, isSignedIn, describe }) {
     el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || syncing;
     el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
     el.diagnostics.textContent = lastMetrics;
+    renderSyncHistory();
     renderSettings();
   }
 
@@ -332,7 +353,7 @@ export function initApp({ store, isSignedIn, describe }) {
       clearRetryTimers();
       if (syncActivity?.kind === 'retrying' || syncActivity?.kind === 'failed') syncActivity = null;
       syncTimer = setTimeout(
-        () => { void syncNow({ background: true }); },
+        () => { void syncNow({ trigger: 'auto' }); },
         settings.syncDebounceSeconds * 1000,
       );
       render();
@@ -355,7 +376,7 @@ export function initApp({ store, isSignedIn, describe }) {
     }
   }
 
-  async function syncNow({ background = false } = {}) {
+  async function syncNow({ trigger = 'manual' } = {}) {
     if (syncing || !isSignedIn()) return;
     if (!navigator.onLine) {
       syncActivity = { kind: 'offline' };
@@ -366,7 +387,7 @@ export function initApp({ store, isSignedIn, describe }) {
     clearRetryTimers();
     clearTimeout(syncTimer);
     syncing = true;
-    syncActivity = { kind: 'syncing', background };
+    syncActivity = { kind: 'syncing', background: trigger !== 'manual' };
     render();
     const started = performance.now();
     try {
@@ -393,6 +414,12 @@ export function initApp({ store, isSignedIn, describe }) {
         `Pushed ${result.pushed}; conflicts ${result.conflicts.length}. ` +
         `Applied delete/restore operation ${session.status().appliedOp}.`,
       );
+      recordSyncHistory({
+        trigger, outcome: 'synced', totalMs: result.durationMs,
+        pushed: result.pushed, fetched: pull.metrics.fetched,
+        held: result.held.length, conflicts: result.conflicts.length,
+        ledger: summarizeLedger(result.requests.ledger ?? []),
+      });
       if (!settings.deviceName && session.status().ownName) {
         settings = normalizeSettings({ ...settings, deviceName: session.status().ownName });
       }
@@ -403,6 +430,14 @@ export function initApp({ store, isSignedIn, describe }) {
       void mirrorInBackground();
     } catch (error) {
       setDiagnostics(failureDiagnostics('Last sync', error, started));
+      recordSyncHistory({
+        trigger, outcome: 'failed',
+        totalMs: error?.syncDiagnostics?.durationMs ?? Math.round(performance.now() - started),
+        pushed: 0, fetched: 0,
+        held: error?.syncDiagnostics?.held?.length ?? 0,
+        conflicts: error?.syncDiagnostics?.conflicts?.length ?? 0,
+        ledger: summarizeLedger(error?.syncDiagnostics?.requests?.ledger ?? []),
+      });
       scheduleRetry(error);
       persist();
       render();
@@ -412,7 +447,7 @@ export function initApp({ store, isSignedIn, describe }) {
         && session.reviewState().dirty.length) {
         clearTimeout(syncTimer);
         syncTimer = setTimeout(
-          () => { void syncNow({ background: true }); },
+          () => { void syncNow({ trigger: 'auto' }); },
           settings.syncDebounceSeconds * 1000,
         );
       }
@@ -689,7 +724,7 @@ export function initApp({ store, isSignedIn, describe }) {
       || session.status().pendingOps.length > 0;
     if (isSignedIn() && (settings.autoSync || pending
       || ['offline', 'failed', 'retrying'].includes(syncActivity?.kind))) {
-      void syncNow({ background: true });
+      void syncNow({ trigger: 'online' });
     } else {
       syncActivity = null;
       render();
@@ -708,7 +743,7 @@ export function initApp({ store, isSignedIn, describe }) {
     });
   }
   render();
-  if (isSignedIn() && navigator.onLine) void syncNow({ background: true });
+  if (isSignedIn() && navigator.onLine) void syncNow({ trigger: 'auto' });
   else if (isSignedIn()) { syncActivity = { kind: 'offline' }; render(); }
   return { refresh: render, syncNow };
 }
