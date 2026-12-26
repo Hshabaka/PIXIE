@@ -19,6 +19,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let presenceKnown = false;
   let pendingOps = [];
   let conflicts = new Map();
+  let heldIds = new Set();
 
   function requestSnapshot() {
     const stats = store.stats?.() ?? {};
@@ -148,6 +149,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       timings.presenceMs = Math.round(performance.now() - phase);
     }
 
+    heldIds = new Set(result.held);
     return {
       ...result,
       appended,
@@ -163,31 +165,51 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   async function pushPage(page) {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
+    const timings = { layoutMs: 0, activeMs: 0, reviewMs: 0, writeMs: 0, finishMs: 0 };
     engine.setLocal(page);
+    let phase = performance.now();
     await store.ensureLayout();
-    await requireActive('Push');
-    const remoteEntry = await store.read(pagePath(page.id));
+    timings.layoutMs = Math.round(performance.now() - phase);
+    // Fresh presence/deactivation check and cloud review read are
+    // independent; run them in parallel. Upload still waits for
+    // both, so a deactivated device never uploads.
+    const timed = async (key, action) => {
+      const at = performance.now();
+      try { return await action(); } finally {
+        timings[key] = Math.round(performance.now() - at);
+      }
+    };
+    const [, remoteEntry] = await Promise.all([
+      timed('activeMs', () => requireActive('Push')),
+      timed('reviewMs', () => store.read(pagePath(page.id))),
+    ]);
     const remoteBefore = remoteEntry
       ? { page: parsePage(remoteEntry.text), rev: remoteEntry.rev }
       : null;
     const hadBaseBefore = Boolean(engine.basePage(page.id));
+    phase = performance.now();
     const result = await engine.push(page, { reviewedEntry: remoteEntry });
+    timings.writeMs = Math.round(performance.now() - phase);
+    heldIds.delete(page.id);
     if (result.status === 'conflict') {
       conflicts.set(page.id, result);
       return {
-        ...result, durationMs: Math.round(performance.now() - started),
+        ...result, durationMs: Math.round(performance.now() - started), timings,
         requests: requestDelta(requestsBefore), appliedOp, ownName,
       };
     }
     conflicts.delete(page.id);
     const finalPage = result.page ?? page;
+    phase = performance.now();
     const { appended, warning } = await finish(remoteBefore, finalPage, hadBaseBefore);
+    timings.finishMs = Math.round(performance.now() - phase);
     return {
       ...result,
       page: finalPage,
       appended,
       warning,
       durationMs: Math.round(performance.now() - started),
+      timings,
       requests: requestDelta(requestsBefore),
       appliedOp,
       ownName,
@@ -198,8 +220,48 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const dirty = engine.listLocal()
       .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page));
     const results = [];
-    for (const page of dirty) results.push(await pushPage(page));
+    for (const page of dirty) {
+      // Created and deleted before ever syncing: nothing exists in
+      // the cloud to delete, so no marker or operation is uploaded.
+      if (page.deleted && !engine.basePage(page.id) && !engine.isAbsent(page.id)) {
+        engine.markAbsent(page);
+        heldIds.delete(page.id);
+        continue;
+      }
+      results.push(await pushPage(page));
+    }
     return results;
+  }
+
+  // One measured sync: Pull then Push of dirty pages. Diagnostics
+  // account for the whole total (pull + push + other), with request
+  // counts per phase, so no seconds are unexplained.
+  async function syncAll() {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    const pullResult = await pull();
+    const pushStarted = performance.now();
+    const pushes = await pushDirty();
+    const pushMs = Math.round(performance.now() - pushStarted);
+    const totalMs = Math.round(performance.now() - started);
+    const conflictResults = pushes.filter((result) => result.status === 'conflict');
+    return {
+      pull: pullResult,
+      pushes,
+      pushed: pushes.length - conflictResults.length,
+      conflicts: conflictResults,
+      held: [...heldIds],
+      durationMs: totalMs,
+      timings: {
+        pullMs: pullResult.durationMs,
+        pushMs,
+        otherMs: Math.max(0, totalMs - pullResult.durationMs - pushMs),
+        totalMs,
+      },
+      requests: requestDelta(requestsBefore),
+      appliedOp,
+      ownName,
+    };
   }
 
   async function resolvePage(page) {
@@ -208,8 +270,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const started = performance.now();
     engine.setLocal(page);
     await store.ensureLayout();
-    await requireActive('final-version upload');
-    const remoteBefore = await cloudPage(page.id);
+    const [, remoteBefore] = await Promise.all([
+      requireActive('final-version upload'),
+      cloudPage(page.id),
+    ]);
     const hadBaseBefore = Boolean(engine.basePage(page.id));
     const result = await engine.resolveWith(page, conflict.remoteRev);
     if (result.status === 'conflict') {
@@ -217,6 +281,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       return { ...result, durationMs: Math.round(performance.now() - started), appliedOp };
     }
     conflicts.delete(page.id);
+    heldIds.delete(page.id);
     const { appended, warning } = await finish(remoteBefore, page, hadBaseBefore);
     return {
       ...result, page, appended, warning,
@@ -241,6 +306,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     engine,
     lifecycle,
     pull,
+    syncAll,
     pushPage,
     pushDirty,
     resolvePage,
@@ -255,6 +321,14 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     listLocal: () => engine.listLocal(),
     isDirty: (page) => engine.isDirty(page.id, page),
     conflictFor: (id) => conflicts.get(id) ?? null,
+    heldFor: (id) => heldIds.has(id),
+    reviewState: () => ({
+      conflicts: [...conflicts.keys()],
+      held: [...heldIds],
+      dirty: engine.listLocal()
+        .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
+        .map((page) => page.id),
+    }),
     conflicts: () => [...conflicts.values()],
     exportState: () => ({
       engine: engine.exportState(),
@@ -264,6 +338,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       presenceKnown,
       pendingOps,
       conflicts: [...conflicts.entries()],
+      held: [...heldIds],
     }),
     importState: (state) => {
       engine.importState(state?.engine);
@@ -273,7 +348,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       presenceKnown = state?.presenceKnown === true;
       pendingOps = Array.isArray(state?.pendingOps) ? state.pendingOps : [];
       conflicts = new Map(state?.conflicts ?? []);
+      heldIds = new Set(state?.held ?? []);
     },
-    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps] }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds] }),
   };
 }

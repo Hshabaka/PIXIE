@@ -11,6 +11,7 @@ import { createDropboxAuth, DROPBOX_CONFIG } from '../data/dropbox-auth.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
 
 function memoryStorage() {
   const map = new Map();
@@ -193,7 +194,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.5\.1/);
+  assert.match(worker, /pixie-shell-v0\.5\.2/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -216,7 +217,7 @@ test('PWA shell caches app files only, never provider data', () => {
 test('settings foundation is one normalized persisted model', async () => {
   const { normalizeSettings, settingsSections } = await import('../features/settings/settings-model.mjs');
   assert.deepEqual(normalizeSettings({ deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 99 }), {
-    schema: 1, deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 5, mirrorAfterSync: true,
+    schema: 1, deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 2, mirrorAfterSync: true,
   });
   assert.deepEqual(
     settingsSections({ microsoftSignedIn: true, deviceName: 'Phone', appliedOp: 2 }).map((section) => section.id),
@@ -298,4 +299,113 @@ test('operation watermark uses sequence and trash names without snapshot content
   };
   assert.equal(await createLifecycle({ store }).readOperationWatermark(), 2);
   assert.deepEqual(listed, ['trash/']);
+});
+
+
+test('brand-new local page is pending upload, never held, and status clears after Push', async () => {
+  const store = createMemoryStore();
+  store.ensureLayout = async () => ({ folders: [] });
+  const laptop = createSyncSession({ store, deviceId: 'device-laptop', deviceName: () => 'Home PC' });
+  const page = laptop.createLocalPage({ id: 'page-pc', title: 'PC Page', lines: ['My First PC Line'] });
+  const result = await laptop.syncAll();
+  assert.deepEqual(result.pull.held, []);
+  assert.deepEqual(result.held, []);
+  assert.equal(result.pushed, 1);
+  assert.equal(result.conflicts.length, 0);
+  assert.deepEqual(laptop.reviewState(), { conflicts: [], held: [], dirty: [] });
+  const status = deriveSyncStatus({ selectedId: page.id });
+  assert.equal(status.pill, 'Synced');
+  assert.equal(status.notice, 'Synced with OneDrive.');
+  // Diagnostics account for the whole total.
+  assert.equal(
+    result.timings.pullMs + result.timings.pushMs + result.timings.otherMs,
+    result.timings.totalMs,
+  );
+  assert.equal(typeof result.pushes[0].timings.writeMs, 'number');
+});
+
+test('genuinely held page is named with a review action, then clears on merge Push', async () => {
+  const store = createMemoryStore();
+  store.ensureLayout = async () => ({ folders: [] });
+  const phone = createSyncSession({ store, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({ store, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
+  const base = phone.createLocalPage({ id: 'page-held', title: 'Held Page', lines: ['base', 'tail'] });
+  await phone.pushPage(base);
+  await laptop.pull();
+  laptop.setLocal({ ...base, lines: ['base', 'laptop tail'] });
+  await phone.pushPage({ ...base, lines: ['phone head', 'tail'] });
+  const pulled = await laptop.pull();
+  assert.deepEqual(pulled.held, ['page-held']);
+  const heldStatus = deriveSyncStatus({
+    held: [{ id: 'page-held', title: 'Held Page' }], selectedId: 'page-held',
+  });
+  assert.equal(heldStatus.pill, 'Cloud changed — review needed');
+  assert.match(heldStatus.notice, /Held Page/);
+  assert.match(heldStatus.notice, /Push page to review and merge/);
+  const pushed = await laptop.pushPage(laptop.getLocal('page-held'));
+  assert.equal(pushed.status, 'merged');
+  assert.deepEqual(laptop.reviewState().held, []);
+  assert.equal(deriveSyncStatus({ selectedId: 'page-held' }).pill, 'Synced');
+});
+
+test('status derivation never contradicts: conflict beats held beats dirty', () => {
+  const conflict = deriveSyncStatus({
+    conflicts: [{ id: 'a', title: 'A' }], held: [{ id: 'b', title: 'B' }],
+    dirty: [{ id: 'c', title: 'C' }], selectedId: 'c',
+  });
+  assert.equal(conflict.kind, 'conflict');
+  assert.match(conflict.notice, /“A”/);
+  const dirty = deriveSyncStatus({ dirty: [{ id: 'c', title: 'C' }], selectedId: 'x' });
+  assert.match(dirty.notice, /“C” saved on this device/);
+});
+
+test('warm no-change syncAll is one scoped index request and pushes nothing', async () => {
+  const base = createMemoryStore();
+  base.ensureLayout = async () => ({ folders: [] });
+  const phone = createSyncSession({ store: base, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  await phone.pushPage(phone.createLocalPage({ id: 'page-warm2', title: 'Warm', lines: ['same'] }));
+  const counts = { listEntries: [], read: [], write: [], stat: [] };
+  const counted = {
+    ...base,
+    ensureLayout: base.ensureLayout,
+    listEntries: async (prefix) => { counts.listEntries.push(prefix); return base.listEntries(prefix); },
+    read: async (path) => { counts.read.push(path); return base.read(path); },
+    write: async (...args) => { counts.write.push(args[0]); return base.write(...args); },
+    stat: async (path) => { counts.stat.push(path); return base.stat(path); },
+  };
+  const laptop = createSyncSession({ store: counted, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
+  await laptop.syncAll();
+  counts.listEntries.length = 0; counts.read.length = 0;
+  counts.write.length = 0; counts.stat.length = 0;
+  const warm = await laptop.syncAll();
+  assert.deepEqual(counts.listEntries, ['pages/']);
+  assert.deepEqual(counts.read, []);
+  assert.deepEqual(counts.write, []);
+  assert.deepEqual(counts.stat, []);
+  assert.equal(warm.pushed, 0);
+  assert.equal(warm.pull.metrics.fetched, 0);
+});
+
+test('small one-page edit pushes only that page with presence stat shortcut', async () => {
+  const base = createMemoryStore();
+  base.ensureLayout = async () => ({ folders: [] });
+  const counts = { read: [], write: [], stat: [] };
+  const counted = {
+    ...base,
+    ensureLayout: base.ensureLayout,
+    read: async (path) => { counts.read.push(path); return base.read(path); },
+    write: async (...args) => { counts.write.push(args[0]); return base.write(...args); },
+    stat: async (path) => { counts.stat.push(path); return base.stat(path); },
+  };
+  const laptop = createSyncSession({ store: counted, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
+  const page = laptop.createLocalPage({ id: 'page-small', title: 'Small', lines: ['one'] });
+  await laptop.pushPage(page);
+  counts.read.length = 0; counts.write.length = 0; counts.stat.length = 0;
+  laptop.setLocal({ ...page, lines: ['two'] });
+  const result = await laptop.pushPage(laptop.getLocal('page-small'));
+  assert.equal(result.status, 'synced');
+  assert.deepEqual(counts.write, ['pages/page-small.json']);
+  assert.deepEqual(counts.stat, ['devices/device-laptop.json']);
+  assert.deepEqual(counts.read, ['pages/page-small.json'],
+    'presence content is not re-read when its revision is unchanged');
 });

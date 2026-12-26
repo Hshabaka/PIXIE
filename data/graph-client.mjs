@@ -74,10 +74,12 @@ export function createGraphClient({
         headers: {
           Authorization: `Bearer ${token}`,
           'client-request-id': newRequestId(),
-          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(body !== undefined && typeof body === 'object' && !(body instanceof Uint8Array)
+            ? { 'Content-Type': 'application/json' } : {}),
           ...headers,
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined || typeof body === 'string' || body instanceof Uint8Array
+          ? body : JSON.stringify(body),
         signal: controller.signal,
       });
     } catch (error) {

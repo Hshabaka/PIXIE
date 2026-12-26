@@ -85,6 +85,11 @@ export function createSyncEngine({ store, deviceId }) {
     // dirty returning device keeps its edit for explicit review.
     for (const id of new Set([...base.keys(), ...local.keys(), ...absent])) {
       if (remoteIds.has(id)) continue;
+      // A brand-new local page that was never synced (no base, not
+      // known-absent) is simply pending upload. It is not held and
+      // was not permanently removed; treating it as held left a
+      // stale review-needed status after its first Push succeeded.
+      if (!base.has(id) && !absent.has(id)) continue;
       if (isDirty(id)) {
         if (!held.includes(id)) held.push(id);
         absentNow.push(id);
