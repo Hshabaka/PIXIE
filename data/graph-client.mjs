@@ -48,6 +48,7 @@ export function createGraphClient({
   newRequestId = () => globalThis.crypto.randomUUID(),
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('graph client requires auth.getAccessToken');
+  const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0 };
 
   function resolveUrl(pathOrUrl) {
     if (pathOrUrl.startsWith('/')) return GRAPH_BASE + pathOrUrl;
@@ -59,7 +60,11 @@ export function createGraphClient({
   }
 
   async function attempt(url, { method, headers, body, raw }) {
+    const authStarted = now();
     const token = await auth.getAccessToken(false);
+    stats.authMs += Math.max(0, now() - authStarted);
+    const requestStarted = now();
+    stats.requests += 1;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response;
@@ -84,6 +89,7 @@ export function createGraphClient({
       });
     } finally {
       clearTimeout(timer);
+      stats.durationMs += Math.max(0, now() - requestStarted);
     }
     if (response.ok) {
       if (raw) return { status: response.status, text: await response.text(), headers: response.headers };
@@ -112,11 +118,13 @@ export function createGraphClient({
       } catch (error) {
         if (error.status === 401 && !refreshed) {
           refreshed = true;
+          stats.retries += 1;
           await auth.getAccessToken(true);
           continue;
         }
         if ((error.status === 429 || error.status === 503) && throttled < 2) {
           throttled += 1;
+          stats.retries += 1;
           await sleep(error.retryAfterMs ?? Math.min(1000 * 2 ** throttled, MAX_RETRY_AFTER_MS));
           continue;
         }
@@ -125,5 +133,5 @@ export function createGraphClient({
     }
   }
 
-  return { request };
+  return { request, stats: () => ({ ...stats }) };
 }

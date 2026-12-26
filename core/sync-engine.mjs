@@ -27,9 +27,12 @@ export function createSyncEngine({ store, deviceId }) {
     // Scoped delta pull: only the known pages/ index is listed, with
     // revisions. Unchanged pages are not fetched. There is never a
     // search or scan of the whole drive or whole app folder here.
+    const started = performance.now();
     const entries = store.listEntries
       ? await store.listEntries('pages/')
       : (await store.list('pages/')).map((path) => ({ path, rev: null }));
+    const indexMs = Math.round(performance.now() - started);
+    const fetchStarted = performance.now();
     const pulled = [];
     const held = []; // remote changed while a local edit is unsynced
     const absentNow = [];
@@ -95,7 +98,11 @@ export function createSyncEngine({ store, deviceId }) {
       absentNow.push(id);
     }
 
-    return { pulled, held, absent: absentNow, metrics: { listed: entries.length, fetched, unchanged, changed: changed.length } };
+    return {
+      pulled, held, absent: absentNow,
+      metrics: { listed: entries.length, fetched, unchanged, changed: changed.length },
+      timings: { indexMs, fetchMs: Math.round(performance.now() - fetchStarted) },
+    };
   }
 
   function conflict(page, remote, remoteRev, reason) {
@@ -110,7 +117,7 @@ export function createSyncEngine({ store, deviceId }) {
     };
   }
 
-  async function push(page) {
+  async function push(page, { reviewedEntry = undefined } = {}) {
     local.set(page.id, page);
     const path = pagePath(page.id);
 
@@ -119,7 +126,12 @@ export function createSyncEngine({ store, deviceId }) {
     // never sent as an unconditional overwrite.
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const known = base.get(page.id);
-      const entry = await store.read(path);
+      // The session may pass the entry it just reviewed for the
+      // delete/restore transition check; reuse it once instead of
+      // reading the same page twice. Retries always read fresh.
+      const entry = attempt === 0 && reviewedEntry !== undefined
+        ? reviewedEntry
+        : await store.read(path);
 
       if (!entry) {
         if (known || absent.has(page.id)) {

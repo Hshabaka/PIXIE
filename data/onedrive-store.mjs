@@ -8,6 +8,9 @@
 // compared before it is reported as saved. The preauthenticated
 // upload URL is accepted only over HTTPS without credentials or a
 // fragment, and no Authorization header is ever sent to it.
+// Known app-folder IDs are cached on this device so normal sync
+// does not rediscover the layout on every Pull; a stale cached ID
+// is cleared and rediscovered once, inside the app folder only.
 import { RevMismatch } from './provider-contract.mjs';
 
 export const ONEDRIVE_FOLDERS = Object.freeze([
@@ -34,19 +37,59 @@ function splitPath(path) {
   return segments;
 }
 
+const LAYOUT_KEY = 'pixie.onedrive.layout.v1';
+
+function defaultStorage() {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
 export function createOneDriveStore({
   graph,
   fetchFn = (...args) => globalThis.fetch(...args),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  storage = defaultStorage(),
 } = {}) {
   if (!graph?.request) throw new Error('onedrive store requires a graph client');
   let rootId = null;
   const folderIds = new Map(); // 'pages' or 'a/b' -> item id
-  const childrenCache = new Map(); // folder id -> items (session only)
-  const stats = { childrenRequests: 0, contentReads: 0, writes: 0, removes: 0 };
+  const childrenCache = new Map(); // folder id -> { items, fresh }
+  const stats = { childrenRequests: 0, contentReads: 0, writes: 0, removes: 0, layoutRecoveries: 0 };
+  let layoutPromise = null;
+  let layoutReady = false;
+  let layoutFromCache = false;
+
+  try {
+    const saved = JSON.parse(storage?.getItem(LAYOUT_KEY) ?? 'null');
+    if (saved?.rootId && saved.folders && typeof saved.folders === 'object') {
+      rootId = saved.rootId;
+      for (const folder of ONEDRIVE_FOLDERS) {
+        if (typeof saved.folders[folder] === 'string') folderIds.set(folder, saved.folders[folder]);
+      }
+      layoutReady = folderIds.size === ONEDRIVE_FOLDERS.length;
+      layoutFromCache = layoutReady;
+    }
+  } catch { /* rediscover inside the app folder */ }
+
+  function saveLayout() {
+    try {
+      storage?.setItem(LAYOUT_KEY, JSON.stringify({
+        rootId,
+        folders: Object.fromEntries(folderIds),
+      }));
+    } catch { /* in-memory cache still applies */ }
+  }
+  function clearLayoutCache() {
+    rootId = null;
+    folderIds.clear();
+    childrenCache.clear();
+    layoutReady = false;
+    layoutFromCache = false;
+    try { storage?.removeItem(LAYOUT_KEY); } catch { /* ignore */ }
+  }
 
   async function children(parentId, { fresh = false } = {}) {
-    if (!fresh && childrenCache.has(parentId)) return childrenCache.get(parentId);
+    const cached = childrenCache.get(parentId);
+    if (!fresh && cached) return cached.items;
     stats.childrenRequests += 1;
     const items = [];
     let next = `/me/drive/items/${encodeURIComponent(parentId)}/children?${SELECT}`;
@@ -55,7 +98,7 @@ export function createOneDriveStore({
       items.push(...(page.value ?? []));
       next = page['@odata.nextLink'] ?? null;
     }
-    childrenCache.set(parentId, items);
+    childrenCache.set(parentId, { items, fresh: true });
     return items;
   }
   function invalidateChildren(parentId) {
@@ -86,45 +129,76 @@ export function createOneDriveStore({
             method: 'POST',
             body: { name: segment, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' },
           });
+          invalidateChildren(parentId);
         } catch (error) {
           if (error.status !== 409) throw error;
-          existing = (await children(parentId)).find((item) => item.name === segment && item.folder);
+          existing = (await children(parentId, { fresh: true })).find((item) => item.name === segment && item.folder);
           if (!existing) throw error;
         }
       }
-      invalidateChildren(parentId);
       folderIds.set(prefix, existing.id);
+      saveLayout();
       parentId = existing.id;
     }
     return parentId;
   }
 
   async function ensureLayout() {
-    await appRoot();
-    for (const folder of ONEDRIVE_FOLDERS) await ensureFolder([folder]);
-    return { folders: [...ONEDRIVE_FOLDERS] };
+    if (layoutReady) return { folders: [...ONEDRIVE_FOLDERS], cached: true };
+    layoutPromise ??= (async () => {
+      await appRoot();
+      // One scoped root listing seeds every known folder; missing
+      // folders are then created in parallel by parent ID.
+      if (folderIds.size < ONEDRIVE_FOLDERS.length) await children(rootId);
+      await Promise.all(ONEDRIVE_FOLDERS.map((folder) => ensureFolder([folder])));
+      layoutReady = true;
+      saveLayout();
+      return { folders: [...ONEDRIVE_FOLDERS], cached: false };
+    })().finally(() => { layoutPromise = null; });
+    return layoutPromise;
+  }
+
+  async function withLayoutRecovery(action) {
+    try {
+      return await action();
+    } catch (error) {
+      if (!layoutFromCache || error?.status !== 404) throw error;
+      stats.layoutRecoveries += 1;
+      clearLayoutCache();
+      await ensureLayout();
+      return action();
+    }
   }
 
   async function resolveItem(path) {
     const segments = splitPath(path);
-    const parentId = await ensureFolder(segments.slice(0, -1));
+    const parentId = segments.length > 1
+      ? await ensureFolder(segments.slice(0, -1))
+      : await appRoot();
     const name = segments.at(-1);
-    const item = (await children(parentId)).find((entry) => entry.name === name) ?? null;
+    let item = (await children(parentId)).find((entry) => entry.name === name) ?? null;
+    if (!item && !childrenCache.get(parentId)?.fresh) {
+      item = (await children(parentId, { fresh: true })).find((entry) => entry.name === name) ?? null;
+    }
     return { item, parentId, name };
   }
 
-  async function read(path) {
+  async function readOnce(path) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const { item } = await resolveItem(path);
+      const { item, parentId } = await resolveItem(path);
       if (!item) return null;
       if (item.folder) throw new OneDriveError('is-folder', `${path} is a folder, not a file.`);
       stats.contentReads += 1;
       const content = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, { raw: true });
       const after = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`);
       if (after.eTag === item.eTag) return { text: content.text, rev: item.eTag };
+      invalidateChildren(parentId);
       // Changed while reading: read once more so text and rev agree.
     }
     throw new OneDriveError('read-unstable', `${path} kept changing while it was being read. Try sync again.`);
+  }
+  async function read(path) {
+    return withLayoutRecovery(() => readOnce(path));
   }
 
   async function listEntries(prefix) {
@@ -134,7 +208,7 @@ export function createOneDriveStore({
     const clean = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
     if (!clean) throw new OneDriveError('bad-path', 'list requires a folder prefix.');
     const folderId = await ensureFolder(splitPath(clean));
-    return (await children(folderId, { fresh: true }))
+    return (await withLayoutRecovery(() => children(folderId, { fresh: true })))
       .filter((item) => !item.folder)
       .map((item) => ({ path: `${clean}/${item.name}`, rev: item.eTag ?? null }))
       .sort((a, b) => a.path.localeCompare(b.path));
@@ -195,7 +269,7 @@ export function createOneDriveStore({
     return finalItem;
   }
 
-  async function write(path, text, expectedRev) {
+  async function writeOnce(path, text, expectedRev) {
     const bytes = new TextEncoder().encode(text);
     if (bytes.length === 0) {
       throw new OneDriveError('empty-file', 'PIXIE never writes an empty file; refusing to upload zero bytes.');
@@ -225,17 +299,33 @@ export function createOneDriveStore({
     }
     if (!session?.uploadUrl) throw new OneDriveError('no-upload-session', 'Microsoft did not return an upload session.');
     stats.writes += 1;
-    await uploadBytes(checkedUploadUrl(session.uploadUrl), bytes);
+    const uploaded = await uploadBytes(checkedUploadUrl(session.uploadUrl), bytes);
     invalidateChildren(parentId);
 
-    const saved = await read(path);
+    // Read back by the uploaded item ID when Graph returns it; this
+    // verifies identical bytes without rediscovering the folder.
+    if (uploaded?.id && uploaded?.eTag) {
+      stats.contentReads += 1;
+      const content = await graph.request(
+        `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`,
+        { raw: true },
+      );
+      if (content.text !== text) {
+        throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
+      }
+      return { rev: uploaded.eTag };
+    }
+    const saved = await readOnce(path);
     if (!saved || saved.text !== text) {
       throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
     }
     return { rev: saved.rev };
   }
+  async function write(path, text, expectedRev) {
+    return withLayoutRecovery(() => writeOnce(path, text, expectedRev));
+  }
 
-  async function remove(path, expectedRev) {
+  async function removeOnce(path, expectedRev) {
     const { item, parentId } = await resolveItem(path);
     if (!item || item.folder || item.eTag !== expectedRev) throw new RevMismatch(path);
     try {
@@ -249,12 +339,20 @@ export function createOneDriveStore({
     }
     stats.removes += 1;
     invalidateChildren(parentId);
-    const after = await read(path);
-    if (after) {
+    try {
+      await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`);
       throw new OneDriveError('delete-unverified', `${path} still exists after delete. Not reported as cleaned.`);
+    } catch (error) {
+      if (error.status !== 404) throw error;
     }
     return { removed: true };
   }
+  async function remove(path, expectedRev) {
+    return withLayoutRecovery(() => removeOnce(path, expectedRev));
+  }
 
-  return { ensureLayout, read, write, list, listEntries, remove, stats: () => ({ ...stats }) };
+  return {
+    ensureLayout, read, write, list, listEntries, remove,
+    stats: () => ({ ...stats, graph: graph.stats?.() ?? null }),
+  };
 }

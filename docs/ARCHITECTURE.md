@@ -44,6 +44,12 @@ duplicated logic or state. Current order: minimal PWA shell with
 the sync test/settings foundation, then Android, then generated
 local HTML after its Microsoft `file://` session design is proven.
 Shape and full UI come after sync content and settings stabilize.
+The core surface is one responsive source: Home stays clear with
+test input lines and one notification/status line; the top-right
+user icon shows OneDrive/Dropbox connection state and opens
+Settings; Settings keeps tabs on the left and selected content on
+the right. Laptop uses a wide layout, mobile a compact touch
+layout, with Theme-owned breakpoints and no per-device logic fork.
 
 ## Storage direction
 
@@ -52,7 +58,10 @@ application's own app folder with least-privilege permission and
 organized folders (see `ONEDRIVE-LAYOUT.md`). Normal sync is scoped
 delta work over known folders/IDs/paths and cached revisions; it
 never searches all OneDrive or scans the whole app folder on every
-update. Dropbox is a one-way backup mirror only, never a second
+update. Known folder IDs are cached on the device, presence
+heartbeats are throttled, watermark accounting reads the sequence
+plus trash names, and a warm no-change Pull touches only the
+`pages/` index. Dropbox is a one-way backup mirror only, never a second
 reference and never part of conflict/deletion decisions.
 
 ## Construction rules

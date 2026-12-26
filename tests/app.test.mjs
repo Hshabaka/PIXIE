@@ -193,12 +193,24 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.5\.0/);
+  assert.match(worker, /pixie-shell-v0\.5\.1/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(index, /manifest\.webmanifest/);
-  assert.match(index, /User \/ Login \/ Settings/);
+  assert.match(index, /id="user-menu-button"/);
+  assert.match(index, /aria-label="User and connection status"/);
+  assert.match(index, /id="menu-onedrive-status"/);
+  assert.match(index, /id="menu-dropbox-status"/);
+  assert.match(index, /id="open-settings"/);
+  assert.ok(index.indexOf('id="home-view"') < index.indexOf('id="settings-view"'));
+  assert.doesNotMatch(index.slice(index.indexOf('id="home-view"'), index.indexOf('id="settings-view"')), /settings-list|diagnostics/);
+  const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
+  assert.match(theme, /--pixie-page-max: 1180px/);
+  assert.match(theme, /grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
+  assert.match(theme, /@media \(max-width: 700px\)/);
+  assert.match(theme, /--pixie-settings-rail: 118px/);
+  assert.match(theme, /@media \(min-width: 1000px\)/);
 });
 
 test('settings foundation is one normalized persisted model', async () => {
@@ -210,4 +222,80 @@ test('settings foundation is one normalized persisted model', async () => {
     settingsSections({ microsoftSignedIn: true, deviceName: 'Phone', appliedOp: 2 }).map((section) => section.id),
     ['account', 'device', 'onedrive', 'dropbox', 'sync', 'diagnostics'],
   );
+});
+
+
+test('warm no-change session Pull touches only the scoped pages index', async () => {
+  const base = createMemoryStore();
+  base.ensureLayout = async () => ({ folders: [] });
+  const phone = createSyncSession({ store: base, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const page = phone.createLocalPage({ id: 'page-warm', title: 'Warm', lines: ['same'] });
+  await phone.pushPage(page);
+
+  const counts = { listEntries: [], list: [], read: [], write: [] };
+  const counted = {
+    ...base,
+    ensureLayout: base.ensureLayout,
+    listEntries: async (prefix) => { counts.listEntries.push(prefix); return base.listEntries(prefix); },
+    list: async (prefix) => { counts.list.push(prefix); return base.list(prefix); },
+    read: async (path) => { counts.read.push(path); return base.read(path); },
+    write: async (...args) => { counts.write.push(args[0]); return base.write(...args); },
+  };
+  const laptop = createSyncSession({ store: counted, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
+  await laptop.pull();
+  counts.listEntries.length = 0;
+  counts.list.length = 0;
+  counts.read.length = 0;
+  counts.write.length = 0;
+
+  const warm = await laptop.pull();
+  assert.deepEqual(counts.listEntries, ['pages/']);
+  assert.deepEqual(counts.list, []);
+  assert.deepEqual(counts.read, []);
+  assert.deepEqual(counts.write, []);
+  assert.equal(warm.metrics.fetched, 0);
+  assert.equal(typeof warm.timings.indexMs, 'number');
+  assert.equal(typeof warm.timings.watermarkMs, 'number');
+});
+
+test('presence heartbeat preserves device name and skips redundant writes', async () => {
+  const { createLifecycle } = await import('../core/lifecycle.mjs');
+  const base = createMemoryStore();
+  let writes = 0;
+  const store = { ...base, write: async (...args) => { writes += 1; return base.write(...args); } };
+  let clock = '2026-12-26T11:00:00.000Z';
+  const lifecycle = createLifecycle({ store, now: () => clock, presenceHeartbeatMs: 300000 });
+  const first = await lifecycle.upsertPresence({
+    deviceId: 'device-mobile', name: 'Mobile', appliedOp: 2, lastSyncAt: clock,
+  });
+  clock = '2026-12-26T11:01:00.000Z';
+  const heartbeat = await lifecycle.upsertPresence({
+    deviceId: 'device-mobile', name: '', appliedOp: 2, lastSyncAt: clock,
+  });
+  assert.equal(heartbeat.name, 'Mobile');
+  assert.equal(heartbeat.rev, first.rev);
+  assert.equal(writes, 1);
+  clock = '2026-12-26T11:06:00.000Z';
+  const refreshed = await lifecycle.upsertPresence({
+    deviceId: 'device-mobile', name: 'Unnamed device', appliedOp: 2, lastSyncAt: clock,
+  });
+  assert.equal(refreshed.name, 'Mobile');
+  assert.equal(writes, 2);
+});
+
+test('operation watermark uses sequence and trash names without snapshot contents', async () => {
+  const { createLifecycle } = await import('../core/lifecycle.mjs');
+  const base = createMemoryStore();
+  await base.write('trash/sequence.json', JSON.stringify({ schema: 1, nextSeq: 3 }) + '\n', null);
+  await base.write('backups/proof-snapshot-through-2-test.json', JSON.stringify({
+    schema: 1, kind: 'proof-snapshot', throughSeq: 2,
+  }) + '\n', null);
+  const listed = [];
+  const store = {
+    ...base,
+    list: async (prefix) => { listed.push(prefix); return base.list(prefix); },
+    listEntries: async (prefix) => { listed.push(prefix); return base.listEntries(prefix); },
+  };
+  assert.equal(await createLifecycle({ store }).readOperationWatermark(), 2);
+  assert.deepEqual(listed, ['trash/']);
 });

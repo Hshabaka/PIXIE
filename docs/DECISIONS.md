@@ -116,3 +116,28 @@ the known PIXIE folders only. Browser PKCE needs no app secret; the
 public app key stays unconfigured until the owner registers a
 scoped App-folder Dropbox app and redirect URI. No credential is
 invented, and Dropbox is not done without live evidence.
+
+## 2026-12-26 — Core surface placement and 9490 ms Pull correction
+
+Home stays clear during core building: test input lines, necessary
+test actions, and one notification/status line only. The top-right
+user icon shows whether OneDrive and Dropbox are connected and
+contains the Settings entry. Settings opens with all tabs on the
+left and the selected tab content on the right. Mobile is compact
+and touch-friendly; laptop uses its available width with a wider
+Home/settings layout, never a stretched mobile column. Both use
+the same Core/Features/UI source and Theme-owned responsive
+tokens, respecting Data -> Core -> Features -> UI -> Theme.
+
+The first live settings-foundation Pull measured 9490 ms with zero
+pages listed/fetched. Profiling showed repeated layout discovery,
+two presence writes, and watermark work reading operations and
+snapshot contents on a no-change Pull. The correction caches known
+app-folder IDs on the device with stale-cache recovery, throttles
+presence heartbeat writes, preserves the existing device name,
+reads the watermark from the sequence plus trash names, reuses the
+reviewed page entry during Push, and makes a warm no-change Pull
+touch only the scoped `pages/` index. Diagnostics now break down
+layout/index/fetch/presence/watermark time and Graph request
+counts. Seconds-level live performance remains unproven until the
+owner retests on mobile and laptop; no safety rule weakens.
