@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.20';
+const CACHE = 'pixie-shell-v0.6.21';
 const SHELL = [
   './',
   './index.html',
@@ -61,6 +61,9 @@ self.addEventListener('activate', (event) => {
 });
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  // Explicit update checks must reach the deployment, never this
+  // shell cache, so a lagging server is reported honestly.
+  if (url.searchParams.has('pixie-update-check')) return;
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
