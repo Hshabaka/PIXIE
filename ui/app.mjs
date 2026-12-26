@@ -37,6 +37,11 @@ export function initApp({ store, isSignedIn, describe }) {
     'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
     'menu-device-status', 'open-settings', 'home-view', 'settings-view',
     'close-settings', 'page-select', 'page-title', 'page-text', 'page-icon', 'page-parent', 'page-order',
+    'page-date', 'page-reminder', 'page-tags', 'page-tags-note',
+    'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
+    'tag-create', 'tag-save', 'tag-delete', 'tag-unassign-delete',
+    'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
+    'tag-conflict-mine', 'tag-conflict-cloud',
     'new-page', 'save-local', 'push-page', 'delete-page', 'page-state',
     'conflict-panel', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
@@ -63,6 +68,12 @@ export function initApp({ store, isSignedIn, describe }) {
   let activeView = 'home';
   let userMenuOpen = false;
   let cards = [];
+  let selectedTagId = null;
+  let filledTagId = undefined;
+  let blockedTagId = null;
+  let tagAssignSignature = '';
+  let tagHeldSignature = '';
+  let tagSelectSignature = '';
   let lastDevices = null;
   let saveTimer = null;
   let syncTimer = null;
@@ -153,6 +164,15 @@ export function initApp({ store, isSignedIn, describe }) {
     if (page?.deleted && children?.length) {
       return `Deleted parent: ${children.length} child page(s) preserved at effective Root, not cascade-deleted.`;
     }
+    const tagHeld = page && session.tagHeldIssues()
+      .filter((issue) => issue.pageIds.includes(page.id));
+    if (tagHeld?.length) {
+      return 'A tag assigned to this page was deleted on another device. The assignment is preserved and held: restore the tag or unassign it in Settings > Tags.';
+    }
+    const unknownTags = page?.tags.filter((id) => !session.tags.get(id));
+    if (unknownTags?.length) {
+      return 'This page references a tag definition not loaded yet. Sync now refreshes tags once for the unknown id, or refresh in Settings > Tags.';
+    }
     return currentStatus().notice;
   }
   function formatLedger(entries = []) {
@@ -218,6 +238,13 @@ export function initApp({ store, isSignedIn, describe }) {
       autoSync: settings.autoSync,
       syncDebounceSeconds: settings.syncDebounceSeconds,
       lastSyncSummary: lastMetrics.split('\n')[0],
+      tagSummary: (() => {
+        const list = session.listTags();
+        const held = session.tagHeldIssues().length;
+        return list.length
+          ? `${list.filter((tag) => !tag.deleted).length} active tag(s)${held ? ` · ${held} held assignment(s)` : ''} · refresh on demand`
+          : 'No definitions loaded · refresh on demand only';
+      })(),
     });
     if (!sections.some((section) => section.id === activeSection)) activeSection = 'account';
     el['settings-list'].replaceChildren(...sections.map((section) => {
@@ -282,6 +309,129 @@ export function initApp({ store, isSignedIn, describe }) {
     el['mirror-after-sync'].checked = settings.mirrorAfterSync;
   }
 
+  function dateInputValue(value) {
+    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)
+      ? value.slice(0, 10) : '';
+  }
+  function reminderInputValue(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (part) => String(part).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+      `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+  // Compact assign checkboxes for the selected page. Only active
+  // definitions are assignable; an assignment to a deleted or
+  // not-yet-loaded definition is preserved exactly as stored and
+  // named in the note, never silently dropped by an edit.
+  function renderTagAssign(page) {
+    const active = session.listTags().filter((tag) => !tag.deleted);
+    const signature = JSON.stringify([
+      page?.id ?? null,
+      active.map((tag) => [tag.id, tag.name, tag.icon]),
+    ]);
+    if (signature === tagAssignSignature) {
+      for (const box of el['page-tags'].querySelectorAll('input[data-tag-id]')) {
+        box.checked = Boolean(page?.tags.includes(box.dataset.tagId));
+        box.disabled = !page || page.deleted;
+      }
+    } else {
+      tagAssignSignature = signature;
+      el['page-tags'].replaceChildren(...(active.length
+        ? active.map((tag) => {
+          const label = document.createElement('label');
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.dataset.tagId = tag.id;
+          box.checked = Boolean(page?.tags.includes(tag.id));
+          box.disabled = !page || page.deleted;
+          label.append(box, document.createTextNode(
+            `${tag.icon ? `${tag.icon} ` : ''}${tag.name}`,
+          ));
+          return label;
+        })
+        : [Object.assign(document.createElement('span'), {
+          textContent: 'No tag definitions loaded.',
+        })]));
+    }
+    const preserved = (page?.tags ?? [])
+      .filter((id) => !active.some((tag) => tag.id === id));
+    el['page-tags-note'].textContent = preserved.length
+      ? `Preserved assignment(s) to deleted/unknown tag(s): ${preserved.join(', ')}. Resolve in Settings > Tags; editing this page will not drop them.`
+      : active.length ? '' : 'Create or refresh tags in Settings > Tags.';
+  }
+  function renderTagsPanel() {
+    const list = session.listTags();
+    if (selectedTagId && !list.some((tag) => tag.id === selectedTagId)) {
+      selectedTagId = list[0]?.id ?? null;
+    }
+    if (!selectedTagId && list.length) selectedTagId = list[0].id;
+    const selectSignature = JSON.stringify(list.map((tag) =>
+      [tag.id, tag.name, tag.icon, tag.deleted, tag.assignedCount]));
+    if (selectSignature !== tagSelectSignature) {
+      tagSelectSignature = selectSignature;
+      el['tag-select'].replaceChildren(...list.map((tag) => {
+        const option = document.createElement('option');
+        option.value = tag.id;
+        option.textContent = `${tag.deleted ? '[deleted] ' : ''}${tag.icon ? `${tag.icon} ` : ''}${tag.name} · assigned ${tag.assignedCount}`;
+        return option;
+      }));
+    }
+    el['tag-select'].value = selectedTagId ?? '';
+    el['tag-select'].disabled = !list.length;
+    const selected = list.find((tag) => tag.id === selectedTagId) ?? null;
+    if (filledTagId !== selectedTagId) {
+      filledTagId = selectedTagId;
+      el['tag-name'].value = selected?.name ?? '';
+      el['tag-icon'].value = selected?.icon ?? '';
+      el['tag-color'].value = selected?.color ?? '';
+    }
+    const signedIn = isSignedIn();
+    el['tag-refresh'].disabled = !signedIn || syncing;
+    el['tag-create'].disabled = !signedIn || syncing;
+    el['tag-save'].disabled = !signedIn || syncing || !selected;
+    el['tag-delete'].disabled = !signedIn || syncing || !selected || selected.deleted;
+    el['tag-unassign-delete'].hidden = blockedTagId !== selectedTagId;
+    el['tag-unassign-delete'].disabled = !signedIn || syncing;
+    const held = session.tagHeldIssues();
+    const heldSignature = JSON.stringify(held);
+    if (heldSignature !== tagHeldSignature) {
+      tagHeldSignature = heldSignature;
+      el['tag-held'].replaceChildren(...held.map((issue) => {
+        const tag = session.tags.get(issue.tagId);
+        const item = document.createElement('div');
+        item.className = 'tag-held-item';
+        const text = document.createElement('p');
+        text.textContent = `Held: tag "${tag?.name ?? issue.tagId}" was deleted but is still assigned to ${issue.pageIds.length} page(s). The assignment is preserved. Choose one:`;
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        for (const [action, label] of [
+          ['restore', 'Restore tag'], ['unassign', 'Unassign from pages'],
+        ]) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.tagHeldAction = action;
+          button.dataset.tagId = issue.tagId;
+          button.textContent = label;
+          actions.append(button);
+        }
+        item.append(text, actions);
+        return item;
+      }));
+    }
+    const conflict = session.tags.conflicts()[0] ?? null;
+    el['tag-conflict'].hidden = !conflict;
+    if (conflict) {
+      el['tag-conflict-note'].textContent =
+        `Tag conflict (${conflict.conflicts.map((item) => item.reason).join(', ')}): ` +
+        `your edit "${conflict.local.name}" versus cloud "${conflict.remote.name}". ` +
+        'Nothing was overwritten; choose the final definition.';
+    }
+    el['tag-conflict-mine'].disabled = !signedIn || syncing || !conflict;
+    el['tag-conflict-cloud'].disabled = !signedIn || syncing || !conflict;
+  }
+
   function render() {
     const signedIn = isSignedIn();
     const pages = [
@@ -320,6 +470,8 @@ export function initApp({ store, isSignedIn, describe }) {
           ? (page.parentId ?? '') : '';
       }
       if (document.activeElement !== el['page-order']) el['page-order'].value = String(page.order ?? 0);
+      if (document.activeElement !== el['page-date']) el['page-date'].value = dateInputValue(page.date);
+      if (document.activeElement !== el['page-reminder']) el['page-reminder'].value = reminderInputValue(page.reminderAt);
       el['delete-page'].textContent = page.deleted ? 'Restore page' : 'Delete page';
     } else {
       if (document.activeElement !== el['page-title']) el['page-title'].value = '';
@@ -327,7 +479,12 @@ export function initApp({ store, isSignedIn, describe }) {
       if (document.activeElement !== el['page-icon']) el['page-icon'].value = '';
       el['page-parent'].value = '';
       if (document.activeElement !== el['page-order']) el['page-order'].value = '0';
+      if (document.activeElement !== el['page-date']) el['page-date'].value = '';
+      if (document.activeElement !== el['page-reminder']) el['page-reminder'].value = '';
     }
+    renderTagAssign(page);
+    el['page-date'].disabled = !page;
+    el['page-reminder'].disabled = !page;
     el['page-icon'].disabled = !page;
     el['page-parent'].disabled = !page || page.deleted;
     el['page-order'].disabled = !page;
@@ -338,7 +495,10 @@ export function initApp({ store, isSignedIn, describe }) {
     if (conflict) {
       const relationConflict = ['parent-cycle', 'missing-parent', 'deleted-parent']
         .includes(conflict.reason);
-      el['conflict-note'].textContent = relationConflict
+      const tagConflict = conflict.reason === 'tag-deleted';
+      el['conflict-note'].textContent = tagConflict
+        ? 'This edit newly assigns a tag that was deleted. Nothing was uploaded and the assignment is preserved locally; restore the tag in Settings > Tags, or unassign it here and sync.'
+        : relationConflict
         ? 'This move would create a parent cycle or point to a missing/deleted parent. Nothing was uploaded; choose Root or another parent, then Sync now.'
         : conflict.remote
           ? 'The cloud changed while you edited. Both versions are preserved.'
@@ -347,9 +507,11 @@ export function initApp({ store, isSignedIn, describe }) {
       el['conflict-cloud'].textContent = conflict.remote
         ? conflict.remote.lines.join(' ')
         : 'Permanently removed from OneDrive.';
-      el['conflict-cloud-use'].hidden = relationConflict || !conflict.remote;
-      el['conflict-accept-delete'].hidden = relationConflict || Boolean(conflict.remote);
-      el['conflict-mine'].textContent = relationConflict
+      el['conflict-cloud-use'].hidden = relationConflict || tagConflict || !conflict.remote;
+      el['conflict-accept-delete'].hidden = relationConflict || tagConflict || Boolean(conflict.remote);
+      el['conflict-mine'].textContent = tagConflict
+        ? 'Unassign deleted tag and sync'
+        : relationConflict
         ? 'Move to Root and sync'
         : conflict.remote ? 'Use edited page as final' : 'Restore my version';
     }
@@ -369,11 +531,20 @@ export function initApp({ store, isSignedIn, describe }) {
     el.diagnostics.textContent = lastMetrics;
     renderSyncHistory();
     renderSettings();
+    renderTagsPanel();
   }
 
   function currentEditedPage() {
     const page = selectedPage();
     if (!page) return null;
+    const activeIds = new Set(session.listTags()
+      .filter((tag) => !tag.deleted).map((tag) => tag.id));
+    const checked = [...el['page-tags'].querySelectorAll('input[data-tag-id]')]
+      .filter((box) => box.checked).map((box) => box.dataset.tagId);
+    // Assignments to deleted/unknown definitions are preserved
+    // until an explicit restore/unassign choice; an ordinary
+    // edit never drops them silently.
+    const preserved = page.tags.filter((id) => !activeIds.has(id));
     return {
       ...page,
       title: el['page-title'].value,
@@ -381,6 +552,15 @@ export function initApp({ store, isSignedIn, describe }) {
       icon: el['page-icon'].value.trim() || null,
       parentId: el['page-parent'].value || null,
       order: Number(el['page-order'].value || 0),
+      // Untouched date/reminder inputs keep the stored value
+      // exactly; only an actual input change rewrites them.
+      date: el['page-date'].value === dateInputValue(page.date)
+        ? page.date : (el['page-date'].value || null),
+      reminderAt: el['page-reminder'].value === reminderInputValue(page.reminderAt)
+        ? page.reminderAt
+        : (el['page-reminder'].value
+          ? new Date(el['page-reminder'].value).toISOString() : null),
+      tags: [...new Set([...preserved, ...checked])],
     };
   }
   function saveLocal({ schedule = true } = {}) {
@@ -457,6 +637,12 @@ export function initApp({ store, isSignedIn, describe }) {
         `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
         `unchanged ${pull.metrics.unchanged}, held at Pull ${pull.held.length}, held remaining ${result.held.length}. ` +
         `Pushed ${result.pushed}; conflicts ${result.conflicts.length}. ` +
+        (result.tagRefresh
+          ? `Tags refreshed for unknown id(s): fetched ${result.tagRefresh.fetched}, unchanged ${result.tagRefresh.unchanged}. `
+          : '') +
+        (result.tagHeld?.length ? `Tag assignments held: ${result.tagHeld.length} (Settings > Tags). ` : '') +
+        (result.tagUnknownIds?.length ? `Unknown tag id(s) preserved: ${result.tagUnknownIds.join(', ')}. ` : '') +
+        (result.tagRefreshWarning ? `${result.tagRefreshWarning} ` : '') +
         `Applied delete/restore operation ${session.status().appliedOp}.`,
       );
       recordSyncHistory({
@@ -601,6 +787,9 @@ export function initApp({ store, isSignedIn, describe }) {
   el['page-icon'].addEventListener('input', scheduleSave);
   el['page-parent'].addEventListener('change', scheduleSave);
   el['page-order'].addEventListener('input', scheduleSave);
+  el['page-date'].addEventListener('change', scheduleSave);
+  el['page-reminder'].addEventListener('change', scheduleSave);
+  el['page-tags'].addEventListener('change', scheduleSave);
   el['save-local'].addEventListener('click', () => saveLocal({ schedule: false }));
   el['push-page'].addEventListener('click', () => { void pushSelected(); });
   el['sync-now'].addEventListener('click', () => { void syncNow(); });
@@ -656,6 +845,15 @@ export function initApp({ store, isSignedIn, describe }) {
   el['conflict-mine'].addEventListener('click', () => {
     const page = currentEditedPage();
     const conflict = page && session.conflictFor(page.id);
+    if (conflict?.reason === 'tag-deleted') {
+      const deletedIds = new Set(conflict.conflicts.map((item) => item.tagId));
+      session.setLocal({
+        ...page, tags: page.tags.filter((id) => !deletedIds.has(id)),
+      });
+      persist();
+      void syncNow();
+      return;
+    }
     if (conflict && ['parent-cycle', 'missing-parent', 'deleted-parent'].includes(conflict.reason)) {
       el['page-parent'].value = '';
       session.setLocal({ ...page, parentId: null });
@@ -772,6 +970,207 @@ export function initApp({ store, isSignedIn, describe }) {
   el.deactivate.addEventListener('click', () => { void settingsAction('Deactivate', () => setSelectedActive(false)); });
   el.reactivate.addEventListener('click', () => { void settingsAction('Reactivate', () => setSelectedActive(true)); });
   el['device-list'].addEventListener('change', render);
+
+  // Every tag definition operation reports its actual ledger in
+  // Diagnostics and Recent syncs (trigger 'tag'), with the budget
+  // it was held to. Blocked/conflict/partial outcomes record as
+  // 'held', never as a silent success.
+  async function tagAction(label, budget, action, describeResult) {
+    if (syncing || !isSignedIn()) return null;
+    syncing = true;
+    render();
+    const started = performance.now();
+    try {
+      const result = await action();
+      const held = ['blocked', 'conflict', 'partial'].includes(result.status);
+      setDiagnostics(
+        `Tag ${label}: status ${result.status}; ${result.durationMs} ms; ` +
+        `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
+        `Ledger: ${formatLedger(result.requests?.ledger ?? [])}. Budget: ${budget}.`,
+      );
+      recordSyncHistory({
+        trigger: 'tag', outcome: held ? 'held' : 'synced',
+        totalMs: result.durationMs,
+        pushed: held ? 0 : 1, fetched: result.fetched ?? 0,
+        held: session.tagHeldIssues().length,
+        conflicts: session.tags.conflicts().length,
+        ledger: summarizeLedger(result.requests?.ledger ?? []),
+      });
+      el['tags-status'].textContent = describeResult(result);
+      return result;
+    } catch (error) {
+      setDiagnostics(failureDiagnostics(`Tag ${label}`, error, started));
+      recordSyncHistory({
+        trigger: 'tag', outcome: 'failed',
+        totalMs: error?.syncDiagnostics?.durationMs ?? Math.round(performance.now() - started),
+        pushed: 0, fetched: 0,
+        held: session.tagHeldIssues().length,
+        conflicts: session.tags.conflicts().length,
+        ledger: summarizeLedger(error?.syncDiagnostics?.requests?.ledger ?? []),
+        failure: failureSummary(error),
+      });
+      el['tags-status'].textContent =
+        `Tag ${label} failed; nothing was silently changed.\n${describe(error)}`;
+      scheduleRetry(error);
+      return null;
+    } finally {
+      syncing = false;
+      persist();
+      render();
+    }
+  }
+  el['tag-select'].addEventListener('change', () => {
+    selectedTagId = el['tag-select'].value || null;
+    blockedTagId = null;
+    render();
+  });
+  el['tag-refresh'].addEventListener('click', () => {
+    void tagAction(
+      'refresh',
+      '1 tags-index + 1 content read per changed/new definition; warm no-change refresh is 1',
+      () => session.tags.refresh(),
+      (result) => `Tags refreshed: fetched ${result.fetched}, unchanged ${result.unchanged}, removed ${result.removed}. ` +
+        (result.held.length ? `${result.held.length} held assignment(s) below. ` : '') +
+        (result.unknownIds.length
+          ? `Unknown tag id(s) preserved on pages: ${result.unknownIds.join(', ')}.`
+          : 'No unknown tag ids.'),
+    );
+  });
+  function duplicateTagName(name, exceptId = null) {
+    return session.listTags().some((tag) => !tag.deleted && tag.id !== exceptId
+      && tag.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+  }
+  el['tag-create'].addEventListener('click', () => {
+    const name = el['tag-name'].value.trim();
+    if (!name) {
+      el['tags-status'].textContent = 'Type a tag name first. Nothing was created.';
+      return;
+    }
+    if (duplicateTagName(name)) {
+      el['tags-status'].textContent = `A tag named "${name}" already exists in the loaded list. Select it instead of creating a duplicate.`;
+      return;
+    }
+    void tagAction(
+      'create',
+      'device-active-stat + tag-upload-session + 1 direct upload',
+      () => session.tags.createTag({
+        id: `tag-${globalThis.crypto.randomUUID()}`,
+        name,
+        icon: el['tag-icon'].value.trim() || null,
+        color: el['tag-color'].value.trim() || null,
+      }),
+      (result) => {
+        if (result.status === 'created') {
+          selectedTagId = result.tag.id;
+          filledTagId = undefined;
+          return `Tag "${result.tag.name}" created with stable id ${result.tag.id}. Assign it from Home checkboxes.`;
+        }
+        return 'That tag id already exists in the cloud; the cloud definition was loaded and nothing was overwritten.';
+      },
+    );
+  });
+  el['tag-save'].addEventListener('click', () => {
+    if (!selectedTagId) return;
+    const name = el['tag-name'].value.trim();
+    if (!name) {
+      el['tags-status'].textContent = 'Tag name cannot be empty. Nothing was written.';
+      return;
+    }
+    if (duplicateTagName(name, selectedTagId)) {
+      el['tags-status'].textContent = `Another loaded tag is already named "${name}". Nothing was written.`;
+      return;
+    }
+    void tagAction(
+      'edit',
+      'warm device-active-stat + tag-write-put (2); rename writes no page files',
+      () => session.tags.updateTag(selectedTagId, {
+        name,
+        icon: el['tag-icon'].value.trim() || null,
+        color: el['tag-color'].value.trim() || null,
+        deleted: false,
+      }),
+      (result) => result.status === 'conflict'
+        ? 'Tag edit conflict: the cloud definition changed too. Nothing was overwritten; choose below.'
+        : `Tag "${result.tag.name}" saved (${result.status}). Pages keep the same tag id; no page was rewritten.`,
+    );
+  });
+  el['tag-delete'].addEventListener('click', () => {
+    if (!selectedTagId) return;
+    void tagAction(
+      'delete',
+      'blocked while assigned: 0 requests; unassigned: device-active-stat + tag-write-put tombstone (2)',
+      () => session.tags.deleteTag(selectedTagId),
+      (result) => {
+        if (result.status === 'blocked') {
+          blockedTagId = selectedTagId;
+          return `Delete blocked: this tag is still assigned to ${result.count} page(s). ` +
+            'Assignments are preserved exactly as stored. Unassign it on Home, or use the explicit "Unassign all, then delete" choice.';
+        }
+        blockedTagId = null;
+        return result.status === 'conflict'
+          ? 'Delete held: the cloud definition was edited concurrently. Nothing was deleted; choose below.'
+          : `Tag "${result.tag.name}" deleted (tombstone kept for concurrent assignments).`;
+      },
+    );
+  });
+  el['tag-unassign-delete'].addEventListener('click', () => {
+    if (!selectedTagId) return;
+    if (!globalThis.confirm('Unassign this tag from every page, then delete the definition? Each page is an ordinary conditional page write.')) return;
+    void tagAction(
+      'unassign-all delete',
+      'Pull + 1 conditional page PUT per assigned page + tombstone PUT',
+      () => session.tags.deleteTag(selectedTagId, { unassignAll: true }),
+      (result) => {
+        if (result.status === 'partial') {
+          return `Unassign stopped at a page conflict after ${result.unassigned.length} page(s). The tag definition was not deleted.`;
+        }
+        blockedTagId = null;
+        return `Tag unassigned from ${result.unassigned?.length ?? 0} page(s), then deleted.`;
+      },
+    );
+  });
+  el['tag-held'].addEventListener('click', (event) => {
+    const button = event.target.closest('[data-tag-held-action]');
+    if (!button) return;
+    const { tagHeldAction, tagId } = button.dataset;
+    if (tagHeldAction === 'restore') {
+      void tagAction(
+        'restore',
+        'device-active-stat + tag-write-put (2)',
+        () => session.tags.restoreTag(tagId),
+        (result) => `Tag "${result.tag.name}" restored; assignments are live again.`,
+      );
+    } else {
+      void tagAction(
+        'unassign held',
+        'Pull + 1 conditional page PUT per assigned page; definition stays deleted',
+        () => session.tags.unassignHeld(tagId),
+        (result) => result.status === 'partial'
+          ? `Unassign stopped at a page conflict after ${result.unassigned.length} page(s); the rest stay held and preserved.`
+          : `Tag unassigned from ${result.unassigned.length} page(s); definition stays deleted.`,
+      );
+    }
+  });
+  el['tag-conflict-mine'].addEventListener('click', () => {
+    const conflict = session.tags.conflicts()[0];
+    if (!conflict) return;
+    void tagAction(
+      'conflict resolution',
+      'device-active-stat + conditional tag-write-put (2)',
+      () => session.tags.resolveConflict(conflict.id, 'mine'),
+      (result) => `Your tag definition "${result.tag.name}" is now final.`,
+    );
+  });
+  el['tag-conflict-cloud'].addEventListener('click', () => {
+    const conflict = session.tags.conflicts()[0];
+    if (!conflict) return;
+    void tagAction(
+      'conflict resolution',
+      'adopt reviewed cloud definition: 0 requests',
+      () => session.tags.resolveConflict(conflict.id, 'cloud'),
+      (result) => `Cloud tag definition "${result.tag.name}" adopted; your conflicting edit was discarded by your choice.`,
+    );
+  });
 
   el['device-name'].addEventListener('input', () => {
     settings = normalizeSettings({ ...settings, deviceName: el['device-name'].value });

@@ -1,0 +1,363 @@
+// PIXIE tests: tag definition core and session, synthetic data.
+// Definitions live in tags/<stable-id>.json; pages store ids
+// only. Delete is guarded, concurrent assign-versus-delete is
+// held with the assignment preserved, and normal sync never
+// lists tags/ unless a page references an unknown id.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  analyzeTagAssignments, createTag, mergeTagDefinitions, parseTag,
+  planTagDelete, serializeTag, tagPath,
+} from '../core/tag.mjs';
+import { mergePages } from '../core/merge.mjs';
+import { createPage } from '../core/page.mjs';
+import { createMemoryStore } from '../data/memory-store.mjs';
+import { createSyncSession } from '../features/pages/sync-session.mjs';
+import {
+  appendSyncHistory, formatSyncHistoryEntry,
+} from '../features/pages/sync-history.mjs';
+
+// Counting store with a Graph-shaped ledger: listEntries is one
+// scoped index request, a conditional write is one PUT, a stat
+// is one scoped listing. Direct upload PUTs are not modelled
+// here; the live-shaped ledger budgets live in connect tests.
+function countingStore() {
+  const base = createMemoryStore();
+  const ledger = [];
+  const reasonFor = (kind, path) => {
+    const folder = String(path).split('/')[0];
+    if (kind === 'list') return `${folder}-index`;
+    if (kind === 'stat') return folder === 'devices' ? 'device-active-stat' : `${folder.slice(0, -1)}-stat`;
+    if (kind === 'write') return folder === 'pages' ? 'page-write-put'
+      : folder === 'tags' ? 'tag-write-put' : `${folder}-write-put`;
+    return folder === 'pages' ? 'page-read-content' : `${folder.slice(0, -1)}-read-content`;
+  };
+  const wrap = (kind, fn) => async (path, ...rest) => {
+    ledger.push({ reason: reasonFor(kind, path), method: kind === 'write' ? 'PUT' : 'GET', status: 200, durationMs: 1 });
+    return fn(path, ...rest);
+  };
+  return {
+    base,
+    ledger,
+    ensureLayout: async () => ({ folders: [], cached: true }),
+    read: wrap('read', base.read),
+    readContent: wrap('read', base.readContent),
+    stat: wrap('stat', base.stat),
+    write: wrap('write', base.write),
+    listEntries: wrap('list', base.listEntries),
+    list: base.list,
+    remove: base.remove,
+    paths: base.paths,
+    stats: () => ({
+      graph: { requests: ledger.length, durationMs: ledger.length, authMs: 0, ledger: [...ledger] },
+    }),
+  };
+}
+
+function device(store, id) {
+  return createSyncSession({ store, deviceId: id, deviceName: () => id });
+}
+
+test('tag core: stable id file, coded parse, merge rules, delete plan', () => {
+  const tag = createTag({ id: 'tag-work', name: 'Work', icon: 'briefcase', color: 'blue' });
+  assert.equal(tagPath(tag.id), 'tags/tag-work.json');
+  assert.deepEqual(parseTag(serializeTag(tag)), tag);
+  assert.throws(() => parseTag('{"schema":9}'),
+    (error) => error.code === 'unsupported-tag-schema');
+  assert.throws(() => createTag({ id: 'a/b', name: 'x' }),
+    (error) => error.code === 'malformed-tag');
+
+  const renamed = { ...tag, name: 'Job' };
+  const recolored = { ...tag, color: 'green', icon: 'star' };
+  const merged = mergeTagDefinitions(tag, renamed, recolored);
+  assert.equal(merged.ok, true);
+  assert.deepEqual(
+    [merged.tag.name, merged.tag.icon, merged.tag.color],
+    ['Job', 'star', 'green'],
+    'independent definition fields merge',
+  );
+  const divergent = mergeTagDefinitions(tag, renamed, { ...tag, name: 'Office' });
+  assert.equal(divergent.ok, false);
+  assert.equal(divergent.conflicts[0].reason, 'tag-name-conflict');
+  const deleteVsEdit = mergeTagDefinitions(tag, { ...tag, deleted: true }, renamed);
+  assert.equal(deleteVsEdit.ok, false);
+  assert.equal(deleteVsEdit.conflicts[0].reason, 'tag-delete-vs-edit');
+  const deleteVsIdle = mergeTagDefinitions(tag, { ...tag, deleted: true }, tag);
+  assert.equal(deleteVsIdle.ok, true);
+  assert.equal(deleteVsIdle.tag.deleted, true);
+
+  const pages = [
+    createPage({ id: 'p1', tags: ['tag-work', 'tag-ghost'] }),
+    createPage({ id: 'p2', tags: ['tag-work'] }),
+    { ...createPage({ id: 'p3', tags: ['tag-work'] }), deleted: true },
+  ];
+  assert.deepEqual(planTagDelete(tag, pages), {
+    action: 'blocked', pageIds: ['p1', 'p2'], count: 2,
+  });
+  assert.equal(planTagDelete(tag, pages, { unassignAll: true }).action,
+    'unassign-all-then-delete');
+  const analysis = analyzeTagAssignments(pages, [{ ...tag, deleted: true }]);
+  assert.deepEqual(analysis.unknownIds, ['tag-ghost']);
+  assert.deepEqual(analysis.held, [{
+    type: 'tag-deleted-assigned', tagId: 'tag-work', pageIds: ['p1', 'p2'],
+  }]);
+});
+
+test('date and reminder: independent merge, divergent conflict', () => {
+  const base = createPage({
+    id: 'p1', lines: ['a'], date: '2026-12-27', reminderAt: '2026-12-27T09:00:00.000Z',
+  });
+  const independent = mergePages(
+    base,
+    { ...base, date: '2026-12-28' },
+    { ...base, reminderAt: '2026-12-28T10:00:00.000Z' },
+  );
+  assert.equal(independent.ok, true);
+  assert.equal(independent.page.date, '2026-12-28');
+  assert.equal(independent.page.reminderAt, '2026-12-28T10:00:00.000Z');
+  const divergentDate = mergePages(
+    base, { ...base, date: '2026-12-28' }, { ...base, date: '2026-12-29' },
+  );
+  assert.equal(divergentDate.ok, false);
+  assert.equal(divergentDate.conflicts[0].reason, 'date-conflict');
+  const divergentReminder = mergePages(
+    base,
+    { ...base, reminderAt: '2026-12-27T10:00:00.000Z' },
+    { ...base, reminderAt: '2026-12-27T11:00:00.000Z' },
+  );
+  assert.equal(divergentReminder.ok, false);
+  assert.equal(divergentReminder.conflicts[0].reason, 'reminder-conflict');
+});
+
+test('tag CRUD: rename propagates by id without rewriting pages', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  const phone = device(store, 'device-phone');
+  const created = await laptop.tags.createTag({
+    id: 'tag-work', name: 'Work', icon: 'briefcase', color: 'blue',
+  });
+  assert.equal(created.status, 'created');
+  assert.ok(store.paths().includes('tags/tag-work.json'));
+
+  const page = laptop.createLocalPage({ id: 'page-1', title: 'Plan', lines: ['one'], tags: ['tag-work'] });
+  await laptop.syncAll();
+  const pageBefore = await store.base.read('pages/page-1.json');
+
+  const renamed = await laptop.tags.updateTag('tag-work', { name: 'Job' });
+  assert.equal(renamed.status, 'synced');
+  const pageAfter = await store.base.read('pages/page-1.json');
+  assert.deepEqual(pageAfter, pageBefore, 'rename writes no page file');
+  assert.equal(parseTag((await store.base.read('tags/tag-work.json')).text).name, 'Job');
+
+  // The other device learns the definition only on explicit
+  // refresh or unknown-id sync; the assignment resolves by id.
+  await phone.syncAll();
+  assert.equal(phone.getLocal(page.id).tags[0], 'tag-work');
+  assert.equal(phone.tags.get('tag-work').name, 'Job');
+});
+
+test('delete guard blocks with count and zero writes; unassign-all is explicit', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  await laptop.tags.createTag({ id: 'tag-home', name: 'Home' });
+  laptop.createLocalPage({ id: 'page-1', lines: ['a'], tags: ['tag-home'] });
+  laptop.createLocalPage({ id: 'page-2', lines: ['b'], tags: ['tag-home'] });
+  await laptop.syncAll();
+
+  const ledgerBefore = store.ledger.length;
+  const blocked = await laptop.tags.deleteTag('tag-home');
+  assert.equal(blocked.status, 'blocked');
+  assert.equal(blocked.count, 2);
+  assert.equal(store.ledger.length, ledgerBefore, 'blocked delete makes no requests');
+  assert.equal(parseTag((await store.base.read('tags/tag-home.json')).text).deleted, false);
+  assert.deepEqual(laptop.getLocal('page-1').tags, ['tag-home'],
+    'assignments preserved until the explicit choice');
+
+  const done = await laptop.tags.deleteTag('tag-home', { unassignAll: true });
+  assert.equal(done.status, 'synced');
+  assert.deepEqual(done.unassigned.sort(), ['page-1', 'page-2']);
+  assert.equal(parseTag((await store.base.read('tags/tag-home.json')).text).deleted, true);
+  assert.deepEqual(laptop.getLocal('page-1').tags, []);
+  assert.deepEqual(laptop.tagHeldIssues(), []);
+});
+
+test('concurrent assign versus delete is held, preserved, then restored', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  const phone = device(store, 'device-phone');
+  await laptop.tags.createTag({ id: 'tag-urgent', name: 'Urgent' });
+  const page = laptop.createLocalPage({ id: 'page-1', lines: ['a'] });
+  await laptop.syncAll();
+  await phone.syncAll();
+  await phone.tags.refresh();
+
+  // Laptop deletes (unassigned in its view) while the phone,
+  // which has not refreshed definitions, assigns concurrently.
+  assert.equal((await laptop.tags.deleteTag('tag-urgent')).status, 'synced');
+  phone.setLocal({ ...phone.getLocal(page.id), tags: ['tag-urgent'] });
+  await phone.syncAll();
+
+  const synced = await laptop.syncAll();
+  assert.deepEqual(synced.tagHeld, [{
+    type: 'tag-deleted-assigned', tagId: 'tag-urgent', pageIds: ['page-1'],
+  }]);
+  assert.deepEqual(laptop.getLocal(page.id).tags, ['tag-urgent'],
+    'assignment preserved, never orphaned or cascade-removed');
+
+  // Explicit refresh on the phone surfaces the same held state.
+  const refreshed = await phone.tags.refresh();
+  assert.equal(refreshed.held.length, 1);
+
+  const restored = await laptop.tags.restoreTag('tag-urgent');
+  assert.equal(restored.status, 'synced');
+  assert.deepEqual(laptop.tagHeldIssues(), []);
+  assert.deepEqual(laptop.getLocal(page.id).tags, ['tag-urgent']);
+});
+
+test('held resolution by explicit unassign keeps the tombstone', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  const phone = device(store, 'device-phone');
+  await laptop.tags.createTag({ id: 'tag-old', name: 'Old' });
+  const page = laptop.createLocalPage({ id: 'page-1', lines: ['a'] });
+  await laptop.syncAll();
+  await phone.syncAll();
+  await phone.tags.refresh();
+  await laptop.tags.deleteTag('tag-old');
+  phone.setLocal({ ...phone.getLocal(page.id), tags: ['tag-old'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  assert.equal(laptop.tagHeldIssues().length, 1);
+
+  const result = await laptop.tags.unassignHeld('tag-old');
+  assert.equal(result.status, 'unassigned');
+  assert.deepEqual(laptop.getLocal(page.id).tags, []);
+  assert.equal(parseTag((await store.base.read('tags/tag-old.json')).text).deleted, true);
+  assert.deepEqual(laptop.tagHeldIssues(), []);
+});
+
+test('newly assigning a known deleted tag is held before upload', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  await laptop.tags.createTag({ id: 'tag-gone', name: 'Gone' });
+  const page = laptop.createLocalPage({ id: 'page-1', lines: ['a'] });
+  await laptop.syncAll();
+  await laptop.tags.deleteTag('tag-gone');
+  const cloudBefore = await store.base.read('pages/page-1.json');
+
+  laptop.setLocal({ ...laptop.getLocal(page.id), tags: ['tag-gone'] });
+  const result = await laptop.pushPage(laptop.getLocal(page.id));
+  assert.equal(result.status, 'conflict');
+  assert.equal(result.reason, 'tag-deleted');
+  assert.deepEqual(await store.base.read('pages/page-1.json'), cloudBefore,
+    'nothing uploaded; local assignment preserved for the choice');
+  assert.deepEqual(laptop.getLocal(page.id).tags, ['tag-gone']);
+});
+
+test('definition merge: independent fields merge, same field conflicts visibly', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  const phone = device(store, 'device-phone');
+  await laptop.tags.createTag({ id: 'tag-work', name: 'Work', color: 'blue' });
+  await laptop.syncAll();
+  await phone.tags.refresh();
+
+  await laptop.tags.updateTag('tag-work', { name: 'Job' });
+  const merged = await phone.tags.updateTag('tag-work', { icon: 'star' });
+  assert.equal(merged.status, 'merged');
+  assert.deepEqual([merged.tag.name, merged.tag.icon], ['Job', 'star']);
+
+  await laptop.tags.refresh();
+  await laptop.tags.updateTag('tag-work', { color: 'green' });
+  const conflict = await phone.tags.updateTag('tag-work', { color: 'red' });
+  assert.equal(conflict.status, 'conflict');
+  assert.equal(conflict.conflicts[0].reason, 'tag-color-conflict');
+  assert.equal(parseTag((await store.base.read('tags/tag-work.json')).text).color, 'green',
+    'conflicting edit overwrites nothing');
+
+  const resolved = await phone.tags.resolveConflict('tag-work', 'mine');
+  assert.equal(resolved.status, 'synced');
+  assert.equal(parseTag((await store.base.read('tags/tag-work.json')).text).color, 'red');
+});
+
+test('budgets: warm no-change 1, assign Push 3, remote assign Pull 2', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  const phone = device(store, 'device-phone');
+  await laptop.tags.createTag({ id: 'tag-a', name: 'A' });
+  const page = laptop.createLocalPage({ id: 'page-1', lines: ['a'] });
+  await laptop.syncAll();
+
+  const warm = await laptop.syncAll();
+  assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
+    'known definitions cost nothing; tags/ is never listed on normal sync');
+
+  laptop.setLocal({ ...laptop.getLocal(page.id), tags: ['tag-a'] });
+  const assigned = await laptop.syncAll();
+  assert.deepEqual(assigned.requests.ledger.map((entry) => entry.reason).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index'],
+    'assigning an existing tag is an ordinary 3-request page Push');
+
+  await phone.syncAll(); // first sight: page + unknown tag refresh
+  assert.equal(phone.tags.get('tag-a').name, 'A');
+  laptop.setLocal({ ...laptop.getLocal(page.id), tags: [] });
+  await laptop.syncAll();
+  const pulled = await phone.syncAll();
+  assert.deepEqual(pulled.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content'],
+    'remote unassign Pull is exactly 2 once the definition is known');
+});
+
+test('unknown tag id refreshes once, then warm sync returns to 1 request', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  laptop.createLocalPage({ id: 'page-1', lines: ['a'], tags: ['tag-ghost'] });
+  await laptop.syncAll(); // pushes the page; its own unknown id does not tax the Push
+  const first = await laptop.syncAll();
+  assert.deepEqual(first.requests.ledger.map((entry) => entry.reason), ['pages-index'],
+    'a locally authored unknown id never taxes a later unrelated sync');
+  assert.deepEqual(first.tagUnknownIds, ['tag-ghost'],
+    'unknown id stays visible and preserved on the page');
+  assert.deepEqual(laptop.getLocal('page-1').tags, ['tag-ghost']);
+
+  const explicit = await laptop.tags.refresh();
+  assert.deepEqual(explicit.unknownIds, ['tag-ghost'],
+    'explicit refresh proves the definition absent; assignment still preserved');
+  const warm = await laptop.syncAll();
+  assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
+    'proved-absent ids do not tax every later sync');
+});
+
+test('explicit refresh budget: index plus changed definitions only', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  const phone = device(store, 'device-phone');
+  await laptop.tags.createTag({ id: 'tag-a', name: 'A' });
+  await laptop.tags.createTag({ id: 'tag-b', name: 'B' });
+  await laptop.syncAll();
+
+  const first = await phone.tags.refresh();
+  assert.deepEqual(first.requests.ledger.map((entry) => entry.reason).sort(),
+    ['tag-read-content', 'tag-read-content', 'tags-index']);
+  const warm = await phone.tags.refresh();
+  assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['tags-index'],
+    'warm explicit refresh with no change is one scoped index request');
+
+  await laptop.tags.updateTag('tag-a', { name: 'A2' });
+  const changed = await phone.tags.refresh();
+  assert.deepEqual(changed.requests.ledger.map((entry) => entry.reason).sort(),
+    ['tag-read-content', 'tags-index'],
+    'only the changed definition is fetched');
+  assert.equal(phone.tags.get('tag-a').name, 'A2');
+});
+
+test('tag operations record in recent-sync history as held/synced with ledger', () => {
+  const history = appendSyncHistory([], {
+    at: new Date().toISOString(), trigger: 'tag', outcome: 'held',
+    totalMs: 3, pushed: 0, fetched: 0, held: 1, conflicts: 0,
+    ledger: '0 req',
+  });
+  assert.equal(history[0].trigger, 'tag');
+  assert.equal(history[0].outcome, 'held');
+  assert.match(formatSyncHistoryEntry(history[0]), /tag · held/);
+});

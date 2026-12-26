@@ -60,6 +60,11 @@ export function settingsSections(state = {}) {
         : state.dropboxSignedIn ? 'Connected · one-way mirror only' : 'Not connected · one-way mirror only',
     },
     {
+      id: 'tags',
+      title: 'Tags',
+      summary: state.tagSummary || 'Tag definitions refresh on demand only',
+    },
+    {
       id: 'sync',
       title: 'Sync',
       summary: state.autoSync

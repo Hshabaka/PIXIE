@@ -2,7 +2,10 @@
 // Auto-sync can finish a small edit seconds after typing, and a
 // later manual Sync now would overwrite the single diagnostics
 // text with a no-change result, losing the push evidence. The
-// last five attempts stay visible instead. Entries are
+// last five attempts stay visible instead. Tag definition
+// operations record here too (trigger 'tag', outcome 'held'
+// for a blocked/held definition change) with their ledger.
+// Entries are
 // content-free by construction: trigger, time, outcome, counts,
 // a request-ledger summary, and for failures a safe phase/code
 // pair only -- never page titles, page ids, error messages, or
@@ -11,8 +14,8 @@
 // alone cannot distinguish a network drop from an older shell
 // rejecting a newer page schema.
 export const SYNC_HISTORY_LIMIT = 5;
-const TRIGGERS = new Set(['auto', 'manual', 'retry', 'online']);
-const OUTCOMES = new Set(['synced', 'failed']);
+const TRIGGERS = new Set(['auto', 'manual', 'retry', 'online', 'tag']);
+const OUTCOMES = new Set(['synced', 'failed', 'held']);
 // Phase and code are machine tokens from our own code (request
 // reasons, operation names, coded errors). Anything that is not
 // a short lowercase token is dropped, so provider text or page

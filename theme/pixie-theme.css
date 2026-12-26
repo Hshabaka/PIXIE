@@ -177,3 +177,22 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
   .home-view { padding-block: 12px 20px; }
   .settings-panel { padding: 4px 0 20px; }
 }
+
+/* Tag test surface: compact assign checkboxes on Home, held and
+   conflict choices in Settings > Tags. Semantic classes only. */
+.tag-assign {
+  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
+  padding: var(--pixie-space-3); margin: var(--pixie-space-3) 0 0;
+}
+.tag-assign legend { color: var(--pixie-muted); padding: 0 var(--pixie-space-1); }
+.tag-assign-list { display: flex; flex-wrap: wrap; gap: var(--pixie-space-2) var(--pixie-space-4); }
+.tag-assign-list label { margin: 0; display: inline-flex; align-items: center; min-height: var(--pixie-touch-target); }
+.tag-note { margin: var(--pixie-space-2) 0 0; }
+.tag-held { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
+.tag-held[hidden] { display: none; }
+.tag-held-item {
+  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
+  padding: var(--pixie-space-3);
+}
+.tag-held-item p { margin: 0 0 var(--pixie-space-2); }
+#tags-status, #tag-conflict-note { white-space: pre-wrap; overflow-wrap: anywhere; }

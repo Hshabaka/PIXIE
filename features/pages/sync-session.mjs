@@ -5,10 +5,13 @@
 // operations appended only for real transitions, and device-list or
 // snapshot work kept off the page-edit critical path. Conflicts are
 // returned explicitly; nothing is silently overwritten or revived.
+// Tag definitions (tags/ scope) refresh only explicitly or when
+// a page references an unknown tag id; see features/tags.
 import { createPage, normalizePage, pagePath, parsePage, serializePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
 import { analyzePageTree } from '../../core/page-tree.mjs';
+import { createTagSession } from '../tags/tag-session.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
 
 export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed device' } = {}) {
@@ -142,10 +145,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       : await store.read(pagePath(id), { reason: 'page-review' });
     return entry ? { page: parsePage(entry.text), rev: entry.rev } : null;
   }
-  async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false, acknowledgeKnown = false, fresh = false, knownExisting = undefined } = {}) {
-    const card = acknowledgeKnown
-      ? await lifecycle.acknowledgeKnownOperation({ deviceId, name: deviceName(), appliedOp })
-      : acknowledgeWatermark
+  async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false, fresh = false, knownExisting = undefined } = {}) {
+    const card = acknowledgeWatermark
       ? await lifecycle.acknowledgeOperationWatermark({
         deviceId, name: deviceName(), appliedOp, lastSyncAt,
       })
@@ -236,16 +237,16 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // held a stale card and paid a full presence read before
     // upload. lastSyncAt updates only when a presence write is
     // already required (watermark, name, active state).
-    if (appended.length && !warning) {
-      // Presence acknowledgement of our own just-appended
-      // operation is accounting, not safety: deferring it keeps
-      // one serial Graph write off the delete/restore critical
-      // path. Cleanup stays safe in the conservative direction
-      // (this device looks lagging until its next Pull lifecycle
-      // acknowledgement or a devices refresh, which acknowledges
-      // a known appliedOp before any cleanup decision).
-    } else if (type || warning || acknowledgeWatermark
-        || (finalPage.deleted && (!remoteBefore || remoteBefore.page.deleted))) {
+    // Presence acknowledgement of our own just-appended
+    // operation is accounting, not safety: deferring it keeps
+    // one serial Graph write off the delete/restore critical
+    // path. Cleanup stays safe in the conservative direction
+    // (this device looks lagging until its next Pull lifecycle
+    // acknowledgement or a devices refresh, which acknowledges
+    // a known appliedOp before any cleanup decision).
+    const ownAppendDeferred = appended.length && !warning;
+    if (!ownAppendDeferred && (type || warning || acknowledgeWatermark
+        || (finalPage.deleted && (!remoteBefore || remoteBefore.page.deleted)))) {
       // Accepting an already-recorded delete appends no duplicate
       // operation, but this device must still acknowledge the
       // existing watermark so cleanup accounting can advance.
@@ -310,6 +311,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       appliedOp,
       ownActive,
       ownName,
+      tagHeld: tagSession.heldIssues(),
+      tagUnknownIds: tagSession.unknownIds(),
     };
   }
 
@@ -327,6 +330,31 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         ...result, durationMs: Math.round(performance.now() - started), timings,
         requests: requestDelta(requestsBefore), appliedOp, ownName,
         reviewReason: 'relation-guard',
+      };
+    }
+    // Newly assigning a definition this device knows is deleted
+    // is held before upload with the assignment preserved in the
+    // local page; restore the tag or unassign it, then sync. A
+    // pre-existing assignment never traps editing (concurrent
+    // assign-versus-delete surfaces as a held issue instead).
+    const deletedTagIds = page.deleted ? []
+      : tagSession.newlyAssignedDeletedIds(page, engine.basePage(page.id));
+    if (deletedTagIds.length) {
+      const result = {
+        status: 'conflict', reviewed: true, reason: 'tag-deleted',
+        conflicts: deletedTagIds.map((tagId) => ({
+          line: -1, reason: 'tag-deleted-assigned', tagId, pageIds: [page.id],
+        })),
+        local: normalizePage(page),
+        remote: engine.basePage(page.id),
+        remoteRev: engine.baseRev(page.id),
+      };
+      conflicts.set(page.id, result);
+      heldIds.add(page.id);
+      return {
+        ...result, durationMs: Math.round(performance.now() - started), timings,
+        requests: requestDelta(requestsBefore), appliedOp, ownName,
+        reviewReason: 'tag-guard',
       };
     }
     // A delete/restore transition will append a numbered
@@ -482,11 +510,37 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       const activeError = await activePromise;
       if (activeError instanceof Error) throw activeError;
     }
+    // Tag definitions are not part of normal sync. Only a page
+    // referencing a tag id this device has never seen earns one
+    // scoped tags refresh (tags-index + changed definitions);
+    // known definitions and proved-absent ids cost nothing, so
+    // warm no-change sync stays exactly one pages-index request.
+    // A refresh failure never fails the page sync that already
+    // landed: it is named in the result and retried next sync.
+    let tagRefresh = null;
+    let tagRefreshWarning = '';
+    const tagStarted = performance.now();
+    try {
+      // Only ids referenced by pages fetched in this Pull (or
+      // held remote revisions) trigger the refresh. An unknown
+      // id this device authored itself never taxes its Push or
+      // a later unrelated sync; it stays visible until explicit
+      // refresh, while the receiving device refreshes on Pull.
+      const fetchedReferencedIds = [
+        ...(pullResult.pulled ?? []).map((id) => engine.getLocal(id)),
+        ...Object.values(pullResult.heldEntries ?? {}).map((entry) => entry.page),
+      ].filter((page) => page && !page.deleted).flatMap((page) => page.tags);
+      tagRefresh = await tagSession.refreshForUnknown(fetchedReferencedIds);
+    } catch (error) {
+      tagRefreshWarning = `Tag definitions could not refresh: ${error.message}`;
+    }
     // Phase 1 ends when both the Pull index and the overlapped
     // fresh active guard finish. The guard wait beyond Pull is
     // named activeWaitMs, never unexplained other time.
+    const tagRefreshMs = tagRefresh || tagRefreshWarning
+      ? Math.round(performance.now() - tagStarted) : 0;
     const phase1Ms = Math.round(performance.now() - started);
-    const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs);
+    const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs - tagRefreshMs);
     const pushStarted = performance.now();
     const pushes = await pushDirty();
     const pushMs = Math.round(performance.now() - pushStarted);
@@ -504,6 +558,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         pullMs: pullResult.durationMs,
         activeMs,
         activeWaitMs,
+        tagRefreshMs,
         phase1Ms,
         pushMs,
         otherMs,
@@ -512,6 +567,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       requests: requestDelta(requestsBefore),
       appliedOp,
       ownName,
+      tagRefresh,
+      tagRefreshWarning,
+      tagHeld: tagSession.heldIssues(),
+      tagUnknownIds: tagSession.unknownIds(),
     };
   }
 
@@ -588,6 +647,21 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     return { cards, operations, snapshots, appliedOp, ownActive, ownName };
   }
 
+  // Tag definitions live in their own session over the tags/
+  // scope. It shares this session's measured ledger, active
+  // guard, and page Pull/Push, so every tag operation reports
+  // the same explicit budget evidence as a page sync.
+  const tagSession = createTagSession({
+    store,
+    listPages: () => engine.listLocal(),
+    pushPage: (page) => pushPage(page),
+    pullPages: () => pull(),
+    requireActive: (action) => requireActive(action),
+    measured,
+    requestSnapshot,
+    requestDelta,
+  });
+
   const pull = () => measured('pull', pullInner);
   const pushPage = (page) => measured('push', () => pushPageInner(page));
   const syncAll = () => measured('sync', syncAllInner);
@@ -614,8 +688,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     listLocal: () => engine.listLocal(),
     isDirty: (page) => engine.isDirty(page.id, page),
     conflictFor: (id) => conflicts.get(id) ?? null,
-    heldFor: (id) => heldIds.has(id),
     relationIssues: () => relationIssues(),
+    tags: tagSession,
+    listTags: () => tagSession.list(),
+    tagHeldIssues: () => tagSession.heldIssues(),
+    tagUnknownIds: () => tagSession.unknownIds(),
+    heldFor: (id) => heldIds.has(id),
     reviewState: () => ({
       conflicts: [...conflicts.keys()],
       held: [...heldIds],
@@ -623,6 +701,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
         .map((page) => page.id),
       relationIssues: relationIssues(),
+      tagHeld: tagSession.heldIssues(),
+      tagUnknownIds: tagSession.unknownIds(),
+      tagConflicts: tagSession.conflicts().map((conflict) => conflict.id),
     }),
     conflicts: () => [...conflicts.values()],
     exportState: () => ({
@@ -636,6 +717,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       held: [...heldIds],
       ownCard,
       sequence: lifecycle.exportSequence?.() ?? null,
+      tags: tagSession.exportState(),
     }),
     importState: (state) => {
       engine.importState(state?.engine);
@@ -649,7 +731,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       ownCard = state?.ownCard?.rev ? state.ownCard : null;
       if (ownCard) lifecycle.seedPresence?.(ownCard);
       lifecycle.seedSequence?.(state?.sequence);
+      tagSession.importState(state?.tags);
     },
-    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues() }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
   };
 }
