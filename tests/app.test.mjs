@@ -679,6 +679,34 @@ test('resolution adopts identical landed choice instead of a second conflict', a
   assert.equal(phone.getLocal(base.id).title, 'Mobile');
 });
 
+test('both explicit conflict choices clear conflict and settle local state', async () => {
+  for (const choice of ['mine', 'cloud']) {
+    const store = createMemoryStore();
+    store.ensureLayout = async () => ({ folders: [] });
+    const laptop = createSyncSession({ store, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
+    const mobile = createSyncSession({ store, deviceId: 'device-mobile', deviceName: () => 'Mobile' });
+    const base = laptop.createLocalPage({ id: `page-${choice}`, title: 'Title', lines: [''] });
+    await laptop.pushPage(base);
+    await mobile.pull();
+    laptop.setLocal({ ...base, title: 'Laptop' });
+    await mobile.pushPage({ ...base, title: 'Mobile' });
+    const synced = await laptop.syncAll();
+    assert.equal(synced.conflicts.length, 1, choice);
+    const conflict = laptop.conflictFor(base.id);
+    const chosen = choice === 'mine' ? laptop.getLocal(base.id) : conflict.remote;
+    const resolved = await laptop.resolvePage(chosen);
+    assert.equal(resolved.status, 'synced', choice);
+    assert.equal(laptop.conflictFor(base.id), null, choice);
+    assert.equal(laptop.getLocal(base.id).title, choice === 'mine' ? 'Laptop' : 'Mobile');
+    assert.deepEqual(laptop.reviewState().conflicts, [], choice);
+    assert.deepEqual(laptop.reviewState().dirty, [], choice);
+    assert.equal(deriveSyncStatus({
+      selectedId: base.id,
+      activity: settleSyncActivity({ kind: 'syncing' }),
+    }).pill, 'Synced', choice);
+  }
+});
+
 test('cross-tab operation lock coalesces auto work and queues explicit work', async () => {
   let held = false;
   const waiters = [];
