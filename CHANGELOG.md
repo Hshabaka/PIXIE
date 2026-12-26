@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.5.5 — 2026-12-26
+
+- What: live sync-failure resilience and diagnostics. Owner
+  screenshot showed Diagnostics "Last sync failed after 9367 ms.
+  network (HTTP 0) — Failed to fetch" while the header still said
+  "Syncing in background…", Sync now looked disabled, and Sync
+  settings still showed the old persisted "Auto sync on · 30s
+  after edit". The failed request could not be identified because
+  failure diagnostics dropped the request ledger. Fixes: Graph
+  per-request timeout is now bounded at 6s (auth, fetch, and body);
+  bounded retries (2, exponential backoff with jitter, Retry-After
+  honoured) apply only to idempotent reads and conditional PUTs
+  replayed with the identical If-Match and body, never to POST or
+  DELETE, so folder/upload-session/delete-restore allocation and
+  conditional remove are never duplicated. A PUT that landed while
+  its response was lost replays into 412, re-reviews, and adopts
+  identical cloud bytes instead of manufacturing a conflict.
+  Session failures retain the actual ledger, failed phase/request,
+  duration, and dirty/held/conflict/pending state; Diagnostics
+  shows them and names preserved local edits. Header pill, Home
+  notice, and Diagnostics summary derive from one activity state:
+  syncing, retrying in Ns, offline, or failed. Whole-sync
+  auto-retry is bounded (2/5/15/30/60s), Sync now stays available
+  during the retry wait, and the online event resumes pending
+  work. Settings schema 2 migrates the schema-1 stale 30s default
+  to 2s unless the delay was explicitly chosen.
+- Why: a network failure must be diagnosable, bounded, and
+  self-healing without weakening sync safety or losing local work.
+- Layer: Data Graph client/OneDrive chunk timeout, Core identical-
+  byte adoption, Features session failure diagnostics/status/
+  settings migration, UI retry scheduler. Dependencies remain
+  Data -> Core -> Features -> UI -> Theme.
+- User impact: local edits stay preserved and pending; failure
+  shows which request/phase failed and when the next retry runs;
+  no silent overwrite, duplicate operation allocation, or
+  permission widening.
+- Tests/QA: `npm run verify` 51/51, including bounded timeout,
+  safe-read retry/backoff, identical conditional-PUT retry,
+  POST/DELETE non-replay, retry exhaustion ledger, network
+  failure at pages-index/device-active-stat/page-write-put with
+  ledger/phase/dirty preservation and resume, activity status,
+  and settings migration.
+
 ## 0.5.4 — 2026-12-26
 
 - What: small-edit live budget miss audit and fix. Owner retest

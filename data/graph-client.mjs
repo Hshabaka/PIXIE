@@ -1,16 +1,33 @@
 // PIXIE data: Microsoft Graph request client.
-// One place owns: bearer token, client-request-id, timeout, one
-// forced token refresh after 401, bounded Retry-After handling on
-// 429/503, and surfacing the provider error code, message, and
-// request id. Provider detail is capped and sanitized here, never
-// copied raw into logs, and tokens are never included.
+// One place owns: bearer token, client-request-id, a bounded
+// per-request timeout, one forced token refresh after 401, and
+// bounded retries only where replay cannot overwrite newer cloud
+// state: idempotent reads and conditional PUTs carrying the exact
+// same If-Match revision and body. POST/DELETE (folder creation,
+// upload-session allocation, delete/restore operation allocation,
+// conditional remove) are never replayed here. Retry-After is
+// honoured. Every attempt lands in the ledger with reason, method,
+// status, duration, and outcome, including the failed attempt.
+// Provider detail is capped and sanitized here, never copied raw
+// into logs, and tokens are never included.
 export class GraphError extends Error {
-  constructor({ status, code, message, requestId = null, retryAfterMs = null }) {
+  constructor({
+    status, code, message, requestId = null, retryAfterMs = null,
+    reason = null, method = null, durationMs = null, attempts = null,
+  }) {
     super(message);
     this.status = status;
     this.code = code;
     this.requestId = requestId;
     this.retryAfterMs = retryAfterMs;
+    this.reason = reason;
+    this.method = method;
+    this.durationMs = durationMs;
+    this.attempts = attempts;
+    // A network/timeout/throttle/server failure may succeed on a
+    // later whole-sync retry. Auth, conflict, and validation
+    // failures must not be retried blindly by the UI scheduler.
+    this.retryable = status === 0 || [408, 429, 500, 502, 503, 504].includes(status);
   }
   describe() {
     const parts = [`${this.code} (HTTP ${this.status})`, this.message];
@@ -21,6 +38,8 @@ export class GraphError extends Error {
 
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 const MAX_RETRY_AFTER_MS = 30_000;
+export const GRAPH_TIMEOUT_MS = 6_000;
+export const GRAPH_MAX_RETRIES = 2;
 
 function sanitize(text, cap = 300) {
   return String(text ?? '')
@@ -44,7 +63,9 @@ export function createGraphClient({
   fetchFn = (...args) => globalThis.fetch(...args),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = () => Date.now(),
-  timeoutMs = 30_000,
+  timeoutMs = GRAPH_TIMEOUT_MS,
+  maxRetries = GRAPH_MAX_RETRIES,
+  random = Math.random,
   newRequestId = () => globalThis.crypto.randomUUID(),
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('graph client requires auth.getAccessToken');
@@ -59,24 +80,64 @@ export function createGraphClient({
     return url.toString();
   }
 
-  async function attempt(url, { method, headers, body, raw, reason = 'graph-request' }) {
-    const authStarted = now();
-    const token = await auth.getAccessToken(false);
-    stats.authMs += Math.max(0, now() - authStarted);
-    const requestStarted = now();
-    stats.requests += 1;
+  function retryableRequest(method, headers = {}) {
+    if (method === 'GET' || method === 'HEAD') return true;
+    // A conditional PUT replayed with the identical If-Match and
+    // body cannot overwrite a newer revision: if the first attempt
+    // actually landed, the replay is rejected 412 and Push
+    // re-reviews (adopting identical bytes or merging/conflicting).
+    if (method === 'PUT' && (headers['If-Match'] || headers['if-match'])) return true;
+    return false;
+  }
+  function retryableError(error) {
+    return error?.retryable === true;
+  }
+  function backoffMs(retryIndex, retryAfterMs) {
+    if (Number.isFinite(retryAfterMs)) return Math.min(retryAfterMs, MAX_RETRY_AFTER_MS);
+    const base = Math.min(400 * 2 ** retryIndex, 4_000);
+    return Math.round(base + random() * 250);
+  }
+
+  async function attempt(url, { method, headers, body, raw, reason = 'graph-request' }, attemptNumber) {
     const ledgerReason = /^[a-z0-9-]+$/.test(reason) ? reason : 'graph-request';
-    const record = (status) => stats.ledger.push({
-      seq: stats.ledger.length + 1,
-      method,
-      reason: ledgerReason,
-      status,
-      durationMs: Math.max(0, now() - requestStarted),
-    });
+    const requestStarted = now();
+    let recorded = false;
+    const record = (status, outcome) => {
+      if (recorded) return;
+      recorded = true;
+      stats.durationMs += Math.max(0, now() - requestStarted);
+      stats.ledger.push({
+        seq: stats.ledger.length + 1,
+        method,
+        reason: ledgerReason,
+        phase: ledgerReason,
+        status,
+        durationMs: Math.max(0, now() - requestStarted),
+        attempt: attemptNumber,
+        outcome,
+      });
+    };
+    stats.requests += 1;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response;
     try {
+      const authStarted = now();
+      let token;
+      try {
+        token = await Promise.race([
+          auth.getAccessToken(false),
+          new Promise((_, reject) => {
+            controller.signal.addEventListener('abort', () => {
+              const error = new Error('auth timeout');
+              error.name = 'AbortError';
+              reject(error);
+            }, { once: true });
+          }),
+        ]);
+      } finally {
+        stats.authMs += Math.max(0, now() - authStarted);
+      }
       response = await fetchFn(url, {
         method,
         headers: {
@@ -91,55 +152,104 @@ export function createGraphClient({
         signal: controller.signal,
       });
     } catch (error) {
-      record(0);
-      const timedOut = error.name === 'AbortError';
+      const timedOut = error.name === 'AbortError' || controller.signal.aborted;
+      clearTimeout(timer);
+      record(0, timedOut ? 'timeout' : 'network-error');
       throw new GraphError({
         status: 0,
         code: timedOut ? 'timeout' : 'network',
-        message: timedOut ? `Microsoft Graph did not answer within ${timeoutMs} ms.` : sanitize(error.message),
+        message: timedOut
+          ? `Microsoft Graph did not answer within ${timeoutMs} ms.`
+          : sanitize(error.message),
+        reason: ledgerReason,
+        method,
+        durationMs: Math.max(0, now() - requestStarted),
+        attempts: attemptNumber,
       });
-    } finally {
-      clearTimeout(timer);
-      stats.durationMs += Math.max(0, now() - requestStarted);
     }
-    record(response.status);
     if (response.ok) {
-      if (raw) return { status: response.status, text: await response.text(), headers: response.headers };
-      const text = await response.text();
-      return text ? JSON.parse(text) : null;
+      try {
+        if (raw) {
+          const text = await response.text();
+          clearTimeout(timer);
+          record(response.status, 'ok');
+          return { status: response.status, text, headers: response.headers };
+        }
+        const text = await response.text();
+        clearTimeout(timer);
+        record(response.status, 'ok');
+        return text ? JSON.parse(text) : null;
+      } catch (error) {
+        const timedOut = error.name === 'AbortError' || controller.signal.aborted;
+        clearTimeout(timer);
+        record(timedOut ? 0 : response.status, timedOut ? 'timeout' : 'body-error');
+        throw new GraphError({
+          status: 0,
+          code: timedOut ? 'timeout' : 'network',
+          message: sanitize(error.message),
+          reason: ledgerReason,
+          method,
+          durationMs: Math.max(0, now() - requestStarted),
+          attempts: attemptNumber,
+        });
+      }
     }
     const payload = await response.json().catch(() => null);
     const provider = payload?.error ?? {};
+    clearTimeout(timer);
+    record(response.status, 'http-error');
     throw new GraphError({
       status: response.status,
       code: sanitize(provider.code ?? `http-${response.status}`, 80) || `http-${response.status}`,
       message: sanitize(provider.message ?? response.statusText ?? 'Microsoft Graph request failed.'),
       requestId: sanitize(provider.innerError?.['request-id'] ?? response.headers?.get?.('request-id') ?? '', 80) || null,
       retryAfterMs: parseRetryAfter(response.headers?.get?.('retry-after'), now()),
+      reason: ledgerReason,
+      method,
+      durationMs: Math.max(0, now() - requestStarted),
+      attempts: attemptNumber,
     });
   }
 
   async function request(pathOrUrl, options = {}) {
     const url = resolveUrl(pathOrUrl);
     const method = options.method ?? 'GET';
+    const mayRetry = retryableRequest(method, options.headers ?? {});
     let refreshed = false;
-    let throttled = 0;
+    let retries = 0;
+    let attemptNumber = 0;
     for (;;) {
+      attemptNumber += 1;
       try {
-        return await attempt(url, { ...options, method });
+        return await attempt(url, { ...options, method }, attemptNumber);
       } catch (error) {
         if (error.status === 401 && !refreshed) {
           refreshed = true;
           stats.retries += 1;
-          await auth.getAccessToken(true);
+          let refreshTimer;
+          try {
+            await Promise.race([
+              auth.getAccessToken(true),
+              new Promise((_, reject) => {
+                refreshTimer = setTimeout(() => reject(new GraphError({
+                  status: 0, code: 'timeout',
+                  message: `Microsoft Graph did not answer within ${timeoutMs} ms.`,
+                  reason: options.reason ?? 'graph-request', method,
+                  attempts: attemptNumber,
+                })), timeoutMs);
+              }),
+            ]);
+          } finally { clearTimeout(refreshTimer); }
           continue;
         }
-        if ((error.status === 429 || error.status === 503) && throttled < 2) {
-          throttled += 1;
+        if (mayRetry && retryableError(error) && retries < maxRetries) {
+          const delay = backoffMs(retries, error.retryAfterMs);
+          retries += 1;
           stats.retries += 1;
-          await sleep(error.retryAfterMs ?? Math.min(1000 * 2 ** throttled, MAX_RETRY_AFTER_MS));
+          await sleep(delay);
           continue;
         }
+        error.attempts = attemptNumber;
         throw error;
       }
     }

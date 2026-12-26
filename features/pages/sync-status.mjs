@@ -1,16 +1,50 @@
 // PIXIE features/pages: one derived sync status.
-// Header pill and Home notification both render from this single
-// derivation over current session state (conflicts, held pages,
-// dirty pages), so they can never contradict each other or keep a
-// stale review-needed message after a successful Push.
+// Header pill, Home notification, and the Diagnostics summary all
+// render from this single derivation over current session state
+// (activity, conflicts, held pages, dirty pages), so a failed sync
+// can never sit in Diagnostics while the header claims generic
+// background syncing, or vice versa.
 export function deriveSyncStatus({
   conflicts = [],
   held = [],
   dirty = [],
   selectedId = null,
   selectedDeleted = false,
+  activity = null,
 } = {}) {
   const named = (items) => items.map((item) => item.title || item.id).join(', ');
+  const pendingNote = dirty.length
+    ? ` Local edit${dirty.length === 1 ? '' : 's'} preserved on this device: ${named(dirty)}.`
+    : '';
+  if (activity?.kind === 'syncing') {
+    return {
+      kind: 'syncing',
+      pill: activity.background ? 'Syncing in background…' : 'Syncing…',
+      notice: `Syncing with OneDrive.${pendingNote}`,
+    };
+  }
+  if (activity?.kind === 'retrying') {
+    const seconds = Math.max(1, Math.ceil(activity.retryInSeconds ?? 1));
+    return {
+      kind: 'retrying',
+      pill: `Sync failed — retrying in ${seconds}s`,
+      notice: `Sync failed; automatic retry in ${seconds}s.${pendingNote}`,
+    };
+  }
+  if (activity?.kind === 'offline') {
+    return {
+      kind: 'offline',
+      pill: 'Offline — saved on this device',
+      notice: `Offline. Sync will resume when the network returns.${pendingNote}`,
+    };
+  }
+  if (activity?.kind === 'failed') {
+    return {
+      kind: 'failed',
+      pill: 'Sync failed — saved on this device',
+      notice: `Sync failed.${pendingNote} Press Sync now to retry.`,
+    };
+  }
   if (conflicts.length) {
     const mine = conflicts.find((item) => item.id === selectedId);
     return {

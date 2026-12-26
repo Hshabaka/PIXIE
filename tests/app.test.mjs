@@ -195,7 +195,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.5\.4/);
+  assert.match(worker, /pixie-shell-v0\.5\.5/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -218,8 +218,16 @@ test('PWA shell caches app files only, never provider data', () => {
 test('settings foundation is one normalized persisted model', async () => {
   const { normalizeSettings, settingsSections } = await import('../features/settings/settings-model.mjs');
   assert.deepEqual(normalizeSettings({ deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 99 }), {
-    schema: 1, deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 2, mirrorAfterSync: true,
+    schema: 2, deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 2,
+    syncDebounceExplicit: false, mirrorAfterSync: true,
   });
+  // Schema-1 persisted the old 30s default without a user choice:
+  // migrate it to the fast default. An explicitly chosen 30s stays.
+  assert.equal(normalizeSettings({ schema: 1, syncDebounceSeconds: 30 }).syncDebounceSeconds, 2);
+  assert.equal(normalizeSettings({
+    schema: 2, syncDebounceSeconds: 30, syncDebounceExplicit: true,
+  }).syncDebounceSeconds, 30);
+  assert.equal(normalizeSettings({ schema: 1, syncDebounceSeconds: 15 }).syncDebounceSeconds, 15);
   assert.deepEqual(
     settingsSections({ microsoftSignedIn: true, deviceName: 'Phone', appliedOp: 2 }).map((section) => section.id),
     ['account', 'device', 'onedrive', 'dropbox', 'sync', 'diagnostics'],
@@ -455,4 +463,80 @@ test('deactivated device is blocked by the fresh active stat before upload', asy
   const cloud = await store.read('pages/page-deact.json');
   assert.match(cloud.text, /one/, 'deactivated edit never uploaded');
   assert.equal(laptop.getLocal('page-deact').lines[0], 'two', 'local edit preserved');
+});
+
+
+test('activity status distinguishes syncing, retrying, offline, and failed', () => {
+  const dirty = [{ id: 'a', title: 'A' }];
+  assert.equal(deriveSyncStatus({ dirty, activity: { kind: 'syncing', background: true } }).pill,
+    'Syncing in background…');
+  const retrying = deriveSyncStatus({ dirty, activity: { kind: 'retrying', retryInSeconds: 4.2 } });
+  assert.equal(retrying.pill, 'Sync failed — retrying in 5s');
+  assert.match(retrying.notice, /automatic retry in 5s/);
+  assert.match(retrying.notice, /preserved on this device: A/);
+  assert.equal(deriveSyncStatus({ dirty, activity: { kind: 'offline' } }).kind, 'offline');
+  assert.equal(deriveSyncStatus({ dirty, activity: { kind: 'failed' } }).pill,
+    'Sync failed — saved on this device');
+});
+
+test('network failure at index, stat, or PUT keeps ledger, phase, and local edit', async () => {
+  for (const failAt of ['pages-index', 'device-active-stat', 'page-write-put']) {
+    const base = createMemoryStore();
+    base.ensureLayout = async () => ({ folders: [] });
+    let failing = false;
+    const ledger = [];
+    const networkError = (reason) => {
+      ledger.push({
+        seq: ledger.length + 1, method: reason === 'page-write-put' ? 'PUT' : 'GET',
+        reason, phase: reason, status: 0, durationMs: 10,
+        attempt: 3, outcome: 'network-error',
+      });
+      return Object.assign(
+        new Error('Failed to fetch'), { status: 0, code: 'network', reason, retryable: true },
+      );
+    };
+    const store = {
+      ...base,
+      ensureLayout: base.ensureLayout,
+      listEntries: async (...args) => {
+        if (failing && failAt === 'pages-index') throw networkError(failAt);
+        return base.listEntries(...args);
+      },
+      stat: async (...args) => {
+        if (failing && failAt === 'device-active-stat') throw networkError(failAt);
+        return base.stat(...args);
+      },
+      write: async (...args) => {
+        if (failing && failAt === 'page-write-put' && args[0].startsWith('pages/')) {
+          throw networkError(failAt);
+        }
+        return base.write(...args);
+      },
+      stats: () => ({
+        graph: {
+          requests: ledger.length, durationMs: ledger.length * 10, authMs: 0,
+          ledger: ledger.map((entry) => ({ ...entry })),
+        },
+      }),
+    };
+    const laptop = createSyncSession({
+      store, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+    });
+    const page = laptop.createLocalPage({ id: `page-${failAt}`, title: 'PC Page', lines: ['one'] });
+    await laptop.syncAll();
+    laptop.setLocal({ ...page, lines: ['two'] });
+    failing = true;
+    await assert.rejects(laptop.syncAll(), (error) => {
+      assert.equal(error.syncDiagnostics.failedPhase, failAt);
+      assert.equal(error.syncDiagnostics.failedRequest.reason, failAt);
+      assert.equal(error.syncDiagnostics.failedRequest.status, 0);
+      assert.deepEqual(error.syncDiagnostics.dirty, [page.id]);
+      return true;
+    });
+    assert.equal(laptop.getLocal(page.id).lines[0], 'two', 'local edit preserved');
+    failing = false;
+    const resumed = await laptop.syncAll();
+    assert.equal(resumed.pushed, 1, 'sync resumes after network returns');
+    assert.deepEqual(laptop.reviewState().dirty, []);
+  }
 });
