@@ -48,7 +48,8 @@
   session. No permission or data-model change.
 - Tests/QA: exact live delete-vs-edit summary, identical-page
   context, session wiring guard, detection/resolution ledger
-  budgets with no 412 recovery.
+  budgets with no 412 recovery, snapshot cloud readback ledger,
+  snapshot/cleanup visible-status wiring guard.
 
 ## 0.6.8 — 2026-12-26
 
