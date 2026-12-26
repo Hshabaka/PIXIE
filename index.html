@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://login.microsoftonline.com https://graph.microsoft.com https:; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>PIXIE — Connect OneDrive</title>
+<title>PIXIE — Connect and two-device proof</title>
 <link rel="stylesheet" href="./theme/pixie-theme.css">
 </head>
 <body>
@@ -19,6 +19,25 @@
     <button id="sign-out" type="button">Sign out</button>
   </div>
   <p id="status" role="status" aria-live="polite">Loading…</p>
+
+  <section aria-labelledby="proof-h">
+    <h2 id="proof-h">Two-device proof (synthetic page)</h2>
+    <p>Same page on both devices. Scenarios: create here and pull there;
+       edit different lines offline on both, then push both (auto-merge);
+       edit the same line on both (visible conflict, both kept);
+       delete on one and edit on the other (visible conflict).</p>
+    <label>Device name <input id="proof-device" type="text" placeholder="phone / laptop"></label>
+    <label>Proof page text <textarea id="proof-text" rows="6"></textarea></label>
+    <div class="actions">
+      <button id="proof-pull" type="button">Pull</button>
+      <button id="proof-save" type="button">Save on this device</button>
+      <button id="proof-push" class="primary" type="button">Push</button>
+      <button id="proof-delete" type="button">Mark deleted / restore</button>
+      <button id="proof-resolve" type="button">Use box as final</button>
+      <button id="proof-reset" type="button">Reset local proof</button>
+    </div>
+    <p id="proof-status" role="status" aria-live="polite">Loading proof…</p>
+  </section>
 </main>
 <script type="module" src="./ui/sign-in.mjs"></script>
 </body>

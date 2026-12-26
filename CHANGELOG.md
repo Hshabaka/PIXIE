@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 — 2026-12-26
+
+- What: two-device proof surface on the connection page: one
+  synthetic shared page with pull, offline save persisted on the
+  device (draft plus exact sync base), push with three-way merge,
+  visible same-line and delete-vs-edit conflicts with both
+  versions kept, explicit final-version choice, delete/restore
+  mark, and local reset. Sync engine gained persistable state,
+  held-pull reporting, and explicit conflict resolution.
+- Why: live OneDrive connection is proven on the owner's account;
+  the next gate is the same scenarios on two real devices before
+  any app UI.
+- Layer: UI proof surface over Core sync engine; no new provider
+  behavior, synthetic page only.
+- User impact: proof controls appear under the connection check;
+  no real data is touched.
+- Tests/QA: `npm run verify`, including offline-edit-survives-
+  reload merge and pull-never-overwrites-unsynced-edit tests.
+  Live two-device proof still requires the owner on both devices.
+
 ## 0.2.0 — 2026-12-26
 
 - What: Microsoft sign-in (authorization code with PKCE, public

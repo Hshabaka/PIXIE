@@ -13,7 +13,7 @@ test('one device creates a page, another pulls it', async () => {
   const laptop = createSyncEngine({ store, deviceId: 'laptop' });
   const page = createPage({ id: 'p1', title: 'Synthetic', lines: ['one', 'two'] });
   assert.equal((await phone.push(page)).status, 'synced');
-  assert.deepEqual(await laptop.pull(), ['p1']);
+  assert.deepEqual((await laptop.pull()).pulled, ['p1']);
   assert.deepEqual(laptop.getLocal('p1').lines, ['one', 'two']);
 });
 
@@ -74,4 +74,37 @@ test('deletion log cleanup waits for every active device and a snapshot', () => 
   const retired = deactivateDevice(cards, 'laptop');
   assert.deepEqual(cleanupEligible(log, retired, 2).map((op) => op.seq), [1, 2]);
   assert.deepEqual(cleanupEligible(log, retired, 0), []);
+});
+
+test('offline edit survives a reload through exported state, then merges', async () => {
+  const store = createMemoryStore();
+  const phone = createSyncEngine({ store, deviceId: 'phone' });
+  const laptop = createSyncEngine({ store, deviceId: 'laptop' });
+  const base = createPage({ id: 'p1', lines: ['a', 'b', 'c'] });
+  await phone.push(base);
+  await laptop.pull();
+  // Phone edits offline and the app closes; state is restored later.
+  phone.setLocal({ ...base, lines: ['A-phone', 'b', 'c'] });
+  const saved = JSON.parse(JSON.stringify(phone.exportState()));
+  await laptop.push({ ...base, lines: ['a', 'b', 'C-laptop'] });
+  const restored = createSyncEngine({ store, deviceId: 'phone' });
+  restored.importState(saved);
+  const result = await restored.push(restored.getLocal('p1'));
+  assert.equal(result.status, 'merged');
+  assert.deepEqual(result.page.lines, ['A-phone', 'b', 'C-laptop']);
+});
+
+test('pull never overwrites an unsynced local edit', async () => {
+  const store = createMemoryStore();
+  const phone = createSyncEngine({ store, deviceId: 'phone' });
+  const laptop = createSyncEngine({ store, deviceId: 'laptop' });
+  const base = createPage({ id: 'p1', lines: ['a'] });
+  await phone.push(base);
+  await laptop.pull();
+  phone.setLocal({ ...base, lines: ['phone offline'] });
+  await laptop.push({ ...base, lines: ['laptop online'] });
+  const result = await phone.pull();
+  assert.deepEqual(result.pulled, []);
+  assert.deepEqual(result.held, ['p1']);
+  assert.equal(phone.getLocal('p1').lines[0], 'phone offline');
 });
