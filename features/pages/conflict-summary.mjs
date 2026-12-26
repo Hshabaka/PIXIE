@@ -6,9 +6,9 @@
 // summary is shown in the conflict panel and never recorded in
 // Diagnostics or recent-sync history.
 
-function sameSet(left = [], right = []) {
-  const a = [...left].sort();
-  const b = [...right].sort();
+function sameSet(left, right) {
+  const a = [...(left ?? [])].sort();
+  const b = [...(right ?? [])].sort();
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
@@ -27,8 +27,8 @@ function dateValue(value) {
 }
 
 export function summarizePageConflict(local, remote, { pages = [], tags = [] } = {}) {
-  const pageById = new Map(pages.map((page) => [page.id, page]));
-  const tagById = new Map(tags.map((tag) => [tag.id, tag]));
+  const pageById = new Map((pages ?? []).filter(Boolean).map((page) => [page.id, page]));
+  const tagById = new Map((tags ?? []).filter(Boolean).map((tag) => [tag.id, tag]));
   const pageName = (id) => {
     if (!id) return 'Root (no parent)';
     const page = pageById.get(id);

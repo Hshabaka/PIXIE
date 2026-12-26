@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.8 — 2026-12-26
+
+- What: Settings tabs/version/update regression fix. Opening
+  Settings now guarantees the left tabs are built (signature-stable
+  rebuild if the rail is empty or mismatched) on laptop and mobile,
+  during sync or conflict. Current version is visible in the user
+  menu and Settings heading. New explicit Check for updates control
+  checks the service worker, activates a waiting worker, and
+  reloads once after persisting local edits/conflicts/session; no
+  user data is cleared. The shell installs atomically bypassing the
+  HTTP cache and no longer writes newer modules into an older
+  version cache, which mixed shells (blank conflict versions,
+  missing tabs, stale Syncing). Conflict summary is null-safe and
+  fault-isolated so it cannot abort render before tabs/Diagnostics.
+  State restore is fault-isolated per part with a one-time raw
+  backup before overwrite, so diagnostics/history/settings are not
+  reset by a session import failure.
+- Why: live laptop v0.6.7 hard refresh opened Settings with an
+  empty tab rail and offset Diagnostics saying no sync measured,
+  while the conflict panel showed blank versions and choosing the
+  cloud version stayed Syncing.
+- Budgets: no Graph request change; update check is service-worker
+  only. Normal sync budgets unchanged.
+- Layer: UI settings/update navigation, Features conflict summary,
+  PWA shell. No permission, merge, deletion, or cleanup change.
+- Tests/QA: laptop/mobile rail widths, tabs rebuild guard, version
+  visibility, update wiring, atomic shell/no cache mixing, restore
+  backup, null-relation conflict summary.
+
 ## 0.6.7 — 2026-12-26
 
 - What: mobile flicker and stuck-Syncing root-cause fix. Auto-sync

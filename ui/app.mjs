@@ -40,7 +40,8 @@ export function initApp({ store, isSignedIn, describe }) {
   const ids = [
     'sync-pill', 'install', 'sync-now', 'user-menu-button', 'user-menu',
     'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
-    'menu-device-status', 'open-settings', 'home-view', 'settings-view',
+    'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
+    'settings-app-version', 'open-settings', 'home-view', 'settings-view',
     'close-settings', 'page-select', 'page-title', 'page-text', 'page-icon', 'page-parent', 'page-order',
     'page-date', 'page-reminder', 'page-tags', 'page-tags-note',
     'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
@@ -93,6 +94,8 @@ export function initApp({ store, isSignedIn, describe }) {
   let queuedResolvePage = null;
   let queuedSyncTrigger = null;
   let installPrompt = null;
+  let updateStatus = '';
+  let restoreFailed = false;
   let lastMetrics = 'No sync measured yet on this device.';
   // Last five sync attempts (content-free) so an auto-sync push
   // is not erased by a later manual no-change Sync now.
@@ -109,6 +112,18 @@ export function initApp({ store, isSignedIn, describe }) {
   const RETRY_DELAYS_SECONDS = [5, 15, 30, 60];
 
   function persist() {
+    if (restoreFailed) {
+      // A state blob that failed to restore is preserved once
+      // under a backup key before any new state overwrites it;
+      // local edits/conflicts/session are never silently reset.
+      try {
+        const raw = localStorage.getItem(APP_KEY);
+        if (raw && !localStorage.getItem(`${APP_KEY}.backup`)) {
+          localStorage.setItem(`${APP_KEY}.backup`, raw);
+        }
+      } catch { /* storage unavailable; cloud is reviewed on Pull */ }
+      restoreFailed = false;
+    }
     localStorage.setItem(APP_KEY, JSON.stringify({
       settings,
       selectedId,
@@ -119,16 +134,23 @@ export function initApp({ store, isSignedIn, describe }) {
     }));
   }
   function restore() {
+    let saved;
     try {
-      const saved = JSON.parse(localStorage.getItem(APP_KEY) ?? 'null');
-      if (!saved) return;
+      saved = JSON.parse(localStorage.getItem(APP_KEY) ?? 'null');
+    } catch { restoreFailed = true; return; }
+    if (!saved) return;
+    // Each part restores independently: a session import failure
+    // must not reset settings, diagnostics, or history, and vice
+    // versa. The raw blob is backed up before the next persist.
+    try {
       settings = normalizeSettings(saved.settings ?? { deviceName: saved.deviceName ?? '' });
       selectedId = saved.selectedId ?? null;
       activeSection = saved.activeSection ?? 'account';
       lastMetrics = saved.lastMetrics ?? lastMetrics;
       syncHistory = normalizeSyncHistory(saved.syncHistory);
-      session.importState(saved.session);
-    } catch { /* cloud is reviewed on Pull */ }
+    } catch { restoreFailed = true; }
+    try { session.importState(saved.session); }
+    catch { restoreFailed = true; }
   }
   restore();
 
@@ -323,6 +345,7 @@ export function initApp({ store, isSignedIn, describe }) {
     el['user-menu'].hidden = !userMenuOpen;
     el['user-menu-button'].disabled = false;
     el['open-settings'].disabled = false;
+    el['update-app'].disabled = false;
     el['close-settings'].disabled = false;
     el['user-menu-button'].setAttribute('aria-expanded', String(userMenuOpen));
     const oneDriveConnected = isSignedIn();
@@ -334,6 +357,9 @@ export function initApp({ store, isSignedIn, describe }) {
     setText(el['menu-dropbox-status'], !dropboxAuth.configured
       ? 'Dropbox: setup required'
       : dropboxConnected ? 'Dropbox: connected' : 'Dropbox: not connected');
+    setText(el['menu-app-version'], `Version ${APP_VERSION}`);
+    setText(el['settings-app-version'], `Version ${APP_VERSION}.`);
+    setText(el['update-status'], updateStatus);
     setText(el['menu-device-status'],
       `Device: ${settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
   }
@@ -360,7 +386,8 @@ export function initApp({ store, isSignedIn, describe }) {
     });
     if (!sections.some((section) => section.id === activeSection)) activeSection = 'account';
     const tabsSignature = JSON.stringify([activeSection, sections]);
-    if (tabsSignature !== settingsTabsSignature) {
+    if (tabsSignature !== settingsTabsSignature
+      || el['settings-list'].childElementCount !== sections.length) {
       settingsTabsSignature = tabsSignature;
       el['settings-list'].replaceChildren(...sections.map((section) => {
       const button = document.createElement('button');
@@ -615,10 +642,23 @@ export function initApp({ store, isSignedIn, describe }) {
         : conflict.remote
           ? 'The cloud changed while you edited. Both versions are preserved.'
           : 'This page was permanently removed from OneDrive. Nothing was uploaded or resurrected.';
-      const summary = summarizePageConflict(page, conflict.remote ?? null, {
-        pages: session.listPages(),
-        tags: session.listTags(),
-      });
+      let summary;
+      try {
+        summary = summarizePageConflict(page, conflict.remote ?? null, {
+          pages: session.listPages(),
+          tags: session.listTags(),
+        });
+      } catch {
+        // A summary failure must never abort render before
+        // Settings tabs/Diagnostics are built, or strand the
+        // explicit choice behind a stuck Syncing header.
+        summary = {
+          local: `Title: ${page.title || '(empty)'}`,
+          cloud: conflict.remote
+            ? `Title: ${conflict.remote.title || '(empty)'}`
+            : 'Permanently removed from OneDrive.',
+        };
+      }
       el['conflict-local'].textContent = summary.local;
       el['conflict-cloud'].textContent = summary.cloud;
       el['conflict-cloud-use'].hidden = relationConflict || tagConflict || !conflict.remote;
@@ -911,7 +951,11 @@ export function initApp({ store, isSignedIn, describe }) {
   el['open-settings'].addEventListener('click', () => {
     activeView = 'settings';
     userMenuOpen = false;
-    renderViewChrome();
+    // Signature-stable, so this is cheap; it guarantees the
+    // left tabs exist even if an earlier full render stopped
+    // before Settings, instead of showing offset content with
+    // an empty rail. Still independent of sync state.
+    renderSettings();
     document.querySelector(`#settings-tab-${activeSection}`)?.focus();
   });
   el['close-settings'].addEventListener('click', () => {
@@ -1426,10 +1470,77 @@ export function initApp({ store, isSignedIn, describe }) {
     persist();
     render();
   });
+  // Explicit app update: check the service worker, activate a
+  // waiting worker, then reload once. Local edits, conflicts,
+  // and the session live in local storage and are persisted
+  // before any reload; no user data or cache of it is cleared.
+  let swRegistration = null;
+  let updateReloading = false;
+  function setUpdateStatus(text) {
+    updateStatus = text;
+    setText(el['update-status'], text);
+  }
+  function reloadForUpdate() {
+    if (updateReloading) return;
+    try {
+      const last = Number(sessionStorage.getItem('pixie.update-reload') ?? 0);
+      if (Date.now() - last < 10000) return;
+      sessionStorage.setItem('pixie.update-reload', String(Date.now()));
+    } catch { /* reload once below regardless */ }
+    updateReloading = true;
+    persist();
+    location.reload();
+  }
+  async function checkForAppUpdate() {
+    persist();
+    if (!('serviceWorker' in navigator)) {
+      setUpdateStatus(`Version ${APP_VERSION}. Reloading…`);
+      reloadForUpdate();
+      return;
+    }
+    setUpdateStatus('Checking for updates…');
+    try {
+      swRegistration ??= await navigator.serviceWorker.register('./service-worker.js');
+      await swRegistration.update();
+      const worker = swRegistration.waiting ?? swRegistration.installing;
+      if (worker) {
+        setUpdateStatus('Update found. Activating…');
+        const activate = () => worker.postMessage({ type: 'SKIP_WAITING' });
+        if (worker.state === 'installed') activate();
+        else worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed') activate();
+        });
+        return;
+      }
+      setUpdateStatus(`Version ${APP_VERSION} is current. Reloading…`);
+      reloadForUpdate();
+    } catch (error) {
+      setUpdateStatus(`Update check failed. ${describe(error)}`);
+    }
+  }
+  el['update-app'].addEventListener('click', () => { void checkForAppUpdate(); });
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js').catch((error) => {
-      setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) reloadForUpdate();
+      hadController = true;
     });
+    navigator.serviceWorker.register('./service-worker.js')
+      .then((registration) => {
+        swRegistration = registration;
+        registration.addEventListener('updatefound', () => {
+          const worker = registration.installing;
+          worker?.addEventListener('statechange', () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+              setUpdateStatus('Update available. Use Check for updates.');
+            }
+          });
+        });
+        return registration.update();
+      })
+      .catch((error) => {
+        setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
+      });
   }
   render();
   if (isSignedIn() && navigator.onLine) void syncNow({ trigger: 'auto' });
