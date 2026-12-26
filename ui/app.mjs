@@ -647,10 +647,15 @@ export function initApp({ store, isSignedIn, describe }) {
         (result.tagHeld?.length ? `Tag assignments held: ${result.tagHeld.length} (Settings > Tags). ` : '') +
         (result.tagUnknownIds?.length ? `Unknown tag id(s) preserved: ${result.tagUnknownIds.join(', ')}. ` : '') +
         (result.tagRefreshWarning ? `${result.tagRefreshWarning} ` : '') +
+        (pull.watermarkCheck?.checked
+          ? `Delete/restore operation check: watermark ${pull.watermarkCheck.watermark}. `
+          : pull.deferredWatermarkCheck
+            ? 'Delete/restore operation check deferred to a later clean sync. ' : '') +
+        (pull.warning ? `${pull.warning} ` : '') +
         `Applied delete/restore operation ${session.status().appliedOp}.`,
       );
       recordSyncHistory({
-        trigger, outcome: result.pendingOperations?.length ? 'held' : 'synced', totalMs: result.durationMs,
+        trigger, outcome: result.pendingOperations?.length || result.tagRefreshWarning ? 'held' : 'synced', totalMs: result.durationMs,
         pushed: result.pushed, fetched: pull.metrics.fetched,
         held: result.held.length, conflicts: result.conflicts.length,
         ledger: summarizeLedger(result.requests.ledger ?? []),

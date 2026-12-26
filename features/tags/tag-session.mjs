@@ -95,7 +95,10 @@ export function createTagSession({
       if (!seen.has(id)) { entries.delete(id); removed += 1; }
     }
     const state = analysis();
-    unresolved = new Set(state.unknownIds);
+    unresolved = new Set([
+      ...[...unresolved].filter((id) => !seen.has(id)),
+      ...state.unknownIds,
+    ]);
     return {
       status: 'refreshed',
       fetched: fetched.filter(Boolean).length,
@@ -103,6 +106,10 @@ export function createTagSession({
       removed,
       held: state.held,
       unknownIds: state.unknownIds,
+      // Exact scoped-index proof for on-demand callers: an id not
+      // listed is proved absent, while a listed id whose content
+      // could not be read stays pending for a later retry.
+      seenIds: [...seen],
     };
   }
   const refresh = () => run('tag-refresh', refreshInner);
@@ -120,10 +127,29 @@ export function createTagSession({
       if (!entries.has(id) && !unresolved.has(id)) pendingUnknown.add(id);
     }
     if (!pendingUnknown.size) return null;
+    // On failure this throws with pendingUnknown intact, so the
+    // next sync retries the one scoped refresh instead of losing
+    // the unknown definition forever.
     const result = await refresh();
-    pendingUnknown = new Set([...pendingUnknown]
-      .filter((id) => !entries.has(id) && !unresolved.has(id)));
-    return result;
+    const seen = new Set(result.seenIds ?? []);
+    for (const id of [...pendingUnknown]) {
+      if (entries.has(id)) {
+        pendingUnknown.delete(id);
+        unresolved.delete(id);
+      } else if (!seen.has(id)) {
+        // The complete tags/ index proved this definition absent.
+        // Remember it even if the local page no longer references
+        // it, so later warm syncs never repeat the refresh.
+        unresolved.add(id);
+        pendingUnknown.delete(id);
+      }
+      // Listed but unreadable: stays pending for retry.
+    }
+    return {
+      ...result,
+      pendingUnknownIds: [...pendingUnknown],
+      provedAbsentIds: [...unresolved],
+    };
   }
 
   function adopt(tag, rev) {

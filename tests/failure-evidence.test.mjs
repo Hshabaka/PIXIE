@@ -52,7 +52,7 @@ test('history shows date, age, and build; retained older records stay labelled',
   const now = Date.parse('2026-12-26T14:36:26.000Z');
   const history = normalizeSyncHistory([
     {
-      at: '2026-12-26T14:36:26.000Z', appVersion: '0.6.3',
+      at: '2026-12-26T14:36:26.000Z', appVersion: '0.6.4',
       trigger: 'manual', outcome: 'synced', totalMs: 445,
       ledger: '1 req: pages-index GET 445ms/200',
     },
@@ -67,7 +67,7 @@ test('history shows date, age, and build; retained older records stay labelled',
     },
   ]);
   assert.match(formatSyncHistoryEntry(history[0], now),
-    /2026-12-26 \d{2}:\d{2}:\d{2} · just now · v0\.6\.3 · manual/);
+    /2026-12-26 \d{2}:\d{2}:\d{2} · just now · v0\.6\.4 · manual/);
   assert.match(formatSyncHistoryEntry(history[1], now),
     /22m ago · earlier build \(version not recorded\) · auto/);
   assert.equal(history[2].appVersion, null);
@@ -77,12 +77,12 @@ test('history shows date, age, and build; retained older records stay labelled',
 
 test('tag refresh history is read-only, never a pushed page', () => {
   const history = normalizeSyncHistory([{
-    at: '2026-12-26T14:38:00.000Z', appVersion: '0.6.3',
+    at: '2026-12-26T14:38:00.000Z', appVersion: '0.6.4',
     operation: 'tag-refresh', writes: 0, reads: 0,
     trigger: 'tag', outcome: 'synced', totalMs: 522,
     pushed: 1, fetched: 0, ledger: '1 req: tags-index GET 522ms/200',
   }, {
-    at: '2026-12-26T14:39:00.000Z', appVersion: '0.6.3',
+    at: '2026-12-26T14:39:00.000Z', appVersion: '0.6.4',
     operation: 'tag-create', writes: 1, reads: 0,
     trigger: 'tag', outcome: 'synced', totalMs: 2122,
     ledger: '2 req: device-active-stat GET 1ms/200, tag-upload-session POST 1ms/200',
@@ -273,4 +273,186 @@ test('sequence failure after page success stays pending-operation until retry la
   assert.deepEqual(pulled.pendingOps, []);
   assert.equal(pulled.appended[0].seq, 1);
   assert.deepEqual(session.status().pendingOps, []);
+});
+
+function ledgerStore() {
+  const base = createMemoryStore();
+  const calls = [];
+  const reasonFor = (kind, path) => {
+    const folder = String(path).split('/')[0];
+    if (kind === 'list') return `${folder}-index`;
+    if (kind === 'stat') return 'device-active-stat';
+    if (kind === 'write') return folder === 'devices' ? 'presence-write-put'
+      : folder === 'pages' ? 'page-write-put' : `${folder}-write-put`;
+    if (path === 'trash/sequence.json') return 'operation-sequence-content';
+    return folder === 'pages' ? 'page-read-content' : `${folder}-read-content`;
+  };
+  const wrap = (kind, fn) => async (path, ...rest) => {
+    calls.push(reasonFor(kind, path));
+    return fn(path, ...rest);
+  };
+  return {
+    base,
+    calls,
+    ensureLayout: async () => ({ folders: [] }),
+    read: wrap('read', base.read),
+    readContent: wrap('read', base.readContent),
+    stat: wrap('stat', base.stat),
+    write: wrap('write', base.write),
+    listEntries: wrap('list', base.listEntries),
+    list: base.list,
+    remove: base.remove,
+    paths: base.paths,
+    stats: () => ({
+      graph: {
+        requests: calls.length, durationMs: calls.length, authMs: 0,
+        ledger: calls.map((reason) => ({
+          reason, method: reason.endsWith('-put') ? 'PUT' : 'GET',
+          status: 200, durationMs: 1,
+        })),
+      },
+    }),
+  };
+}
+
+async function netZeroSetup() {
+  const store = ledgerStore();
+  const laptop = createSyncSession({
+    store, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const phone = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  const page = laptop.createLocalPage({ id: 'page-net', lines: ['one'] });
+  await laptop.syncAll();
+  await phone.syncAll();
+  // Phone acknowledges op 1 and op 2 from their own signals, so
+  // its appliedOp is positive before the net-zero pair.
+  laptop.setLocal({ ...page, deleted: true });
+  await laptop.syncAll();
+  await phone.pull();
+  laptop.setLocal({ ...page, deleted: false });
+  await laptop.syncAll();
+  await phone.pull();
+  assert.equal(phone.status().appliedOp, 2);
+  // Delete + restore both land before phone pulls again.
+  laptop.setLocal({ ...page, deleted: true });
+  await laptop.syncAll();
+  laptop.setLocal({ ...page, deleted: false });
+  await laptop.syncAll();
+  return { store, laptop, phone, page };
+}
+
+test('net-zero delete+restore advances on deferred check in later clean sync', async () => {
+  const { store, phone } = await netZeroSetup();
+  store.calls.length = 0;
+  const fetched = await phone.syncAll();
+  assert.equal(fetched.pull.metrics.fetched, 1);
+  assert.equal(fetched.appliedOp, 2, 'net-zero pair has no delete/restore signal');
+  assert.equal(fetched.pull.deferredWatermarkCheck, true);
+  assert.deepEqual(store.calls, ['pages-index', 'page-read-content'],
+    'fetched Pull itself stays at the ordinary 2-request budget');
+
+  store.calls.length = 0;
+  const checked = await phone.syncAll();
+  assert.equal(checked.appliedOp, 4);
+  assert.deepEqual(checked.pull.watermarkCheck, {
+    deferred: true, checked: true, watermark: 4, advanced: true,
+  });
+  assert.deepEqual(store.calls, [
+    'pages-index', 'trash-index', 'operation-sequence-content', 'presence-write-put',
+  ], 'one deferred check merged into the later sync, presence written once');
+
+  store.calls.length = 0;
+  const warm = await phone.syncAll();
+  assert.equal(warm.appliedOp, 4);
+  assert.deepEqual(store.calls, ['pages-index'],
+    'debt consumed: no-change syncs return to exactly 1 request');
+});
+
+test('devices refresh acknowledges from already-read operations, write only on advance', async () => {
+  const { store, phone } = await netZeroSetup();
+  await phone.syncAll(); // fetched net-zero page, debt recorded
+  store.calls.length = 0;
+  const devices = await phone.refreshDevices();
+  assert.equal(devices.appliedOp, 4);
+  assert.equal(devices.cards.find((card) => card.deviceId === 'device-phone').appliedOp, 4);
+  assert.equal(store.calls.filter((call) => call === 'presence-write-put').length, 1);
+  assert.equal(store.calls.filter((call) => call === 'operation-sequence-content').length, 1,
+    'sequence was read once by refresh; acknowledgement adds no reads');
+  assert.equal(store.calls.includes('trash-index'), true);
+
+  store.calls.length = 0;
+  const again = await phone.refreshDevices();
+  assert.equal(again.watermarkCheck.advanced, false);
+  assert.equal(store.calls.includes('presence-write-put'), false,
+    'no presence write when appliedOp does not advance');
+});
+
+test('no acknowledgement with dirty, held, conflict, or pending operation', async () => {
+  const { store, laptop, phone, page } = await netZeroSetup();
+  await phone.syncAll(); // clean fetched pull records the debt
+
+  phone.setLocal({ ...phone.getLocal(page.id), lines: ['one', 'phone'] });
+  let devices = await phone.refreshDevices();
+  assert.equal(devices.appliedOp, 2, 'dirty local edit blocks acknowledgement');
+  assert.equal(devices.cards.find((card) => card.deviceId === 'device-phone').appliedOp, 2);
+  await phone.syncAll(); // pushes the edit; pull phase was dirty, debt remains
+  assert.equal(phone.status().appliedOp, 2);
+  const checked = await phone.syncAll();
+  assert.equal(checked.appliedOp, 4, 'clean later sync finally acknowledges');
+
+  // Held/conflict: phone edits while laptop delete+restores again.
+  await laptop.syncAll(); // laptop base now includes phone's edit
+  laptop.setLocal({ ...laptop.getLocal(page.id), deleted: true });
+  await laptop.syncAll();
+  laptop.setLocal({ ...laptop.getLocal(page.id), deleted: false });
+  await laptop.syncAll();
+  phone.setLocal({ ...phone.getLocal(page.id), lines: ['one', 'phone', 'held'] });
+  const heldPull = await phone.pull();
+  assert.deepEqual(heldPull.held, [page.id]);
+  devices = await phone.refreshDevices();
+  assert.equal(devices.appliedOp, 4, 'held edit blocks acknowledgement of ops 5-6');
+
+  // Pending operation record blocks even a devices refresh.
+  const state = phone.exportState();
+  state.pendingOps = [{ type: 'delete', pageId: page.id }];
+  state.deferredWatermarkCheck = true;
+  const pending = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  pending.importState(state);
+  devices = await pending.refreshDevices();
+  assert.equal(devices.appliedOp, 4, 'pending operation blocks acknowledgement');
+
+  const conflictState = phone.exportState();
+  conflictState.conflicts = [[page.id, {
+    status: 'conflict', conflicts: [{ line: 0, reason: 'same-line' }],
+    local: phone.getLocal(page.id), remote: phone.getLocal(page.id), remoteRev: null,
+  }]];
+  const conflicted = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  conflicted.importState(conflictState);
+  devices = await conflicted.refreshDevices();
+  assert.equal(devices.appliedOp, 4, 'unresolved conflict blocks acknowledgement');
+});
+
+test('cleanup stays guarded until every active device acknowledges and snapshot covers', async () => {
+  const { laptop, phone } = await netZeroSetup();
+  await laptop.refreshDevices(); // laptop acknowledges its own ops
+  await laptop.lifecycle.createSnapshot({ deviceId: 'device-laptop' });
+  let cleanup = await laptop.lifecycle.cleanup();
+  assert.equal(cleanup.status, 'partial');
+  assert.deepEqual(cleanup.cleanedSeqs, [1, 2]);
+  assert.deepEqual(cleanup.remainingSeqs, [3, 4],
+    'ops phone has not acknowledged stay in the log');
+  assert.equal(cleanup.blockers.lagging.some((card) => card.deviceId === 'device-phone'), true,
+    'phone at appliedOp 2 blocks cleanup of ops 3-4 despite snapshot');
+
+  await phone.syncAll(); // fetched net-zero page
+  await phone.refreshDevices(); // acknowledges op 4 from refresh reads
+  cleanup = await laptop.lifecycle.cleanup();
+  assert.equal(cleanup.status, 'cleaned');
+  assert.deepEqual(cleanup.cleanedSeqs, [3, 4]);
 });

@@ -291,6 +291,7 @@ export function createSyncEngine({ store, deviceId }) {
     deviceId, pull, push, resolveWith, exportState, importState, isDirty,
     getLocal: (id) => local.get(id) ?? null,
     listLocal: () => [...local.values()],
+    listBase: () => [...base.values()].map((entry) => entry.page),
     setLocal: (page) => local.set(page.id, normalizePage(page)),
     baseRev: (id) => base.get(id)?.rev ?? null,
     basePage: (id) => base.get(id)?.page ?? null,
