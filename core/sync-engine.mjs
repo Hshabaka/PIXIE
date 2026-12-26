@@ -89,6 +89,22 @@ export function createSyncEngine({ store, deviceId }) {
       changed.push(item);
     }
 
+    // A changed page whose exact base was deleted (or which was
+    // known absent and reappears), or a known page missing from
+    // the index, is a likely restore/absent lifecycle transition.
+    // Signal before fetching contents so the read-only watermark
+    // check overlaps page fetches instead of running serially
+    // after them (live mobile ack was 5025ms/6, almost fully
+    // serial). Ordinary edits from a live base never signal here;
+    // acknowledgement still waits for the proven transition and
+    // clean state in the session.
+    if (changed.some((item) => {
+      const id = recordIdFromPath('page', item.path);
+      return base.get(id)?.page.deleted || absent.has(id);
+    }) || [...base.keys(), ...absent].some((id) => !remoteIds.has(id))) {
+      onOperationSignal?.();
+    }
+
     // Independent changed pages are read with bounded parallelism.
     // All workers settle before a failure is thrown: an early
     // rejection (for example one page this build cannot parse)

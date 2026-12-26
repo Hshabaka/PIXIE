@@ -36,6 +36,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let presenceEnsurePromise = null; // one first-registration, never a race
   let activeCheckPromise = null; // parallel pushes share one fresh stat
   let finishQueue = Promise.resolve(); // operation-record appends never race
+  let presenceIdentityPromise = null; // own-card item id resolve overlapped with watermark
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -120,6 +121,22 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     return !pendingOps.length && !held.length && !conflicts.size
       && !dirtyPageIds().length
       && !tagSession.heldIssues().length && !tagSession.conflicts().length;
+  }
+  // A persisted own card from before item-id persistence has no
+  // id, so its acknowledgement write would pay a serial
+  // presence-resolve-index after the watermark check (live mobile
+  // ack 5025ms/6). Start that one scoped devices index in
+  // parallel with the watermark/page fetches instead; only an
+  // exact revision match seeds the id.
+  function startPresenceIdentity() {
+    if (!ownCard || ownCard.id || presenceIdentityPromise) return;
+    presenceIdentityPromise = lifecycle.resolvePresenceIdentity(deviceId, ownCard.rev)
+      .then((resolved) => {
+        if (resolved?.id && ownCard && resolved.rev === ownCard.rev) {
+          ownCard = { ...ownCard, id: resolved.id };
+        }
+      }, () => {})
+      .finally(() => { presenceIdentityPromise = null; });
   }
   function rememberLocallyAuthoredUnknownTags() {
     // An unknown id this device added locally must not tax its
@@ -433,6 +450,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // for the clean/held decision below.
     let watermarkPromise = null;
     const startWatermark = () => {
+      startPresenceIdentity();
       watermarkPromise ??= lifecycle.readOperationWatermark().then(
         (watermark) => ({ watermark }),
         (error) => ({ error }),
@@ -480,6 +498,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         const settled = watermarkPromise ? await watermarkPromise : null;
         if (settled?.error) throw settled.error;
         const watermark = settled?.watermark ?? await lifecycle.readOperationWatermark();
+        if (presenceIdentityPromise) await presenceIdentityPromise;
         await syncPresence({
           knownWatermark: watermark,
           knownExisting: ownCard ?? undefined,
@@ -834,6 +853,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const pushStarted = performance.now();
     // Read-only watermark check overlaps the pushes; the ack
     // write still waits until pushes leave the device clean.
+    if (deferredBeforeSync && deferredWatermarkCheck) startPresenceIdentity();
     const postPushWatermarkPromise = deferredBeforeSync && deferredWatermarkCheck
       ? lifecycle.readOperationWatermark().then(
         (watermark) => ({ watermark }), (error) => ({ error }),
@@ -852,6 +872,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         const settled = await postPushWatermarkPromise;
         if (settled?.error) throw settled.error;
         const watermark = settled.watermark;
+        if (presenceIdentityPromise) await presenceIdentityPromise;
         await syncPresence({ knownWatermark: watermark, knownExisting: ownCard ?? undefined });
         deferredWatermarkCheck = false;
         postPushWatermark = { checked: true, watermark, advanced: appliedOp > beforeAppliedOp };
@@ -1097,6 +1118,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     try {
       const result = await lifecycle.cleanup({
         knownSnapshotSeq: verifiedSnapshotSeq,
+        // Exact synced base revisions prove deleted flags, so
+        // cleanup need not re-read those page contents as marker
+        // proof (live cleanup read both pages, 5449ms/9).
+        knownPages: engine.exportState().base.map(([id, entry]) => ({
+          id, rev: entry.rev, deleted: entry.page.deleted,
+        })),
       });
       return {
         ...result,
@@ -1158,6 +1185,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       conflicts: [...conflicts.entries()],
       held: [...heldIds],
       ownCard,
+      presenceCards: lifecycle.exportPresenceCards?.() ?? [],
+      operations: lifecycle.exportOperations?.() ?? [],
       sequence: lifecycle.exportSequence?.() ?? null,
       deferredWatermarkCheck,
       locallyAuthoredUnknownTagIds: [...locallyAuthoredUnknownTagIds],
@@ -1174,6 +1203,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       heldIds = new Set(state?.held ?? []);
       ownCard = state?.ownCard?.rev ? state.ownCard : null;
       if (ownCard) lifecycle.seedPresence?.(ownCard);
+      lifecycle.seedPresenceCards?.(state?.presenceCards);
+      lifecycle.seedOperations?.(state?.operations);
       lifecycle.seedSequence?.(state?.sequence);
       deferredWatermarkCheck = state?.deferredWatermarkCheck === true;
       locallyAuthoredUnknownTagIds = new Set(

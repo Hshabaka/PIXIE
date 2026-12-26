@@ -441,7 +441,8 @@ test('remote delete and restore Pull pay only named lifecycle requests', async (
   assert.equal(restored.appliedOp, 2);
   assert.deepEqual(
     restored.requests.ledger.map((entry) => entry.reason),
-    ['pages-index', 'page-read-content', 'trash-index', 'operation-sequence-content', 'presence-write-put'],
+    ['pages-index', 'trash-index', 'page-read-content', 'operation-sequence-content', 'presence-write-put'],
+    'likely-restore signal from the index starts watermark before page content lands',
   );
 });
 
@@ -859,10 +860,10 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   assert.deepEqual(
     phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
     [
-      'backups-index', 'devices-index', 'operation-content',
+      'backups-index', 'devices-index',
       'presence-card-content', 'presence-write-put', 'trash-index',
     ],
-    'device refresh: revision caches skip own card + sequence contents',
+    'device refresh: revision caches skip own card, sequence, and own appended operation contents',
   );
 
   ledgerBefore = phoneStore.stats().graph.ledger.length;
@@ -882,8 +883,8 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   ledgerBefore = phoneStore.stats().graph.ledger.length;
   const blocked = await phone.lifecycle.cleanup();
   assert.equal(blocked.status, 'blocked');
-  assert.equal(phoneStore.stats().graph.ledger.length - ledgerBefore, 3,
-    'blocked cleanup reuses revision-cached cards/ops/snapshot: scoped indexes only');
+  assert.equal(phoneStore.stats().graph.ledger.length - ledgerBefore, 4,
+    'blocked cleanup: scoped indexes only, incl. speculative pages index overlapped with presence');
 
   await phone.lifecycle.setDeviceActive('device-laptop', false);
   ledgerBefore = phoneStore.stats().graph.ledger.length;
