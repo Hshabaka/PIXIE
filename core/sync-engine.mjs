@@ -105,6 +105,15 @@ export function createSyncEngine({ store, deviceId }) {
 
     return {
       pulled, held, absent: absentNow,
+      // Scoped index revisions from this Pull. Push may reuse a
+      // revision that still equals the exact base instead of paying
+      // a separate review read; the conditional write (If-Match)
+      // still guards any writer landing after the index, and a
+      // mismatch falls back to a fresh review/merge/conflict.
+      index: entries.map((item) => ({
+        id: item.path.slice('pages/'.length).replace(/\.json$/, ''),
+        rev: item.rev ?? null,
+      })),
       metrics: { listed: entries.length, fetched, unchanged, changed: changed.length },
       timings: { indexMs, fetchMs: Math.round(performance.now() - fetchStarted) },
     };
@@ -143,7 +152,7 @@ export function createSyncEngine({ store, deviceId }) {
           if (page.deleted && !isDirty(page.id, page)) {
             base.delete(page.id);
             absent.add(page.id);
-            return { status: 'already-deleted', reviewed: true, rev: null };
+            return { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null };
           }
           return conflict(page, null, null, 'remote-deleted');
         }
@@ -151,7 +160,7 @@ export function createSyncEngine({ store, deviceId }) {
           const { rev } = await store.write(path, serializePage(page), null);
           base.set(page.id, { page, rev });
           absent.delete(page.id);
-          return { status: 'synced', reviewed: true, rev };
+          return { status: 'synced', reviewed: true, rev, remoteBefore: null };
         } catch (error) {
           if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
           continue;
@@ -164,7 +173,7 @@ export function createSyncEngine({ store, deviceId }) {
         try {
           const { rev } = await store.write(path, serializePage(page), entry.rev);
           base.set(page.id, { page, rev });
-          return { status: 'synced', reviewed: true, rev };
+          return { status: 'synced', reviewed: true, rev, remoteBefore: { page: remote, rev: entry.rev } };
         } catch (error) {
           if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
           continue;
@@ -185,7 +194,7 @@ export function createSyncEngine({ store, deviceId }) {
         const { rev } = await store.write(path, serializePage(merged.page), entry.rev);
         local.set(page.id, merged.page);
         base.set(page.id, { page: merged.page, rev });
-        return { status: 'merged', reviewed: true, rev, page: merged.page };
+        return { status: 'merged', reviewed: true, rev, page: merged.page, remoteBefore: { page: remote, rev: entry.rev } };
       } catch (error) {
         if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
       }
@@ -214,7 +223,7 @@ export function createSyncEngine({ store, deviceId }) {
     if (remoteRev === null && page.deleted) {
       base.delete(page.id);
       absent.add(page.id);
-      return { status: 'already-deleted', reviewed: true, rev: null };
+      return { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null };
     }
     try {
       const { rev } = await store.write(pagePath(page.id), serializePage(page), remoteRev);

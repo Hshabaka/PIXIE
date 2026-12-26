@@ -410,7 +410,17 @@ export function createLifecycle({
     };
   }
 
+  // Seed the own-card cache from persisted session state so the
+  // fresh pre-upload check is one revision stat, not a full card
+  // read. The stat still runs fresh before every upload window;
+  // a changed revision forces a full read, so a deactivation that
+  // landed while the app was closed is still caught.
+  function seedPresence(card) {
+    if (card?.deviceId && card?.rev) presenceCache.set(card.deviceId, card);
+  }
+
   return {
+    seedPresence,
     readPresenceCards,
     readPresence,
     upsertPresence,

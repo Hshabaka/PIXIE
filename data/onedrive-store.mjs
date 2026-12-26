@@ -4,8 +4,9 @@
 // after the app root is resolved; folders are created by parent id
 // with conflictBehavior fail. Writes go through an upload session:
 // create-only uses conflictBehavior fail, updates carry If-Match
-// with the revision last read, and every write is read back and
-// compared before it is reported as saved. The preauthenticated
+// with the revision last read, and every write is verified before
+// it is reported as saved: by the SHA-256 hash Graph returns in
+// the write response when present, otherwise by read-back compare. The preauthenticated
 // upload URL is accepted only over HTTPS without credentials or a
 // fragment, and no Authorization header is ever sent to it.
 // Known app-folder IDs are cached on this device so normal sync
@@ -291,6 +292,19 @@ export function createOneDriveStore({
     return finalItem;
   }
 
+
+  async function verifiedByHash(uploaded, bytes) {
+    const expected = uploaded?.file?.hashes?.sha256Hash;
+    if (!expected || !globalThis.crypto?.subtle) return false;
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    const hex = [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    if (hex.toLowerCase() !== String(expected).toLowerCase()) {
+      throw new OneDriveError('write-unverified', 'Uploaded bytes do not match the hash Microsoft returned. Not reported as synced.');
+    }
+    return true;
+  }
+
   async function writeOnce(path, text, expectedRev) {
     const bytes = new TextEncoder().encode(text);
     if (bytes.length === 0) {
@@ -314,11 +328,17 @@ export function createOneDriveStore({
           body: bytes,
         });
       } catch (error) {
-        if (error.status === 412 || error.status === 409) throw new RevMismatch(path);
+        // 412/409: revision moved. 404: item removed after review.
+        // Both mean the reviewed revision is gone; Push re-reviews
+        // and merges or conflicts instead of overwriting blindly.
+        if ([404, 409, 412].includes(error.status)) throw new RevMismatch(path);
         throw error;
       }
       stats.writes += 1;
       invalidateChildren(parentId);
+      if (uploaded?.id && uploaded?.eTag && await verifiedByHash(uploaded, bytes)) {
+        return { rev: uploaded.eTag };
+      }
       if (uploaded?.id && uploaded?.eTag) {
         stats.contentReads += 1;
         const content = await graph.request(
@@ -362,6 +382,9 @@ export function createOneDriveStore({
 
     // Read back by the uploaded item ID when Graph returns it; this
     // verifies identical bytes without rediscovering the folder.
+    if (uploaded?.id && uploaded?.eTag && await verifiedByHash(uploaded, bytes)) {
+      return { rev: uploaded.eTag };
+    }
     if (uploaded?.id && uploaded?.eTag) {
       stats.contentReads += 1;
       const content = await graph.request(

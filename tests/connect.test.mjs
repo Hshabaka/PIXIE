@@ -4,6 +4,7 @@
 // error bodies with request ids, so green here means the code
 // honours the provider contract, not its own assumptions.
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createMicrosoftAuth, MICROSOFT_CONFIG } from '../data/microsoft-auth.mjs';
 import { createGraphClient, GraphError } from '../data/graph-client.mjs';
@@ -90,7 +91,9 @@ function fakeGraph() {
 
   const view = (item) => ({
     id: item.id, name: item.name, eTag: item.eTag,
-    ...(item.folder ? { folder: item.folder } : { file: {} }),
+    ...(item.folder ? { folder: item.folder } : { file: { hashes: {
+      sha256Hash: createHash('sha256').update(item.text ?? '').digest('hex'),
+    } } }),
   });
   const childrenOf = (parentId) => [...items.values()].filter((i) => i.parent === parentId);
   const error = (status, code, message) => jsonResponse(status, {
@@ -236,6 +239,10 @@ test('write is create-only, conditional, and read back', async () => {
   const putCalls = fake.calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/content'));
   assert.equal(putCalls.length, 1, 'small existing-file edit uses one conditional PUT, no upload session');
   assert.ok(putCalls[0].headers['If-Match']);
+  const putIndex = fake.calls.indexOf(putCalls[0]);
+  assert.equal(
+    fake.calls.slice(putIndex + 1).filter((c) => c.method === 'GET' && c.url.endsWith('/content')).length,
+    0, 'PUT response SHA-256 hash verifies the write; no read-back request');
   assert.ok(uploadCalls.every((c) => !('Authorization' in c.headers)));
 });
 
