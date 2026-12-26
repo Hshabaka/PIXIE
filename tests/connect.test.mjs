@@ -998,8 +998,8 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   assert.equal(snapshot.verified, true, 'snapshot is read back from the cloud backups folder');
   assert.deepEqual(
     phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason),
-    ['snapshot-upload-session', 'snapshot-content'],
-    'snapshot create = upload session + direct upload + one scoped readback',
+    ['snapshot-upload-session', 'backups-index', 'snapshot-content'],
+    'snapshot create = upload session + direct upload + scoped backups index/content readback',
   );
   assert.equal(directUploads(fake) - uploads, 1);
 

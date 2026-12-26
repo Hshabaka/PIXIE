@@ -21,13 +21,23 @@
   like online/retry/edit sync, is suppressed entirely when Auto
   sync is off (manual Sync now/Push/resolve still work); the
   setting label states startup/after-edit/online explicitly.
+  Snapshot/cleanup now report running/success/failure in the
+  OneDrive panel itself (their status was written only to the
+  hidden Device panel, so pressing Create snapshot twice showed
+  nothing), with actual ledger in Diagnostics, a Recent syncs
+  entry, and latest snapshot coverage displayed; snapshot
+  creation is read back from backups/ before success is
+  reported, and cleanup names its blockers. A press while
+  syncing or signed out says so visibly.
 - Why: live laptop delete-vs-edit (local Title Laptop 222, Text
   Auto sync off, cloud deleted with the same title) showed only
   identical Title on both sides; live restore resolution took
   4405 ms / 8 Graph requests through stale-sequence recovery.
   A later live startup sync ran 5094 ms labelled auto despite
   Auto sync off (pages-index timeout 4003 ms, retry 473 ms
-  success — timeout retry itself worked).
+  success — timeout retry itself worked). Pressing Create
+  snapshot twice live produced no visible result and no
+  Diagnostics/Recent entry.
 - Budgets: delete-vs-edit detection gains the scoped trash
   index + sequence content refresh it previously paid later
   with interest during resolution; same-line detection and
