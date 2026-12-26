@@ -431,13 +431,26 @@ export function createOneDriveStore({
     // no resolve listing before a conditional write; If-Match on
     // that exact revision is the guard, and a mismatch re-reviews.
     const cachedItem = expectedRev ? itemCache.get(path) : null;
-    const { item, parentId, name } = cachedItem?.rev === expectedRev
+    // Create-only writes need no resolve listing: the upload
+    // session's conflictBehavior=fail is the existence guard, and
+    // a 409 becomes RevMismatch. Resolving first only duplicated
+    // that check (for example before every operation file).
+    const segments = splitPath(path);
+    const { item, parentId, name } = expectedRev === null
       ? {
-        item: { id: cachedItem.id, eTag: cachedItem.rev },
-        parentId: cachedItem.parentId,
-        name: path.split('/').at(-1),
+        item: null,
+        parentId: segments.length > 1
+          ? await ensureFolder(segments.slice(0, -1))
+          : await appRoot(),
+        name: segments.at(-1),
       }
-      : await resolveItem(path);
+      : cachedItem?.rev === expectedRev
+        ? {
+          item: { id: cachedItem.id, eTag: cachedItem.rev },
+          parentId: cachedItem.parentId,
+          name: segments.at(-1),
+        }
+        : await resolveItem(path);
     if ((expectedRev ?? null) === null && item) throw new RevMismatch(path);
     if ((expectedRev ?? null) !== null && (!item || item.eTag !== expectedRev)) throw new RevMismatch(path);
 
@@ -543,7 +556,7 @@ export function createOneDriveStore({
     return withLayoutRecovery(() => writeOnce(path, text, expectedRev));
   }
 
-  async function removeOnce(path, expectedRev) {
+  async function removeOnce(path, expectedRev, { verify = true } = {}) {
     const cachedItem = expectedRev ? itemCache.get(path) : null;
     const { item, parentId } = cachedItem?.rev === expectedRev
       ? { item: { id: cachedItem.id, eTag: cachedItem.rev }, parentId: cachedItem.parentId }
@@ -561,16 +574,17 @@ export function createOneDriveStore({
     stats.removes += 1;
     itemCache.delete(path);
     invalidateChildren(parentId);
+    if (!verify) return { removed: true, verified: false };
     try {
       await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`, { reason: `${pathKind(path)}-delete-verify` });
       throw new OneDriveError('delete-unverified', `${path} still exists after delete. Not reported as cleaned.`);
     } catch (error) {
       if (error.status !== 404) throw error;
     }
-    return { removed: true };
+    return { removed: true, verified: true };
   }
-  async function remove(path, expectedRev) {
-    return withLayoutRecovery(() => removeOnce(path, expectedRev));
+  async function remove(path, expectedRev, options = {}) {
+    return withLayoutRecovery(() => removeOnce(path, expectedRev, options));
   }
 
   return {

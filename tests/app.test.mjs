@@ -198,7 +198,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.5\.7/);
+  assert.match(worker, /pixie-shell-v0\.5\.8/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);

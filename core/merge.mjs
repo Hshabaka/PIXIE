@@ -1,7 +1,10 @@
-// PIXIE core: three-way line merge.
+// PIXIE core: three-way line/page merge.
 // base = last synced version both devices started from.
 // Edits in different places merge automatically. Edits to the same
-// line are a conflict the user decides; nothing is silently lost.
+// line, title, or date are a conflict the user decides; tag
+// assignments merge as a three-way set. Nothing is silently lost.
+import { normalizePage } from './page.mjs';
+
 export function mergeLines(base, local, remote) {
   const localEdits = diffLines(base, local);
   const remoteEdits = diffLines(base, remote);
@@ -35,15 +38,59 @@ function diffLines(base, next) {
   return edits;
 }
 
-export function mergePages(base, local, remote) {
+function mergeScalar(field, base, local, remote, conflicts) {
+  if (local === remote) return local;
+  if (local === base) return remote;
+  if (remote === base) return local;
+  conflicts.push({ line: -1, reason: `${field}-conflict`, base, local, remote });
+  return local;
+}
+
+function mergeTags(base, local, remote) {
+  const baseSet = new Set(base);
+  const localSet = new Set(local);
+  const remoteSet = new Set(remote);
+  const kept = base.filter((tag) => localSet.has(tag) && remoteSet.has(tag));
+  const additions = [
+    ...local.filter((tag) => !baseSet.has(tag)),
+    ...remote.filter((tag) => !baseSet.has(tag)),
+  ];
+  return [...new Set([...kept, ...additions])];
+}
+
+function pageContentChanged(editor, base) {
+  return JSON.stringify({
+    title: editor.title, lines: editor.lines, tags: editor.tags, date: editor.date,
+  }) !== JSON.stringify({
+    title: base.title, lines: base.lines, tags: base.tags, date: base.date,
+  });
+}
+
+export function mergePages(baseInput, localInput, remoteInput) {
+  const base = normalizePage(baseInput);
+  const local = normalizePage(localInput);
+  const remote = normalizePage(remoteInput);
   if (local.deleted !== remote.deleted) {
     const editor = local.deleted ? remote : local;
-    const baseChanged = JSON.stringify(editor.lines) !== JSON.stringify(base.lines);
-    if (baseChanged) return { ok: false, conflicts: [{ line: -1, reason: 'delete-vs-edit' }], local, remote };
+    if (pageContentChanged(editor, base)) {
+      return { ok: false, conflicts: [{ line: -1, reason: 'delete-vs-edit' }], local, remote };
+    }
     return { ok: true, page: { ...editor, deleted: true } };
   }
   const result = mergeLines(base.lines, local.lines, remote.lines);
-  if (!result.ok) return result;
-  const title = local.title !== base.title ? local.title : remote.title;
-  return { ok: true, page: { ...local, title, lines: result.lines } };
+  if (!result.ok) return { ...result, local, remote };
+  const conflicts = [];
+  const title = mergeScalar('title', base.title, local.title, remote.title, conflicts);
+  const date = mergeScalar('date', base.date, local.date, remote.date, conflicts);
+  if (conflicts.length) return { ok: false, conflicts, local, remote };
+  return {
+    ok: true,
+    page: {
+      ...local,
+      title,
+      date,
+      tags: mergeTags(base.tags, local.tags, remote.tags),
+      lines: result.lines,
+    },
+  };
 }

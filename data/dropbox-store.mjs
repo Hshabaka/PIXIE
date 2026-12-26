@@ -142,14 +142,15 @@ export function createDropboxStore({
     }
     return { rev: saved.rev };
   }
-  async function remove(path, expectedRev) {
+  async function remove(path, expectedRev, { verify = true } = {}) {
     const existing = await metadata(path);
     if (!existing || existing.rev !== expectedRev) throw new RevMismatch(path);
     stats.removes += 1;
     await rpc('files/delete_v2', { path: dropboxPath(path), parent_rev: expectedRev });
+    if (!verify) return { removed: true, verified: false };
     const after = await metadata(path);
     if (after) throw new DropboxError('delete-unverified', `${path} still exists in Dropbox after delete.`);
-    return { removed: true };
+    return { removed: true, verified: true };
   }
   return { ensureLayout, read, write, list, listEntries, remove, stats: () => ({ ...stats }) };
 }

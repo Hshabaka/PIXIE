@@ -5,7 +5,7 @@
 // conflict. Writes are conditional on the revision last read, and
 // a page removed after deletion cleanup is never resurrected by a
 // stale device without an explicit final choice.
-import { pagePath, parsePage, serializePage } from './page.mjs';
+import { normalizePage, pagePath, parsePage, serializePage } from './page.mjs';
 import { mergePages } from './merge.mjs';
 
 export function createSyncEngine({ store, deviceId }) {
@@ -35,6 +35,7 @@ export function createSyncEngine({ store, deviceId }) {
     const fetchStarted = performance.now();
     const pulled = [];
     const held = []; // remote changed while a local edit is unsynced
+    const heldEntries = {}; // id -> exact remote entry already fetched by Pull
     const absentNow = [];
     const newlyAbsent = [];
     const operationSignals = []; // delete/restore/absent transitions only
@@ -80,6 +81,7 @@ export function createSyncEngine({ store, deviceId }) {
           // Never overwrite an unsynced local edit on pull. The push
           // path reviews, merges, or surfaces the conflict instead.
           held.push(remote.id);
+          heldEntries[remote.id] = { page: remote, rev: entry.rev };
         }
       }
     }
@@ -120,7 +122,7 @@ export function createSyncEngine({ store, deviceId }) {
     }
 
     return {
-      pulled, held, absent: absentNow, newlyAbsent,
+      pulled, held, heldEntries, absent: absentNow, newlyAbsent,
       // Ordinary remote edits carry no lifecycle signal, so Pull
       // must not read the operation log or write presence for
       // them. Delete/restore/newly-absent transitions do, because
@@ -155,7 +157,8 @@ export function createSyncEngine({ store, deviceId }) {
     };
   }
 
-  async function push(page, { reviewedEntry = undefined } = {}) {
+  async function push(pageInput, { reviewedEntry = undefined } = {}) {
+    const page = normalizePage(pageInput);
     local.set(page.id, page);
     const path = pagePath(page.id);
 
@@ -219,7 +222,7 @@ export function createSyncEngine({ store, deviceId }) {
 
       // Returning/stale device: cloud moved since the exact base.
       // Merge against that base or stop with both versions kept.
-      const ancestor = known?.page ?? { ...page, title: '', lines: [], deleted: false };
+      const ancestor = known?.page ?? { ...page, title: '', lines: [], tags: [], date: null, deleted: false };
       const merged = mergePages(ancestor, page, remote);
       if (!merged.ok) {
         return {
@@ -250,12 +253,13 @@ export function createSyncEngine({ store, deviceId }) {
   }
   function importState(state) {
     base.clear(); local.clear(); absent.clear();
-    for (const [id, entry] of state?.base ?? []) base.set(id, { page: entry.page, rev: entry.rev });
-    for (const [id, page] of state?.local ?? []) local.set(id, page);
+    for (const [id, entry] of state?.base ?? []) base.set(id, { page: normalizePage(entry.page), rev: entry.rev });
+    for (const [id, page] of state?.local ?? []) local.set(id, normalizePage(page));
     for (const id of state?.absent ?? []) absent.add(id);
   }
 
-  async function resolveWith(page, remoteRev) {
+  async function resolveWith(pageInput, remoteRev) {
+    const page = normalizePage(pageInput);
     local.set(page.id, page);
     if (remoteRev === null && page.deleted) {
       base.delete(page.id);
@@ -279,7 +283,7 @@ export function createSyncEngine({ store, deviceId }) {
     deviceId, pull, push, resolveWith, exportState, importState, isDirty,
     getLocal: (id) => local.get(id) ?? null,
     listLocal: () => [...local.values()],
-    setLocal: (page) => local.set(page.id, page),
+    setLocal: (page) => local.set(page.id, normalizePage(page)),
     baseRev: (id) => base.get(id)?.rev ?? null,
     basePage: (id) => base.get(id)?.page ?? null,
     isAbsent: (id) => absent.has(id),

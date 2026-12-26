@@ -302,7 +302,7 @@ test('remove is conditional and verified absent afterwards', async () => {
   await assert.rejects(store.remove('trash/op-000001.json', 'stale-etag'),
     (error) => error.code === 'rev-mismatch');
   assert.notEqual(await store.read('trash/op-000001.json'), null);
-  assert.deepEqual(await store.remove('trash/op-000001.json', written.rev), { removed: true });
+  assert.deepEqual(await store.remove('trash/op-000001.json', written.rev), { removed: true, verified: true });
   assert.equal(await store.read('trash/op-000001.json'), null);
 });
 
@@ -640,4 +640,252 @@ test('retry exhaustion retains the failed ledger entry and phase', async () => {
   );
   assert.equal(graph.stats().ledger.length, 3);
   assert.equal(graph.stats().ledger.at(-1).outcome, 'network-error');
+});
+
+
+const ledgerReasons = (result) => result.requests.ledger.map((entry) => entry.reason);
+const directUploads = (fake) => fake.calls.filter((call) => call.url.includes('upload.example')).length;
+
+test('request audit: create, full-line, tag/date, delete, restore, deactivated budgets', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const store = connectedStore(fake, storage);
+  await store.ensureLayout();
+  const session = createSyncSession({
+    store, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = session.createLocalPage({
+    id: 'page-audit', title: 'Audit', lines: ['original full line'],
+    tags: ['work'], date: '2026-12-27',
+  });
+  let uploadsBefore = directUploads(fake);
+  const created = await session.syncAll();
+  assert.deepEqual(ledgerReasons(created).sort(),
+    ['page-upload-session', 'pages-index', 'presence-resolve-index', 'presence-upload-session'],
+    'first sync also registers this device once, with no presence race');
+  assert.equal(directUploads(fake) - uploadsBefore, 2,
+    'first create direct uploads: presence card + create-only page');
+
+  const warmPage = session.createLocalPage({ id: 'page-audit-warm', lines: ['warm'] });
+  uploadsBefore = directUploads(fake);
+  const warmCreated = await session.syncAll();
+  assert.deepEqual(ledgerReasons(warmCreated).sort(),
+    ['device-active-stat', 'page-upload-session', 'pages-index']);
+  assert.equal(directUploads(fake) - uploadsBefore, 1,
+    'warm create-only page: 3 Graph ledger requests + 1 direct upload PUT');
+  assert.equal(warmPage.deleted, false);
+
+  session.setLocal({ ...page, lines: ['a completely replaced full line, not one word'] });
+  const fullLine = await session.syncAll();
+  assert.deepEqual(ledgerReasons(fullLine).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index'],
+    'full-line edit is the same one conditional page PUT as a word edit');
+
+  session.setLocal({
+    ...session.getLocal(page.id), tags: ['work', 'urgent'], date: '2026-12-28T09:00:00+03:00',
+  });
+  const metadata = await session.syncAll();
+  assert.deepEqual(ledgerReasons(metadata).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index'],
+    'tag assignment + date ride the page file; no tags/records write');
+  assert.deepEqual(session.getLocal(page.id).tags, ['work', 'urgent']);
+  assert.equal(session.getLocal(page.id).date, '2026-12-28T09:00:00+03:00');
+
+  session.setLocal({ ...session.getLocal(page.id), deleted: true });
+  uploadsBefore = directUploads(fake);
+  const deleted = await session.syncAll();
+  assert.deepEqual(ledgerReasons(deleted).sort(), [
+    'device-active-stat', 'operation-upload-session', 'operation-upload-session',
+    'page-write-put', 'pages-index', 'presence-write-put', 'trash-index',
+  ], 'first delete also creates sequence.json create-only');
+  assert.equal(directUploads(fake) - uploadsBefore, 2,
+    'first delete direct uploads: sequence file + operation file');
+  assert.equal(deleted.appliedOp, 1);
+
+  session.setLocal({ ...session.getLocal(page.id), deleted: false });
+  uploadsBefore = directUploads(fake);
+  const restored = await session.syncAll();
+  assert.deepEqual(ledgerReasons(restored).sort(), [
+    'device-active-stat', 'operation-upload-session', 'operation-write-put',
+    'page-write-put', 'pages-index', 'presence-write-put',
+  ], 'warm restore: no page re-read, no trash re-read, no watermark re-read');
+  assert.equal(directUploads(fake) - uploadsBefore, 1);
+  assert.equal(restored.appliedOp, 2);
+
+  await session.lifecycle.setDeviceActive('device-laptop', false);
+  session.setLocal({ ...session.getLocal(page.id), lines: ['blocked edit'] });
+  await assert.rejects(session.syncAll(), (error) => {
+    assert.deepEqual(
+      error.syncDiagnostics.requests.ledger.map((entry) => entry.reason).sort(),
+      ['device-active-stat', 'pages-index'],
+    );
+    return /deactivated/.test(error.message);
+  });
+  assert.equal(session.getLocal(page.id).lines[0], 'blocked edit');
+});
+
+test('request audit: merge, same-line conflict, delete-vs-metadata budgets', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptopStore = connectedStore(fake, storage);
+  const laptop = createSyncSession({ store: laptopStore, deviceId: 'device-laptop', deviceName: () => 'Home PC' });
+  const page = phone.createLocalPage({
+    id: 'page-merge-audit', title: 'Merge', lines: ['head', 'tail'], tags: ['base'],
+  });
+  await phone.syncAll();
+  await laptop.syncAll();
+
+  // Offline/returning different-line merge: Pull content is reused.
+  laptop.setLocal({ ...page, lines: ['head', 'laptop tail'] });
+  phone.setLocal({ ...page, lines: ['phone head', 'tail'] });
+  await phone.syncAll();
+  const merged = await laptop.syncAll();
+  assert.deepEqual(ledgerReasons(merged).sort(), [
+    'device-active-stat', 'page-read-content', 'page-write-put', 'pages-index',
+  ]);
+  assert.deepEqual(laptop.getLocal(page.id).lines, ['phone head', 'laptop tail']);
+
+  // Same-line conflict detection writes nothing.
+  const base = laptop.getLocal(page.id);
+  laptop.setLocal({ ...base, lines: ['laptop same', 'laptop tail'] });
+  phone.setLocal({ ...base, lines: ['phone same', 'laptop tail'] });
+  await phone.syncAll();
+  const conflicted = await laptop.syncAll();
+  assert.equal(conflicted.conflicts.length, 1);
+  assert.deepEqual(ledgerReasons(conflicted).sort(), [
+    'device-active-stat', 'page-read-content', 'pages-index',
+  ]);
+  let ledgerBefore = laptopStore.stats().graph.ledger.length;
+  await laptop.resolvePage(laptop.getLocal(page.id));
+  assert.deepEqual(
+    laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason),
+    ['page-write-put'],
+    'explicit resolution inside the fresh active window is one conditional PUT',
+  );
+
+  // Metadata-only edit versus delete is still delete-vs-edit.
+  const current = laptop.getLocal(page.id);
+  await phone.syncAll(); // phone accepts resolved version before deleting
+  laptop.setLocal({ ...current, tags: ['base', 'metadata-edit'], date: '2026-12-29' });
+  phone.setLocal({ ...phone.getLocal(page.id), deleted: true });
+  await phone.syncAll();
+  const deleteConflict = await laptop.syncAll();
+  assert.equal(deleteConflict.conflicts.length, 1);
+  assert.deepEqual(ledgerReasons(deleteConflict).sort(), [
+    'device-active-stat', 'page-read-content', 'pages-index',
+  ]);
+  ledgerBefore = laptopStore.stats().graph.ledger.length;
+  uploadsBefore: {
+    const uploads = directUploads(fake);
+    await laptop.resolvePage({ ...laptop.getLocal(page.id), deleted: true });
+    assert.equal(directUploads(fake) - uploads, 0, 'no duplicate delete operation');
+  }
+  assert.deepEqual(
+    laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
+    [
+      'operation-sequence-content', 'page-write-put', 'presence-write-put', 'trash-index',
+    ],
+    'accept-delete resolution: page PUT + existing watermark acknowledgement',
+  );
+});
+
+test('request audit: snapshot and cleanup use parallel scoped reads and batch verify', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = phone.createLocalPage({ id: 'page-clean-audit', title: 'Clean', lines: ['one'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  phone.setLocal({ ...page, deleted: true });
+  await phone.syncAll();
+
+  let ledgerBefore = phoneStore.stats().graph.ledger.length;
+  const devices = await phone.refreshDevices();
+  assert.deepEqual(
+    phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
+    [
+      'backups-index', 'devices-index', 'operation-content', 'operation-sequence-content',
+      'presence-card-content', 'presence-card-content', 'trash-index',
+    ],
+    'device refresh: 3 scoped indexes + contents in parallel, no own-card duplicate',
+  );
+
+  ledgerBefore = phoneStore.stats().graph.ledger.length;
+  const uploads = directUploads(fake);
+  const snapshot = await phone.lifecycle.createSnapshot({
+    deviceId: 'device-phone', operations: devices.operations, presenceCards: devices.cards,
+  });
+  assert.equal(snapshot.snapshot.throughSeq, 1);
+  assert.deepEqual(
+    phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason),
+    ['snapshot-upload-session'],
+  );
+  assert.equal(directUploads(fake) - uploads, 1);
+
+  ledgerBefore = phoneStore.stats().graph.ledger.length;
+  const blocked = await phone.lifecycle.cleanup();
+  assert.equal(blocked.status, 'blocked');
+  assert.equal(phoneStore.stats().graph.ledger.length - ledgerBefore, 8,
+    'blocked cleanup reads cards/ops/snapshot only and deletes nothing');
+
+  await phone.lifecycle.setDeviceActive('device-laptop', false);
+  ledgerBefore = phoneStore.stats().graph.ledger.length;
+  const cleaned = await phone.lifecycle.cleanup();
+  assert.equal(cleaned.status, 'cleaned');
+  assert.deepEqual(cleaned.removedPageIds, [page.id]);
+  const cleanupLedger = phoneStore.stats().graph.ledger.slice(ledgerBefore);
+  assert.equal(cleanupLedger.length, 14);
+  assert.deepEqual(cleanupLedger.map((entry) => entry.reason).sort(), [
+    'backups-index', 'devices-index', 'operation-content', 'operation-delete',
+    'operation-sequence-content', 'page-content', 'page-delete', 'pages-index',
+    'pages-index', 'presence-card-content', 'presence-card-content', 'snapshot-content',
+    'trash-index', 'trash-index',
+  ], 'parallel conditional deletes + one pages/trash batch absence verify');
+});
+
+test('request audit: returning edit after permanent cleanup conflicts in 3, accepts in 3', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptopStore = connectedStore(fake, storage);
+  const laptop = createSyncSession({ store: laptopStore, deviceId: 'device-laptop', deviceName: () => 'Home PC' });
+  const page = phone.createLocalPage({ id: 'page-return-audit', lines: ['base'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  laptop.setLocal({ ...page, lines: ['offline edit'] });
+  phone.setLocal({ ...page, deleted: true });
+  await phone.syncAll();
+  const devices = await phone.refreshDevices();
+  await phone.lifecycle.createSnapshot({
+    deviceId: 'device-phone', operations: devices.operations, presenceCards: devices.cards,
+  });
+  await phone.lifecycle.setDeviceActive('device-laptop', false);
+  assert.equal((await phone.lifecycle.cleanup()).status, 'cleaned');
+  await phone.lifecycle.setDeviceActive('device-laptop', true);
+
+  const conflicted = await laptop.syncAll();
+  assert.equal(conflicted.conflicts.length, 1);
+  assert.equal(laptop.getLocal(page.id).lines[0], 'offline edit');
+  assert.deepEqual(ledgerReasons(conflicted).sort(),
+    ['device-active-stat', 'pages-index', 'presence-refresh-content'],
+    'absent page from scoped index + one card refresh after deactivate/reactivate');
+
+  const ledgerBefore = laptopStore.stats().graph.ledger.length;
+  await laptop.resolvePage({ ...laptop.getLocal(page.id), deleted: true });
+  assert.deepEqual(
+    laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
+    ['operation-sequence-content', 'presence-write-put', 'trash-index'],
+    'explicit acceptance writes no page and acknowledges the existing watermark',
+  );
+  assert.equal(laptop.status().appliedOp, 1);
 });
