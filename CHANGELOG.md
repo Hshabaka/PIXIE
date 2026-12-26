@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.18 — 2026-12-26
+
+- What: configured the public Dropbox app key for the owner's
+  scoped App-folder app PIXIE_Sync (redirect URI and
+  files.metadata.read/write + files.content.read/write scopes
+  registered by the owner). Browser PKCE only; no app secret was
+  supplied, stored, or needed. Dropbox remains a one-way backup
+  mirror and OneDrive remains the single sync reference.
+- Tests: configured auth builds the Dropbox authorize URL with the
+  public key, registered redirect, exact four scopes, and S256
+  PKCE challenge, with no client_secret parameter; an explicitly
+  unconfigured config still reports setup-required.
+- Risks: live Dropbox consent, redirect return, token refresh,
+  app-folder layout creation, and mirror copy/skip/delete
+  propagation are not proven until the owner's live connect and
+  Mirror now test; configuration alone does not mark Dropbox done.
+
 ## 0.6.17 — 2026-12-26
 
 - What: v0.6.16 live audit — snapshot 4059ms/6 Graph

@@ -112,10 +112,12 @@ is claimed only after measurement on real devices.
 OneDrive remains the single sync reference. Dropbox is a one-way
 live backup mirror only: it never resolves conflicts, never feeds
 sync decisions, and never resurrects deleted data. Mirror scope is
-the known PIXIE folders only. Browser PKCE needs no app secret; the
-public app key stays unconfigured until the owner registers a
-scoped App-folder Dropbox app and redirect URI. No credential is
-invented, and Dropbox is not done without live evidence.
+the known PIXIE folders only. Browser PKCE needs no app secret. On 2026-12-26 the owner
+registered scoped App-folder app PIXIE_Sync, added the PIXIE
+redirect URI and the four files.metadata/content read/write
+scopes, and supplied its public app key, now configured in
+`data/dropbox-auth.mjs`. No secret was supplied or stored, and
+Dropbox is not done without live connect/mirror evidence.
 
 ## 2026-12-26 — Core surface placement and 9490 ms Pull correction
 

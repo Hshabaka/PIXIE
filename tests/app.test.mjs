@@ -209,11 +209,24 @@ test('mirror copies reference to target only and propagates scoped deletions', a
   assert.match(app, /!explicit && !settings\.mirrorAfterSync/);
 });
 
-test('dropbox auth reports setup-required without inventing credentials', async () => {
+test('dropbox auth uses configured public app key and PKCE without a secret', async () => {
   const auth = createDropboxAuth({ storage: memoryStorage(), pendingStorage: memoryStorage() });
-  assert.equal(auth.configured, false);
-  await assert.rejects(auth.beginSignIn(), (error) => error.code === 'setup-required');
-  assert.equal(DROPBOX_CONFIG.clientId, '');
+  assert.equal(auth.configured, true);
+  assert.equal(DROPBOX_CONFIG.clientId, 'cw5d8s8rmti3df0');
+  const url = new URL(await auth.beginSignIn());
+  assert.equal(url.origin + url.pathname, 'https://www.dropbox.com/oauth2/authorize');
+  assert.equal(url.searchParams.get('client_id'), DROPBOX_CONFIG.clientId);
+  assert.equal(url.searchParams.get('redirect_uri'), DROPBOX_CONFIG.redirectUri);
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(url.searchParams.get('code_challenge'));
+  assert.equal(url.searchParams.get('scope'), DROPBOX_CONFIG.scopes.join(' '));
+  assert.equal(url.searchParams.has('client_secret'), false);
+  const unconfigured = createDropboxAuth({
+    config: { ...DROPBOX_CONFIG, clientId: '' },
+    storage: memoryStorage(), pendingStorage: memoryStorage(),
+  });
+  assert.equal(unconfigured.configured, false);
+  await assert.rejects(unconfigured.beginSignIn(), (error) => error.code === 'setup-required');
 });
 
 test('dropbox store is conditional, scoped, and read-back verified', async () => {
@@ -290,7 +303,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.17');
+  assert.equal(pkg.version, '0.6.18');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

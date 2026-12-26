@@ -222,7 +222,7 @@ async function run() {
   await synced('recovery sync');
   check('recovery uploaded edit', JSON.parse(simulator.readPath(`pages/${childId}.json`)).lines.join(' ').includes('survives failure'));
 
-  // Dropbox setup-required is explicit; mirror does not break sync.
+  // Dropbox configured/not-connected state is explicit; mirror does not break sync.
   $('user-menu-button').click(); $('open-settings').click();
   document.querySelector('#settings-tab-dropbox').click();
   check('dropbox setup explicit', /setup|prepared|ready|connected/i.test($('dropbox-status').textContent));
