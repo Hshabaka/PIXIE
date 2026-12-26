@@ -302,6 +302,42 @@ export function initApp({ store, isSignedIn, describe }) {
     }, delaySeconds * 1000);
   }
 
+  // Navigation chrome is independent of sync state. Opening the
+  // user menu or Settings/Diagnostics must never wait for, or be
+  // rebuilt by, a sync render; otherwise a stuck/repeated sync can
+  // swallow the click that would let the user inspect it.
+  function renderViewChrome(status = session.status()) {
+    document.querySelectorAll('.settings-tab').forEach((tab) => {
+      const selected = tab.id === `settings-tab-${activeSection}`;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      tab.disabled = false;
+    });
+    document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+      panel.id = `settings-panel-${panel.dataset.settingsPanel}`;
+      panel.setAttribute('aria-labelledby', `settings-tab-${panel.dataset.settingsPanel}`);
+      panel.hidden = panel.dataset.settingsPanel !== activeSection;
+    });
+    el['home-view'].hidden = activeView !== 'home';
+    el['settings-view'].hidden = activeView !== 'settings';
+    el['user-menu'].hidden = !userMenuOpen;
+    el['user-menu-button'].disabled = false;
+    el['open-settings'].disabled = false;
+    el['close-settings'].disabled = false;
+    el['user-menu-button'].setAttribute('aria-expanded', String(userMenuOpen));
+    const oneDriveConnected = isSignedIn();
+    const dropboxConnected = dropboxAuth.isSignedIn();
+    el['user-connection-dot'].dataset.connected = String(oneDriveConnected);
+    setText(el['menu-onedrive-status'], oneDriveConnected
+      ? 'OneDrive: connected'
+      : 'OneDrive: not connected');
+    setText(el['menu-dropbox-status'], !dropboxAuth.configured
+      ? 'Dropbox: setup required'
+      : dropboxConnected ? 'Dropbox: connected' : 'Dropbox: not connected');
+    setText(el['menu-device-status'],
+      `Device: ${settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
+  }
+
   function renderSettings() {
     const status = session.status();
     const sections = settingsSections({
@@ -343,7 +379,7 @@ export function initApp({ store, isSignedIn, describe }) {
       button.addEventListener('click', () => {
         activeSection = section.id;
         persist();
-        render();
+        renderViewChrome();
       });
       button.addEventListener('keydown', (event) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -354,32 +390,13 @@ export function initApp({ store, isSignedIn, describe }) {
             : (index + (event.key === 'ArrowDown' ? 1 : -1) + sections.length) % sections.length;
         activeSection = sections[next].id;
         persist();
-        render();
+        renderViewChrome();
         document.querySelector(`#settings-tab-${activeSection}`)?.focus();
       });
         return button;
       }));
     }
-    document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
-      panel.id = `settings-panel-${panel.dataset.settingsPanel}`;
-      panel.setAttribute('aria-labelledby', `settings-tab-${panel.dataset.settingsPanel}`);
-      panel.hidden = panel.dataset.settingsPanel !== activeSection;
-    });
-    el['home-view'].hidden = activeView !== 'home';
-    el['settings-view'].hidden = activeView !== 'settings';
-    el['user-menu'].hidden = !userMenuOpen;
-    el['user-menu-button'].setAttribute('aria-expanded', String(userMenuOpen));
-    const oneDriveConnected = isSignedIn();
-    const dropboxConnected = dropboxAuth.isSignedIn();
-    el['user-connection-dot'].dataset.connected = String(oneDriveConnected);
-    setText(el['menu-onedrive-status'], oneDriveConnected
-      ? 'OneDrive: connected'
-      : 'OneDrive: not connected');
-    setText(el['menu-dropbox-status'], !dropboxAuth.configured
-      ? 'Dropbox: setup required'
-      : dropboxConnected ? 'Dropbox: connected' : 'Dropbox: not connected');
-    setText(el['menu-device-status'],
-      `Device: ${settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
+    renderViewChrome(status);
     setText(el['account-status'], isSignedIn()
       ? 'Microsoft signed in on this device. OneDrive app folder is the sync reference.'
       : 'Microsoft not signed in. Local test edits still save on this device.');
@@ -877,29 +894,29 @@ export function initApp({ store, isSignedIn, describe }) {
   el['user-menu-button'].addEventListener('click', (event) => {
     event.stopPropagation();
     userMenuOpen = !userMenuOpen;
-    render();
+    renderViewChrome();
   });
   el['user-menu'].addEventListener('click', (event) => event.stopPropagation());
-  document.addEventListener('click', () => {
-    if (!userMenuOpen) return;
+  document.addEventListener('click', (event) => {
+    if (!userMenuOpen || event.target.closest?.('.user-menu-wrap')) return;
     userMenuOpen = false;
-    render();
+    renderViewChrome();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !userMenuOpen) return;
     userMenuOpen = false;
-    render();
+    renderViewChrome();
     el['user-menu-button'].focus();
   });
   el['open-settings'].addEventListener('click', () => {
     activeView = 'settings';
     userMenuOpen = false;
-    render();
+    renderViewChrome();
     document.querySelector(`#settings-tab-${activeSection}`)?.focus();
   });
   el['close-settings'].addEventListener('click', () => {
     activeView = 'home';
-    render();
+    renderViewChrome();
     el['user-menu-button'].focus();
   });
 

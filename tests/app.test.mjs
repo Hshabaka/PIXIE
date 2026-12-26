@@ -657,6 +657,12 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   assert.match(theme, /text-size-adjust: 100%/);
   assert.match(theme, /min-height: 100svh/);
   assert.match(theme, /font-size: var\(--pixie-font-size-input\)/);
+  assert.match(ui, /function renderViewChrome/);
+  assert.match(ui, /el\['user-menu-button'\]\.disabled = false/);
+  assert.match(ui, /el\['open-settings'\]\.disabled = false/);
+  assert.match(ui, /userMenuOpen = !userMenuOpen;\n    renderViewChrome\(\);/);
+  assert.match(ui, /activeView = 'settings';\n    userMenuOpen = false;\n    renderViewChrome\(\);/);
+  assert.match(theme, /--pixie-z-menu/);
 });
 
 test('resolution adopts identical landed choice instead of a second conflict', async () => {

@@ -37,6 +37,8 @@
   --pixie-icon-size: 26px;
   --pixie-icon-button-size: 48px;
   --pixie-icon-stroke: 1.8;
+  --pixie-z-header: 30;
+  --pixie-z-menu: 40;
   --pixie-shadow-menu: 0 18px 48px rgb(0 0 0 / .35);
 }
 * { box-sizing: border-box; }
@@ -60,7 +62,8 @@ main {
   padding: clamp(20px, 3vw, 36px);
 }
 header {
-  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  position: relative; z-index: var(--pixie-z-header);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   padding-bottom: 20px; border-bottom: 1px solid var(--pixie-border);
 }
 h1 { margin: 0; font-size: var(--pixie-font-size-title); letter-spacing: .04em; }
@@ -121,7 +124,7 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 }
 .connection-dot[data-connected="true"] { background: var(--pixie-connected); }
 .user-menu {
-  position: absolute; z-index: 20; top: calc(100% + 10px); right: 0;
+  position: absolute; z-index: var(--pixie-z-menu); top: calc(100% + 10px); right: 0;
   width: min(340px, calc(100vw - 32px)); padding: 18px;
   background: var(--pixie-surface-raised); border: 1px solid var(--pixie-border);
   border-radius: var(--pixie-radius); box-shadow: var(--pixie-shadow-menu);
