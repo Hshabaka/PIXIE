@@ -69,4 +69,11 @@ deactivated device may pull/review, uploads stay blocked, normal
 sync never reactivates it, and rejoining requires explicit
 reactivation. A returning device reviews current cloud state before
 upload; a cleaned-up deleted page becomes a visible conflict, never
-a silent resurrection.
+a silent resurrection. Cleanup empties the log without erasing
+accounting: the operation watermark remains recoverable from the
+sequence file and snapshot coverage. Only after a returning device
+explicitly accepts the cleaned permanent deletion, or a clean Pull
+confirms that state, does its presence card advance to that
+watermark. A held edit or unresolved conflict does not acknowledge
+it, and acknowledgement never resurrects the page or rewrites the
+log.
