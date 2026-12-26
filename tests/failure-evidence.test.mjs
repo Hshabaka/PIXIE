@@ -48,6 +48,33 @@ test('failed history keeps safe phase/code and never error text or content', () 
   );
 });
 
+test('history shows date, age, and build; retained older records stay labelled', () => {
+  const now = Date.parse('2026-12-26T14:36:26.000Z');
+  const history = normalizeSyncHistory([
+    {
+      at: '2026-12-26T14:36:26.000Z', appVersion: '0.6.1',
+      trigger: 'manual', outcome: 'synced', totalMs: 445,
+      ledger: '1 req: pages-index GET 445ms/200',
+    },
+    {
+      at: '2026-12-26T14:14:00.000Z',
+      trigger: 'auto', outcome: 'synced', totalMs: 1024,
+      ledger: '3 req: device-active-stat GET 344ms/200',
+    },
+    {
+      at: '2026-12-26T14:13:00.000Z', appVersion: 'not a version!',
+      trigger: 'auto', outcome: 'synced', totalMs: 1, ledger: '0 req',
+    },
+  ]);
+  assert.match(formatSyncHistoryEntry(history[0], now),
+    /2026-12-26 \d{2}:\d{2}:\d{2} · just now · v0\.6\.1 · manual/);
+  assert.match(formatSyncHistoryEntry(history[1], now),
+    /22m ago · earlier build \(version not recorded\) · auto/);
+  assert.equal(history[2].appVersion, null);
+  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /appVersion: APP_VERSION/);
+});
+
 test('page parse failures carry safe machine codes', () => {
   assert.throws(
     () => parsePage(JSON.stringify({ schema: 99, id: 'p1', lines: [] })),

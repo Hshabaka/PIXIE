@@ -6,7 +6,8 @@
 // operations record here too (trigger 'tag', outcome 'held'
 // for a blocked/held definition change) with their ledger.
 // Entries are
-// content-free by construction: trigger, time, outcome, counts,
+// content-free by construction: trigger, date/time, app
+// version, outcome, counts,
 // a request-ledger summary, and for failures a safe phase/code
 // pair only -- never page titles, page ids, error messages, or
 // account data. A transient failure that a retry then fixes
@@ -21,6 +22,7 @@ const OUTCOMES = new Set(['synced', 'failed', 'held']);
 // a short lowercase token is dropped, so provider text or page
 // content can never ride into persisted history through here.
 const SAFE_TOKEN = /^[a-z][a-z0-9-]{0,47}$/;
+const SAFE_VERSION = /^\d+\.\d+\.\d+(?:[-+][a-z0-9.-]+)?$/i;
 
 function count(value) {
   const number = Math.trunc(Number(value));
@@ -75,6 +77,11 @@ export function normalizeSyncHistory(raw) {
     .map((entry) => ({
       at: typeof entry.at === 'string' && !Number.isNaN(Date.parse(entry.at))
         ? entry.at : null,
+      // Records retained from shells before version stamping
+      // keep null here and are labelled as earlier-build
+      // evidence; their missing operations are never invented.
+      appVersion: typeof entry.appVersion === 'string' &&
+        SAFE_VERSION.test(entry.appVersion) ? entry.appVersion : null,
       trigger: TRIGGERS.has(entry.trigger) ? entry.trigger : 'manual',
       outcome: OUTCOMES.has(entry.outcome) ? entry.outcome : 'synced',
       totalMs: count(entry.totalMs),
@@ -94,13 +101,30 @@ export function appendSyncHistory(history, entry) {
   return normalizeSyncHistory([entry, ...normalizeSyncHistory(history)]);
 }
 
-export function formatSyncHistoryEntry(entry) {
-  const time = new Date(entry.at).toLocaleTimeString([], {
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-  });
+function pad(value) { return String(value).padStart(2, '0'); }
+
+function relativeAge(at, now) {
+  const seconds = Math.round((now - at) / 1000);
+  if (seconds < -5) return 'clock ahead';
+  if (seconds < 5) return 'just now';
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+export function formatSyncHistoryEntry(entry, now = Date.now()) {
+  const date = new Date(entry.at);
+  const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  const build = entry.appVersion
+    ? `v${entry.appVersion}` : 'earlier build (version not recorded)';
   const failure = entry.failure
     ? ` · failed at ${entry.failure.phase} (${entry.failure.code})` : '';
-  return `${time} · ${entry.trigger} · ${entry.outcome} · ${entry.totalMs} ms · ` +
+  return `${stamp} · ${relativeAge(date.getTime(), now)} · ${build} · ` +
+    `${entry.trigger} · ${entry.outcome} · ${entry.totalMs} ms · ` +
     `pushed ${entry.pushed}, fetched ${entry.fetched}, held ${entry.held}, ` +
     `conflicts ${entry.conflicts}${failure} · ${entry.ledger}`;
 }
