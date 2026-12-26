@@ -1,0 +1,340 @@
+// PIXIE core: device presence, numbered delete/restore operations,
+// synthetic snapshots, and guarded cleanup over the provider contract.
+// OneDrive remains the single reference. Presence cards live in
+// devices/, immutable operations in trash/, snapshots in backups/.
+// Cleanup never runs ahead of every active device or its snapshot.
+import { cleanupEligible } from './deletion-log.mjs';
+import { pagePath, parsePage } from './page.mjs';
+
+export const PRESENCE_SCHEMA = 1;
+export const OPERATION_SCHEMA = 1;
+export const SNAPSHOT_SCHEMA = 1;
+export const SEQUENCE_PATH = 'trash/sequence.json';
+
+const DEVICE_ID = /^device-[A-Za-z0-9-]+$/;
+const OPERATION_PATH = /^trash\/op-(\d+)\.json$/;
+const SNAPSHOT_PATH = /^backups\/proof-snapshot-.*\.json$/;
+
+export function presencePath(deviceId) {
+  if (!DEVICE_ID.test(deviceId ?? '')) throw new Error(`invalid device id: ${deviceId}`);
+  return `devices/${deviceId}.json`;
+}
+
+export function operationPath(seq) {
+  if (!Number.isInteger(seq) || seq < 1) throw new Error(`invalid operation sequence: ${seq}`);
+  return `trash/op-${String(seq).padStart(6, '0')}.json`;
+}
+
+function jsonText(value) {
+  return JSON.stringify(value, null, 2) + '\n';
+}
+
+export function serializePresence(card) {
+  return jsonText({
+    schema: PRESENCE_SCHEMA,
+    deviceId: card.deviceId,
+    name: card.name,
+    active: card.active !== false,
+    appliedOp: card.appliedOp ?? 0,
+    lastSyncAt: card.lastSyncAt ?? null,
+    updatedAt: card.updatedAt ?? null,
+    deactivatedAt: card.deactivatedAt ?? null,
+  });
+}
+
+export function parsePresence(text) {
+  const raw = JSON.parse(text);
+  if (raw.schema !== PRESENCE_SCHEMA || !DEVICE_ID.test(raw.deviceId ?? '')) {
+    throw new Error('malformed presence card');
+  }
+  return {
+    schema: raw.schema,
+    deviceId: raw.deviceId,
+    name: typeof raw.name === 'string' && raw.name ? raw.name : raw.deviceId,
+    active: raw.active !== false,
+    appliedOp: Number.isInteger(raw.appliedOp) && raw.appliedOp > 0 ? raw.appliedOp : 0,
+    lastSyncAt: raw.lastSyncAt ?? null,
+    updatedAt: raw.updatedAt ?? null,
+    deactivatedAt: raw.deactivatedAt ?? null,
+  };
+}
+
+export function serializeOperation(op) {
+  return jsonText({
+    schema: OPERATION_SCHEMA,
+    seq: op.seq,
+    type: op.type,
+    pageId: op.pageId,
+    deviceId: op.deviceId,
+    createdAt: op.createdAt,
+  });
+}
+
+export function parseOperation(text) {
+  const raw = JSON.parse(text);
+  if (raw.schema !== OPERATION_SCHEMA || !Number.isInteger(raw.seq) || raw.seq < 1
+      || (raw.type !== 'delete' && raw.type !== 'restore') || !raw.pageId || !raw.deviceId) {
+    throw new Error('malformed delete/restore operation');
+  }
+  return {
+    schema: raw.schema, seq: raw.seq, type: raw.type,
+    pageId: raw.pageId, deviceId: raw.deviceId, createdAt: raw.createdAt ?? null,
+  };
+}
+
+export function parseSnapshot(text) {
+  const raw = JSON.parse(text);
+  if (raw.schema !== SNAPSHOT_SCHEMA || raw.kind !== 'proof-snapshot'
+      || !Number.isInteger(raw.throughSeq) || raw.throughSeq < 0) {
+    throw new Error('malformed proof snapshot');
+  }
+  return raw;
+}
+
+function isRevMismatch(error) {
+  return error?.code === 'rev-mismatch';
+}
+
+export function createLifecycle({
+  store,
+  now = () => new Date().toISOString(),
+} = {}) {
+  if (!store?.read || !store?.write || !store?.list || !store?.remove) {
+    throw new Error('lifecycle requires a store with read/write/list/remove');
+  }
+
+  async function readPresenceCards() {
+    const paths = await store.list('devices/');
+    const cards = [];
+    for (const path of paths) {
+      if (!/^devices\/device-[A-Za-z0-9-]+\.json$/.test(path)) continue;
+      const entry = await store.read(path);
+      if (entry) cards.push({ ...parsePresence(entry.text), path, rev: entry.rev });
+    }
+    return cards.sort((a, b) => a.name.localeCompare(b.name) || a.deviceId.localeCompare(b.deviceId));
+  }
+
+  async function readPresence(deviceId) {
+    const path = presencePath(deviceId);
+    const entry = await store.read(path);
+    return entry ? { ...parsePresence(entry.text), path, rev: entry.rev } : null;
+  }
+
+  // Presence updates are monotonic in appliedOp. A normal sync never
+  // reactivates a deactivated card; rejoining is an explicit action.
+  async function upsertPresence({ deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false }) {
+    const path = presencePath(deviceId);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const existing = await readPresence(deviceId);
+      const at = now();
+      const card = {
+        deviceId,
+        name: name || existing?.name || deviceId,
+        active: reactivate ? true : existing?.active !== false,
+        appliedOp: Math.max(existing?.appliedOp ?? 0, appliedOp ?? 0),
+        lastSyncAt: lastSyncAt ?? existing?.lastSyncAt ?? null,
+        updatedAt: at,
+        deactivatedAt: reactivate ? null : existing?.deactivatedAt ?? null,
+      };
+      try {
+        const { rev } = await store.write(path, serializePresence(card), existing?.rev ?? null);
+        return { ...card, path, rev };
+      } catch (error) {
+        if (!isRevMismatch(error) || attempt === 4) throw error;
+      }
+    }
+    throw new Error('presence update kept conflicting');
+  }
+
+  async function setDeviceActive(deviceId, active) {
+    const path = presencePath(deviceId);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const existing = await readPresence(deviceId);
+      if (!existing) throw new Error(`unknown device: ${deviceId}`);
+      const at = now();
+      const card = {
+        ...existing,
+        active: active === true,
+        updatedAt: at,
+        deactivatedAt: active ? null : at,
+      };
+      try {
+        const { rev } = await store.write(path, serializePresence(card), existing.rev);
+        return { ...card, path, rev };
+      } catch (error) {
+        if (!isRevMismatch(error) || attempt === 4) throw error;
+      }
+    }
+    throw new Error('device activation update kept conflicting');
+  }
+
+  async function readOperations() {
+    const paths = await store.list('trash/');
+    const operations = [];
+    for (const path of paths) {
+      const match = OPERATION_PATH.exec(path);
+      if (!match) continue;
+      const entry = await store.read(path);
+      if (!entry) continue;
+      const op = parseOperation(entry.text);
+      if (op.seq !== Number(match[1])) throw new Error(`operation sequence mismatch: ${path}`);
+      operations.push({ ...op, path, rev: entry.rev });
+    }
+    return operations.sort((a, b) => a.seq - b.seq);
+  }
+
+  // The sequence file is the allocation point. Conditional writes
+  // serialize concurrent appends; a crash may leave a harmless gap,
+  // but a sequence is never reused after cleanup.
+  async function appendOperation({ type, pageId, deviceId }) {
+    if (type !== 'delete' && type !== 'restore') throw new Error(`unknown operation: ${type}`);
+    presencePath(deviceId);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const [sequenceEntry, operations] = await Promise.all([
+        store.read(SEQUENCE_PATH),
+        readOperations(),
+      ]);
+      let storedNext = 1;
+      if (sequenceEntry) {
+        const raw = JSON.parse(sequenceEntry.text);
+        if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+        storedNext = raw.nextSeq;
+      }
+      const seq = Math.max(storedNext, (operations.at(-1)?.seq ?? 0) + 1);
+      try {
+        await store.write(
+          SEQUENCE_PATH,
+          jsonText({ schema: 1, nextSeq: seq + 1 }),
+          sequenceEntry?.rev ?? null,
+        );
+      } catch (error) {
+        if (isRevMismatch(error)) continue;
+        throw error;
+      }
+      const op = { seq, type, pageId, deviceId, createdAt: now() };
+      const path = operationPath(seq);
+      try {
+        const { rev } = await store.write(path, serializeOperation(op), null);
+        return { ...op, path, rev };
+      } catch (error) {
+        if (isRevMismatch(error)) continue;
+        throw error;
+      }
+    }
+    throw new Error('delete/restore log append kept conflicting');
+  }
+
+  async function readSnapshots() {
+    const paths = await store.list('backups/');
+    const snapshots = [];
+    for (const path of paths) {
+      if (!SNAPSHOT_PATH.test(path)) continue;
+      const entry = await store.read(path);
+      if (entry) snapshots.push({ path, rev: entry.rev, snapshot: parseSnapshot(entry.text) });
+    }
+    return snapshots.sort((a, b) => a.snapshot.throughSeq - b.snapshot.throughSeq);
+  }
+
+  async function createSnapshot({ deviceId, page = null, operations = null, presenceCards = null }) {
+    presencePath(deviceId);
+    const ops = operations ?? await readOperations();
+    const cards = presenceCards ?? await readPresenceCards();
+    const throughSeq = ops.at(-1)?.seq ?? 0;
+    const createdAt = now();
+    const stamp = createdAt.replace(/[^0-9]/g, '').slice(0, 14) || 'snapshot';
+    const snapshot = {
+      schema: SNAPSHOT_SCHEMA,
+      kind: 'proof-snapshot',
+      createdAt,
+      createdBy: deviceId,
+      throughSeq,
+      page,
+      operations: ops.map(({ path, rev, ...op }) => op),
+      presenceCards: cards.map(({ path, rev, ...card }) => card),
+    };
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const suffix = attempt ? `-${attempt + 1}` : '';
+      const path = `backups/proof-snapshot-through-${throughSeq}-${stamp}-${deviceId.slice(-8)}${suffix}.json`;
+      try {
+        const { rev } = await store.write(path, jsonText(snapshot), null);
+        return { path, rev, snapshot };
+      } catch (error) {
+        if (!isRevMismatch(error) || attempt === 4) throw error;
+      }
+    }
+    throw new Error('snapshot creation kept conflicting');
+  }
+
+  async function cleanup() {
+    const [operations, presenceCards, snapshots] = await Promise.all([
+      readOperations(),
+      readPresenceCards(),
+      readSnapshots(),
+    ]);
+    const snapshotSeq = snapshots.at(-1)?.snapshot.throughSeq ?? 0;
+    const latestSeq = operations.at(-1)?.seq ?? 0;
+    const active = presenceCards.filter((card) => card.active !== false);
+    const lagging = active
+      .filter((card) => card.appliedOp < latestSeq)
+      .map((card) => ({
+        deviceId: card.deviceId, name: card.name,
+        appliedOp: card.appliedOp, latestSeq,
+      }));
+    const blockers = {
+      noActiveDevices: active.length === 0,
+      lagging,
+      snapshotSeq,
+      latestSeq,
+      snapshotMissing: latestSeq > 0 && snapshotSeq < latestSeq,
+    };
+    if (!operations.length) {
+      return { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers };
+    }
+    const eligible = cleanupEligible(operations, presenceCards, snapshotSeq);
+    if (!eligible.length) {
+      return {
+        status: 'blocked', cleanedSeqs: [],
+        remainingSeqs: operations.map((op) => op.seq),
+        removedPageIds: [], blockers,
+      };
+    }
+
+    const eligibleSeqs = new Set(eligible.map((op) => op.seq));
+    const removedPageIds = [];
+    // Remove a deleted page marker only when its latest operation is
+    // an eligible delete. A later restore, eligible or not, keeps it.
+    const latestByPage = new Map();
+    for (const op of operations) latestByPage.set(op.pageId, op);
+    for (const op of latestByPage.values()) {
+      if (op.type !== 'delete' || !eligibleSeqs.has(op.seq)) continue;
+      const path = pagePath(op.pageId);
+      const entry = await store.read(path);
+      if (!entry) continue;
+      const page = parsePage(entry.text);
+      if (!page.deleted) continue;
+      await store.remove(path, entry.rev);
+      removedPageIds.push(op.pageId);
+    }
+    for (const op of eligible) await store.remove(op.path, op.rev);
+    const remainingSeqs = operations.filter((op) => !eligibleSeqs.has(op.seq)).map((op) => op.seq);
+    return {
+      status: remainingSeqs.length ? 'partial' : 'cleaned',
+      cleanedSeqs: eligible.map((op) => op.seq),
+      remainingSeqs,
+      removedPageIds,
+      blockers,
+    };
+  }
+
+  return {
+    readPresenceCards,
+    readPresence,
+    upsertPresence,
+    setDeviceActive,
+    readOperations,
+    appendOperation,
+    readSnapshots,
+    createSnapshot,
+    cleanup,
+  };
+}

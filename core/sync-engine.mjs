@@ -1,61 +1,154 @@
 // PIXIE core: sync engine over the provider contract.
-// OneDrive is the single reference store. Writes are conditional
-// on the revision last read: a device that edited offline merges
-// three-way against the version it started from, or surfaces a
-// conflict. Independent edits merge; same-line edits and
-// delete-vs-edit are shown to the user, both versions preserved.
+// OneDrive is the single reference store. A returning device reads
+// and reviews the current cloud state before any upload: its stale
+// offline edit is preserved, then merged three-way or shown as a
+// conflict. Writes are conditional on the revision last read, and
+// a page removed after deletion cleanup is never resurrected by a
+// stale device without an explicit final choice.
 import { pagePath, parsePage, serializePage } from './page.mjs';
 import { mergePages } from './merge.mjs';
 
 export function createSyncEngine({ store, deviceId }) {
   // base: pageId -> { page, rev } as last synced with the store.
+  // absent: pageIds known to be permanently removed from the store.
   const base = new Map();
   const local = new Map();
+  const absent = new Set();
+
+  function isDirty(id, page = local.get(id)) {
+    if (!page) return false;
+    const known = base.get(id);
+    if (known) return serializePage(page) !== serializePage(known.page);
+    if (absent.has(id)) return !page.deleted;
+    return true;
+  }
 
   async function pull() {
     const paths = await store.list('pages/');
     const pulled = [];
     const held = []; // remote changed while a local edit is unsynced
+    const absentNow = [];
+    const remoteIds = new Set();
+
     for (const path of paths) {
       const entry = await store.read(path);
+      if (!entry) continue;
       const remote = parsePage(entry.text);
+      remoteIds.add(remote.id);
       const known = base.get(remote.id);
-      if (known?.rev === entry.rev) continue;
-      const mine = local.get(remote.id);
-      const dirty = mine && known && serializePage(mine) !== serializePage(known.page);
-      if (!dirty) {
+      if (known?.rev === entry.rev) {
+        absent.delete(remote.id);
+        continue;
+      }
+      if (!isDirty(remote.id)) {
         local.set(remote.id, remote);
         base.set(remote.id, { page: remote, rev: entry.rev });
+        absent.delete(remote.id);
         pulled.push(remote.id);
       } else {
         // Never overwrite an unsynced local edit on pull. The push
-        // path merges three-way or surfaces the conflict instead.
+        // path reviews, merges, or surfaces the conflict instead.
         held.push(remote.id);
       }
     }
-    return { pulled, held };
+
+    // A known page missing from the store was permanently removed
+    // after deletion cleanup. A clean device accepts that state; a
+    // dirty returning device keeps its edit for explicit review.
+    for (const id of new Set([...base.keys(), ...local.keys(), ...absent])) {
+      if (remoteIds.has(id)) continue;
+      if (isDirty(id)) {
+        if (!held.includes(id)) held.push(id);
+        absentNow.push(id);
+        continue;
+      }
+      const mine = local.get(id) ?? base.get(id)?.page;
+      if (mine) local.set(id, { ...mine, deleted: true });
+      base.delete(id);
+      if (!absent.has(id)) pulled.push(id);
+      absent.add(id);
+      absentNow.push(id);
+    }
+
+    return { pulled, held, absent: absentNow };
+  }
+
+  function conflict(page, remote, remoteRev, reason) {
+    return {
+      status: 'conflict',
+      reviewed: true,
+      reason,
+      conflicts: [{ line: -1, reason }],
+      local: page,
+      remote,
+      remoteRev,
+    };
   }
 
   async function push(page) {
     local.set(page.id, page);
     const path = pagePath(page.id);
-    const known = base.get(page.id);
-    try {
-      const { rev } = await store.write(path, serializePage(page), known?.rev ?? null);
-      base.set(page.id, { page, rev });
-      return { status: 'synced', rev };
-    } catch (error) {
-      if (error.code !== 'rev-mismatch') throw error;
+
+    // Review first, upload second. If another writer lands between
+    // review and conditional write, review again; stale bytes are
+    // never sent as an unconditional overwrite.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const known = base.get(page.id);
       const entry = await store.read(path);
+
+      if (!entry) {
+        if (known || absent.has(page.id)) {
+          if (page.deleted && !isDirty(page.id, page)) {
+            base.delete(page.id);
+            absent.add(page.id);
+            return { status: 'already-deleted', reviewed: true, rev: null };
+          }
+          return conflict(page, null, null, 'remote-deleted');
+        }
+        try {
+          const { rev } = await store.write(path, serializePage(page), null);
+          base.set(page.id, { page, rev });
+          absent.delete(page.id);
+          return { status: 'synced', reviewed: true, rev };
+        } catch (error) {
+          if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
+          continue;
+        }
+      }
+
       const remote = parsePage(entry.text);
+      absent.delete(page.id);
+      if (known?.rev === entry.rev) {
+        try {
+          const { rev } = await store.write(path, serializePage(page), entry.rev);
+          base.set(page.id, { page, rev });
+          return { status: 'synced', reviewed: true, rev };
+        } catch (error) {
+          if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
+          continue;
+        }
+      }
+
+      // Returning/stale device: cloud moved since the exact base.
+      // Merge against that base or stop with both versions kept.
       const ancestor = known?.page ?? { ...page, title: '', lines: [], deleted: false };
       const merged = mergePages(ancestor, page, remote);
-      if (!merged.ok) return { status: 'conflict', conflicts: merged.conflicts, local: page, remote, remoteRev: entry.rev };
-      const { rev } = await store.write(path, serializePage(merged.page), entry.rev);
-      local.set(page.id, merged.page);
-      base.set(page.id, { page: merged.page, rev });
-      return { status: 'merged', rev, page: merged.page };
+      if (!merged.ok) {
+        return {
+          status: 'conflict', reviewed: true, conflicts: merged.conflicts,
+          local: page, remote, remoteRev: entry.rev,
+        };
+      }
+      try {
+        const { rev } = await store.write(path, serializePage(merged.page), entry.rev);
+        local.set(page.id, merged.page);
+        base.set(page.id, { page: merged.page, rev });
+        return { status: 'merged', reviewed: true, rev, page: merged.page };
+      } catch (error) {
+        if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
+      }
     }
+    throw new Error('push kept conflicting with newer cloud revisions');
   }
 
   // Persistable snapshot so an offline edit (and the exact base it
@@ -64,25 +157,47 @@ export function createSyncEngine({ store, deviceId }) {
     return {
       base: [...base.entries()].map(([id, entry]) => [id, { page: entry.page, rev: entry.rev }]),
       local: [...local.entries()],
+      absent: [...absent],
     };
   }
   function importState(state) {
-    base.clear(); local.clear();
+    base.clear(); local.clear(); absent.clear();
     for (const [id, entry] of state?.base ?? []) base.set(id, { page: entry.page, rev: entry.rev });
     for (const [id, page] of state?.local ?? []) local.set(id, page);
+    for (const id of state?.absent ?? []) absent.add(id);
   }
 
   async function resolveWith(page, remoteRev) {
     local.set(page.id, page);
-    const { rev } = await store.write(pagePath(page.id), serializePage(page), remoteRev);
-    base.set(page.id, { page, rev });
-    return { status: 'synced', rev };
+    if (remoteRev === null && page.deleted) {
+      base.delete(page.id);
+      absent.add(page.id);
+      return { status: 'already-deleted', reviewed: true, rev: null };
+    }
+    try {
+      const { rev } = await store.write(pagePath(page.id), serializePage(page), remoteRev);
+      base.set(page.id, { page, rev });
+      absent.delete(page.id);
+      return { status: 'synced', reviewed: true, rev };
+    } catch (error) {
+      if (error.code !== 'rev-mismatch') throw error;
+      const entry = await store.read(pagePath(page.id));
+      if (!entry) return conflict(page, null, null, 'remote-deleted');
+      return conflict(page, parsePage(entry.text), entry.rev, 'changed-during-resolution');
+    }
   }
 
   return {
-    deviceId, pull, push, resolveWith, exportState, importState,
+    deviceId, pull, push, resolveWith, exportState, importState, isDirty,
     getLocal: (id) => local.get(id) ?? null,
     setLocal: (page) => local.set(page.id, page),
     baseRev: (id) => base.get(id)?.rev ?? null,
+    basePage: (id) => base.get(id)?.page ?? null,
+    isAbsent: (id) => absent.has(id),
+    markAbsent: (page) => {
+      local.set(page.id, { ...page, deleted: true });
+      base.delete(page.id);
+      absent.add(page.id);
+    },
   };
 }

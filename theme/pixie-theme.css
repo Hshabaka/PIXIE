@@ -33,10 +33,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 #status { white-space: pre-wrap; word-break: break-word; min-height: 3em; }
 h2 { margin: 28px 0 8px; font-size: 20px; }
 label { display: block; color: var(--pixie-muted); margin: 14px 0; }
-input, textarea {
+input, textarea, select {
   display: block; width: 100%; margin-top: 6px; font: inherit;
   color: var(--pixie-text); background: var(--pixie-bg);
   border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
   padding: 10px 12px;
 }
-#proof-status { white-space: pre-wrap; word-break: break-word; min-height: 3em; }
+#proof-status, #proof-devices { white-space: pre-wrap; word-break: break-word; min-height: 3em; }
+h3 { margin: 24px 0 8px; font-size: 17px; }
+button, select { min-height: 44px; }

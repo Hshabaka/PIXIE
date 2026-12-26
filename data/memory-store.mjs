@@ -26,6 +26,12 @@ export function createMemoryStore() {
     async list(prefix) {
       return [...files.keys()].filter((p) => p.startsWith(prefix)).sort();
     },
+    async remove(path, expectedRev) {
+      const entry = files.get(path);
+      if (!entry || entry.rev !== expectedRev) throw new RevMismatch(path);
+      files.delete(path);
+      return { removed: true };
+    },
     paths() { return [...files.keys()].sort(); },
   };
 }
