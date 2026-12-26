@@ -1,5 +1,100 @@
 # Changelog
 
+## 0.6.16 — 2026-12-26
+
+- What: deferred-acknowledgement live audit (manual sync after
+  reload 3895ms/5 Graph, watermark phase 2752ms serial:
+  pages-index 1142, trash-index 498, operation-sequence-content
+  1037, presence-resolve-index 489, presence-write-put 728).
+  Auto sync off was live-proven in the same round: reload made
+  no sync, manual sync then ran once. A pre-existing deferred
+  debt now starts its read-only trash/sequence check in parallel
+  with the Pull pages index (and the post-push check overlaps
+  pushes); the presence ack write still waits for clean state,
+  so dirty/held/conflict/pending work never acknowledges and
+  cleanup stays guarded. Ordinary clean syncs without debt or a
+  lifecycle signal still pay no ack work at all (warm no-change
+  stays 1 request). The persisted sequence revision is trusted
+  on exact listed-revision match after reload, skipping sequence
+  content; presence item id persists with its revision (from
+  listing/stat/read/write) and addresses the conditional ack PUT
+  directly, skipping presence-resolve-index after the first
+  upgraded write seeds it.
+- Budgets: live ack shape 5 -> 3 Graph (pages-index overlapped
+  with trash-index, then presence-write-put; +1 sequence content
+  only when its revision actually changed).
+- Tests: reloaded deferred-ack ledger audit (persisted sequence
+  revision + presence id, no sequence content, no ack write when
+  already applied).
+- Risks: a stale presence id 404s into the existing scoped
+  resolve fallback with exact-revision guard; ack remains
+  accounting only and never runs ahead of clean state.
+
+## 0.6.15 — 2026-12-26
+
+- What: delete-vs-edit live audit (v0.6.13 detection 3590ms/5
+  Graph, resolution 4880ms/5; sequence PUT alone 2882ms and an
+  extra page-resolve-index because the reviewed item-id cache had
+  expired during the minutes before the explicit choice). The
+  reviewed item id now travels with held entries, conflicts, and
+  persisted state; the conditional PUT on the exact reviewed
+  revision remains the guard, with one scoped resolve fallback
+  only if that id 404s and the listing still proves the same
+  revision. Pull starts the read-only sequence-cache refresh the
+  moment a delete/restore/absent signal is proven, overlapping
+  trash/sequence reads with remaining page fetches; acknowledgement
+  still waits for the clean/held decision. Page and sequence PUTs
+  already overlapped; the operation record still waits for both,
+  so a failed page write can never leave a false restore record.
+- Budgets: detection stays 5 Graph with fewer serial rounds;
+  cold-cache restore resolution 5 -> 4 Graph (device-active stat,
+  page PUT overlapped with sequence PUT, operation PUT), no
+  page-resolve-index. Inside the active window it stays 3.
+- Tests: cold-cache persisted-conflict resolution ledger audit.
+  Full counts in the plan log.
+- Risks: a replaced file makes the reviewed id 404; the fallback
+  resolves once and retries only on the exact reviewed revision,
+  otherwise re-review/conflict. No protection weakened.
+
+## 0.6.14 — 2026-12-26
+
+- What: cold snapshot and cleanup request audit after live
+  v0.6.13 snapshot 5760ms/21 Graph (layout 2, devices/backups/
+  trash indexes, presence 1, prior snapshot contents 5,
+  operation contents 8, write+readback 2) and cleanup
+  3001ms/12 (3 indexes, 8 deletes in two rounds of 4, trash
+  verify). Snapshot creation no longer does a full devices
+  refresh: trash/backups/devices indexes in parallel, operation
+  seq/path/rev and prior-snapshot coverage from filenames,
+  sequence content only when its listed revision changed,
+  presence contents only for uncached/changed cards, embedded
+  operation index plus own cloud readback as coverage proof.
+  Supplied reviewed state still embeds operations/cards in full.
+  readSnapshots verifies only the highest filename claim's
+  content (lying/malformed claims fall through to the next
+  candidate, never inflate coverage). Cleanup eligibility and
+  blockers come from the operation filename index + fresh cards
+  + verified coverage in parallel; a session that already
+  proved coverage by readback reuses it and skips the backups
+  index; marker proof uses the pages index when cheaper than
+  operation bodies; deletes and cold operation reads run
+  bounded-parallel at 8.
+- Budgets: live shape cold snapshot 21 -> 8 Graph (layout 2 +
+  3 indexes + 1 uncached card + write/readback; +1 sequence
+  content on revision change, +1 ack write only when the own
+  card advances); following cleanup 12 -> 11 (trash/devices
+  indexes + pages index + 1 page content + 8 parallel deletes
+  + trash verify; no backups index). Blocked cleanup pays
+  indexes only. Normal sync unchanged.
+- Tests: cold-snapshot index test (zero operation/prior-snapshot
+  body reads), lying-filename coverage test, session ledger
+  audit mirroring the live shape. Full counts in the plan log.
+- Risks: fast-path snapshots embed the operation index
+  (seq/path/rev) instead of full operation records; coverage
+  proof is preserved, reconstructing op type/page from the
+  snapshot alone is not. Known-coverage reuse understates a
+  newer snapshot from another device until the next refresh.
+
 ## 0.6.13 — 2026-12-26
 
 - What: fuzz/property, stress, security/privacy, and

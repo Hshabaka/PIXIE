@@ -242,3 +242,84 @@ test('returning stale device cannot silently resurrect a cleaned-up deleted page
   assert.equal(restored.status, 'synced');
   assert.equal((await store.read(pagePath(base.id))).text.includes('offline edit'), true);
 });
+
+test('cold snapshot indexes filenames/revisions without reading operation or prior snapshot bodies', async () => {
+  const base = createMemoryStore();
+  // Live v0.6.13 shape: ops #3..#10, five prior snapshots, two cards.
+  for (let seq = 3; seq <= 10; seq += 1) {
+    await base.write(`trash/op-${String(seq).padStart(6, '0')}.json`, JSON.stringify({
+      schema: 1, seq, type: seq % 2 ? 'delete' : 'restore',
+      pageId: 'proof-page', deviceId: PHONE, createdAt: '2026-12-26T00:00:00.000Z',
+    }) + '\n', null);
+  }
+  await base.write('trash/sequence.json', JSON.stringify({ schema: 1, nextSeq: 11 }) + '\n', null);
+  for (const through of [2, 4, 6, 8, 10]) {
+    await base.write(
+      `backups/proof-snapshot-through-${through}-20261226120000-device01.json`,
+      JSON.stringify({ schema: 1, kind: 'proof-snapshot', throughSeq: through }) + '\n', null,
+    );
+  }
+  const seedLife = lifecycle(base);
+  await seedLife.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: 10 });
+  await seedLife.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: 10 });
+
+  const reads = [];
+  const lists = [];
+  const store = {
+    ...base,
+    read: async (path, options) => { reads.push(path); return base.read(path, options); },
+    readContent: async (path, options) => { reads.push(path); return base.readContent(path, options); },
+    listEntries: async (prefix) => { lists.push(prefix); return base.listEntries(prefix); },
+  };
+  const cold = lifecycle(store);
+  const snapshot = await cold.createSnapshot({ deviceId: PHONE });
+  assert.equal(snapshot.snapshot.throughSeq, 10);
+  assert.equal(snapshot.verified, true);
+  assert.equal(snapshot.snapshot.operationIndex, true);
+  assert.deepEqual(snapshot.snapshot.operations.map((op) => op.seq),
+    [3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.ok(snapshot.snapshot.operations.every((op) => op.path && op.rev));
+  assert.deepEqual(lists.sort(), ['backups/', 'devices/', 'trash/']);
+  // Only sequence (revision changed vs empty cache), both cards,
+  // and the new snapshot readback are read. Zero operation bodies,
+  // zero prior snapshot bodies.
+  assert.deepEqual(reads.filter((path) => path.startsWith('trash/op-')), []);
+  assert.deepEqual(
+    reads.filter((path) => path.startsWith('backups/') && path !== snapshot.path), [],
+  );
+  assert.deepEqual(reads.sort(), [
+    snapshot.path, `devices/${LAPTOP}.json`, `devices/${PHONE}.json`,
+    'trash/sequence.json',
+  ].sort());
+
+  // Cleanup reusing verified coverage pays no backups index and
+  // no snapshot content; fresh cards/operations still guard it.
+  lists.length = 0;
+  reads.length = 0;
+  const cleaned = await cold.cleanup({ knownSnapshotSeq: snapshot.snapshot.throughSeq });
+  assert.equal(cleaned.status, 'cleaned');
+  assert.deepEqual(cleaned.cleanedSeqs, [3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.ok(!lists.includes('backups/'), 'known coverage skips backups index');
+  assert.deepEqual(reads.filter((path) => path.startsWith('backups/')), []);
+});
+
+test('snapshot filename claim never inflates verified coverage', async () => {
+  const base = createMemoryStore();
+  await base.write('backups/proof-snapshot-through-99-20261226120000-device01.json',
+    JSON.stringify({ schema: 1, kind: 'proof-snapshot', throughSeq: 2 }) + '\n', null);
+  await base.write('backups/proof-snapshot-through-5-20261226110000-device01.json',
+    JSON.stringify({ schema: 1, kind: 'proof-snapshot', throughSeq: 5 }) + '\n', null);
+  await base.write('backups/proof-snapshot-through-7-20261226100000-device01.json',
+    'not json\n', null);
+  const reads = [];
+  const store = {
+    ...base,
+    readContent: async (path, options) => { reads.push(path); return base.readContent(path, options); },
+  };
+  const snapshots = await lifecycle(store).readSnapshots();
+  // Highest claim verified first (content says 2), malformed 7
+  // skipped, then 5 verifies and stops: three reads, coverage 5.
+  assert.equal(snapshots.at(-1).snapshot.throughSeq, 5);
+  assert.equal(snapshots.at(-1).verified, true);
+  assert.equal(reads.length, 3);
+});

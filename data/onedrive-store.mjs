@@ -690,7 +690,11 @@ export function createOneDriveStore({
     // A known item id+revision from a recent scoped listing needs
     // no resolve listing before a conditional write; If-Match on
     // that exact revision is the guard, and a mismatch re-reviews.
-    const knownItem = expectedRev ? cachedItem(path) : null;
+    const knownItem = expectedRev
+      ? (options.knownItemId
+        ? { id: options.knownItemId, rev: expectedRev, parentId: null }
+        : cachedItem(path))
+      : null;
     // Other create-only writes need no resolve listing: the upload
     // session's conflictBehavior=fail is the existence guard, and
     // a 409 becomes RevMismatch.
@@ -705,7 +709,7 @@ export function createOneDriveStore({
       : knownItem?.rev === expectedRev
         ? {
           item: { id: knownItem.id, eTag: knownItem.rev },
-          parentId: knownItem.parentId,
+          parentId: knownItem.parentId ?? folderIds.get(segments.slice(0, -1).join('/')) ?? null,
           name: segments.at(-1),
         }
         : await resolveItem(path);
@@ -722,11 +726,26 @@ export function createOneDriveStore({
       try {
         uploaded = await conditionalPut(item.id, expectedRev, bytes, reason);
       } catch (error) {
-        // 412/409: revision moved. 404: item removed after review.
-        // Both mean the reviewed revision is gone; Push re-reviews
-        // and merges or conflicts instead of overwriting blindly.
-        if ([404, 409, 412].includes(error.status)) throw new RevMismatch(path);
-        throw error;
+        // A reviewed item id can go stale if the file was replaced.
+        // Resolve once only on 404 and retry only if the scoped
+        // listing still proves the exact reviewed revision; the
+        // conditional PUT remains the guard. 412/409 mean the
+        // revision moved and Push must re-review, never overwrite.
+        if (error.status === 404 && options.knownItemId) {
+          itemCache.delete(path);
+          const resolved = await resolveItem(path);
+          if (!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev) {
+            throw new RevMismatch(path);
+          }
+          try {
+            uploaded = await conditionalPut(resolved.item.id, expectedRev, bytes, reason);
+          } catch (retryError) {
+            if ([404, 409, 412].includes(retryError.status)) throw new RevMismatch(path);
+            throw retryError;
+          }
+        } else if ([404, 409, 412].includes(error.status)) {
+          throw new RevMismatch(path);
+        } else throw error;
       }
       stats.writes += 1;
       invalidateChildren(parentId);
@@ -834,8 +853,12 @@ export function createOneDriveStore({
     return withLayoutRecovery(() => writeOnce(path, text, expectedRev, options));
   }
 
-  async function removeOnce(path, expectedRev, { verify = true } = {}) {
-    const knownItem = expectedRev ? cachedItem(path) : null;
+  async function removeOnce(path, expectedRev, { verify = true, knownItemId = null } = {}) {
+    const knownItem = expectedRev
+      ? (knownItemId
+        ? { id: knownItemId, rev: expectedRev, parentId: null }
+        : cachedItem(path))
+      : null;
     const { item, parentId } = knownItem?.rev === expectedRev
       ? { item: { id: knownItem.id, eTag: knownItem.rev }, parentId: knownItem.parentId }
       : await resolveItem(path);
