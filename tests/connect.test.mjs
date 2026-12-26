@@ -816,9 +816,9 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
     phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
     [
       'backups-index', 'devices-index', 'operation-content', 'operation-sequence-content',
-      'presence-card-content', 'presence-card-content', 'trash-index',
+      'presence-card-content', 'presence-card-content', 'presence-write-put', 'trash-index',
     ],
-    'device refresh: 3 scoped indexes + contents in parallel, no own-card duplicate',
+    'device refresh: 3 scoped indexes + contents in parallel, deferred presence ack lands here',
   );
 
   ledgerBefore = phoneStore.stats().graph.ledger.length;
