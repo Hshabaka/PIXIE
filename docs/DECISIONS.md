@@ -77,3 +77,42 @@ confirms that state, does its presence card advance to that
 watermark. A held edit or unresolved conflict does not acknowledge
 it, and acknowledgement never resurrects the page or rewrites the
 log.
+
+## 2026-12-26 — Sync content and settings before shape
+
+Shape and full UI are deferred. The current surface is sync and
+its content/data model: Home has at most two test input lines, and
+User/Login/Settings is one structured list backed by one persisted
+settings model. Account/session, device identity/status, OneDrive,
+Dropbox, sync behaviour, and diagnostics are sections of that
+foundation, not scattered command buttons. Secrets never enter the
+settings model. PWA, Android, and local single HTML are surfaces
+from one shared Core/Features/UI source with adapters only; the PWA
+is currently a minimal installable/offline shell. Android and local
+HTML remain planned, and Microsoft `file://` redirect/session limits
+must be solved and tested explicitly before local HTML is claimed.
+
+## 2026-12-26 — Scoped fast sync hard rule
+
+Normal sync never searches or scans all OneDrive and never scans
+the whole PIXIE app folder on every update. It stays inside the
+app folder and known folders/IDs/paths, uses the cached page index
+and revisions plus provider delta/change tracking within that scope
+where supported, and fetches only changed pages/records. A full
+index build is first-time or recovery only, separated from normal
+updates. Speed work is measured first and may use bounded parallel
+independent reads, revision/children caching, local-first background
+sync, and off-critical-path mirror/device work. Conditional writes,
+three-way merge, visible conflicts, deletion guards, and returning
+-device review do not weaken for speed. Seconds-level performance
+is claimed only after measurement on real devices.
+
+## 2026-12-26 — Dropbox one-way mirror preparation
+
+OneDrive remains the single sync reference. Dropbox is a one-way
+live backup mirror only: it never resolves conflicts, never feeds
+sync decisions, and never resurrects deleted data. Mirror scope is
+the known PIXIE folders only. Browser PKCE needs no app secret; the
+public app key stays unconfigured until the owner registers a
+scoped App-folder Dropbox app and redirect URI. No credential is
+invented, and Dropbox is not done without live evidence.

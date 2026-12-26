@@ -1,5 +1,5 @@
-// PIXIE ui: sign-in and connection check surface.
-// Deliberately not the app UI yet. It proves the chain in order:
+// PIXIE ui: Microsoft sign-in and connection check for the app.
+// It proves the chain in order:
 // sign in, reach the app folder, create the organized folders,
 // then one explicit synthetic write that is read back before the
 // status line may say it worked. Every failure shows the provider
@@ -7,7 +7,7 @@
 import { createMicrosoftAuth } from '../data/microsoft-auth.mjs';
 import { createGraphClient } from '../data/graph-client.mjs';
 import { createOneDriveStore } from '../data/onedrive-store.mjs';
-import { initProof } from './proof.mjs';
+import { initApp } from './app.mjs';
 
 const statusEl = document.querySelector('#status');
 const buttons = {
@@ -26,7 +26,7 @@ function describe(error) {
   return `${error?.code ?? 'error'} — ${error?.message ?? String(error)}`;
 }
 
-const proof = initProof({ store, isSignedIn: () => auth.isSignedIn(), describe });
+const app = initApp({ store, isSignedIn: () => auth.isSignedIn(), describe });
 
 function render(message) {
   const signedIn = auth.isSignedIn();
@@ -35,7 +35,7 @@ function render(message) {
   buttons.connect.disabled = !signedIn;
   buttons.verify.disabled = !signedIn;
   buttons.signOut.disabled = !signedIn;
-  proof.refresh();
+  app.refresh();
 }
 
 async function run(label, action) {
@@ -81,7 +81,7 @@ buttons.signOut.addEventListener('click', () => {
 
 const params = new URLSearchParams(location.search);
 render(params.has('connected')
-  ? 'Signed in. Now press Connect to check the app folder.'
+  ? 'Signed in. Pages sync in the background; open Sync, devices, and backup to check the app folder.'
   : auth.isSignedIn()
-    ? 'Signed in on this device. Press Connect to check the app folder.'
+    ? 'Signed in on this device. OneDrive is the sync reference.'
     : 'Sign in with Microsoft to connect PIXIE to its OneDrive app folder.');

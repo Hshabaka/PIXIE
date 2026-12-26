@@ -1,0 +1,64 @@
+// PIXIE features/settings: structured User/Login/Settings foundation.
+// One persisted model is the source of truth for device identity,
+// sync behaviour, and mirror behaviour. Connection state is derived
+// from the providers at render time; secrets never enter settings.
+export const SETTINGS_SCHEMA = 1;
+export const DEFAULT_SETTINGS = Object.freeze({
+  schema: SETTINGS_SCHEMA,
+  deviceName: '',
+  autoSync: true,
+  syncDebounceSeconds: 5,
+  mirrorAfterSync: true,
+});
+
+export function normalizeSettings(raw = {}) {
+  const debounce = Number(raw.syncDebounceSeconds);
+  return {
+    schema: SETTINGS_SCHEMA,
+    deviceName: typeof raw.deviceName === 'string' ? raw.deviceName.slice(0, 80) : '',
+    autoSync: raw.autoSync !== false,
+    syncDebounceSeconds: [2, 5, 15, 30].includes(debounce) ? debounce : 5,
+    mirrorAfterSync: raw.mirrorAfterSync !== false,
+  };
+}
+
+export function settingsSections(state = {}) {
+  return [
+    {
+      id: 'account',
+      title: 'Account',
+      summary: state.microsoftSignedIn ? 'Microsoft signed in' : 'Microsoft not signed in',
+    },
+    {
+      id: 'device',
+      title: 'Device',
+      summary: `${state.deviceName || 'Unnamed device'} · ${state.deviceActive === false ? 'deactivated' : 'active'} · applied op ${state.appliedOp ?? 0}`,
+    },
+    {
+      id: 'onedrive',
+      title: 'OneDrive',
+      summary: state.microsoftSignedIn
+        ? 'Single sync reference · app folder only · scoped delta sync'
+        : 'Connect Microsoft to reach the app folder',
+    },
+    {
+      id: 'dropbox',
+      title: 'Dropbox backup',
+      summary: !state.dropboxConfigured
+        ? 'Setup required · one-way mirror only'
+        : state.dropboxSignedIn ? 'Connected · one-way mirror only' : 'Not connected · one-way mirror only',
+    },
+    {
+      id: 'sync',
+      title: 'Sync',
+      summary: state.autoSync
+        ? `Auto sync on · ${state.syncDebounceSeconds ?? 5}s after edit`
+        : 'Auto sync off · manual Sync now',
+    },
+    {
+      id: 'diagnostics',
+      title: 'Diagnostics',
+      summary: state.lastSyncSummary || 'No sync measured yet',
+    },
+  ];
+}

@@ -24,33 +24,58 @@ export function createSyncEngine({ store, deviceId }) {
   }
 
   async function pull() {
-    const paths = await store.list('pages/');
+    // Scoped delta pull: only the known pages/ index is listed, with
+    // revisions. Unchanged pages are not fetched. There is never a
+    // search or scan of the whole drive or whole app folder here.
+    const entries = store.listEntries
+      ? await store.listEntries('pages/')
+      : (await store.list('pages/')).map((path) => ({ path, rev: null }));
     const pulled = [];
     const held = []; // remote changed while a local edit is unsynced
     const absentNow = [];
     const remoteIds = new Set();
+    let fetched = 0;
+    let unchanged = 0;
+    const changed = [];
 
-    for (const path of paths) {
-      const entry = await store.read(path);
-      if (!entry) continue;
-      const remote = parsePage(entry.text);
-      remoteIds.add(remote.id);
-      const known = base.get(remote.id);
-      if (known?.rev === entry.rev) {
-        absent.delete(remote.id);
+    for (const item of entries) {
+      const id = item.path.slice('pages/'.length).replace(/\.json$/, '');
+      remoteIds.add(id);
+      const known = base.get(id);
+      if (item.rev && known?.rev === item.rev) {
+        absent.delete(id);
+        unchanged += 1;
         continue;
       }
-      if (!isDirty(remote.id)) {
-        local.set(remote.id, remote);
-        base.set(remote.id, { page: remote, rev: entry.rev });
-        absent.delete(remote.id);
-        pulled.push(remote.id);
-      } else {
-        // Never overwrite an unsynced local edit on pull. The push
-        // path reviews, merges, or surfaces the conflict instead.
-        held.push(remote.id);
+      changed.push(item);
+    }
+
+    // Independent changed pages are read with bounded parallelism.
+    let cursor = 0;
+    async function worker() {
+      while (cursor < changed.length) {
+        const item = changed[cursor++];
+        const entry = await store.read(item.path);
+        if (!entry) continue;
+        fetched += 1;
+        const remote = parsePage(entry.text);
+        remoteIds.add(remote.id);
+        if (!isDirty(remote.id)) {
+          local.set(remote.id, remote);
+          base.set(remote.id, { page: remote, rev: entry.rev });
+          absent.delete(remote.id);
+          pulled.push(remote.id);
+        } else {
+          // Never overwrite an unsynced local edit on pull. The push
+          // path reviews, merges, or surfaces the conflict instead.
+          held.push(remote.id);
+        }
       }
     }
+    await Promise.all(Array.from(
+      { length: Math.min(4, changed.length) },
+      () => worker(),
+    ));
 
     // A known page missing from the store was permanently removed
     // after deletion cleanup. A clean device accepts that state; a
@@ -70,7 +95,7 @@ export function createSyncEngine({ store, deviceId }) {
       absentNow.push(id);
     }
 
-    return { pulled, held, absent: absentNow };
+    return { pulled, held, absent: absentNow, metrics: { listed: entries.length, fetched, unchanged, changed: changed.length } };
   }
 
   function conflict(page, remote, remoteRev, reason) {
@@ -190,6 +215,7 @@ export function createSyncEngine({ store, deviceId }) {
   return {
     deviceId, pull, push, resolveWith, exportState, importState, isDirty,
     getLocal: (id) => local.get(id) ?? null,
+    listLocal: () => [...local.values()],
     setLocal: (page) => local.set(page.id, page),
     baseRev: (id) => base.get(id)?.rev ?? null,
     basePage: (id) => base.get(id)?.page ?? null,

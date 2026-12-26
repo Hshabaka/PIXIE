@@ -4,6 +4,7 @@
 //     expectedRev null means create-only. A stale expectedRev is
 //     rejected with code 'rev-mismatch'; it never overwrites.
 //   list(prefix) -> sorted paths under the prefix
+//   listEntries(prefix) -> [{ path, rev }] scoped index for delta pull
 //   remove(path, expectedRev) -> conditional delete; a stale
 //     expectedRev is rejected and the file is left untouched.
 export class RevMismatch extends Error {

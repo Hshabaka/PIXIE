@@ -42,8 +42,12 @@ export function createOneDriveStore({
   if (!graph?.request) throw new Error('onedrive store requires a graph client');
   let rootId = null;
   const folderIds = new Map(); // 'pages' or 'a/b' -> item id
+  const childrenCache = new Map(); // folder id -> items (session only)
+  const stats = { childrenRequests: 0, contentReads: 0, writes: 0, removes: 0 };
 
-  async function children(parentId) {
+  async function children(parentId, { fresh = false } = {}) {
+    if (!fresh && childrenCache.has(parentId)) return childrenCache.get(parentId);
+    stats.childrenRequests += 1;
     const items = [];
     let next = `/me/drive/items/${encodeURIComponent(parentId)}/children?${SELECT}`;
     while (next) {
@@ -51,7 +55,11 @@ export function createOneDriveStore({
       items.push(...(page.value ?? []));
       next = page['@odata.nextLink'] ?? null;
     }
+    childrenCache.set(parentId, items);
     return items;
+  }
+  function invalidateChildren(parentId) {
+    if (parentId) childrenCache.delete(parentId);
   }
 
   async function appRoot() {
@@ -84,6 +92,7 @@ export function createOneDriveStore({
           if (!existing) throw error;
         }
       }
+      invalidateChildren(parentId);
       folderIds.set(prefix, existing.id);
       parentId = existing.id;
     }
@@ -109,6 +118,7 @@ export function createOneDriveStore({
       const { item } = await resolveItem(path);
       if (!item) return null;
       if (item.folder) throw new OneDriveError('is-folder', `${path} is a folder, not a file.`);
+      stats.contentReads += 1;
       const content = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, { raw: true });
       const after = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`);
       if (after.eTag === item.eTag) return { text: content.text, rev: item.eTag };
@@ -117,14 +127,20 @@ export function createOneDriveStore({
     throw new OneDriveError('read-unstable', `${path} kept changing while it was being read. Try sync again.`);
   }
 
-  async function list(prefix) {
+  async function listEntries(prefix) {
+    // Scoped index only: one known folder, names + revisions. This
+    // is the normal-sync change check; it never searches the drive
+    // or scans every app folder.
     const clean = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
     if (!clean) throw new OneDriveError('bad-path', 'list requires a folder prefix.');
     const folderId = await ensureFolder(splitPath(clean));
-    return (await children(folderId))
+    return (await children(folderId, { fresh: true }))
       .filter((item) => !item.folder)
-      .map((item) => `${clean}/${item.name}`)
-      .sort();
+      .map((item) => ({ path: `${clean}/${item.name}`, rev: item.eTag ?? null }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+  async function list(prefix) {
+    return (await listEntries(prefix)).map((entry) => entry.path);
   }
 
   function checkedUploadUrl(uploadUrl) {
@@ -208,7 +224,9 @@ export function createOneDriveStore({
       throw error;
     }
     if (!session?.uploadUrl) throw new OneDriveError('no-upload-session', 'Microsoft did not return an upload session.');
+    stats.writes += 1;
     await uploadBytes(checkedUploadUrl(session.uploadUrl), bytes);
+    invalidateChildren(parentId);
 
     const saved = await read(path);
     if (!saved || saved.text !== text) {
@@ -218,7 +236,7 @@ export function createOneDriveStore({
   }
 
   async function remove(path, expectedRev) {
-    const { item } = await resolveItem(path);
+    const { item, parentId } = await resolveItem(path);
     if (!item || item.folder || item.eTag !== expectedRev) throw new RevMismatch(path);
     try {
       await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}`, {
@@ -229,6 +247,8 @@ export function createOneDriveStore({
       if (error.status === 412 || error.status === 409) throw new RevMismatch(path);
       throw error;
     }
+    stats.removes += 1;
+    invalidateChildren(parentId);
     const after = await read(path);
     if (after) {
       throw new OneDriveError('delete-unverified', `${path} still exists after delete. Not reported as cleaned.`);
@@ -236,5 +256,5 @@ export function createOneDriveStore({
     return { removed: true };
   }
 
-  return { ensureLayout, read, write, list, remove };
+  return { ensureLayout, read, write, list, listEntries, remove, stats: () => ({ ...stats }) };
 }
