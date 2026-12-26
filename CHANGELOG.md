@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.6 — 2026-12-26
+
+- What: recent-sync history in Settings > Diagnostics. Live
+  testing showed auto-sync (2s) can complete a small edit, then
+  a manual Sync now overwrites the single diagnostics text with
+  a no-change result (482 ms, 1 request, pushed 0), losing the
+  push evidence needed to verify the small-edit request budget.
+  Diagnostics now keeps the latest detailed ledger and adds a
+  compact last-5 history: trigger (auto/manual/retry/online),
+  time, outcome, total ms, pushed/fetched/held/conflicts, and a
+  request-ledger summary per attempt. History persists locally
+  and is content-free by construction (no page titles, ids, or
+  error messages); corrupt persisted entries are dropped on
+  restore.
+- Why: sync speed evidence must survive the next sync; a
+  no-change manual check must not erase proof of the push that
+  preceded it.
+- Layer: Features sync-history model, UI trigger labelling and
+  rendering, Theme history list styling. Dependencies remain
+  Data -> Core -> Features -> UI -> Theme.
+- User impact: Diagnostics only; sync behaviour, request
+  budget, and safety guards are unchanged.
+- Tests/QA: `npm run verify` 52/52, including auto-push evidence
+  surviving a manual no-change entry, five-entry cap,
+  content-free persistence shape, and trigger wiring.
+
 ## 0.5.5 — 2026-12-26
 
 - What: live sync-failure resilience and diagnostics. Owner
