@@ -416,7 +416,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // Request budget: warm no-change Pull is one scoped
     // pages-index request; an ordinary remote edit is index +
     // changed page content only. A delete/restore/newly-absent
-    // signal acknowledges immediately when clean. A clean fetched
+    // signal acknowledges immediately when clean; a held or
+    // conflicting lifecycle signal still refreshes the sequence
+    // cache (trash index + sequence content, no presence
+    // acknowledgement), so a later delete/restore resolution
+    // allocates warm instead of paying a stale-sequence 412,
+    // resolve listing, and re-warm. A clean fetched
     // Pull with no signal may still hide a net-zero delete+restore
     // pair, so it owes exactly one deferred watermark check merged
     // into a later sync; ordinary no-change syncs without that
@@ -453,6 +458,23 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
           `Delete/restore operation check is still pending and will retry: ${error.message}`]
           .filter(Boolean).join(' ');
         watermarkCheck = { ...watermarkCheck, failed: true };
+      }
+      timings.watermarkMs = Math.round(performance.now() - phase);
+    } else if (lifecycleNeeded) {
+      phase = performance.now();
+      try {
+        const watermark = await lifecycle.readOperationWatermark();
+        deferredWatermarkCheck = true;
+        watermarkCheck = {
+          deferred: true, checked: true, watermark,
+          advanced: false, sequenceRefreshed: true,
+        };
+      } catch (error) {
+        deferredWatermarkCheck = true;
+        pendingWarning = [pendingWarning,
+          `Delete/restore operation check is still pending and will retry: ${error.message}`]
+          .filter(Boolean).join(' ');
+        watermarkCheck = { ...watermarkCheck, deferred: true, failed: true };
       }
       timings.watermarkMs = Math.round(performance.now() - phase);
     } else if (!presenceKnown) {
