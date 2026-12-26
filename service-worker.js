@@ -16,7 +16,7 @@ const SHELL = [
   './ui/redirect.mjs',
   './ui/dropbox-redirect.mjs',
   './features/pages/page-library.mjs',
-  './features/pages/sync-session.mjs',
+  './features/pages/sync-session.mjs', './features/pages/sync-status.mjs',
   './features/settings/settings-model.mjs',
   './core/page.mjs',
   './core/merge.mjs',
