@@ -495,7 +495,17 @@ export function createLifecycle({
       const path = `backups/proof-snapshot-through-${throughSeq}-${stamp}-${deviceId.slice(-8)}${suffix}.json`;
       try {
         const { rev } = await store.write(path, jsonText(snapshot), null);
-        return { path, rev, snapshot };
+        // Hash verification proves the bytes landed; one scoped
+        // content readback proves the snapshot is actually in the
+        // cloud backups folder with the coverage it claims, so the
+        // UI never reports a snapshot that cannot be read back.
+        const readback = await readListed(path, 'snapshot');
+        const stored = readback ? parseSnapshot(readback.text) : null;
+        if (!stored || stored.throughSeq !== throughSeq
+          || stored.createdAt !== createdAt || stored.createdBy !== deviceId) {
+          throw new Error(`snapshot readback verification failed: ${path}`);
+        }
+        return { path, rev: readback.rev ?? rev, snapshot: stored, verified: true };
       } catch (error) {
         if (!isRevMismatch(error) || attempt === 4) throw error;
       }
