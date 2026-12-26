@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.9 — 2026-12-26
+
+- What: delete-vs-edit conflict summary and restore-resolution
+  performance fix. The conflict panel called a session method
+  that does not exist, so summarization threw into a fallback
+  that rendered identical Title-only versions, hiding the Text
+  difference and the cloud Deleted state. The panel now reads
+  the real local page list; blank text renders as (empty); the
+  fault-isolated fallback and the no-stored-difference context
+  always name Title, Text, and Deleted. A delete/restore/absent
+  Pull signal now refreshes the sequence cache even when the
+  page is held/conflicting, without acknowledging presence, so
+  restore resolution allocates warm: page/sequence PUTs
+  overlapped plus operation PUT (3 Graph inside the fresh
+  active window, 4 with the device-active stat), instead of a
+  stale-sequence 412, resolve listing, trash re-list, sequence
+  re-read, and retry.
+  Startup sync is now named trigger startup in Recent syncs and,
+  like online/retry/edit sync, is suppressed entirely when Auto
+  sync is off (manual Sync now/Push/resolve still work); the
+  setting label states startup/after-edit/online explicitly.
+- Why: live laptop delete-vs-edit (local Title Laptop 222, Text
+  Auto sync off, cloud deleted with the same title) showed only
+  identical Title on both sides; live restore resolution took
+  4405 ms / 8 Graph requests through stale-sequence recovery.
+  A later live startup sync ran 5094 ms labelled auto despite
+  Auto sync off (pages-index timeout 4003 ms, retry 473 ms
+  success — timeout retry itself worked).
+- Budgets: delete-vs-edit detection gains the scoped trash
+  index + sequence content refresh it previously paid later
+  with interest during resolution; same-line detection and
+  ordinary edits unchanged. Sequence uniqueness, conditional
+  writes, explicit choice, and cleanup guards unchanged; held
+  work still never acknowledges the watermark.
+- Layer: UI conflict panel, Features conflict summary and sync
+  session. No permission or data-model change.
+- Tests/QA: exact live delete-vs-edit summary, identical-page
+  context, session wiring guard, detection/resolution ledger
+  budgets with no 412 recovery.
+
 ## 0.6.8 — 2026-12-26
 
 - What: Settings tabs/version/update regression fix. Opening

@@ -21,6 +21,11 @@ function optional(value) {
   return value === null || value === undefined || value === '' ? '(none)' : String(value);
 }
 
+function linesText(page) {
+  const shown = (page.lines ?? []).join(' / ').trim();
+  return shown || '(empty)';
+}
+
 function dateValue(value) {
   if (!value) return '(none)';
   return String(value).replace('T', ' ').replace(/:\d{2}(?:\.\d+)?Z$/, ' UTC');
@@ -46,7 +51,7 @@ export function summarizePageConflict(local, remote, { pages = [], tags = [] } =
   if (!remote) {
     const fields = [
       ['Title', text(local.title)],
-      ['Text', local.lines?.length ? local.lines.join(' / ') : '(empty)'],
+      ['Text', linesText(local)],
       ['Deleted', local.deleted ? 'Yes' : 'No'],
     ];
     return {
@@ -58,7 +63,7 @@ export function summarizePageConflict(local, remote, { pages = [], tags = [] } =
 
   const definitions = [
     ['Title', (page) => text(page.title), (a, b) => a.title === b.title],
-    ['Text', (page) => page.lines?.length ? page.lines.join(' / ') : '(empty)',
+    ['Text', (page) => linesText(page),
       (a, b) => JSON.stringify(a.lines ?? []) === JSON.stringify(b.lines ?? [])],
     ['Icon', (page) => optional(page.icon), (a, b) => (a.icon ?? null) === (b.icon ?? null)],
     ['Color', (page) => optional(page.color), (a, b) => (a.color ?? null) === (b.color ?? null)],
@@ -80,8 +85,12 @@ export function summarizePageConflict(local, remote, { pages = [], tags = [] } =
 
   let differing = definitions.filter(([, , equal]) => !equal(local, remote));
   // Relation/tag holds can point at a remote page whose stored
-  // fields match the local edit; never render blank versions.
-  if (!differing.length) differing = definitions.slice(0, 2);
+  // fields match the local edit; never render blank or
+  // identical-Title-only versions. Context always names Text
+  // and Deleted alongside Title.
+  if (!differing.length) {
+    differing = [definitions[0], definitions[1], definitions[12]];
+  }
   const render = (page) => differing
     .map(([label, format]) => `${label}: ${format(page)}`)
     .join('; ');
