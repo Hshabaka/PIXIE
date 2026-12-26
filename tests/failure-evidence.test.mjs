@@ -202,10 +202,11 @@ test('explicit delete/restore budgets: no review re-read, no presence write', as
 test('every sync path records history with ledger in the UI wiring', () => {
   const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
   // syncAll success/failure, explicit Push/Delete/Restore
-  // success/failure, conflict resolution success/failure, and
-  // tag definition success/held/failure.
-  assert.equal((app.match(/recordSyncHistory\(\{/g) ?? []).length, 8);
-  assert.equal((app.match(/failure: failureSummary\(error\)/g) ?? []).length, 4);
+  // success/failure, conflict resolution success/failure,
+  // tag definition success/held/failure, and snapshot/cleanup
+  // success/held/failure.
+  assert.equal((app.match(/recordSyncHistory\(\{/g) ?? []).length, 10);
+  assert.equal((app.match(/failure: failureSummary\(error\)/g) ?? []).length, 5);
   assert.match(app, /Last page Push:[\s\S]*Ledger: \$\{formatLedger/);
   assert.match(app, /Conflict resolution:[\s\S]*Ledger: \$\{formatLedger/);
 });
