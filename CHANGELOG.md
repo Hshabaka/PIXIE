@@ -17,10 +17,17 @@
   active window, 4 with the device-active stat), instead of a
   stale-sequence 412, resolve listing, trash re-list, sequence
   re-read, and retry.
+  Startup sync is now named trigger startup in Recent syncs and,
+  like online/retry/edit sync, is suppressed entirely when Auto
+  sync is off (manual Sync now/Push/resolve still work); the
+  setting label states startup/after-edit/online explicitly.
 - Why: live laptop delete-vs-edit (local Title Laptop 222, Text
   Auto sync off, cloud deleted with the same title) showed only
   identical Title on both sides; live restore resolution took
   4405 ms / 8 Graph requests through stale-sequence recovery.
+  A later live startup sync ran 5094 ms labelled auto despite
+  Auto sync off (pages-index timeout 4003 ms, retry 473 ms
+  success — timeout retry itself worked).
 - Budgets: delete-vs-edit detection gains the scoped trash
   index + sequence content refresh it previously paid later
   with interest during resolution; same-line detection and
