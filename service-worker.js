@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.7';
+const CACHE = 'pixie-shell-v0.6.8';
 const SHELL = [
   './',
   './index.html',
@@ -39,7 +39,14 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Bypass the HTTP cache so one version's shell is installed
+  // atomically instead of mixing old and new modules.
+  event.waitUntil(caches.open(CACHE)
+    .then((cache) => cache.addAll(SHELL.map((path) => new Request(path, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
+});
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
@@ -53,10 +60,16 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(event.request, { ignoreSearch: true });
-    const network = fetch(event.request).then((response) => {
-      if (response.ok) cache.put(event.request, response.clone());
-      return response;
-    }).catch(() => cached);
-    return cached ?? network;
+    if (cached) return cached;
+    if (event.request.mode === 'navigate') {
+      const shell = await cache.match('./index.html');
+      if (shell) return shell;
+    }
+    // Cache miss goes to network without writing into this
+    // version's cache: background writes previously mixed a
+    // newer module into an older shell (blank conflict versions,
+    // missing Settings tabs). Updates arrive as a whole new
+    // versioned shell via install + activation.
+    return fetch(event.request);
   })());
 });

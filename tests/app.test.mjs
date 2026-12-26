@@ -258,11 +258,11 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.6\.7/);
+  assert.match(worker, /pixie-shell-v0\.6\.8/);
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.7');
+  assert.equal(pkg.version, '0.6.8');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -661,7 +661,7 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   assert.match(ui, /el\['user-menu-button'\]\.disabled = false/);
   assert.match(ui, /el\['open-settings'\]\.disabled = false/);
   assert.match(ui, /userMenuOpen = !userMenuOpen;\n    renderViewChrome\(\);/);
-  assert.match(ui, /activeView = 'settings';\n    userMenuOpen = false;\n    renderViewChrome\(\);/);
+  assert.match(ui, /activeView = 'settings';\n    userMenuOpen = false;[\s\S]*?renderSettings\(\);/);
   assert.match(theme, /--pixie-z-menu/);
 });
 
@@ -802,4 +802,52 @@ test('network failure at index, stat, or PUT keeps ledger, phase, and local edit
     assert.equal(resumed.pushed, 1, 'sync resumes after network returns');
     assert.deepEqual(laptop.reviewState().dirty, []);
   }
+});
+
+
+test('settings tabs, version, and explicit app update survive mixed shell', () => {
+  const ui = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
+  const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  // Laptop rail and mobile rail both keep tabs left, content right.
+  assert.match(theme, /--pixie-settings-rail: 248px/);
+  assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 118px/);
+  assert.match(theme, /\.settings-shell \{[\s\S]*?grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
+  // Opening Settings rebuilds tabs if the rail is empty/mismatched,
+  // even during sync/conflict; navigation stays enabled.
+  assert.match(ui, /childElementCount !== sections\.length/);
+  assert.match(ui, /el\['open-settings'\]\.disabled = false/);
+  assert.match(ui, /el\['update-app'\]\.disabled = false/);
+  // Current version is visible in the user menu and Settings.
+  assert.match(index, /id="menu-app-version"/);
+  assert.match(index, /id="settings-app-version"/);
+  assert.match(index, /id="update-app"[^>]*>Check for updates</);
+  assert.match(index, /id="update-status"/);
+  assert.match(ui, /Version \$\{APP_VERSION\}/);
+  // Update flow: check, activate waiting worker, reload once,
+  // persist local state first, never clear user data.
+  assert.match(ui, /registration\.update\(\)|swRegistration\.update\(\)/);
+  assert.match(ui, /SKIP_WAITING/);
+  assert.match(ui, /controllerchange/);
+  assert.match(ui, /pixie\.update-reload/);
+  assert.doesNotMatch(ui, /localStorage\.clear|caches\.delete/);
+  // Shell installs atomically and never mixes newer modules into
+  // an older version cache.
+  assert.match(worker, /cache: 'reload'/);
+  assert.doesNotMatch(worker, /cache\.put/);
+  assert.match(worker, /SKIP_WAITING/);
+  // Restore is fault-isolated with a one-time raw backup.
+  assert.match(ui, /APP_KEY\}\.backup/);
+  assert.match(ui, /restoreFailed = true/);
+});
+
+test('conflict summary tolerates null relations and never blanks', () => {
+  const summary = summarizePageConflict(
+    { title: 'Laptop', lines: [''], tags: null, links: null },
+    { title: 'Mobile', lines: [''], tags: null, links: null },
+    { pages: [null], tags: [null] },
+  );
+  assert.match(summary.local, /Title: Laptop/);
+  assert.match(summary.cloud, /Title: Mobile/);
 });
