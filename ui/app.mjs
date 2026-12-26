@@ -53,7 +53,7 @@ export function initApp({ store, isSignedIn, describe }) {
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
     'settings-list', 'account-status', 'device-name', 'device-list',
     'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
-    'snapshot', 'cleanup', 'snapshot-status', 'mirror-after-sync', 'dropbox-connect',
+    'snapshot', 'cleanup', 'mirror-after-sync', 'dropbox-connect',
     'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status',
     'auto-sync', 'sync-debounce', 'diagnostics', 'sync-history',
   ];
@@ -1127,118 +1127,45 @@ export function initApp({ store, isSignedIn, describe }) {
   el['refresh-devices'].addEventListener('click', () => {
     void settingsAction('Refresh devices', refreshDevices);
   });
-  // Snapshot/cleanup buttons live in the OneDrive panel, so
-  // their running/success/failure status is written to that
-  // panel's own status line (never only to the hidden Device
-  // panel), with the actual ledger in Diagnostics and an entry
-  // in Recent syncs. A press while syncing or signed out says
-  // so visibly instead of silently doing nothing.
-  async function lifecycleAction(label, operation, action, describeResult, counts) {
-    if (syncing || !isSignedIn()) {
-      el['snapshot-status'].textContent = syncing
-        ? `${label} not started: a sync is already running. Press again when it finishes.`
-        : `${label} not started: sign in with Microsoft first.`;
-      return null;
-    }
-    clearTimeout(syncTimer);
-    const generation = beginSyncAttempt({ background: true });
-    const started = performance.now();
-    el['snapshot-status'].textContent = `${label} running…`;
-    render();
-    try {
-      const result = (await operationLock.run(action)).value;
-      const held = ['blocked', 'partial'].includes(result.status);
-      const outcomeText = describeResult(result);
-      el['snapshot-status'].textContent = outcomeText;
-      setDiagnostics(
-        `${label}: ${outcomeText.split('\n')[0]} ${result.durationMs} ms; ` +
-        `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
-        `Ledger: ${formatLedger(result.requests?.ledger ?? [])}.`,
-      );
-      const { writes, reads } = counts(result);
-      recordSyncHistory({
-        operation, writes, reads,
-        trigger: 'manual', outcome: held ? 'held' : 'synced',
-        totalMs: result.durationMs,
-        pushed: 0, fetched: 0,
-        held: session.heldCount?.() ?? 0,
-        conflicts: session.reviewState().conflicts.length,
-        ledger: summarizeLedger(result.requests?.ledger ?? []),
-      });
-      return result;
-    } catch (error) {
-      el['snapshot-status'].textContent =
-        `${label} failed; nothing was silently changed.\n${describe(error)}`;
-      setDiagnostics(failureDiagnostics(label, error, started));
-      recordSyncHistory({
-        operation, writes: 0, reads: 0,
-        trigger: 'manual', outcome: 'failed',
-        totalMs: error?.syncDiagnostics?.durationMs ?? Math.round(performance.now() - started),
-        pushed: 0, fetched: 0,
-        held: session.heldCount?.() ?? 0,
-        conflicts: session.reviewState().conflicts.length,
-        ledger: summarizeLedger(error?.syncDiagnostics?.requests?.ledger ?? []),
-        failure: failureSummary(error),
-      });
-      scheduleRetry(error, null, { allowRetry: false });
-      return null;
-    } finally {
-      const settled = finishSyncAttempt(generation);
-      persist();
-      render();
-      if (settled) drainQueuedOperation();
-    }
-  }
   el.snapshot.addEventListener('click', () => {
-    void lifecycleAction('Snapshot', 'snapshot',
-      () => session.createSnapshot(),
-      (result) => {
-        renderDevices({
-          ...result.devices,
-          snapshots: [...(result.devices.snapshots ?? []), result],
-        });
-        return `Snapshot created and read back from OneDrive: ${result.path}\n` +
-          `Latest snapshot covers operations through #${result.snapshot.throughSeq}. ` +
-          'Weekly automation is not claimed yet.';
-      },
-      () => ({ writes: 1, reads: 1 }));
+    void settingsAction('Snapshot', async () => {
+      const { operations, cards: listed } = await refreshDevices();
+      const result = await session.lifecycle.createSnapshot({
+        deviceId, page: null, operations, presenceCards: listed,
+      });
+      // The create result proves the new snapshot; a second full
+      // devices/operations/snapshots refresh would only re-read it.
+      renderDevices({
+        ...lastDevices,
+        snapshots: [...(lastDevices?.snapshots ?? []), result],
+      });
+      el['devices-status'].textContent =
+        `Snapshot created and hash-verified: ${result.path}\nCovers operations through #${result.snapshot.throughSeq}. Weekly automation is not claimed yet.`;
+    });
   });
   el.cleanup.addEventListener('click', () => {
-    void lifecycleAction('Cleanup', 'cleanup',
-      async () => {
-        if (!globalThis.confirm('Clean up only operations every active device applied, with a snapshot covering them?')) {
-          return { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: 0, requests: { graphRequests: 0, ledger: [] } };
-        }
-        const result = await session.cleanup();
-        for (const id of result.removedPageIds) {
-          const page = session.getLocal(id);
-          if (page && !session.isDirty(page)) session.engine.markAbsent(page);
-        }
-        if (lastDevices) {
-          renderDevices({
-            ...lastDevices,
-            operations: lastDevices.operations.filter((op) => result.remainingSeqs.includes(op.seq)),
-          });
-        }
-        return result;
-      },
-      (result) => result.status === 'cancelled'
-        ? 'Cleanup cancelled. Nothing was removed.'
-        : result.status === 'nothing'
-          ? 'Cleanup: deletion log is already empty. Nothing was removed.'
-          : result.status === 'blocked'
-            ? `Cleanup blocked safely: snapshot covers through #${result.blockers.snapshotSeq}, ` +
-              `latest operation #${result.blockers.latestSeq}` +
-              (result.blockers.lagging.length
-                ? `; lagging active device(s): ${result.blockers.lagging.map((d) => `${d.name} applied op ${d.appliedOp}`).join(', ')}`
-                : '') +
-              '. Nothing was removed.'
-            : `Cleanup ${result.status}: removed operation(s) ${result.cleanedSeqs.map((seq) => `#${seq}`).join(', ')}` +
-              (result.remainingSeqs.length ? `; remaining ${result.remainingSeqs.map((seq) => `#${seq}`).join(', ')}` : '') + '.',
-      (result) => ({
-        writes: result.cleanedSeqs.length + result.removedPageIds.length,
-        reads: result.remainingSeqs.length,
-      }));
+    void settingsAction('Cleanup', async () => {
+      if (!globalThis.confirm('Clean up only operations every active device applied, with a snapshot covering them?')) {
+        el['devices-status'].textContent = 'Cleanup cancelled. Nothing was removed.';
+        return;
+      }
+      const result = await session.lifecycle.cleanup();
+      for (const id of result.removedPageIds) {
+        const page = session.getLocal(id);
+        if (page && !session.isDirty(page)) session.engine.markAbsent(page);
+      }
+      if (lastDevices) {
+        renderDevices({
+          ...lastDevices,
+          operations: lastDevices.operations.filter((op) => result.remainingSeqs.includes(op.seq)),
+        });
+      }
+      el['devices-status'].textContent = result.status === 'nothing'
+        ? 'Deletion log is already empty.'
+        : result.status === 'blocked'
+          ? 'Cleanup blocked safely. Nothing was removed.'
+          : `Cleanup ${result.status}: removed operation(s) ${result.cleanedSeqs.map((seq) => `#${seq}`).join(', ')}.`;
+    });
   });
   async function setSelectedActive(active) {
     const card = cards.find((item) => item.deviceId === el['device-list'].value);
