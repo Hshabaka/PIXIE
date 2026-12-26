@@ -915,8 +915,9 @@ test('request audit: merge, same-line conflict, delete-vs-metadata budgets', asy
   const deleteConflict = await laptop.syncAll();
   assert.equal(deleteConflict.conflicts.length, 1);
   assert.deepEqual(ledgerReasons(deleteConflict).sort(), [
-    'device-active-stat', 'page-read-content', 'pages-index',
-  ]);
+    'device-active-stat', 'operation-sequence-content', 'page-read-content',
+    'pages-index', 'trash-index',
+  ], 'delete-vs-edit detection refreshes the sequence cache without acknowledging');
   ledgerBefore = laptopStore.stats().graph.ledger.length;
   uploadsBefore: {
     const uploads = directUploads(fake);
@@ -925,11 +926,41 @@ test('request audit: merge, same-line conflict, delete-vs-metadata budgets', asy
   }
   assert.deepEqual(
     laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
-    [
-      'operation-sequence-content', 'page-write-put', 'presence-write-put', 'trash-index',
-    ],
-    'accept-delete resolution: page PUT + existing watermark acknowledgement',
+    ['page-write-put', 'presence-write-put', 'trash-index'],
+    'accept-delete resolution: page PUT + cached-watermark acknowledgement',
   );
+
+  // Restore resolution after a remote delete allocates warm from
+  // the detection-time sequence refresh: page/sequence PUTs
+  // overlapped, then the operation PUT. Inside the fresh active
+  // window that is 3 Graph requests; with the device-active stat
+  // outside it, 4. No stale-sequence 412, resolve listing, trash
+  // re-list, or sequence re-read.
+  await phone.syncAll();
+  laptop.setLocal({
+    ...laptop.getLocal(page.id), deleted: false, lines: ['restored edit'],
+  });
+  await laptop.syncAll();
+  await phone.syncAll();
+  laptop.setLocal({ ...laptop.getLocal(page.id), lines: ['local edit vs delete'] });
+  phone.setLocal({ ...phone.getLocal(page.id), deleted: true });
+  await phone.syncAll();
+  const restoreConflict = await laptop.syncAll();
+  assert.equal(restoreConflict.conflicts.length, 1);
+  assert.deepEqual(ledgerReasons(restoreConflict).sort(), [
+    'device-active-stat', 'operation-sequence-content', 'page-read-content',
+    'pages-index', 'trash-index',
+  ]);
+  ledgerBefore = laptopStore.stats().graph.ledger.length;
+  const restoreResolution = await laptop.resolvePage(laptop.getLocal(page.id));
+  assert.equal(restoreResolution.status, 'synced');
+  const resolutionLedger = laptopStore.stats().graph.ledger.slice(ledgerBefore);
+  assert.deepEqual(resolutionLedger.map((entry) => entry.reason).sort(), [
+    'operation-sequence-write-put', 'operation-write-put', 'page-write-put',
+  ], 'warm restore resolution inside the active window; +stat outside it = 4');
+  assert.ok(resolutionLedger.every((entry) => entry.status >= 200 && entry.status < 300),
+    'no stale-sequence 412 recovery in restore resolution');
+  assert.equal(laptop.getLocal(page.id).deleted, false);
 });
 
 test('request audit: snapshot and cleanup use parallel scoped reads and batch verify', async () => {
@@ -964,9 +995,11 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
     deviceId: 'device-phone', operations: devices.operations, presenceCards: devices.cards,
   });
   assert.equal(snapshot.snapshot.throughSeq, 1);
+  assert.equal(snapshot.verified, true, 'snapshot is read back from the cloud backups folder');
   assert.deepEqual(
     phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason),
-    ['snapshot-upload-session'],
+    ['snapshot-upload-session', 'snapshot-resolve-index', 'snapshot-content'],
+    'snapshot create = upload session + direct upload + scoped resolve-index/content readback',
   );
   assert.equal(directUploads(fake) - uploads, 1);
 
@@ -991,7 +1024,7 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   ], 'parallel conditional deletes + one pages/trash batch absence verify');
 });
 
-test('request audit: returning edit after permanent cleanup conflicts in 3, accepts in 3', async () => {
+test('request audit: returning edit after permanent cleanup conflicts in 5, accepts in 2', async () => {
   const fake = fakeGraph();
   const storage = memoryStorage();
   const phoneStore = connectedStore(fake, storage);
@@ -1017,15 +1050,18 @@ test('request audit: returning edit after permanent cleanup conflicts in 3, acce
   assert.equal(conflicted.conflicts.length, 1);
   assert.equal(laptop.getLocal(page.id).lines[0], 'offline edit');
   assert.deepEqual(ledgerReasons(conflicted).sort(),
-    ['device-active-stat', 'pages-index', 'presence-refresh-content'],
-    'absent page from scoped index + one card refresh after deactivate/reactivate');
+    [
+      'device-active-stat', 'operation-sequence-content', 'pages-index',
+      'presence-refresh-content', 'trash-index',
+    ],
+    'absent page + card refresh + sequence-cache refresh, no acknowledgement while held');
 
   const ledgerBefore = laptopStore.stats().graph.ledger.length;
   await laptop.resolvePage({ ...laptop.getLocal(page.id), deleted: true });
   assert.deepEqual(
     laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
-    ['operation-sequence-content', 'presence-write-put', 'trash-index'],
-    'explicit acceptance writes no page and acknowledges the existing watermark',
+    ['presence-write-put', 'trash-index'],
+    'explicit acceptance writes no page; cached watermark fingerprint acknowledges',
   );
   assert.equal(laptop.status().appliedOp, 1);
 });
