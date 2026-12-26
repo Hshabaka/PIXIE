@@ -1,0 +1,33 @@
+/* PIXIE theme: the single place colors, fonts, and sizes live. */
+:root {
+  --pixie-bg: #0b1020;
+  --pixie-surface: #141b33;
+  --pixie-text: #eef1ff;
+  --pixie-muted: #a7b0d4;
+  --pixie-accent: #6ee7ff;
+  --pixie-on-accent: #06202b;
+  --pixie-border: #2a3560;
+  --pixie-radius: 14px;
+  --pixie-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: grid; place-items: center;
+  background: var(--pixie-bg); color: var(--pixie-text);
+  font-family: var(--pixie-font); padding: 24px;
+}
+main {
+  width: min(520px, 100%); background: var(--pixie-surface);
+  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
+  padding: 28px;
+}
+h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: 0.04em; }
+p { color: var(--pixie-muted); line-height: 1.55; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
+button {
+  font: inherit; cursor: pointer; border-radius: 999px; padding: 10px 18px;
+  border: 1px solid var(--pixie-border); background: transparent; color: var(--pixie-text);
+}
+button.primary { background: var(--pixie-accent); color: var(--pixie-on-accent); border-color: transparent; font-weight: 600; }
+button:disabled { opacity: 0.45; cursor: default; }
+#status { white-space: pre-wrap; word-break: break-word; min-height: 3em; }

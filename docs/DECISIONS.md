@@ -31,3 +31,23 @@ operations every active device applied. A deactivated device
 leaves the active set; its edits are never pulled again. A card
 silent for three months may be retired automatically, and a
 returning device reviews conflicts before its first upload.
+
+## 2026-12-26 — Sign-in and OneDrive adapter contract
+
+Sign-in is authorization code flow with PKCE (S256) as a public
+client: no secret exists. Scopes are `openid`, `profile`,
+`offline_access`, and `Files.ReadWrite.AppFolder` — the app
+folder only, never the whole drive. Returned scopes are accepted
+as a superset of the required scope, because Microsoft returns
+previously granted scopes and rejecting extras breaks sign-in.
+Tokens stay in device storage, never sync, and are never logged.
+
+Writes use upload sessions. Create-only uses
+`conflictBehavior: fail`; updates carry `If-Match` with the
+revision last read; every write is read back and compared before
+it is reported as saved. Known limit, stated plainly: Graph
+documents `If-Match` at upload-session creation, not an atomic
+recheck at commit, so an edit landing during the short upload
+window is not proven impossible. The window is minimized and
+the read-back verifies our bytes; a two-device live test is
+required before real data depends on this.

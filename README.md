@@ -6,7 +6,9 @@ No server copy, no lock-in, designed to live for ten years.
 
 ## Status
 
-Foundation phase. Sync core only: no UI yet, synthetic data only.
+Connection phase. Sync core plus Microsoft sign-in and the
+OneDrive adapter, with a minimal connection-check surface.
+Synthetic data only; no app UI yet.
 See `SPEC.md` for the registry and `docs/DECISIONS.md` for the
 binding decisions.
 
