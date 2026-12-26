@@ -1024,7 +1024,7 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   ], 'parallel conditional deletes + one pages/trash batch absence verify');
 });
 
-test('request audit: returning edit after permanent cleanup conflicts in 3, accepts in 3', async () => {
+test('request audit: returning edit after permanent cleanup conflicts in 5, accepts in 2', async () => {
   const fake = fakeGraph();
   const storage = memoryStorage();
   const phoneStore = connectedStore(fake, storage);
@@ -1050,15 +1050,18 @@ test('request audit: returning edit after permanent cleanup conflicts in 3, acce
   assert.equal(conflicted.conflicts.length, 1);
   assert.equal(laptop.getLocal(page.id).lines[0], 'offline edit');
   assert.deepEqual(ledgerReasons(conflicted).sort(),
-    ['device-active-stat', 'pages-index', 'presence-refresh-content'],
-    'absent page from scoped index + one card refresh after deactivate/reactivate');
+    [
+      'device-active-stat', 'operation-sequence-content', 'pages-index',
+      'presence-refresh-content', 'trash-index',
+    ],
+    'absent page + card refresh + sequence-cache refresh, no acknowledgement while held');
 
   const ledgerBefore = laptopStore.stats().graph.ledger.length;
   await laptop.resolvePage({ ...laptop.getLocal(page.id), deleted: true });
   assert.deepEqual(
     laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
-    ['operation-sequence-content', 'presence-write-put', 'trash-index'],
-    'explicit acceptance writes no page and acknowledges the existing watermark',
+    ['presence-write-put', 'trash-index'],
+    'explicit acceptance writes no page; cached watermark fingerprint acknowledges',
   );
   assert.equal(laptop.status().appliedOp, 1);
 });
