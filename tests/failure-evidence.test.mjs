@@ -114,12 +114,13 @@ test('explicit delete/restore budgets: no review re-read, no presence write', as
   const deleteResult = await session.pushPage(deleted);
   assert.equal(deleteResult.appended[0].type, 'delete');
   assert.equal(deleteResult.reviewReason, 'pull-index-reused');
-  // Cold sequence: stat + page write + trash index + sequence
-  // read + sequence write + operation write. No presence write:
-  // acknowledgement is deferred accounting, not safety.
+  // Cold sequence: page write + trash index + sequence write +
+  // operation write (the fresh active check is still inside its
+  // validity window from the create Push, so no stat is paid).
+  // No presence write: acknowledgement is deferred accounting,
+  // not safety.
   assert.deepEqual([...calls].sort(), [
     'listEntries trash/',
-    'stat devices/device-phone.json',
     'write pages/page-one.json',
     'write trash/op-000001.json',
     'write trash/sequence.json',
@@ -136,7 +137,6 @@ test('explicit delete/restore budgets: no review re-read, no presence write', as
   // reads, no presence write.
   assert.equal(restoreResult.reviewReason, 'pull-index-reused');
   assert.deepEqual(calls, [
-    'stat devices/device-phone.json',
     'write pages/page-one.json',
     'write trash/sequence.json',
     'write trash/op-000002.json',
