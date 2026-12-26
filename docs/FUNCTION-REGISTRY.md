@@ -1094,6 +1094,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!settings.autoSync)` | yes | none | exported value |
 | `(error)` | yes | none | exported value |
 | `(worker)` | yes | none | registration.update() |
+| `(response.ok)` | yes | none | registration.update() |
+| `(serverVersion && serverVersion !== APP_VERSION)` | yes | none | registration.update() |
 | `('serviceWorker' in navigator)` | yes | none | registration.update() |
 | `(worker.state === 'installed' && navigator.serviceWorker.controller)` | yes | none | registration.update() |
 

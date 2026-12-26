@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.21 — 2026-12-27
+
+- Fix: Check for updates no longer claims the installed version
+  "is current" merely because no waiting service worker was found.
+  Live evidence: main carried 0.6.20 while GitHub Pages still
+  served 0.6.19, and the button falsely reported 0.6.19 current.
+  Registration now uses updateViaCache 'none' so update checks
+  bypass the HTTP cache for the worker script, and the check asks
+  the server for its app version through a cache-bypassing request
+  the shell worker deliberately does not intercept. It reports
+  the exact server version, an unverified check, or a newer shell
+  activating — never an unproven "current".
+- Tests: update-flow contract asserts cache bypass, server-version
+  reporting, and absence of the false-current message.
+- Budget: one tiny same-origin version request only on explicit
+  Check for updates; sync request budgets unchanged.
+- Risks: devices still on the old shell keep the old message until
+  the new deployment reaches them; no client can prove a newer
+  release exists while the server itself still serves the old one.
+
 ## 0.6.20 — 2026-12-27
 
 - What: owner display/delete decisions recorded and foundation

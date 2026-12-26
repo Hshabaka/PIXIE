@@ -358,7 +358,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.20');
+  assert.equal(pkg.version, '0.6.21');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -928,6 +928,11 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   assert.match(ui, /registration\.update\(\)|swRegistration\.update\(\)/);
   assert.match(ui, /SKIP_WAITING/);
   assert.match(ui, /controllerchange/);
+  assert.match(ui, /updateViaCache: 'none'/);
+  assert.match(ui, /pixie-update-check/);
+  assert.match(ui, /Server still serves Version/);
+  assert.doesNotMatch(ui, /is current\. Reloading/);
+  assert.match(worker, /pixie-update-check/);
   assert.match(ui, /pixie\.update-reload/);
   assert.doesNotMatch(ui, /localStorage\.clear|caches\.delete/);
   // Shell installs atomically and never mixes newer modules into

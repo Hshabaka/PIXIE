@@ -1687,7 +1687,7 @@ export function initApp({ store, isSignedIn, describe }) {
     }
     setUpdateStatus('Checking for updates…');
     try {
-      swRegistration ??= await navigator.serviceWorker.register('./service-worker.js');
+      swRegistration ??= await navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' });
       await swRegistration.update();
       const worker = swRegistration.waiting ?? swRegistration.installing;
       if (worker) {
@@ -1699,7 +1699,28 @@ export function initApp({ store, isSignedIn, describe }) {
         });
         return;
       }
-      setUpdateStatus(`Version ${APP_VERSION} is current. Reloading…`);
+      // No waiting worker only proves this browser found no newer
+      // shell; it does not prove the deployment itself is current.
+      // Ask the server for its version, bypassing this shell cache,
+      // and report exactly what it serves instead of claiming
+      // "current" during a deployment lag.
+      let serverVersion = null;
+      try {
+        const response = await fetch(
+          `./features/app-version.mjs?pixie-update-check=${Date.now()}`,
+          { cache: 'no-store' },
+        );
+        if (response.ok) {
+          serverVersion = /APP_VERSION = '([^']+)'/.exec(await response.text())?.[1] ?? null;
+        }
+      } catch { /* reported below as unverified */ }
+      if (serverVersion && serverVersion !== APP_VERSION) {
+        setUpdateStatus(`Server has Version ${serverVersion}. Reloading to activate it…`);
+      } else if (serverVersion) {
+        setUpdateStatus(`Server still serves Version ${serverVersion}; no newer shell found yet. Reloading…`);
+      } else {
+        setUpdateStatus(`Could not verify the server version; this device has Version ${APP_VERSION}. Reloading…`);
+      }
       reloadForUpdate();
     } catch (error) {
       setUpdateStatus(`Update check failed. ${describe(error)}`);
@@ -1712,7 +1733,7 @@ export function initApp({ store, isSignedIn, describe }) {
       if (hadController) reloadForUpdate();
       hadController = true;
     });
-    navigator.serviceWorker.register('./service-worker.js')
+    navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' })
       .then((registration) => {
         swRegistration = registration;
         registration.addEventListener('updatefound', () => {
