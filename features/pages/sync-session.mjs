@@ -900,6 +900,42 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   const syncAll = () => measured('sync', syncAllInner);
   const resolvePage = (page) => measured('resolve', () => resolvePageInner(page));
   const refreshDevices = () => measured('refresh-devices', refreshDevicesInner);
+  // Snapshot and cleanup are explicit user operations with the
+  // same measured ledger/history evidence as a sync: snapshot
+  // includes its devices review, upload, and cloud readback;
+  // cleanup includes its guarded reads and conditional deletes.
+  async function createSnapshot() {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    try {
+      const devices = await refreshDevicesInner();
+      const result = await lifecycle.createSnapshot({
+        deviceId, page: null,
+        operations: devices.operations, presenceCards: devices.cards,
+      });
+      return {
+        ...result, devices,
+        durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore),
+      };
+    } catch (error) {
+      throw attachFailure(error, started, requestsBefore, 'snapshot');
+    }
+  }
+  async function cleanup() {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    try {
+      const result = await lifecycle.cleanup();
+      return {
+        ...result,
+        durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore),
+      };
+    } catch (error) {
+      throw attachFailure(error, started, requestsBefore, 'cleanup');
+    }
+  }
 
   return {
     engine,
@@ -910,6 +946,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     pushDirty,
     resolvePage,
     refreshDevices,
+    createSnapshot,
+    cleanup,
     flushHeartbeat: () => Promise.resolve(), // ordinary edits write no heartbeat
     createLocalPage: ({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) => {
       const page = createPage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat });
