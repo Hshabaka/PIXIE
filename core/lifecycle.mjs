@@ -98,6 +98,7 @@ function isRevMismatch(error) {
 export function createLifecycle({
   store,
   now = () => new Date().toISOString(),
+  presenceHeartbeatMs = 5 * 60 * 1000,
 } = {}) {
   if (!store?.read || !store?.write || !store?.list || !store?.remove) {
     throw new Error('lifecycle requires a store with read/write/list/remove');
@@ -105,14 +106,29 @@ export function createLifecycle({
 
   const presenceCache = new Map(); // deviceId -> card with rev
 
-  async function readPresenceCards() {
-    const paths = await store.list('devices/');
-    const cards = [];
-    for (const path of paths) {
-      if (!/^devices\/device-[A-Za-z0-9-]+\.json$/.test(path)) continue;
-      const entry = await store.read(path);
-      if (entry) { const card = { ...parsePresence(entry.text), path, rev: entry.rev }; presenceCache.set(card.deviceId, card); cards.push(card); }
+  async function mapBounded(items, worker, limit = 4) {
+    const results = new Array(items.length);
+    let cursor = 0;
+    async function run() {
+      while (cursor < items.length) {
+        const index = cursor++;
+        results[index] = await worker(items[index]);
+      }
     }
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+    return results;
+  }
+
+  async function readPresenceCards() {
+    const paths = (await store.list('devices/'))
+      .filter((path) => /^devices\/device-[A-Za-z0-9-]+\.json$/.test(path));
+    const cards = (await mapBounded(paths, async (path) => {
+      const entry = await store.read(path);
+      if (!entry) return null;
+      const card = { ...parsePresence(entry.text), path, rev: entry.rev };
+      presenceCache.set(card.deviceId, card);
+      return card;
+    })).filter(Boolean);
     return cards.sort((a, b) => a.name.localeCompare(b.name) || a.deviceId.localeCompare(b.deviceId));
   }
 
@@ -132,15 +148,29 @@ export function createLifecycle({
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const existing = await readPresence(deviceId, { fresh: fresh || attempt > 0 });
       const at = now();
+      const requestedName = name && name !== 'Unnamed device' ? name : '';
       const card = {
         deviceId,
-        name: name || existing?.name || deviceId,
+        name: requestedName || existing?.name || deviceId,
         active: reactivate ? true : existing?.active !== false,
         appliedOp: Math.max(existing?.appliedOp ?? 0, appliedOp ?? 0),
         lastSyncAt: lastSyncAt ?? existing?.lastSyncAt ?? null,
         updatedAt: at,
         deactivatedAt: reactivate ? null : existing?.deactivatedAt ?? null,
       };
+      // A heartbeat timestamp alone does not justify a cloud write
+      // on every Pull. Identity, active state, applied operation,
+      // or an explicit reactivation still write immediately.
+      const lastSyncAge = existing?.lastSyncAt
+        ? Date.parse(at) - Date.parse(existing.lastSyncAt)
+        : Infinity;
+      if (existing && !reactivate
+          && card.name === existing.name
+          && card.active === existing.active
+          && card.appliedOp === existing.appliedOp
+          && (!lastSyncAt || (lastSyncAge >= 0 && lastSyncAge < presenceHeartbeatMs))) {
+        return existing;
+      }
       try {
         const { rev } = await store.write(path, serializePresence(card), existing?.rev ?? null);
         const saved = { ...card, path, rev };
@@ -158,22 +188,25 @@ export function createLifecycle({
   // snapshot coverage. This watermark is accounting only: reading it
   // never resurrects a page or changes the log.
   async function readOperationWatermark() {
-    const [sequenceEntry, operations, snapshots] = await Promise.all([
+    // Scoped accounting only: the sequence file plus operation file
+    // names in trash/. Snapshot contents are a fallback only when
+    // the sequence file is absent, never normal-Pull work.
+    const [sequenceEntry, trashEntries] = await Promise.all([
       store.read(SEQUENCE_PATH),
-      readOperations(),
-      readSnapshots(),
+      store.listEntries ? store.listEntries('trash/') : store.list('trash/').then((paths) => paths.map((path) => ({ path }))),
     ]);
-    let sequenceWatermark = 0;
+    let watermark = 0;
+    for (const entry of trashEntries) {
+      const match = OPERATION_PATH.exec(entry.path);
+      if (match) watermark = Math.max(watermark, Number(match[1]));
+    }
     if (sequenceEntry) {
       const raw = JSON.parse(sequenceEntry.text);
       if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
-      sequenceWatermark = raw.nextSeq - 1;
+      return Math.max(watermark, raw.nextSeq - 1);
     }
-    return Math.max(
-      sequenceWatermark,
-      operations.at(-1)?.seq ?? 0,
-      snapshots.at(-1)?.snapshot.throughSeq ?? 0,
-    );
+    const snapshots = await readSnapshots();
+    return Math.max(watermark, snapshots.at(-1)?.snapshot.throughSeq ?? 0);
   }
 
   // Call only after this device has reviewed and accepted current
@@ -214,17 +247,16 @@ export function createLifecycle({
   }
 
   async function readOperations() {
-    const paths = await store.list('trash/');
-    const operations = [];
-    for (const path of paths) {
-      const match = OPERATION_PATH.exec(path);
-      if (!match) continue;
+    const paths = (await store.list('trash/')).filter((path) => OPERATION_PATH.test(path));
+    const operations = (await mapBounded(paths, async (path) => {
       const entry = await store.read(path);
-      if (!entry) continue;
+      if (!entry) return null;
       const op = parseOperation(entry.text);
-      if (op.seq !== Number(match[1])) throw new Error(`operation sequence mismatch: ${path}`);
-      operations.push({ ...op, path, rev: entry.rev });
-    }
+      if (op.seq !== Number(OPERATION_PATH.exec(path)[1])) {
+        throw new Error(`operation sequence mismatch: ${path}`);
+      }
+      return { ...op, path, rev: entry.rev };
+    })).filter(Boolean);
     return operations.sort((a, b) => a.seq - b.seq);
   }
 
@@ -270,13 +302,11 @@ export function createLifecycle({
   }
 
   async function readSnapshots() {
-    const paths = await store.list('backups/');
-    const snapshots = [];
-    for (const path of paths) {
-      if (!SNAPSHOT_PATH.test(path)) continue;
+    const paths = (await store.list('backups/')).filter((path) => SNAPSHOT_PATH.test(path));
+    const snapshots = (await mapBounded(paths, async (path) => {
       const entry = await store.read(path);
-      if (entry) snapshots.push({ path, rev: entry.rev, snapshot: parseSnapshot(entry.text) });
-    }
+      return entry ? { path, rev: entry.rev, snapshot: parseSnapshot(entry.text) } : null;
+    })).filter(Boolean);
     return snapshots.sort((a, b) => a.snapshot.throughSeq - b.snapshot.throughSeq);
   }
 

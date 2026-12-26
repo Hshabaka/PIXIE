@@ -1,9 +1,10 @@
-// PIXIE ui: sync test surface plus User/Login/Settings foundation.
-// Home is intentionally only a page selector and two test input
-// lines. Shape and full UI come later. Settings state comes from
-// one persisted model; account, device, OneDrive, Dropbox, sync,
-// and diagnostics are sections of that single list, not scattered
-// command buttons.
+// PIXIE ui: clear sync-test Home plus user/settings surface.
+// Home is intentionally only test input lines, necessary actions,
+// and one notification/status line. The top-right user icon opens
+// connection state and Settings; Settings keeps tabs on the left
+// and selected content on the right on mobile and laptop alike.
+// Settings state comes from one persisted model, not scattered
+// command buttons. Shape and full UI come later.
 import { createPage } from '../core/page.mjs';
 import { createMirror } from '../core/mirror.mjs';
 import { createDropboxAuth } from '../data/dropbox-auth.mjs';
@@ -27,7 +28,10 @@ function stableDeviceId() {
 
 export function initApp({ store, isSignedIn, describe }) {
   const ids = [
-    'sync-pill', 'install', 'sync-now', 'page-select', 'page-title', 'page-text',
+    'sync-pill', 'install', 'sync-now', 'user-menu-button', 'user-menu',
+    'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
+    'menu-device-status', 'open-settings', 'home-view', 'settings-view',
+    'close-settings', 'page-select', 'page-title', 'page-text',
     'new-page', 'save-local', 'push-page', 'delete-page', 'page-state',
     'conflict-panel', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
@@ -45,12 +49,14 @@ export function initApp({ store, isSignedIn, describe }) {
   const session = createSyncSession({
     store,
     deviceId,
-    deviceName: () => settings.deviceName || 'Unnamed device',
+    deviceName: () => settings.deviceName,
   });
   const dropboxAuth = createDropboxAuth();
   const dropboxStore = createDropboxStore({ auth: dropboxAuth });
   let selectedId = null;
   let activeSection = 'account';
+  let activeView = 'home';
+  let userMenuOpen = false;
   let cards = [];
   let saveTimer = null;
   let syncTimer = null;
@@ -95,7 +101,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const status = session.status();
     const sections = settingsSections({
       microsoftSignedIn: isSignedIn(),
-      deviceName: settings.deviceName,
+      deviceName: settings.deviceName || status.ownName,
       deviceActive: status.ownActive,
       appliedOp: status.appliedOp,
       dropboxConfigured: dropboxAuth.configured,
@@ -108,9 +114,12 @@ export function initApp({ store, isSignedIn, describe }) {
     el['settings-list'].replaceChildren(...sections.map((section) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'settings-item';
-      button.setAttribute('role', 'listitem');
-      button.setAttribute('aria-current', String(section.id === activeSection));
+      button.className = 'settings-tab';
+      button.id = `settings-tab-${section.id}`;
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(section.id === activeSection));
+      button.setAttribute('aria-controls', `settings-panel-${section.id}`);
+      button.tabIndex = section.id === activeSection ? 0 : -1;
       const title = document.createElement('strong');
       title.textContent = section.title;
       const summary = document.createElement('span');
@@ -121,11 +130,40 @@ export function initApp({ store, isSignedIn, describe }) {
         persist();
         render();
       });
+      button.addEventListener('keydown', (event) => {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const index = sections.findIndex((item) => item.id === section.id);
+        const next = event.key === 'Home' ? 0
+          : event.key === 'End' ? sections.length - 1
+            : (index + (event.key === 'ArrowDown' ? 1 : -1) + sections.length) % sections.length;
+        activeSection = sections[next].id;
+        persist();
+        render();
+        document.querySelector(`#settings-tab-${activeSection}`)?.focus();
+      });
       return button;
     }));
     document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+      panel.id = `settings-panel-${panel.dataset.settingsPanel}`;
+      panel.setAttribute('aria-labelledby', `settings-tab-${panel.dataset.settingsPanel}`);
       panel.hidden = panel.dataset.settingsPanel !== activeSection;
     });
+    el['home-view'].hidden = activeView !== 'home';
+    el['settings-view'].hidden = activeView !== 'settings';
+    el['user-menu'].hidden = !userMenuOpen;
+    el['user-menu-button'].setAttribute('aria-expanded', String(userMenuOpen));
+    const oneDriveConnected = isSignedIn();
+    const dropboxConnected = dropboxAuth.isSignedIn();
+    el['user-connection-dot'].dataset.connected = String(oneDriveConnected);
+    el['menu-onedrive-status'].textContent = oneDriveConnected
+      ? 'OneDrive: connected'
+      : 'OneDrive: not connected';
+    el['menu-dropbox-status'].textContent = !dropboxAuth.configured
+      ? 'Dropbox: setup required'
+      : dropboxConnected ? 'Dropbox: connected' : 'Dropbox: not connected';
+    el['menu-device-status'].textContent =
+      `Device: ${settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`;
     el['account-status'].textContent = isSignedIn()
       ? 'Microsoft signed in on this device. OneDrive app folder is the sync reference.'
       : 'Microsoft not signed in. Local test edits still save on this device.';
@@ -247,13 +285,23 @@ export function initApp({ store, isSignedIn, describe }) {
       const pushes = await session.pushDirty();
       const conflicts = pushes.filter((result) => result.status === 'conflict');
       const duration = Math.round(performance.now() - started);
+      const t = pull.timings ?? {};
+      const r = pull.requests ?? {};
       setDiagnostics(
-        `Last sync: ${duration} ms total. Pull ${pull.durationMs} ms; ` +
-        `scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
+        `Last sync: ${duration} ms total. Pull ${pull.durationMs} ms ` +
+        `(layout ${t.layoutMs ?? 0}, index ${t.indexMs ?? 0}, fetch ${t.fetchMs ?? 0}, ` +
+        `presence ${t.presenceMs ?? 0}, watermark ${t.watermarkMs ?? 0}, pending ${t.pendingMs ?? 0}). ` +
+        `Requests: Graph ${r.graphRequests ?? 'n/a'}, children ${r.childrenRequests ?? 'n/a'}, ` +
+        `content reads ${r.contentReads ?? 'n/a'}, writes ${r.writes ?? 'n/a'}, ` +
+        `auth ${r.authMs ?? 'n/a'} ms, Graph time ${r.graphMs ?? 'n/a'} ms. ` +
+        `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
         `unchanged ${pull.metrics.unchanged}, held ${pull.held.length}. ` +
         `Pushed ${pushes.length - conflicts.length}; conflicts ${conflicts.length}. ` +
         `Applied delete/restore operation ${session.status().appliedOp}.`,
       );
+      if (!settings.deviceName && session.status().ownName) {
+        settings = normalizeSettings({ ...settings, deviceName: session.status().ownName });
+      }
       setPill(conflicts.length
         ? 'Conflict — your choice needed'
         : pull.held.length ? 'Cloud changed — review needed' : 'Synced');
@@ -283,8 +331,12 @@ export function initApp({ store, isSignedIn, describe }) {
       const result = await session.pushPage(page);
       setDiagnostics(
         `Last page Push: ${result.durationMs} ms; status ${result.status}; ` +
+        `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
         `applied operation ${result.appliedOp}.${result.warning ? `\n${result.warning}` : ''}`,
       );
+      if (!settings.deviceName && result.ownName) {
+        settings = normalizeSettings({ ...settings, deviceName: result.ownName });
+      }
       setPill(result.status === 'conflict' ? 'Conflict — your choice needed' : 'Synced');
       void mirrorInBackground();
     } catch (error) {
@@ -296,6 +348,35 @@ export function initApp({ store, isSignedIn, describe }) {
       render();
     }
   }
+
+  el['user-menu-button'].addEventListener('click', (event) => {
+    event.stopPropagation();
+    userMenuOpen = !userMenuOpen;
+    render();
+  });
+  el['user-menu'].addEventListener('click', (event) => event.stopPropagation());
+  document.addEventListener('click', () => {
+    if (!userMenuOpen) return;
+    userMenuOpen = false;
+    render();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !userMenuOpen) return;
+    userMenuOpen = false;
+    render();
+    el['user-menu-button'].focus();
+  });
+  el['open-settings'].addEventListener('click', () => {
+    activeView = 'settings';
+    userMenuOpen = false;
+    render();
+    document.querySelector(`#settings-tab-${activeSection}`)?.focus();
+  });
+  el['close-settings'].addEventListener('click', () => {
+    activeView = 'home';
+    render();
+    el['user-menu-button'].focus();
+  });
 
   el['page-select'].addEventListener('change', () => {
     selectedId = el['page-select'].value || null;
@@ -369,6 +450,10 @@ export function initApp({ store, isSignedIn, describe }) {
       `Delete/restore log: ${result.operations.length ? result.operations.map((op) => `#${op.seq} ${op.type}`).join(', ') : 'empty'}`,
       `Latest snapshot: ${result.snapshots.length ? `through operation ${result.snapshots.at(-1).snapshot.throughSeq}` : 'none'}`,
     ].join('\n');
+    if (!settings.deviceName && result.ownName) {
+      settings = normalizeSettings({ ...settings, deviceName: result.ownName });
+      persist();
+    }
     render();
     return result;
   }

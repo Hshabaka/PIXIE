@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.5.1 — 2026-12-26
+
+- What: core-surface correction and scoped-sync speed work. Home is
+  clear again: page selector, two test input lines, necessary test
+  actions, conflict panel only when needed, and one notification
+  line. A top-right user icon opens OneDrive/Dropbox connection
+  state, device summary, and Settings. Settings is a separate view
+  with tabs on the left and selected content on the right for
+  Account, Device, OneDrive, Dropbox backup, Sync, and
+  Diagnostics. Theme owns responsive tokens: mobile stays compact
+  with a narrow left tab rail; laptop uses a wide 1180px layout,
+  wider Home inputs, and a 248px settings rail. The 9490 ms live
+  zero-page Pull baseline is addressed by persisted known folder
+  IDs with stale-cache recovery, one scoped root listing during
+  first layout discovery, throttled presence heartbeat writes,
+  device-name preservation/recovery, watermark accounting from the
+  sequence plus trash names instead of snapshot contents, bounded
+  parallel lifecycle reads, reviewed-entry reuse during Push, and
+  a warm no-change Pull that touches only the `pages/` index.
+  Diagnostics report layout/index/fetch/presence/watermark timing
+  plus Graph/children/content/write request counts.
+- Why: the settings foundation had taken over Home, the device
+  showed as unnamed, and a zero-page Pull still paid for layout,
+  presence, and watermark work that normal sync does not need.
+- Layer: Data Graph/OneDrive stats and layout cache, Core
+  lifecycle/sync timing and accounting, Features sync session,
+  UI user menu/settings tabs, Theme responsive tokens. Dependencies
+  remain Data -> Core -> Features -> UI -> Theme.
+- User impact: Home is clear on mobile and laptop; connection
+  state is behind the user icon; Settings is left-tabs/right-
+  content at both widths. Seconds-level live timing is not claimed
+  until owner retest. Conditional writes, merge, conflicts,
+  deletion guards, and returning-device review are unchanged.
+- Tests/QA: `npm run verify`, including warm-Pull request scope,
+  presence heartbeat/name preservation, watermark without snapshot
+  contents, persisted layout cache, responsive surface structure,
+  and all prior sync/lifecycle safety tests. Local rendered checks
+  at 390px and 1366px showed no horizontal overflow.
+
 ## 0.5.0 — 2026-12-26
 
 - What: sync content and settings foundation over the live-proven

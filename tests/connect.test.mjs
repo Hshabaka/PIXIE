@@ -193,10 +193,10 @@ function fakeGraph() {
   return { fetchFn, calls, items, root };
 }
 
-function connectedStore(fake) {
+function connectedStore(fake, storage = null) {
   const auth = { getAccessToken: async () => 'test-token' };
   const graph = createGraphClient({ auth, fetchFn: fake.fetchFn, sleep: async () => {} });
-  return createOneDriveStore({ graph, fetchFn: fake.fetchFn, sleep: async () => {} });
+  return createOneDriveStore({ graph, fetchFn: fake.fetchFn, sleep: async () => {}, storage });
 }
 
 test('layout creates organized folders by parent id, once', async () => {
@@ -274,4 +274,25 @@ test('remove is conditional and verified absent afterwards', async () => {
   assert.notEqual(await store.read('trash/op-000001.json'), null);
   assert.deepEqual(await store.remove('trash/op-000001.json', written.rev), { removed: true });
   assert.equal(await store.read('trash/op-000001.json'), null);
+});
+
+
+test('known layout is cached across loads and normal index stays scoped', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const first = connectedStore(fake, storage);
+  await first.ensureLayout();
+  const afterLayout = fake.calls.length;
+  await first.ensureLayout();
+  assert.equal(fake.calls.length, afterLayout, 'same-session layout check must make no Graph requests');
+
+  const reloaded = connectedStore(fake, storage);
+  await reloaded.ensureLayout();
+  assert.equal(fake.calls.length, afterLayout, 'persisted folder IDs must skip layout rediscovery');
+
+  await reloaded.listEntries('pages/');
+  const indexCalls = fake.calls.slice(afterLayout);
+  assert.equal(indexCalls.length, 1);
+  assert.match(indexCalls[0].url, /\/children\?/);
+  assert.doesNotMatch(indexCalls[0].url, /search|delta/);
 });

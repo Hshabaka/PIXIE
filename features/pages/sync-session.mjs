@@ -15,8 +15,37 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   const lifecycle = createLifecycle({ store });
   let appliedOp = 0;
   let ownActive = true;
+  let ownName = '';
+  let presenceKnown = false;
   let pendingOps = [];
   let conflicts = new Map();
+
+  function requestSnapshot() {
+    const stats = store.stats?.() ?? {};
+    return {
+      graphRequests: stats.graph?.requests ?? null,
+      graphMs: stats.graph?.durationMs ?? null,
+      authMs: stats.graph?.authMs ?? null,
+      childrenRequests: stats.childrenRequests ?? null,
+      contentReads: stats.contentReads ?? null,
+      writes: stats.writes ?? null,
+    };
+  }
+  function requestDelta(before) {
+    const after = requestSnapshot();
+    return Object.fromEntries(Object.entries(after).map(([key, value]) => [
+      key,
+      value === null || before[key] === null ? value : value - before[key],
+    ]));
+  }
+  function rememberCard(card) {
+    if (!card) return card;
+    ownActive = card.active;
+    ownName = card.name && card.name !== deviceId ? card.name : ownName;
+    presenceKnown = true;
+    appliedOp = Math.max(appliedOp, card.appliedOp);
+    return card;
+  }
 
   async function cloudPage(id) {
     const entry = await store.read(pagePath(id));
@@ -30,9 +59,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       : await lifecycle.upsertPresence({
         deviceId, name: deviceName(), appliedOp, lastSyncAt, fresh,
       });
-    ownActive = card.active;
-    appliedOp = Math.max(appliedOp, card.appliedOp);
-    return card;
+    return rememberCard(card);
+  }
+  async function readOwnPresence() {
+    return rememberCard(await lifecycle.readPresence(deviceId, { fresh: true }));
   }
   async function requireActive(action) {
     const card = await syncPresence({ fresh: true });
@@ -74,39 +104,80 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     try { appended = await appendPending(); } catch (error) {
       warning = `Page synced, but the delete/restore log append will retry: ${error.message}`;
     }
-    await syncPresence({ lastSyncAt: new Date().toISOString(), acknowledgeWatermark: true });
+    // Watermark accounting is needed after a delete/restore
+    // transition. An ordinary page edit only needs the throttled
+    // presence heartbeat, which usually writes nothing.
+    await syncPresence({
+      lastSyncAt: new Date().toISOString(),
+      acknowledgeWatermark: Boolean(type || appended.length || warning),
+    });
     return { appended, warning };
   }
 
   async function pull() {
     const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    const timings = { layoutMs: 0, pendingMs: 0, presenceMs: 0, indexMs: 0, fetchMs: 0, watermarkMs: 0 };
+    let phase = performance.now();
     await store.ensureLayout();
-    await syncPresence();
-    const appended = await appendPending().catch(() => []);
-    const result = await engine.pull();
-    if (!result.held.length) {
-      await syncPresence({ lastSyncAt: new Date().toISOString(), acknowledgeWatermark: true });
+    timings.layoutMs = Math.round(performance.now() - phase);
+
+    let appended = [];
+    if (pendingOps.length) {
+      phase = performance.now();
+      appended = await appendPending().catch(() => []);
+      timings.pendingMs = Math.round(performance.now() - phase);
     }
+
+    const result = await engine.pull();
+    timings.indexMs = result.timings?.indexMs ?? 0;
+    timings.fetchMs = result.timings?.fetchMs ?? 0;
+    const changed = result.metrics.changed > 0 || result.absent.length > 0;
+
+    // Warm no-change Pull is one scoped pages-index request when
+    // this device presence is already known. Presence/watermark
+    // work returns only for a first/unknown device or real change;
+    // a held edit never acknowledges the watermark.
+    if (!result.held.length && (changed || !presenceKnown)) {
+      phase = performance.now();
+      await syncPresence({ lastSyncAt: new Date().toISOString(), acknowledgeWatermark: true });
+      timings.watermarkMs = Math.round(performance.now() - phase);
+    } else if (!presenceKnown) {
+      phase = performance.now();
+      await readOwnPresence().catch(() => null);
+      timings.presenceMs = Math.round(performance.now() - phase);
+    }
+
     return {
       ...result,
       appended,
       durationMs: Math.round(performance.now() - started),
+      timings,
+      requests: requestDelta(requestsBefore),
       appliedOp,
       ownActive,
+      ownName,
     };
   }
 
   async function pushPage(page) {
     const started = performance.now();
+    const requestsBefore = requestSnapshot();
     engine.setLocal(page);
     await store.ensureLayout();
     await requireActive('Push');
-    const remoteBefore = await cloudPage(page.id);
+    const remoteEntry = await store.read(pagePath(page.id));
+    const remoteBefore = remoteEntry
+      ? { page: parsePage(remoteEntry.text), rev: remoteEntry.rev }
+      : null;
     const hadBaseBefore = Boolean(engine.basePage(page.id));
-    const result = await engine.push(page);
+    const result = await engine.push(page, { reviewedEntry: remoteEntry });
     if (result.status === 'conflict') {
       conflicts.set(page.id, result);
-      return { ...result, durationMs: Math.round(performance.now() - started), appliedOp };
+      return {
+        ...result, durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore), appliedOp, ownName,
+      };
     }
     conflicts.delete(page.id);
     const finalPage = result.page ?? page;
@@ -117,7 +188,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       appended,
       warning,
       durationMs: Math.round(performance.now() - started),
+      requests: requestDelta(requestsBefore),
       appliedOp,
+      ownName,
     };
   }
 
@@ -160,8 +233,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       lifecycle.readSnapshots(),
     ]);
     const own = cards.find((card) => card.deviceId === deviceId);
-    if (own) { ownActive = own.active; appliedOp = Math.max(appliedOp, own.appliedOp); }
-    return { cards, operations, snapshots, appliedOp, ownActive };
+    if (own) rememberCard(own);
+    return { cards, operations, snapshots, appliedOp, ownActive, ownName };
   }
 
   return {
@@ -186,15 +259,21 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     exportState: () => ({
       engine: engine.exportState(),
       appliedOp,
+      ownActive,
+      ownName,
+      presenceKnown,
       pendingOps,
       conflicts: [...conflicts.entries()],
     }),
     importState: (state) => {
       engine.importState(state?.engine);
       appliedOp = Number.isInteger(state?.appliedOp) ? state.appliedOp : 0;
+      ownActive = state?.ownActive !== false;
+      ownName = typeof state?.ownName === 'string' ? state.ownName : '';
+      presenceKnown = state?.presenceKnown === true;
       pendingOps = Array.isArray(state?.pendingOps) ? state.pendingOps : [];
       conflicts = new Map(state?.conflicts ?? []);
     },
-    status: () => ({ appliedOp, ownActive, pendingOps: [...pendingOps] }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps] }),
   };
 }
