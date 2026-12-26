@@ -102,11 +102,15 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | { |
 | `(!stored || stored.throughSeq !== throughSeq
           || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
+| `(const known of knownPages ?? [])` | yes | none | latest > 0 && coverage >= latest |
+| `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | latest > 0 && coverage >= latest |
 | `(!operations.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
 | `(!eligible.length)` | yes | none | { |
 | `(eligible.length === operations.length && uncachedOps > 0)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
 | `(pageEntries && pageEntries.length <= uncachedOps)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
+| `(!pageEntries && markerOps.length)` | yes | none | null |
 | `(unverified.length)` | yes | none | { |
+| `(const op of operations ?? [])` | yes | none | [...operationCache.entries()].map(([path, entry]) => ({ |
 | `SEQUENCE_PATH` | yes | none | { |
 
 ## `core/merge.mjs`
@@ -239,9 +243,9 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `createSyncEngine` | yes | { store, deviceId } | text |
 | `(text === undefined)` | yes | none | text |
 | `(const [id, page] of local)` | yes | none | ids |
-| `(const item of entries)` | yes | none | { |
-| `(!id)` | yes | none | { |
-| `(item.rev && known?.rev === item.rev)` | yes | none | { |
+| `(const item of entries)` | yes | none | base.get(id)?.page.deleted \\|\\| absent.has(id) |
+| `(!id)` | yes | none | base.get(id)?.page.deleted \\|\\| absent.has(id) |
+| `(item.rev && known?.rev === item.rev)` | yes | none | base.get(id)?.page.deleted \\|\\| absent.has(id) |
 | `(cursor < changed.length)` | yes | none | { |
 | `(remote.deleted && !baseBefore?.deleted)` | yes | none | { |
 | `(let attempt = 0; attempt < 4; attempt += 1)` | yes | none | { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null } |
@@ -578,6 +582,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `createSyncSession` | yes | { store, deviceId, deviceName = ( | object { graphRequests: stats.graph?.requests ?? null, graphMs: stats.graph?.durationMs ?? null, authMs: stats.graph?.authMs ?? null, childrenRequests: stats.childrenReq } |
 | `(error && typeof error === 'object')` | yes | none | error |
+| `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | [...pages.values()] |
 | `(const id of page.tags ?? [])` | yes | none | [...pages.values()] |
 | `(const id of [...locallyAuthoredUnknownTagIds])` | yes | none | [...pages.values()] |
 | `(!presenceEnsurePromise)` | yes | none | syncPresence({ |

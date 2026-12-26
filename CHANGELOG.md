@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.6.17 — 2026-12-26
+
+- What: v0.6.16 live audit — snapshot 4059ms/6 Graph
+  (backups/devices/trash indexes parallel, one uncached presence
+  content, write+readback), cleanup blocked safely 523ms/2
+  (devices+trash indexes, Mobile lagging at op 10), mobile ack
+  5025ms/6 almost fully serial (pages-index, page content,
+  trash-index, sequence content, presence-resolve-index,
+  presence-write-put; applied op 12), cleanup 5449ms/9
+  (trash/devices indexes, presence content, pages index, both
+  page contents, two deletes, trash verify; ops #11/#12 removed).
+  Fixes: presence-card and operation revision caches persist in
+  session state and seed on reload, so unchanged cards/operations
+  are not re-read on snapshot/cleanup/refresh (changed revisions
+  always re-read; own appended operations enter the cache);
+  cleanup marker proof reuses exact synced base revisions to prove
+  deleted flags with zero page contents, and the pages index
+  starts in parallel with presence-card contents once operation
+  index + snapshot coverage prove potential eligibility (a
+  lagging block may pay that one overlapped speculative index;
+  snapshot-missing/empty never start it); Pull raises a
+  likely-restore/absent signal from the pages index before
+  fetching contents so trash/sequence overlap the page fetch, and
+  a pre-upgrade own card without an item id resolves it in
+  parallel with the watermark check instead of serially after it.
+  Acknowledgement still waits for proven transition + clean state;
+  cleanup guards unchanged.
+- Budgets: live snapshot shape 6 -> 5 Graph when the other card is
+  unchanged since last refresh (no presence content); live cleanup
+  shape 9 -> 7 Graph (no page contents; pages index overlapped
+  with presence); mobile ack stays 6 Graph on first upgraded ack
+  with fewer serial rounds, then 5 once the presence id is seeded.
+  Blocked cleanup with covering snapshot may pay +1 overlapped
+  pages index (live blocked shape 2 -> 3).
+- Tests: known-base cleanup with zero page/presence contents,
+  persisted-card cold snapshot, index-signal-before-fetch order,
+  updated restore/refresh/blocked ledger audits.
+- Risks: speculative pages index is wasted on a lagging block;
+  likely-restore signal wastes trash/sequence reads if the changed
+  deleted-base page is still deleted. Both are read-only and never
+  acknowledge or clean up ahead of proven state.
+
 ## 0.6.16 — 2026-12-26
 
 - What: deferred-acknowledgement live audit (manual sync after

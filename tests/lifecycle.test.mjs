@@ -323,3 +323,84 @@ test('snapshot filename claim never inflates verified coverage', async () => {
   assert.equal(snapshots.at(-1).verified, true);
   assert.equal(reads.length, 3);
 });
+
+test('cleanup marker proof reuses exact known base revisions without page contents', async () => {
+  const base = createMemoryStore();
+  const seed = lifecycle(base);
+  const live = createPage({ id: 'live-page', lines: ['live'] });
+  const other = createPage({ id: 'other-page', lines: ['other'] });
+  const liveWrite = await base.write(pagePath(live.id), serializePage(live), null);
+  const otherWrite = await base.write(pagePath(other.id), serializePage(other), null);
+  await seed.appendOperation({ type: 'delete', pageId: live.id, deviceId: PHONE });
+  await seed.appendOperation({ type: 'restore', pageId: live.id, deviceId: LAPTOP });
+  await seed.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: 2 });
+  await seed.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: 2 });
+  const snapshot = await seed.createSnapshot({ deviceId: PHONE });
+
+  const reads = [];
+  const lists = [];
+  const store = {
+    ...base,
+    read: async (path, options) => { reads.push(path); return base.read(path, options); },
+    readContent: async (path, options) => { reads.push(path); return base.readContent(path, options); },
+    listEntries: async (prefix) => { lists.push(prefix); return base.listEntries(prefix); },
+  };
+  const cold = lifecycle(store);
+  cold.seedPresenceCards(seed.exportPresenceCards());
+  const cleaned = await cold.cleanup({
+    knownSnapshotSeq: snapshot.snapshot.throughSeq,
+    knownPages: [
+      { id: live.id, rev: liveWrite.rev, deleted: false },
+      { id: other.id, rev: otherWrite.rev, deleted: false },
+    ],
+  });
+  assert.equal(cleaned.status, 'cleaned');
+  assert.deepEqual(cleaned.cleanedSeqs, [1, 2]);
+  assert.deepEqual(cleaned.removedPageIds, []);
+  assert.deepEqual(reads.filter((path) => path.startsWith('pages/')), [],
+    'exact known base revisions prove no deleted marker; no page contents');
+  assert.deepEqual(reads.filter((path) => path.startsWith('devices/')), [],
+    'persisted presence cards at listed revisions are not re-read');
+  assert.ok(lists.includes('pages/'), 'fresh pages index still proves revisions/absences');
+});
+
+test('persisted presence cards seed a cold snapshot without card contents', async () => {
+  const base = createMemoryStore();
+  const seed = lifecycle(base);
+  await seed.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: 0 });
+  await seed.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: 0 });
+  const reads = [];
+  const store = {
+    ...base,
+    readContent: async (path, options) => { reads.push(path); return base.readContent(path, options); },
+  };
+  const cold = lifecycle(store);
+  cold.seedPresenceCards(seed.exportPresenceCards());
+  const snapshot = await cold.createSnapshot({ deviceId: PHONE });
+  assert.equal(snapshot.verified, true);
+  assert.deepEqual(reads.filter((path) => path.startsWith('devices/')), []);
+  assert.deepEqual(reads, [snapshot.path], 'only snapshot readback content');
+});
+
+test('pull signals likely restore from the index before fetching page content', async () => {
+  const base = createMemoryStore();
+  const deleted = { ...createPage({ id: 'restore-page', lines: ['one'] }), deleted: true };
+  await base.write(pagePath(deleted.id), serializePage(deleted), null);
+  const events = [];
+  const store = {
+    ...base,
+    read: async (path, options) => { events.push(`read:${path}`); return base.read(path, options); },
+  };
+  const engine = createSyncEngine({ store, deviceId: PHONE });
+  await engine.pull();
+  const restored = { ...deleted, deleted: false, lines: ['restored'] };
+  const current = await base.read(pagePath(deleted.id));
+  await base.write(pagePath(deleted.id), serializePage(restored), current.rev);
+  events.length = 0;
+  const result = await engine.pull({
+    onOperationSignal: () => events.push('signal'),
+  });
+  assert.deepEqual(result.operationReview.signals, [{ type: 'restore', pageId: deleted.id }]);
+  assert.ok(events.indexOf('signal') < events.indexOf(`read:${pagePath(deleted.id)}`),
+    'watermark check can overlap the restore page fetch');
+});

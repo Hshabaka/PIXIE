@@ -169,9 +169,13 @@ export function createLifecycle({
       : store.read(path, { reason });
   }
 
-  async function readPresenceCards() {
-    const entries = (await listEntries('devices/'))
+  async function listPresenceEntries() {
+    return (await listEntries('devices/'))
       .filter((entry) => /^devices\/device-[A-Za-z0-9-]+\.json$/.test(entry.path));
+  }
+
+  async function readPresenceCards(prefetchedEntries = null) {
+    const entries = prefetchedEntries ?? await listPresenceEntries();
     const cards = (await mapBounded(entries, async ({ path, rev, id }) => {
       const deviceId = path.slice('devices/'.length, -'.json'.length);
       const cached = presenceCache.get(deviceId)?.path === path
@@ -504,6 +508,7 @@ export function createLifecycle({
     const { rev } = await store.write(path, serializeOperation(op), null, {
       reason: 'operation-write-put',
     });
+    operationCache.set(path, { rev, op });
     return { ...op, path, rev };
   }
 
@@ -747,15 +752,41 @@ export function createLifecycle({
   // guards are never stale. It saves the backups/ index and the
   // highest-snapshot content read on the common
   // snapshot-then-cleanup path.
-  async function cleanup({ knownSnapshotSeq = null } = {}) {
+  async function cleanup({ knownSnapshotSeq = null, knownPages = [] } = {}) {
+    // Exact base revisions the session already synced prove a
+    // page's deleted flag at that revision; seed the marker cache
+    // so cleanup need not re-read those page contents merely to
+    // prove no marker exists (live cleanup read both pages).
+    for (const known of knownPages ?? []) {
+      if (known?.id && known.rev && typeof known.deleted === 'boolean') {
+        markerCache.set(pagePath(known.id), {
+          rev: known.rev, deleted: known.deleted, pageId: known.id,
+        });
+      }
+    }
     // Eligibility and blockers need only operation seqs (filename
     // index), fresh presence cards, and verified snapshot
-    // coverage — all in parallel, no operation bodies. A blocked
-    // or empty cleanup therefore pays indexes only.
+    // coverage — all in parallel, no operation bodies. Once the
+    // operation index and snapshot coverage prove cleanup is
+    // potentially eligible, the pages index (marker proof) starts
+    // in parallel with presence-card contents instead of serially
+    // after them; a lagging-device block may therefore pay that
+    // one speculative index, overlapped, while snapshot-missing
+    // and empty cleanups never start it.
+    const opIndexPromise = readOperationIndex();
+    const presenceCardsPromise = readPresenceCards();
+    const snapshotsPromise = knownSnapshotSeq === null ? readSnapshots() : Promise.resolve(null);
+    const pagesIndexPromise = Promise.all([opIndexPromise, snapshotsPromise])
+      .then(([index, snaps]) => {
+        const coverage = knownSnapshotSeq
+          ?? snaps?.at(-1)?.snapshot.throughSeq ?? 0;
+        const latest = index.operations.at(-1)?.seq ?? 0;
+        return latest > 0 && coverage >= latest
+          ? listEntries('pages/') : null;
+      })
+      .then((entries) => ({ entries }), (error) => ({ error }));
     const [opIndex, presenceCards, snapshots] = await Promise.all([
-      readOperationIndex(),
-      readPresenceCards(),
-      knownSnapshotSeq === null ? readSnapshots() : null,
+      opIndexPromise, presenceCardsPromise, snapshotsPromise,
     ]);
     const operations = opIndex.operations;
     const snapshotSeq = knownSnapshotSeq
@@ -776,10 +807,12 @@ export function createLifecycle({
       snapshotMissing: latestSeq > 0 && snapshotSeq < latestSeq,
     };
     if (!operations.length) {
+      await pagesIndexPromise; // settle speculative index for a complete ledger
       return { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers };
     }
     const eligible = cleanupEligible(operations, presenceCards, snapshotSeq);
     if (!eligible.length) {
+      await pagesIndexPromise; // settle speculative index for a complete ledger
       return {
         status: 'blocked', cleanedSeqs: [],
         remainingSeqs: operations.map((op) => op.seq),
@@ -807,7 +840,11 @@ export function createLifecycle({
     }).length;
     let pageEntries = null;
     if (eligible.length === operations.length && uncachedOps > 0) {
-      pageEntries = await listEntries('pages/');
+      const speculative = await pagesIndexPromise;
+      if (speculative.error) throw speculative.error;
+      pageEntries = speculative.entries ?? await listEntries('pages/');
+    } else {
+      await pagesIndexPromise; // settle speculative index for a complete ledger
     }
     if (pageEntries && pageEntries.length <= uncachedOps) {
       markers = (await mapBounded(pageEntries, async ({ path, rev }) => {
@@ -828,7 +865,12 @@ export function createLifecycle({
       for (const op of fullOps) latestByPage.set(op.pageId, op);
       const markerOps = [...latestByPage.values()]
         .filter((op) => op.type === 'delete' && eligibleSeqs.has(op.seq));
-      pageEntries ??= markerOps.length ? await listEntries('pages/') : [];
+      if (!pageEntries && markerOps.length) {
+        const speculative = await pagesIndexPromise;
+        if (speculative.error) throw speculative.error;
+        pageEntries = speculative.entries ?? await listEntries('pages/');
+      }
+      pageEntries ??= [];
       const pageRevByPath = new Map(pageEntries.map((entry) => [entry.path, entry.rev]));
       markers = (await mapBounded(markerOps, async (op) => {
         const path = pagePath(op.pageId);
@@ -891,6 +933,49 @@ export function createLifecycle({
   function seedPresence(card) {
     if (card?.deviceId && card?.rev) presenceCache.set(card.deviceId, card);
   }
+  // Persisted presence cards from a prior refresh/snapshot/
+  // cleanup: a fresh devices index revision match proves the
+  // cached card exact, so its content is not re-read. A changed
+  // revision always forces a fresh content read.
+  function seedPresenceCards(cards) {
+    for (const card of cards ?? []) seedPresence(card);
+  }
+  function exportPresenceCards() {
+    return [...presenceCache.values()];
+  }
+  function seedOperations(operations) {
+    for (const op of operations ?? []) {
+      if (Number.isInteger(op?.seq) && op.rev && op.type && op.pageId) {
+        operationCache.set(operationPath(op.seq), {
+          rev: op.rev,
+          op: { seq: op.seq, type: op.type, pageId: op.pageId, deviceId: op.deviceId, createdAt: op.createdAt },
+        });
+      }
+    }
+  }
+  function exportOperations() {
+    return [...operationCache.entries()].map(([path, entry]) => ({
+      ...entry.op, path, rev: entry.rev,
+    }));
+  }
+  // One scoped devices index to learn the own card's item id
+  // before an acknowledgement write, started by the session in
+  // parallel with the watermark check so a pre-upgrade persisted
+  // card without an id does not pay presence-resolve-index
+  // serially after it. Only an exact revision match seeds the id;
+  // a changed card is left for the fresh read/write guard.
+  async function resolvePresenceIdentity(deviceId, expectedRev = null) {
+    const entries = await listPresenceEntries();
+    const entry = entries.find((item) => item.path === presencePath(deviceId)) ?? null;
+    if (!entry) return null;
+    const cached = presenceCache.get(deviceId);
+    if (cached && (!expectedRev || entry.rev === expectedRev)) {
+      const card = { ...cached, id: entry.id ?? cached.id ?? null, rev: entry.rev ?? cached.rev };
+      presenceCache.set(deviceId, card);
+      return card;
+    }
+    return { deviceId, path: entry.path, rev: entry.rev, id: entry.id ?? null };
+  }
   function seedSequence(sequence) {
     if (Number.isInteger(sequence?.nextSeq) && sequence.nextSeq >= 1 && sequence.rev) {
       sequenceCache = {
@@ -906,6 +991,11 @@ export function createLifecycle({
 
   return {
     seedPresence,
+    seedPresenceCards,
+    exportPresenceCards,
+    seedOperations,
+    exportOperations,
+    resolvePresenceIdentity,
     seedSequence,
     exportSequence,
     readPresenceCards,
