@@ -1,11 +1,11 @@
-// PIXIE data: Dropbox sign-in preparation for the backup mirror.
+// PIXIE data: Dropbox sign-in for the backup mirror.
 // OAuth authorization code flow with PKCE (S256), public client, no
-// secret. The app key is public configuration supplied after the
-// owner registers a scoped App-folder Dropbox app; until then this
-// module reports setup-required and never invents credentials.
+// secret. The configured app key is public configuration for the
+// owner's scoped App-folder Dropbox app (PIXIE_Sync); it is not a
+// credential and grants nothing without the user's OAuth consent.
 // Tokens live only in device storage and never sync or log.
 export const DROPBOX_CONFIG = Object.freeze({
-  clientId: '',
+  clientId: 'cw5d8s8rmti3df0',
   redirectUri: 'https://hshabaka.github.io/PIXIE/dropbox-redirect.html',
   authorizeUrl: 'https://www.dropbox.com/oauth2/authorize',
   tokenUrl: 'https://api.dropbox.com/oauth2/token',
