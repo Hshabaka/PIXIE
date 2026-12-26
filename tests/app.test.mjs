@@ -367,9 +367,14 @@ test('recent sync history keeps auto push evidence past a manual no-change sync'
   assert.match(index, /Recent syncs \(last 5\)/);
   assert.match(index, /id="sync-history"/);
   const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
-  for (const trigger of ['auto', 'manual', 'retry', 'online']) {
+  for (const trigger of ['auto', 'manual', 'retry', 'online', 'startup']) {
     assert.match(app, new RegExp(`trigger: '${trigger}'|trigger = 'manual'`));
   }
+  assert.match(app, /settings\.autoSync\) \{\s*void syncNow\(\{ trigger: 'startup' \}\);/s,
+    'startup sync is named startup and suppressed when Auto sync is off');
+  assert.match(app, /Auto sync off means manual only/);
+  assert.doesNotMatch(app, /settings\.autoSync \|\| pending/,
+    'returning online must not upload pending work when Auto sync is off');
   assert.match(app, /syncHistory,/);
   assert.match(app, /normalizeSyncHistory\(saved\.syncHistory\)/);
 });
