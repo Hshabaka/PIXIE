@@ -11,8 +11,11 @@ import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { newPageId, pageTitle, visiblePages } from '../features/pages/page-library.mjs';
 import { descendantIds } from '../core/page-tree.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
-import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
+import {
+  deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync,
+} from '../features/pages/sync-status.mjs';
 import { summarizePageConflict } from '../features/pages/conflict-summary.mjs';
+import { createOperationLock } from '../features/pages/operation-lock.mjs';
 import {
   appendSyncHistory, failureSummary, formatSyncHistoryEntry,
   normalizeSyncHistory, summarizeLedger,
@@ -63,6 +66,7 @@ export function initApp({ store, isSignedIn, describe }) {
     deviceId,
     deviceName: () => settings.deviceName,
   });
+  const operationLock = createOperationLock();
   const dropboxAuth = createDropboxAuth();
   const dropboxStore = createDropboxStore({ auth: dropboxAuth });
   let selectedId = null;
@@ -76,10 +80,18 @@ export function initApp({ store, isSignedIn, describe }) {
   let tagAssignSignature = '';
   let tagHeldSignature = '';
   let tagSelectSignature = '';
+  let pageSelectSignature = '';
+  let parentSelectSignature = '';
+  let settingsTabsSignature = '';
+  let syncHistorySignature = '';
   let lastDevices = null;
   let saveTimer = null;
   let syncTimer = null;
   let syncing = false;
+  let operationGeneration = 0;
+  let activeOperationGeneration = 0;
+  let queuedResolvePage = null;
+  let queuedSyncTrigger = null;
   let installPrompt = null;
   let lastMetrics = 'No sync measured yet on this device.';
   // Last five sync attempts (content-free) so an auto-sync push
@@ -94,7 +106,7 @@ export function initApp({ store, isSignedIn, describe }) {
   let retryCountdownTimer = null;
   let retryAttempt = 0;
   let retryAt = 0;
-  const RETRY_DELAYS_SECONDS = [2, 5, 15, 30, 60];
+  const RETRY_DELAYS_SECONDS = [5, 15, 30, 60];
 
   function persist() {
     localStorage.setItem(APP_KEY, JSON.stringify({
@@ -139,13 +151,71 @@ export function initApp({ store, isSignedIn, describe }) {
         : syncActivity,
     });
   }
-  function setDiagnostics(text) { lastMetrics = text; el.diagnostics.textContent = text; }
+  function setText(element, text) {
+    // Reassigning identical live-region text can restart mobile
+    // layout/announcement work; render is called after edits and
+    // sync transitions, so unchanged text must stay untouched.
+    if (element && element.textContent !== text) element.textContent = text;
+  }
+  function setValue(element, value) {
+    if (element && element.value !== value) element.value = value;
+  }
+  function setDiagnostics(text) { lastMetrics = text; setText(el.diagnostics, text); }
+  function beginSyncAttempt({ background = false } = {}) {
+    if (syncing) return null;
+    syncing = true;
+    operationGeneration += 1;
+    activeOperationGeneration = operationGeneration;
+    syncActivity = { kind: 'syncing', background };
+    render();
+    return activeOperationGeneration;
+  }
+  function finishSyncAttempt(generation) {
+    // A stale completion must never clear a newer operation.
+    // Single-flight queueing below should prevent overlap, and
+    // this generation guard makes the terminal state race-proof
+    // even if a future caller starts work from a timer/event.
+    if (generation && generation !== activeOperationGeneration) return false;
+    syncing = false;
+    activeOperationGeneration = 0;
+    // Every completed attempt settles. In particular conflict
+    // resolution used to leave activity='syncing' after its
+    // finally re-enabled Sync now, so the pill said Syncing
+    // forever even though no await was still running.
+    syncActivity = settleSyncActivity(syncActivity);
+    return true;
+  }
+  function drainQueuedOperation() {
+    if (syncing) return;
+    if (queuedResolvePage) {
+      const page = queuedResolvePage;
+      queuedResolvePage = null;
+      void resolve(page);
+      return;
+    }
+    if (queuedSyncTrigger) {
+      // A scheduled resolution retry owns the next slot; a queued
+      // auto/online sync must not cancel it and rediscover the
+      // conflict. Manual Sync now may supersede explicitly.
+      if (syncActivity?.kind === 'retrying' && queuedSyncTrigger !== 'manual') return;
+      const trigger = queuedSyncTrigger;
+      queuedSyncTrigger = null;
+      if (trigger === 'auto' && !shouldScheduleAutoSync(session.reviewState())) {
+        render();
+        return;
+      }
+      void syncNow({ trigger });
+    }
+  }
   function recordSyncHistory(entry) {
     syncHistory = appendSyncHistory(syncHistory, {
       at: new Date().toISOString(), appVersion: APP_VERSION, ...entry,
     });
   }
   function renderSyncHistory() {
+    const signature = JSON.stringify(syncHistory);
+    if (signature === syncHistorySignature) return;
+    syncHistorySignature = signature;
     el['sync-history'].replaceChildren(...(syncHistory.length
       ? syncHistory.map((entry) => {
         const item = document.createElement('li');
@@ -208,7 +278,7 @@ export function initApp({ store, isSignedIn, describe }) {
     retryTimer = null;
     retryCountdownTimer = null;
   }
-  function scheduleRetry(error) {
+  function scheduleRetry(error, retryAction = null, { allowRetry = true } = {}) {
     clearRetryTimers();
     if (!navigator.onLine) {
       syncActivity = { kind: 'offline' };
@@ -216,7 +286,7 @@ export function initApp({ store, isSignedIn, describe }) {
     }
     const retryable = error?.retryable === true || error?.status === 0
       || [408, 429, 500, 502, 503, 504].includes(error?.status);
-    if (!settings.autoSync || !retryable || retryAttempt >= RETRY_DELAYS_SECONDS.length) {
+    if (!allowRetry || !settings.autoSync || !retryable || retryAttempt >= RETRY_DELAYS_SECONDS.length) {
       syncActivity = { kind: 'failed' };
       return;
     }
@@ -224,11 +294,48 @@ export function initApp({ store, isSignedIn, describe }) {
     retryAttempt += 1;
     retryAt = Date.now() + delaySeconds * 1000;
     syncActivity = { kind: 'retrying', retryInSeconds: delaySeconds };
-    retryCountdownTimer = setInterval(() => { el['sync-pill'].textContent = currentStatus().pill; }, 1000);
+    retryCountdownTimer = setInterval(() => { setText(el['sync-pill'], currentStatus().pill); }, 1000);
     retryTimer = setTimeout(() => {
       clearRetryTimers();
-      void syncNow({ trigger: 'retry' });
+      if (retryAction) void retryAction();
+      else void syncNow({ trigger: 'retry' });
     }, delaySeconds * 1000);
+  }
+
+  // Navigation chrome is independent of sync state. Opening the
+  // user menu or Settings/Diagnostics must never wait for, or be
+  // rebuilt by, a sync render; otherwise a stuck/repeated sync can
+  // swallow the click that would let the user inspect it.
+  function renderViewChrome(status = session.status()) {
+    document.querySelectorAll('.settings-tab').forEach((tab) => {
+      const selected = tab.id === `settings-tab-${activeSection}`;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      tab.disabled = false;
+    });
+    document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+      panel.id = `settings-panel-${panel.dataset.settingsPanel}`;
+      panel.setAttribute('aria-labelledby', `settings-tab-${panel.dataset.settingsPanel}`);
+      panel.hidden = panel.dataset.settingsPanel !== activeSection;
+    });
+    el['home-view'].hidden = activeView !== 'home';
+    el['settings-view'].hidden = activeView !== 'settings';
+    el['user-menu'].hidden = !userMenuOpen;
+    el['user-menu-button'].disabled = false;
+    el['open-settings'].disabled = false;
+    el['close-settings'].disabled = false;
+    el['user-menu-button'].setAttribute('aria-expanded', String(userMenuOpen));
+    const oneDriveConnected = isSignedIn();
+    const dropboxConnected = dropboxAuth.isSignedIn();
+    el['user-connection-dot'].dataset.connected = String(oneDriveConnected);
+    setText(el['menu-onedrive-status'], oneDriveConnected
+      ? 'OneDrive: connected'
+      : 'OneDrive: not connected');
+    setText(el['menu-dropbox-status'], !dropboxAuth.configured
+      ? 'Dropbox: setup required'
+      : dropboxConnected ? 'Dropbox: connected' : 'Dropbox: not connected');
+    setText(el['menu-device-status'],
+      `Device: ${settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
   }
 
   function renderSettings() {
@@ -252,7 +359,10 @@ export function initApp({ store, isSignedIn, describe }) {
       })(),
     });
     if (!sections.some((section) => section.id === activeSection)) activeSection = 'account';
-    el['settings-list'].replaceChildren(...sections.map((section) => {
+    const tabsSignature = JSON.stringify([activeSection, sections]);
+    if (tabsSignature !== settingsTabsSignature) {
+      settingsTabsSignature = tabsSignature;
+      el['settings-list'].replaceChildren(...sections.map((section) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'settings-tab';
@@ -269,7 +379,7 @@ export function initApp({ store, isSignedIn, describe }) {
       button.addEventListener('click', () => {
         activeSection = section.id;
         persist();
-        render();
+        renderViewChrome();
       });
       button.addEventListener('keydown', (event) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -280,37 +390,19 @@ export function initApp({ store, isSignedIn, describe }) {
             : (index + (event.key === 'ArrowDown' ? 1 : -1) + sections.length) % sections.length;
         activeSection = sections[next].id;
         persist();
-        render();
+        renderViewChrome();
         document.querySelector(`#settings-tab-${activeSection}`)?.focus();
       });
-      return button;
-    }));
-    document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
-      panel.id = `settings-panel-${panel.dataset.settingsPanel}`;
-      panel.setAttribute('aria-labelledby', `settings-tab-${panel.dataset.settingsPanel}`);
-      panel.hidden = panel.dataset.settingsPanel !== activeSection;
-    });
-    el['home-view'].hidden = activeView !== 'home';
-    el['settings-view'].hidden = activeView !== 'settings';
-    el['user-menu'].hidden = !userMenuOpen;
-    el['user-menu-button'].setAttribute('aria-expanded', String(userMenuOpen));
-    const oneDriveConnected = isSignedIn();
-    const dropboxConnected = dropboxAuth.isSignedIn();
-    el['user-connection-dot'].dataset.connected = String(oneDriveConnected);
-    el['menu-onedrive-status'].textContent = oneDriveConnected
-      ? 'OneDrive: connected'
-      : 'OneDrive: not connected';
-    el['menu-dropbox-status'].textContent = !dropboxAuth.configured
-      ? 'Dropbox: setup required'
-      : dropboxConnected ? 'Dropbox: connected' : 'Dropbox: not connected';
-    el['menu-device-status'].textContent =
-      `Device: ${settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`;
-    el['account-status'].textContent = isSignedIn()
+        return button;
+      }));
+    }
+    renderViewChrome(status);
+    setText(el['account-status'], isSignedIn()
       ? 'Microsoft signed in on this device. OneDrive app folder is the sync reference.'
-      : 'Microsoft not signed in. Local test edits still save on this device.';
-    if (document.activeElement !== el['device-name']) el['device-name'].value = settings.deviceName;
+      : 'Microsoft not signed in. Local test edits still save on this device.');
+    if (document.activeElement !== el['device-name']) setValue(el['device-name'], settings.deviceName);
     el['auto-sync'].checked = settings.autoSync;
-    el['sync-debounce'].value = String(settings.syncDebounceSeconds);
+    setValue(el['sync-debounce'], String(settings.syncDebounceSeconds));
     el['mirror-after-sync'].checked = settings.mirrorAfterSync;
   }
 
@@ -362,9 +454,9 @@ export function initApp({ store, isSignedIn, describe }) {
     }
     const preserved = (page?.tags ?? [])
       .filter((id) => !active.some((tag) => tag.id === id));
-    el['page-tags-note'].textContent = preserved.length
+    setText(el['page-tags-note'], preserved.length
       ? `Preserved assignment(s) to deleted/unknown tag(s): ${preserved.join(', ')}. Resolve in Settings > Tags; editing this page will not drop them.`
-      : active.length ? '' : 'Create or refresh tags in Settings > Tags.';
+      : active.length ? '' : 'Create or refresh tags in Settings > Tags.');
   }
   function renderTagsPanel() {
     const list = session.listTags();
@@ -383,14 +475,14 @@ export function initApp({ store, isSignedIn, describe }) {
         return option;
       }));
     }
-    el['tag-select'].value = selectedTagId ?? '';
+    setValue(el['tag-select'], selectedTagId ?? '');
     el['tag-select'].disabled = !list.length;
     const selected = list.find((tag) => tag.id === selectedTagId) ?? null;
     if (filledTagId !== selectedTagId) {
       filledTagId = selectedTagId;
-      el['tag-name'].value = selected?.name ?? '';
-      el['tag-icon'].value = selected?.icon ?? '';
-      el['tag-color'].value = selected?.color ?? '';
+      setValue(el['tag-name'], selected?.name ?? '');
+      setValue(el['tag-icon'], selected?.icon ?? '');
+      setValue(el['tag-color'], selected?.color ?? '');
     }
     const signedIn = isSignedIn();
     el['tag-refresh'].disabled = !signedIn || syncing;
@@ -445,13 +537,21 @@ export function initApp({ store, isSignedIn, describe }) {
     ];
     if (selectedId && !pages.some((page) => page.id === selectedId)) selectedId = pages[0]?.id ?? null;
     if (!selectedId && pages.length) selectedId = pages[0].id;
-    el['page-select'].replaceChildren(...pages.map((page) => {
-      const option = document.createElement('option');
-      option.value = page.id;
-      option.textContent = `${page.deleted ? '[deleted] ' : ''}${pageTitle(page)}${session.isDirty(page) ? ' · local' : ''}`;
-      return option;
-    }));
-    el['page-select'].value = selectedId ?? '';
+    const pageOptions = pages.map((page) => [
+      page.id,
+      `${page.deleted ? '[deleted] ' : ''}${pageTitle(page)}${session.isDirty(page) ? ' · local' : ''}`,
+    ]);
+    const nextPageSelectSignature = JSON.stringify(pageOptions);
+    if (nextPageSelectSignature !== pageSelectSignature) {
+      pageSelectSignature = nextPageSelectSignature;
+      el['page-select'].replaceChildren(...pageOptions.map(([id, label]) => {
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = label;
+        return option;
+      }));
+    }
+    setValue(el['page-select'], selectedId ?? '');
     el['page-select'].disabled = !pages.length;
     const page = selectedPage();
     const descendants = page ? descendantIds(session.listLocal(), page.id) : new Set();
@@ -460,32 +560,39 @@ export function initApp({ store, isSignedIn, describe }) {
       ...pages.filter((candidate) => !candidate.deleted && candidate.id !== page?.id
         && !descendants.has(candidate.id)),
     ];
-    el['page-parent'].replaceChildren(...parentOptions.map((candidate) => {
-      const option = document.createElement('option');
-      option.value = candidate.id;
-      option.textContent = candidate.id ? pageTitle(candidate) : candidate.title;
-      return option;
-    }));
+    const parentLabels = parentOptions.map((candidate) => [
+      candidate.id, candidate.id ? pageTitle(candidate) : candidate.title,
+    ]);
+    const nextParentSelectSignature = JSON.stringify(parentLabels);
+    if (nextParentSelectSignature !== parentSelectSignature) {
+      parentSelectSignature = nextParentSelectSignature;
+      el['page-parent'].replaceChildren(...parentLabels.map(([id, label]) => {
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = label;
+        return option;
+      }));
+    }
     if (page) {
-      if (document.activeElement !== el['page-title']) el['page-title'].value = page.title ?? '';
-      if (document.activeElement !== el['page-text']) el['page-text'].value = page.lines.join(' ');
-      if (document.activeElement !== el['page-icon']) el['page-icon'].value = page.icon ?? '';
+      if (document.activeElement !== el['page-title']) setValue(el['page-title'], page.title ?? '');
+      if (document.activeElement !== el['page-text']) setValue(el['page-text'], page.lines.join(' '));
+      if (document.activeElement !== el['page-icon']) setValue(el['page-icon'], page.icon ?? '');
       if (document.activeElement !== el['page-parent']) {
-        el['page-parent'].value = parentOptions.some((candidate) => candidate.id === (page.parentId ?? ''))
-          ? (page.parentId ?? '') : '';
+        setValue(el['page-parent'], parentOptions.some((candidate) => candidate.id === (page.parentId ?? ''))
+          ? (page.parentId ?? '') : '');
       }
-      if (document.activeElement !== el['page-order']) el['page-order'].value = String(page.order ?? 0);
-      if (document.activeElement !== el['page-date']) el['page-date'].value = dateInputValue(page.date);
-      if (document.activeElement !== el['page-reminder']) el['page-reminder'].value = reminderInputValue(page.reminderAt);
+      if (document.activeElement !== el['page-order']) setValue(el['page-order'], String(page.order ?? 0));
+      if (document.activeElement !== el['page-date']) setValue(el['page-date'], dateInputValue(page.date));
+      if (document.activeElement !== el['page-reminder']) setValue(el['page-reminder'], reminderInputValue(page.reminderAt));
       el['delete-page'].textContent = page.deleted ? 'Restore page' : 'Delete page';
     } else {
-      if (document.activeElement !== el['page-title']) el['page-title'].value = '';
-      if (document.activeElement !== el['page-text']) el['page-text'].value = '';
-      if (document.activeElement !== el['page-icon']) el['page-icon'].value = '';
-      el['page-parent'].value = '';
-      if (document.activeElement !== el['page-order']) el['page-order'].value = '0';
-      if (document.activeElement !== el['page-date']) el['page-date'].value = '';
-      if (document.activeElement !== el['page-reminder']) el['page-reminder'].value = '';
+      if (document.activeElement !== el['page-title']) setValue(el['page-title'], '');
+      if (document.activeElement !== el['page-text']) setValue(el['page-text'], '');
+      if (document.activeElement !== el['page-icon']) setValue(el['page-icon'], '');
+      setValue(el['page-parent'], '');
+      if (document.activeElement !== el['page-order']) setValue(el['page-order'], '0');
+      if (document.activeElement !== el['page-date']) setValue(el['page-date'], '');
+      if (document.activeElement !== el['page-reminder']) setValue(el['page-reminder'], '');
     }
     renderTagAssign(page);
     el['page-date'].disabled = !page;
@@ -493,8 +600,8 @@ export function initApp({ store, isSignedIn, describe }) {
     el['page-icon'].disabled = !page;
     el['page-parent'].disabled = !page || page.deleted;
     el['page-order'].disabled = !page;
-    el['page-state'].textContent = pageState(page);
-    el['sync-pill'].textContent = currentStatus().pill;
+    setText(el['page-state'], pageState(page));
+    setText(el['sync-pill'], currentStatus().pill);
     const conflict = page && session.conflictFor(page.id);
     el['conflict-panel'].hidden = !conflict;
     if (conflict) {
@@ -521,6 +628,10 @@ export function initApp({ store, isSignedIn, describe }) {
         : relationConflict
         ? 'Move to Root and sync'
         : conflict.remote ? 'Use edited page as final' : 'Restore my version';
+      const resolutionQueued = Boolean(queuedResolvePage);
+      el['conflict-mine'].disabled = resolutionQueued;
+      el['conflict-cloud-use'].disabled = resolutionQueued;
+      el['conflict-accept-delete'].disabled = resolutionQueued;
     }
     el['sync-now'].disabled = !signedIn || syncing;
     el['push-page'].disabled = !signedIn || !page || syncing;
@@ -535,7 +646,7 @@ export function initApp({ store, isSignedIn, describe }) {
     el['dropbox-connect'].disabled = !dropboxAuth.configured || dropboxAuth.isSignedIn();
     el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || syncing;
     el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
-    el.diagnostics.textContent = lastMetrics;
+    setText(el.diagnostics, lastMetrics);
     renderSyncHistory();
     renderSettings();
     renderTagsPanel();
@@ -574,22 +685,23 @@ export function initApp({ store, isSignedIn, describe }) {
     const page = currentEditedPage();
     if (page) session.setLocal(page);
     persist();
-    render();
     clearTimeout(syncTimer);
     if (schedule && settings.autoSync && isSignedIn()) {
       if (!navigator.onLine) {
         syncActivity = { kind: 'offline' };
-        render();
-        return;
+      } else if (shouldScheduleAutoSync(session.reviewState())) {
+        clearRetryTimers();
+        if (syncActivity?.kind === 'retrying' || syncActivity?.kind === 'failed') syncActivity = null;
+        syncTimer = setTimeout(
+          () => { void syncNow({ trigger: 'auto' }); },
+          settings.syncDebounceSeconds * 1000,
+        );
       }
-      clearRetryTimers();
-      if (syncActivity?.kind === 'retrying' || syncActivity?.kind === 'failed') syncActivity = null;
-      syncTimer = setTimeout(
-        () => { void syncNow({ trigger: 'auto' }); },
-        settings.syncDebounceSeconds * 1000,
-      );
-      render();
+      // Conflict/held dirty work is preserved for its explicit
+      // on-screen choice. Scheduling it again would oscillate
+      // Conflict <-> Syncing and flicker/rebuild on mobile.
     }
+    render();
   }
   function scheduleSave() {
     clearTimeout(saveTimer);
@@ -599,8 +711,12 @@ export function initApp({ store, isSignedIn, describe }) {
   async function mirrorInBackground() {
     if (!settings.mirrorAfterSync || !dropboxAuth.isSignedIn()) return;
     try {
-      await dropboxStore.ensureLayout();
-      const result = await createMirror({ source: store, target: dropboxStore }).run();
+      const locked = await operationLock.run(async () => {
+        await dropboxStore.ensureLayout();
+        return createMirror({ source: store, target: dropboxStore }).run();
+      }, { coalesce: true });
+      if (locked.status === 'coalesced') return;
+      const result = locked.value;
       el['dropbox-status'].textContent =
         `Dropbox mirror updated: ${result.metrics.copied} copied, ${result.metrics.removed} removed, ${result.metrics.unchanged} unchanged. OneDrive remains the reference.`;
     } catch (error) {
@@ -609,7 +725,14 @@ export function initApp({ store, isSignedIn, describe }) {
   }
 
   async function syncNow({ trigger = 'manual' } = {}) {
-    if (syncing || !isSignedIn()) return;
+    if (!isSignedIn()) return;
+    if (syncing) {
+      // Coalesce to one follow-up instead of overlapping the
+      // active attempt and letting completions race on status,
+      // diagnostics, and the shared session.
+      queuedSyncTrigger = trigger;
+      return;
+    }
     if (!navigator.onLine) {
       syncActivity = { kind: 'offline' };
       persist();
@@ -618,12 +741,20 @@ export function initApp({ store, isSignedIn, describe }) {
     }
     clearRetryTimers();
     clearTimeout(syncTimer);
-    syncing = true;
-    syncActivity = { kind: 'syncing', background: trigger !== 'manual' };
-    render();
+    const generation = beginSyncAttempt({ background: trigger !== 'manual' });
     const started = performance.now();
     try {
-      const result = await session.syncAll();
+      const locked = await operationLock.run(
+        () => session.syncAll(), { coalesce: trigger === 'auto' },
+      );
+      if (locked.status === 'coalesced') {
+        // Another tab owns the sync slot; its result is the
+        // coalesced auto sync. Do not overwrite diagnostics or
+        // history with a duplicate no-change attempt.
+        syncActivity = null;
+        return;
+      }
+      const result = locked.value;
       const pull = result.pull;
       const t = pull.timings ?? {};
       const pr = pull.requests ?? {};
@@ -669,7 +800,6 @@ export function initApp({ store, isSignedIn, describe }) {
       retryAttempt = 0;
       syncActivity = null; // pill re-derives from current state
       persist();
-      render();
       void mirrorInBackground();
     } catch (error) {
       setDiagnostics(failureDiagnostics('Last sync', error, started));
@@ -684,11 +814,11 @@ export function initApp({ store, isSignedIn, describe }) {
       });
       scheduleRetry(error);
       persist();
-      render();
     } finally {
-      syncing = false;
-      if (!syncActivity && settings.autoSync && isSignedIn() && navigator.onLine
-        && (session.reviewState().dirty.length || session.reviewState().pendingOps?.length)) {
+      const settled = finishSyncAttempt(generation);
+      if (settled && !queuedResolvePage && !queuedSyncTrigger
+        && !syncActivity && settings.autoSync && isSignedIn() && navigator.onLine
+        && shouldScheduleAutoSync(session.reviewState())) {
         clearTimeout(syncTimer);
         syncTimer = setTimeout(
           () => { void syncNow({ trigger: 'auto' }); },
@@ -696,21 +826,26 @@ export function initApp({ store, isSignedIn, describe }) {
         );
       }
       render();
+      if (settled) drainQueuedOperation();
     }
   }
 
   async function pushSelected() {
     const page = currentEditedPage();
-    if (!page || syncing) return;
+    if (!page) return;
     session.setLocal(page);
     persist();
+    if (syncing) {
+      queuedSyncTrigger = 'manual';
+      render();
+      return;
+    }
     clearRetryTimers();
-    syncing = true;
-    syncActivity = { kind: 'syncing', background: false };
-    render();
+    clearTimeout(syncTimer);
+    const generation = beginSyncAttempt();
     const started = performance.now();
     try {
-      const result = await session.pushPage(page);
+      const result = (await operationLock.run(() => session.pushPage(page))).value;
       const pt = result.timings ?? {};
       setDiagnostics(
         `Last page Push: ${result.durationMs} ms (layout ${pt.layoutMs ?? 0}, active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${result.reviewReason ?? 'fresh-review-read'}), write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}); status ${result.status}; ` +
@@ -749,38 +884,39 @@ export function initApp({ store, isSignedIn, describe }) {
       });
       scheduleRetry(error);
     } finally {
-      syncing = false;
+      const settled = finishSyncAttempt(generation);
       persist();
       render();
+      if (settled) drainQueuedOperation();
     }
   }
 
   el['user-menu-button'].addEventListener('click', (event) => {
     event.stopPropagation();
     userMenuOpen = !userMenuOpen;
-    render();
+    renderViewChrome();
   });
   el['user-menu'].addEventListener('click', (event) => event.stopPropagation());
-  document.addEventListener('click', () => {
-    if (!userMenuOpen) return;
+  document.addEventListener('click', (event) => {
+    if (!userMenuOpen || event.target.closest?.('.user-menu-wrap')) return;
     userMenuOpen = false;
-    render();
+    renderViewChrome();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !userMenuOpen) return;
     userMenuOpen = false;
-    render();
+    renderViewChrome();
     el['user-menu-button'].focus();
   });
   el['open-settings'].addEventListener('click', () => {
     activeView = 'settings';
     userMenuOpen = false;
-    render();
+    renderViewChrome();
     document.querySelector(`#settings-tab-${activeSection}`)?.focus();
   });
   el['close-settings'].addEventListener('click', () => {
     activeView = 'home';
-    render();
+    renderViewChrome();
     el['user-menu-button'].focus();
   });
 
@@ -817,14 +953,22 @@ export function initApp({ store, isSignedIn, describe }) {
   });
 
   async function resolve(page) {
-    if (!page || syncing) return;
+    if (!page) return;
+    if (syncing) {
+      // Preserve the explicit final choice and run it as the
+      // next single-flight operation. Live overlap let an auto
+      // sync fail after resolution succeeded and overwrite the
+      // terminal status with Syncing/retrying.
+      queuedResolvePage = page;
+      render();
+      return;
+    }
     clearRetryTimers();
-    syncing = true;
-    syncActivity = { kind: 'syncing', background: false };
-    render();
+    clearTimeout(syncTimer);
+    const generation = beginSyncAttempt();
     const started = performance.now();
     try {
-      const result = await session.resolvePage(page);
+      const result = (await operationLock.run(() => session.resolvePage(page))).value;
       setDiagnostics(
         `Conflict resolution: ${result.durationMs} ms; status ${result.status}; ` +
         `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
@@ -839,6 +983,8 @@ export function initApp({ store, isSignedIn, describe }) {
         conflicts: result.status === 'conflict' ? 1 : 0,
         ledger: summarizeLedger(result.requests?.ledger ?? []),
       });
+      retryAttempt = 0;
+      syncActivity = null;
       void mirrorInBackground();
     } catch (error) {
       setDiagnostics(failureDiagnostics('Conflict resolution', error, started));
@@ -851,11 +997,15 @@ export function initApp({ store, isSignedIn, describe }) {
         ledger: summarizeLedger(error?.syncDiagnostics?.requests?.ledger ?? []),
         failure: failureSummary(error),
       });
-      scheduleRetry(error);
+      // Retry the explicit resolution itself, preserving the
+      // chosen final page, instead of a generic sync that would
+      // rediscover the same conflict from the stale base.
+      scheduleRetry(error, () => resolve(page));
     } finally {
-      syncing = false;
+      const settled = finishSyncAttempt(generation);
       persist();
       render();
+      if (settled) drainQueuedOperation();
     }
   }
   el['conflict-mine'].addEventListener('click', () => {
@@ -917,18 +1067,19 @@ export function initApp({ store, isSignedIn, describe }) {
   }
   async function settingsAction(label, action) {
     if (syncing) return;
-    syncing = true;
-    render();
+    clearTimeout(syncTimer);
+    const generation = beginSyncAttempt({ background: true });
     const started = performance.now();
-    try { return await action(); } catch (error) {
+    try { return (await operationLock.run(action)).value; } catch (error) {
       el['devices-status'].textContent = failureDiagnostics(label, error, started);
       setDiagnostics(failureDiagnostics(label, error, started));
-      scheduleRetry(error);
+      scheduleRetry(error, null, { allowRetry: false });
       return null;
     } finally {
-      syncing = false;
+      const settled = finishSyncAttempt(generation);
       persist();
       render();
+      if (settled) drainQueuedOperation();
     }
   }
   el['refresh-devices'].addEventListener('click', () => {
@@ -993,11 +1144,11 @@ export function initApp({ store, isSignedIn, describe }) {
   // 'held', never as a silent success.
   async function tagAction(label, budget, action, describeResult, counts = () => ({ writes: 1, reads: 0 })) {
     if (syncing || !isSignedIn()) return null;
-    syncing = true;
-    render();
+    clearTimeout(syncTimer);
+    const generation = beginSyncAttempt({ background: true });
     const started = performance.now();
     try {
-      const result = await action();
+      const result = (await operationLock.run(action)).value;
       const held = ['blocked', 'conflict', 'partial'].includes(result.status);
       setDiagnostics(
         `Tag ${label}: status ${result.status}; ${result.durationMs} ms; ` +
@@ -1033,12 +1184,13 @@ export function initApp({ store, isSignedIn, describe }) {
       });
       el['tags-status'].textContent =
         `Tag ${label} failed; nothing was silently changed.\n${describe(error)}`;
-      scheduleRetry(error);
+      scheduleRetry(error, null, { allowRetry: false });
       return null;
     } finally {
-      syncing = false;
+      const settled = finishSyncAttempt(generation);
       persist();
       render();
+      if (settled) drainQueuedOperation();
     }
   }
   el['tag-select'].addEventListener('change', () => {

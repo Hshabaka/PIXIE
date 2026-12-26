@@ -27,18 +27,34 @@
   --pixie-space-3: 14px;
   --pixie-space-4: 18px;
   --pixie-space-5: 28px;
+  --pixie-font-size-body: 16px;
+  --pixie-font-size-input: 16px;
+  --pixie-line-height: 1.45;
   --pixie-font-size-title: 28px;
+  --pixie-font-size-title-mobile: 24px;
   --pixie-font-size-heading: 22px;
   --pixie-font-size-subheading: 18px;
   --pixie-icon-size: 26px;
   --pixie-icon-button-size: 48px;
   --pixie-icon-stroke: 1.8;
+  --pixie-z-header: 30;
+  --pixie-z-menu: 40;
   --pixie-shadow-menu: 0 18px 48px rgb(0 0 0 / .35);
 }
 * { box-sizing: border-box; }
+html {
+  font-size: var(--pixie-font-size-body);
+  /* Mobile text autosizing can change effective font size as
+     status/conflict text appears, making the page appear to
+     jitter. The Theme owns one stable size instead. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 body {
-  margin: 0; min-height: 100vh; background: var(--pixie-bg); color: var(--pixie-text);
-  font-family: var(--pixie-font); padding: var(--pixie-page-pad);
+  margin: 0; min-height: 100vh; min-height: 100svh;
+  background: var(--pixie-bg); color: var(--pixie-text);
+  font-family: var(--pixie-font); font-size: var(--pixie-font-size-body);
+  line-height: var(--pixie-line-height); padding: var(--pixie-page-pad);
 }
 main {
   width: min(var(--pixie-page-max), 100%); margin: 0 auto; background: var(--pixie-surface);
@@ -46,20 +62,24 @@ main {
   padding: clamp(20px, 3vw, 36px);
 }
 header {
-  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  position: relative; z-index: var(--pixie-z-header);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   padding-bottom: 20px; border-bottom: 1px solid var(--pixie-border);
 }
 h1 { margin: 0; font-size: var(--pixie-font-size-title); letter-spacing: .04em; }
 h2 { margin: 0 0 8px; font-size: var(--pixie-font-size-heading); }
 h3 { margin: 0 0 10px; font-size: var(--pixie-font-size-subheading); }
 p { color: var(--pixie-muted); line-height: 1.55; }
-#sync-pill { margin: 0; }
+#sync-pill {
+  margin: 0; min-height: calc(var(--pixie-font-size-body) * var(--pixie-line-height));
+}
 .header-actions {
   margin-inline-start: auto; display: flex; align-items: center; gap: 10px;
 }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 button {
-  font: inherit; cursor: pointer; border-radius: 999px; padding: 10px 16px;
+  font: inherit; font-size: var(--pixie-font-size-input);
+  cursor: pointer; border-radius: 999px; padding: 10px 16px;
   min-height: var(--pixie-touch-target);
   border: 1px solid var(--pixie-border); background: transparent; color: var(--pixie-text);
 }
@@ -70,7 +90,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 label { display: block; color: var(--pixie-muted); margin: 14px 0; }
 input, select {
-  display: block; width: 100%; margin-top: 6px; font: inherit; color: var(--pixie-text);
+  display: block; width: 100%; margin-top: 6px; font: inherit;
+  /* At least 16px prevents mobile focus zoom/layout shift. */
+  font-size: var(--pixie-font-size-input); color: var(--pixie-text);
   background: var(--pixie-bg); border: 1px solid var(--pixie-border);
   border-radius: var(--pixie-radius); padding: 11px 13px; min-height: var(--pixie-touch-target);
 }
@@ -102,7 +124,7 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 }
 .connection-dot[data-connected="true"] { background: var(--pixie-connected); }
 .user-menu {
-  position: absolute; z-index: 20; top: calc(100% + 10px); right: 0;
+  position: absolute; z-index: var(--pixie-z-menu); top: calc(100% + 10px); right: 0;
   width: min(340px, calc(100vw - 32px)); padding: 18px;
   background: var(--pixie-surface-raised); border: 1px solid var(--pixie-border);
   border-radius: var(--pixie-radius); box-shadow: var(--pixie-shadow-menu);
@@ -154,7 +176,7 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
   }
   main { padding: 18px 16px 24px; }
   header { gap: 8px; }
-  h1 { font-size: 24px; }
+  h1 { font-size: var(--pixie-font-size-title-mobile); }
   #sync-pill { order: 3; width: 100%; }
   .header-actions { gap: 8px; }
   .header-actions > button { padding-inline: 12px; }

@@ -12,8 +12,12 @@ import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
-import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
+import {
+  autoSyncableDirtyIds, deriveSyncStatus, settleSyncActivity,
+  shouldScheduleAutoSync,
+} from '../features/pages/sync-status.mjs';
 import { summarizePageConflict } from '../features/pages/conflict-summary.mjs';
+import { createOperationLock } from '../features/pages/operation-lock.mjs';
 import {
   appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger,
 } from '../features/pages/sync-history.mjs';
@@ -254,11 +258,11 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.6\.6/);
+  assert.match(worker, /pixie-shell-v0\.6\.7/);
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.6');
+  assert.equal(pkg.version, '0.6.7');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -600,6 +604,142 @@ test('activity status distinguishes syncing, retrying, offline, and failed', () 
   assert.equal(deriveSyncStatus({ dirty, activity: { kind: 'offline' } }).kind, 'offline');
   assert.equal(deriveSyncStatus({ dirty, activity: { kind: 'failed' } }).pill,
     'Sync failed — saved on this device');
+});
+
+test('conflict/held work never reschedules auto-sync or flickers status', () => {
+  assert.deepEqual(autoSyncableDirtyIds({
+    dirty: ['conflict-page', 'held-page', 'ordinary-page'],
+    conflicts: ['conflict-page'], held: ['held-page'],
+  }), ['ordinary-page']);
+  assert.equal(shouldScheduleAutoSync({
+    dirty: ['conflict-page'], conflicts: ['conflict-page'], held: [],
+  }), false, 'live 18:59 auto syncs fetched/conflicted every few seconds');
+  assert.equal(shouldScheduleAutoSync({
+    dirty: ['held-page'], conflicts: [], held: ['held-page'],
+  }), false);
+  assert.equal(shouldScheduleAutoSync({
+    dirty: [], conflicts: [], held: [], pendingOps: [{ pageId: 'x' }],
+  }), false, 'pending operation must not spin at edit debounce');
+  assert.equal(shouldScheduleAutoSync({
+    dirty: ['ordinary-page'], conflicts: [], held: [],
+  }), true);
+});
+
+test('every sync attempt settles; stale syncing cannot mask terminal state', () => {
+  assert.equal(settleSyncActivity({ kind: 'syncing', background: true }), null);
+  assert.deepEqual(settleSyncActivity({ kind: 'retrying', retryInSeconds: 5 }),
+    { kind: 'retrying', retryInSeconds: 5 });
+  assert.deepEqual(settleSyncActivity({ kind: 'failed' }), { kind: 'failed' });
+  assert.equal(deriveSyncStatus({
+    selectedId: 'page-a', activity: settleSyncActivity({ kind: 'syncing' }),
+  }).pill, 'Synced');
+  assert.equal(deriveSyncStatus({
+    conflicts: [{ id: 'page-a', title: 'A' }],
+    activity: settleSyncActivity({ kind: 'syncing' }),
+  }).kind, 'conflict');
+});
+
+test('mobile render is signature-stable and operations are single-flight', () => {
+  const ui = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
+  for (const signature of [
+    'pageSelectSignature', 'parentSelectSignature',
+    'settingsTabsSignature', 'syncHistorySignature',
+  ]) assert.match(ui, new RegExp(signature));
+  assert.match(ui, /queuedResolvePage = page/);
+  assert.match(ui, /queuedSyncTrigger = trigger/);
+  assert.match(ui, /activeOperationGeneration/);
+  assert.match(ui, /generation !== activeOperationGeneration/);
+  assert.match(ui, /scheduleRetry\(error, \(\) => resolve\(page\)\)/);
+  assert.match(ui, /const RETRY_DELAYS_SECONDS = \[5, 15, 30, 60\]/);
+  assert.doesNotMatch(ui, /session\.reviewState\(\)\.pendingOps\?\.length\) \{/);
+  assert.match(theme, /--pixie-font-size-input: 16px/);
+  assert.match(theme, /text-size-adjust: 100%/);
+  assert.match(theme, /min-height: 100svh/);
+  assert.match(theme, /font-size: var\(--pixie-font-size-input\)/);
+  assert.match(ui, /function renderViewChrome/);
+  assert.match(ui, /el\['user-menu-button'\]\.disabled = false/);
+  assert.match(ui, /el\['open-settings'\]\.disabled = false/);
+  assert.match(ui, /userMenuOpen = !userMenuOpen;\n    renderViewChrome\(\);/);
+  assert.match(ui, /activeView = 'settings';\n    userMenuOpen = false;\n    renderViewChrome\(\);/);
+  assert.match(theme, /--pixie-z-menu/);
+});
+
+test('resolution adopts identical landed choice instead of a second conflict', async () => {
+  const store = createMemoryStore();
+  store.ensureLayout = async () => ({ folders: [] });
+  const phone = createSyncSession({ store, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({ store, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
+  const base = phone.createLocalPage({ id: 'page-resolve-lost', title: 'Base', lines: ['base'] });
+  await phone.pushPage(base);
+  await laptop.pull();
+  await laptop.pushPage({ ...base, title: 'Laptop' });
+  const conflict = await phone.pushPage({ ...base, title: 'Mobile' });
+  assert.equal(conflict.status, 'conflict');
+  const chosen = { ...base, title: 'Mobile' };
+  const current = await store.read('pages/page-resolve-lost.json');
+  await store.write('pages/page-resolve-lost.json', serializePage(chosen), current.rev);
+  const resolved = await phone.resolvePage(chosen);
+  assert.equal(resolved.status, 'synced');
+  assert.equal(phone.conflictFor(base.id), null);
+  assert.equal(phone.getLocal(base.id).title, 'Mobile');
+});
+
+test('both explicit conflict choices clear conflict and settle local state', async () => {
+  for (const choice of ['mine', 'cloud']) {
+    const store = createMemoryStore();
+    store.ensureLayout = async () => ({ folders: [] });
+    const laptop = createSyncSession({ store, deviceId: 'device-laptop', deviceName: () => 'Laptop' });
+    const mobile = createSyncSession({ store, deviceId: 'device-mobile', deviceName: () => 'Mobile' });
+    const base = laptop.createLocalPage({ id: `page-${choice}`, title: 'Title', lines: [''] });
+    await laptop.pushPage(base);
+    await mobile.pull();
+    laptop.setLocal({ ...base, title: 'Laptop' });
+    await mobile.pushPage({ ...base, title: 'Mobile' });
+    const synced = await laptop.syncAll();
+    assert.equal(synced.conflicts.length, 1, choice);
+    const conflict = laptop.conflictFor(base.id);
+    const chosen = choice === 'mine' ? laptop.getLocal(base.id) : conflict.remote;
+    const resolved = await laptop.resolvePage(chosen);
+    assert.equal(resolved.status, 'synced', choice);
+    assert.equal(laptop.conflictFor(base.id), null, choice);
+    assert.equal(laptop.getLocal(base.id).title, choice === 'mine' ? 'Laptop' : 'Mobile');
+    assert.deepEqual(laptop.reviewState().conflicts, [], choice);
+    assert.deepEqual(laptop.reviewState().dirty, [], choice);
+    assert.equal(deriveSyncStatus({
+      selectedId: base.id,
+      activity: settleSyncActivity({ kind: 'syncing' }),
+    }).pill, 'Synced', choice);
+  }
+});
+
+test('cross-tab operation lock coalesces auto work and queues explicit work', async () => {
+  let held = false;
+  const waiters = [];
+  const locks = {
+    request: async (name, options, callback) => {
+      assert.equal(name, 'pixie.sync-operation');
+      if (held && options.ifAvailable) return callback(null);
+      if (held) await new Promise((resolve) => waiters.push(resolve));
+      held = true;
+      try { return await callback({ name }); } finally {
+        held = false;
+        waiters.shift()?.();
+      }
+    },
+  };
+  const lock = createOperationLock(locks);
+  let release;
+  const first = lock.run(() => new Promise((resolve) => { release = resolve; }));
+  await Promise.resolve();
+  assert.deepEqual(await lock.run(async () => 'duplicate', { coalesce: true }),
+    { status: 'coalesced', value: null });
+  const explicit = lock.run(async () => 'resolution');
+  release('auto');
+  assert.deepEqual(await first, { status: 'ran', value: 'auto' });
+  assert.deepEqual(await explicit, { status: 'ran', value: 'resolution' });
+  assert.deepEqual(await createOperationLock(null).run(async () => 'fallback'),
+    { status: 'ran', value: 'fallback' });
 });
 
 test('network failure at index, stat, or PUT keeps ledger, phase, and local edit', async () => {

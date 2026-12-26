@@ -38,8 +38,14 @@ export class GraphError extends Error {
 
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 const MAX_RETRY_AFTER_MS = 30_000;
-export const GRAPH_TIMEOUT_MS = 6_000;
-export const GRAPH_MAX_RETRIES = 2;
+// Live mobile stall: one page-read-content paid 6449+7000+6000ms
+// across three attempts, then whole-sync retry compounded it to
+// a 22s failure beside conflict resolution. Four seconds is well
+// above normal scoped Graph latency (including the 2.5s post-idle
+// index) and one replay bounds a stalled safe request to about
+// two attempts; the UI whole-sync retry is separately backed off.
+export const GRAPH_TIMEOUT_MS = 4_000;
+export const GRAPH_MAX_RETRIES = 1;
 
 function sanitize(text, cap = 300) {
   return String(text ?? '')

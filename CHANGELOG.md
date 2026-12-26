@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.7 — 2026-12-26
+
+- What: mobile flicker and stuck-Syncing root-cause fix. Auto-sync
+  now schedules only ordinary dirty pages: conflict/held pages wait
+  for their explicit on-screen choice, pending-operation-only work
+  does not spin at the edit debounce, and clean edits schedule no
+  no-change sync. All UI sync paths are single-flight with a
+  generation-guarded terminal state; an explicit conflict choice
+  made during auto sync is queued and runs next instead of
+  overlapping, and a resolution failure retries that same choice.
+  A Web-Lock operation slot coalesces auto sync/mirror across tabs.
+  Rendering is signature-stable for page/parent/settings/history
+  lists and does not reassign unchanged text or input values.
+  Theme owns stable 16px body/input text, locked text-size-adjust,
+  and small-viewport height to prevent mobile zoom/autosize jitter.
+  Resolution adopts identical landed bytes instead of manufacturing
+  a second conflict after a lost response.
+- Why: live mobile video/diagnostics showed status oscillating
+  Conflict <-> Syncing, repeated auto syncs at 18:59:00/03/07 each
+  fetched 1/conflicts 1, an overlapping auto failure after 22003ms
+  (page-read-content timeout attempts 6449/7000/6000ms), conflict
+  resolution synced in 1176ms/2 at 18:59:33, yet the header stayed
+  Syncing. Later v0.6.5 diagnostics showed repeated auto no-change
+  syncs around 500ms/1 request. Exact causes: dirty conflict work
+  was rescheduled every debounce, clean edits scheduled auto sync,
+  conflict buttons could overlap auto sync, resolution never
+  cleared syncing activity, and every render rebuilt select/tab/
+  history DOM.
+- Budgets: Graph per-request timeout 6s -> 4s and safe replay
+  retries 2 -> 1, so one stalled safe request is about two
+  attempts; whole-sync retry backoff is 5/15/30/60s. Normal
+  request budgets are unchanged (no-change 1, small edit 3,
+  resolution 1 PUT inside the active window). Coalesced auto sync
+  in another tab costs 0 Graph requests in this tab.
+- Layer: Core sync-engine identical-resolution adoption, Data
+  Graph retry budget, Features sync-status/operation-lock, UI
+  single-flight/render stability, Theme mobile text stability.
+  No permission, folder-scope, merge, conflict-choice, deletion,
+  or cleanup-rule change.
+- Tests/QA: conflict/held/pending/clean auto-schedule exclusion,
+  terminal activity settling, signature/single-flight wiring,
+  identical landed resolution adoption, Graph timeout/retry
+  exhaustion at two attempts, cross-tab lock coalescing/waiting.
+
 ## 0.6.6 — 2026-12-26
 
 - What: field-level conflict summary. The conflict panel now
