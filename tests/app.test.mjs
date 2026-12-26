@@ -878,3 +878,20 @@ test('conflict summary tolerates null relations and never blanks', () => {
   assert.match(summary.local, /Title: Laptop/);
   assert.match(summary.cloud, /Title: Mobile/);
 });
+
+test('snapshot and cleanup report visibly in their own panel with ledger history', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [app, index] = await Promise.all([
+    readFile(new URL('../ui/app.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../index.html', import.meta.url), 'utf8'),
+  ]);
+  assert.match(index, /id="snapshot-status"/, 'OneDrive panel owns a visible snapshot/cleanup status line');
+  assert.match(app, /Snapshot not started|not started: a sync is already running/);
+  assert.match(app, /running…/, 'explicit running state');
+  assert.match(app, /read back from OneDrive/, 'success names cloud readback and coverage');
+  assert.match(app, /operation, writes, reads/, 'snapshot/cleanup record Recent history with counts');
+  assert.match(app, /lifecycleAction\('Snapshot', 'snapshot'/);
+  assert.match(app, /lifecycleAction\('Cleanup', 'cleanup'/);
+  assert.doesNotMatch(app, /Snapshot created and hash-verified/,
+    'no success text written only to the hidden Device panel');
+});
