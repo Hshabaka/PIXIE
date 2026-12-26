@@ -7,6 +7,7 @@
 import { createMicrosoftAuth } from '../data/microsoft-auth.mjs';
 import { createGraphClient } from '../data/graph-client.mjs';
 import { createOneDriveStore } from '../data/onedrive-store.mjs';
+import { initProof } from './proof.mjs';
 
 const statusEl = document.querySelector('#status');
 const buttons = {
@@ -25,6 +26,8 @@ function describe(error) {
   return `${error?.code ?? 'error'} — ${error?.message ?? String(error)}`;
 }
 
+const proof = initProof({ store, isSignedIn: () => auth.isSignedIn(), describe });
+
 function render(message) {
   const signedIn = auth.isSignedIn();
   statusEl.textContent = message;
@@ -32,6 +35,7 @@ function render(message) {
   buttons.connect.disabled = !signedIn;
   buttons.verify.disabled = !signedIn;
   buttons.signOut.disabled = !signedIn;
+  proof.refresh();
 }
 
 async function run(label, action) {

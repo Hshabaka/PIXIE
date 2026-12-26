@@ -24,6 +24,7 @@ source file missing from this registry or a reverse dependency.
 | `theme/pixie-theme.css` | Colors, fonts, sizes owned once | Stylesheet | Every surface | Whole appearance |
 | `index.html` | Connection-phase entry page | Browser | GitHub Pages | Sign-in surface |
 | `auth-redirect.html` | Registered Microsoft redirect page | Browser | Microsoft sign-in | Sign-in completion |
+| `ui/proof.mjs` | Two-device synthetic proof surface: pull, offline save, push, conflict, delete/restore | Buttons + text box | `index.html` | Sync proof scenarios |
 | `tests/connect.test.mjs` | Sign-in and OneDrive adapter tests, synthetic data | CLI | CI | Connection phase |
 
 ## Consistency rules

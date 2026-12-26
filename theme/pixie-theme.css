@@ -31,3 +31,12 @@ button {
 button.primary { background: var(--pixie-accent); color: var(--pixie-on-accent); border-color: transparent; font-weight: 600; }
 button:disabled { opacity: 0.45; cursor: default; }
 #status { white-space: pre-wrap; word-break: break-word; min-height: 3em; }
+h2 { margin: 28px 0 8px; font-size: 20px; }
+label { display: block; color: var(--pixie-muted); margin: 14px 0; }
+input, textarea {
+  display: block; width: 100%; margin-top: 6px; font: inherit;
+  color: var(--pixie-text); background: var(--pixie-bg);
+  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
+  padding: 10px 12px;
+}
+#proof-status { white-space: pre-wrap; word-break: break-word; min-height: 3em; }
