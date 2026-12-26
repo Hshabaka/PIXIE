@@ -29,6 +29,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let pullHeldEntries = new Map(); // exact remote entries Pull already fetched
   let ownCard = null; // persisted own presence card (rev seeds fresh stat)
   let activeCheckedAt = 0; // fresh active check validity window start
+  let deferredWatermarkCheck = false; // clean fetched Pull owes one later check
+  let locallyAuthoredUnknownTagIds = new Set();
   let presenceEnsurePromise = null; // one first-registration, never a race
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
@@ -103,6 +105,41 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     return card;
   }
 
+  function dirtyPageIds() {
+    return engine.listLocal()
+      .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
+      .map((page) => page.id);
+  }
+  function cleanForAcknowledgement(held = heldIds) {
+    return !pendingOps.length && !held.length && !conflicts.size
+      && !dirtyPageIds().length
+      && !tagSession.heldIssues().length && !tagSession.conflicts().length;
+  }
+  function rememberLocallyAuthoredUnknownTags() {
+    // An unknown id this device added locally must not tax its
+    // Push or later syncs merely because the page then became a
+    // synced base page. Remote/base references not authored here
+    // still earn exactly one scoped definition refresh.
+    for (const page of engine.listLocal()) {
+      if (page.deleted) continue;
+      const baseTags = new Set(engine.basePage(page.id)?.tags ?? []);
+      for (const id of page.tags ?? []) {
+        if (!baseTags.has(id) && !tagSession.get(id)) {
+          locallyAuthoredUnknownTagIds.add(id);
+        }
+      }
+    }
+    const referenced = new Set([
+      ...engine.listLocal().flatMap((page) => page.tags ?? []),
+      ...engine.listBase().flatMap((page) => page.tags ?? []),
+    ]);
+    for (const id of [...locallyAuthoredUnknownTagIds]) {
+      if (!referenced.has(id) || tagSession.get(id)) {
+        locallyAuthoredUnknownTagIds.delete(id);
+      }
+    }
+  }
+
   function candidatePages(proposed = null) {
     const pages = new Map(engine.listLocal().map((page) => [page.id, page]));
     // Pull already fetched exact held remote revisions. Overlay
@@ -146,8 +183,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       : await store.read(pagePath(id), { reason: 'page-review' });
     return entry ? { page: parsePage(entry.text), rev: entry.rev } : null;
   }
-  async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false, fresh = false, knownExisting = undefined } = {}) {
-    const card = acknowledgeWatermark
+  async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false, knownWatermark = null, fresh = false, knownExisting = undefined } = {}) {
+    const card = knownWatermark !== null
+      ? await lifecycle.acknowledgeKnownWatermark({
+        deviceId, name: deviceName(), appliedOp,
+        watermark: knownWatermark, knownExisting,
+      })
+      : acknowledgeWatermark
       ? await lifecycle.acknowledgeOperationWatermark({
         deviceId, name: deviceName(), appliedOp, lastSyncAt,
       })
@@ -337,7 +379,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // pending, never acknowledge the allocated watermark: the
     // record has not landed, so no device may look applied.
     const ownAppendDeferred = appended.length && !warning;
-    if (!pendingOps.length && !ownAppendDeferred && (type || warning || acknowledgeWatermark
+    if (cleanForAcknowledgement() && !ownAppendDeferred && (type || warning || acknowledgeWatermark
         || (finalPage.deleted && (!remoteBefore || remoteBefore.page.deleted)))) {
       await syncPresence({ acknowledgeWatermark: true });
     }
@@ -373,27 +415,58 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
 
     // Request budget: warm no-change Pull is one scoped
     // pages-index request; an ordinary remote edit is index +
-    // changed page content only. Operation watermark and presence
-    // work return only on a delete/restore/newly-absent signal, a
-    // first/unknown device, or an actual device-name change. A
-    // held edit never acknowledges the watermark, and no
-    // heartbeat timestamp write blocks synced content.
+    // changed page content only. A delete/restore/newly-absent
+    // signal acknowledges immediately when clean. A clean fetched
+    // Pull with no signal may still hide a net-zero delete+restore
+    // pair, so it owes exactly one deferred watermark check merged
+    // into a later sync; ordinary no-change syncs without that
+    // debt never read trash/. Local pending/held/conflict work
+    // never acknowledges and keeps the debt for a clean later sync.
     const lifecycleNeeded = result.operationReview?.needed === true;
     const requestedName = deviceName();
     const nameChanged = presenceKnown && requestedName
       && requestedName !== 'Unnamed device' && ownName && requestedName !== ownName;
-    if (!result.held.length && lifecycleNeeded) {
+    const clean = cleanForAcknowledgement(result.held);
+    const deferredBefore = deferredWatermarkCheck;
+    let watermarkCheck = {
+      deferred: deferredBefore, checked: false, watermark: null, advanced: false,
+    };
+    if (clean && (lifecycleNeeded || (deferredBefore && !result.pulled?.length))) {
       phase = performance.now();
-      await syncPresence({ acknowledgeWatermark: true });
+      try {
+        const beforeAppliedOp = appliedOp;
+        const watermark = await lifecycle.readOperationWatermark();
+        await syncPresence({
+          knownWatermark: watermark,
+          knownExisting: ownCard ?? undefined,
+        });
+        deferredWatermarkCheck = false;
+        watermarkCheck = {
+          deferred: deferredBefore, checked: true, watermark,
+          advanced: appliedOp > beforeAppliedOp,
+        };
+      } catch (error) {
+        // Page content already landed; keep the debt and name the
+        // failure instead of failing the whole Pull or acking.
+        deferredWatermarkCheck = true;
+        pendingWarning = [pendingWarning,
+          `Delete/restore operation check is still pending and will retry: ${error.message}`]
+          .filter(Boolean).join(' ');
+        watermarkCheck = { ...watermarkCheck, failed: true };
+      }
       timings.watermarkMs = Math.round(performance.now() - phase);
     } else if (!presenceKnown) {
       phase = performance.now();
       await ensureOwnPresence();
       timings.presenceMs = Math.round(performance.now() - phase);
-    } else if (nameChanged) {
+    } else if (nameChanged && clean) {
       phase = performance.now();
       await syncPresence();
       timings.presenceMs = Math.round(performance.now() - phase);
+    }
+    if (!watermarkCheck.checked && clean && result.pulled?.length && appliedOp > 0) {
+      deferredWatermarkCheck = true;
+      watermarkCheck = { ...watermarkCheck, deferred: true };
     }
 
     heldIds = new Set(result.held);
@@ -412,6 +485,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       ownName,
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
+      watermarkCheck,
+      deferredWatermarkCheck,
     };
   }
 
@@ -593,6 +668,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // when an upload is already pending: one round trip, not two
     // serial phases. No dirty page = no active check at all, so
     // warm no-change sync stays exactly one scoped index request.
+    rememberLocallyAuthoredUnknownTags();
     const dirtyBefore = engine.listLocal()
       .some((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page));
     const activeStarted = performance.now();
@@ -618,16 +694,22 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     let tagRefreshWarning = '';
     const tagStarted = performance.now();
     try {
-      // Only ids referenced by pages fetched in this Pull (or
-      // held remote revisions) trigger the refresh. An unknown
-      // id this device authored itself never taxes its Push or
-      // a later unrelated sync; it stays visible until explicit
-      // refresh, while the receiving device refreshes on Pull.
-      const fetchedReferencedIds = [
-        ...(pullResult.pulled ?? []).map((id) => engine.getLocal(id)),
+      // Ids referenced by synced base pages (including pages
+      // fetched earlier and unchanged in this Pull, and held
+      // remote revisions) trigger one refresh. This repairs a
+      // definition missed or failed on first sight without
+      // waiting for another page change. An unknown id this
+      // device authored locally is excluded, even after its page
+      // becomes a synced base page; it stays visible until an
+      // explicit refresh. Proved-absent and known ids cost zero.
+      rememberLocallyAuthoredUnknownTags();
+      const syncedReferencedIds = [
+        ...engine.listBase(),
         ...Object.values(pullResult.heldEntries ?? {}).map((entry) => entry.page),
-      ].filter((page) => page && !page.deleted).flatMap((page) => page.tags);
-      tagRefresh = await tagSession.refreshForUnknown(fetchedReferencedIds);
+      ].filter((page) => page && !page.deleted)
+        .flatMap((page) => page.tags)
+        .filter((id) => !locallyAuthoredUnknownTagIds.has(id));
+      tagRefresh = await tagSession.refreshForUnknown(syncedReferencedIds);
     } catch (error) {
       tagRefreshWarning = `Tag definitions could not refresh: ${error.message}`;
     }
@@ -745,14 +827,35 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const requestedName = deviceName();
     const nameMismatch = own && requestedName && requestedName !== 'Unnamed device'
       && own.name !== requestedName;
-    if (!own || nameMismatch || appliedOp > (own?.appliedOp ?? 0)) {
-      own = await syncPresence({
-        lastSyncAt: own ? null : new Date().toISOString(), knownExisting: own,
-      });
+    // Devices refresh already read operations, sequence, and
+    // snapshots. A clean current device acknowledges that exact
+    // watermark with no extra reads and a presence write only if
+    // appliedOp advances. Dirty/held/conflict/pending work keeps
+    // the old card, so cleanup stays guarded.
+    const watermark = lifecycle.knownOperationWatermark({ operations, snapshots });
+    const clean = cleanForAcknowledgement();
+    const beforeAppliedOp = appliedOp;
+    if (!own || nameMismatch || appliedOp > (own?.appliedOp ?? 0)
+        || (clean && watermark > (own?.appliedOp ?? 0))) {
+      own = clean
+        ? await syncPresence({ knownWatermark: watermark, knownExisting: own })
+        : await syncPresence({
+          lastSyncAt: own ? null : new Date().toISOString(), knownExisting: own,
+        });
       const index = cards.findIndex((card) => card.deviceId === deviceId);
       if (index >= 0) cards[index] = own; else cards.push(own);
+      if (clean) deferredWatermarkCheck = false;
+    } else if (clean) {
+      deferredWatermarkCheck = false;
     }
-    return { cards, operations, snapshots, appliedOp, ownActive, ownName };
+    return {
+      cards, operations, snapshots, appliedOp, ownActive, ownName,
+      watermarkCheck: {
+        checked: true, watermark, advanced: appliedOp > beforeAppliedOp,
+        deferred: deferredWatermarkCheck,
+      },
+      deferredWatermarkCheck,
+    };
   }
 
   // Tag definitions live in their own session over the tags/
@@ -810,6 +913,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         .map((page) => page.id),
       relationIssues: relationIssues(),
       pendingOps: pendingOps.map((op) => ({ ...op })),
+      deferredWatermarkCheck,
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
       tagConflicts: tagSession.conflicts().map((conflict) => conflict.id),
@@ -826,6 +930,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       held: [...heldIds],
       ownCard,
       sequence: lifecycle.exportSequence?.() ?? null,
+      deferredWatermarkCheck,
+      locallyAuthoredUnknownTagIds: [...locallyAuthoredUnknownTagIds],
       tags: tagSession.exportState(),
     }),
     importState: (state) => {
@@ -840,8 +946,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       ownCard = state?.ownCard?.rev ? state.ownCard : null;
       if (ownCard) lifecycle.seedPresence?.(ownCard);
       lifecycle.seedSequence?.(state?.sequence);
+      deferredWatermarkCheck = state?.deferredWatermarkCheck === true;
+      locallyAuthoredUnknownTagIds = new Set(
+        Array.isArray(state?.locallyAuthoredUnknownTagIds)
+          ? state.locallyAuthoredUnknownTagIds : [],
+      );
       tagSession.importState(state?.tags);
     },
-    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), deferredWatermarkCheck, tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
   };
 }

@@ -361,3 +361,69 @@ test('tag operations record in recent-sync history as held/synced with ledger', 
   assert.equal(history[0].outcome, 'held');
   assert.match(formatSyncHistoryEntry(history[0]), /tag · held/);
 });
+
+test('synced base unknown tag retries after refresh failure, then warm is 1', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  let failTagsOnce = false;
+  const phoneStore = {
+    ...store,
+    listEntries: async (prefix) => {
+      if (prefix === 'tags/' && failTagsOnce) {
+        failTagsOnce = false;
+        store.ledger.push({
+          reason: 'tags-index', method: 'GET', status: 0, durationMs: 1,
+        });
+        throw new Error('tag index unavailable');
+      }
+      return store.listEntries(prefix);
+    },
+  };
+  const phone = device(phoneStore, 'device-phone');
+  await phone.syncAll(); // presence only, before the page exists
+  await laptop.tags.createTag({ id: 'tag-remote', name: 'Remote' });
+  laptop.createLocalPage({ id: 'page-1', lines: ['a'], tags: ['tag-remote'] });
+  await laptop.syncAll();
+  failTagsOnce = true;
+  const failed = await phone.syncAll();
+  assert.match(failed.tagRefreshWarning, /could not refresh/);
+  assert.equal(phone.tags.get('tag-remote'), null);
+  assert.deepEqual(failed.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content', 'tags-index']);
+
+  // The page is now an unchanged synced base page. Its unknown
+  // definition still earns the pending scoped refresh.
+  const retried = await phone.syncAll();
+  assert.equal(phone.tags.get('tag-remote').name, 'Remote');
+  assert.deepEqual(retried.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'tags-index', 'tag-read-content']);
+  const warm = await phone.syncAll();
+  assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
+    'known definition: warm no-change stays exactly 1 request');
+});
+
+test('proved-absent synced base tag is remembered; local unsynced tag is excluded', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  const phone = device(store, 'device-phone');
+  await phone.syncAll(); // presence only, before the page exists
+  laptop.createLocalPage({ id: 'page-1', lines: ['a'], tags: ['tag-ghost'] });
+  await laptop.syncAll();
+
+  const first = await phone.syncAll();
+  assert.deepEqual(first.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content', 'tags-index']);
+  assert.deepEqual(first.tagRefresh.provedAbsentIds, ['tag-ghost']);
+  const warm = await phone.syncAll();
+  assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
+    'absent definition is remembered and never refreshes repeatedly');
+
+  // A tag id added only by this device, first unsynced and then
+  // pushed into its base, does not tax either sync.
+  phone.setLocal({ ...phone.getLocal('page-1'), tags: ['tag-ghost', 'tag-mine'] });
+  const pushed = await phone.syncAll();
+  assert.equal(pushed.requests.ledger.some((entry) => entry.reason === 'tags-index'), false);
+  const after = await phone.syncAll();
+  assert.deepEqual(after.requests.ledger.map((entry) => entry.reason), ['pages-index']);
+  assert.deepEqual(after.tagUnknownIds.sort(), ['tag-ghost', 'tag-mine']);
+});

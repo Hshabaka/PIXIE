@@ -274,6 +274,36 @@ export function createLifecycle({
     });
   }
 
+  // Watermark from lifecycle data a caller already read (devices
+  // refresh): operation names/records, snapshot coverage, and the
+  // sequence cache readOperations seeded. No request is made here.
+  function knownOperationWatermark({ operations = [], snapshots = [] } = {}) {
+    return Math.max(
+      0,
+      ...operations.map((op) => op.seq ?? 0),
+      ...snapshots.map((entry) => entry.snapshot?.throughSeq ?? 0),
+      sequenceCache ? sequenceCache.nextSeq - 1 : 0,
+    );
+  }
+
+  // Acknowledge a watermark the caller already proved. Presence
+  // is written only when appliedOp actually advances (or identity
+  // must be created/corrected by upsertPresence); a known card at
+  // or past the watermark costs zero requests.
+  async function acknowledgeKnownWatermark({
+    deviceId, name, appliedOp = 0, watermark = 0, knownExisting = undefined,
+  }) {
+    const target = Math.max(appliedOp ?? 0, watermark ?? 0);
+    const requestedName = name && name !== 'Unnamed device' ? name : '';
+    if (knownExisting && knownExisting.appliedOp >= target
+        && (!requestedName || knownExisting.name === requestedName)) {
+      return knownExisting;
+    }
+    return upsertPresence({
+      deviceId, name, appliedOp: target, lastSyncAt: null, knownExisting,
+    });
+  }
+
   async function setDeviceActive(deviceId, active) {
     const path = presencePath(deviceId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -587,6 +617,8 @@ export function createLifecycle({
     upsertPresence,
     readOperationWatermark,
     acknowledgeOperationWatermark,
+    knownOperationWatermark,
+    acknowledgeKnownWatermark,
     setDeviceActive,
     readOperations,
     allocateOperation,

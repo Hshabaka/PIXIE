@@ -3,4 +3,4 @@
 // worker cache name must carry the same version; tests enforce
 // that so a retained record can be tied to the shell that made
 // it instead of looking like a current attempt.
-export const APP_VERSION = '0.6.3';
+export const APP_VERSION = '0.6.4';

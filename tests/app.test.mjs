@@ -198,11 +198,11 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.6\.3/);
+  assert.match(worker, /pixie-shell-v0\.6\.4/);
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.3');
+  assert.equal(pkg.version, '0.6.4');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -380,6 +380,7 @@ test('brand-new local page is pending upload, never held, and status clears afte
   assert.equal(result.conflicts.length, 0);
   assert.deepEqual(laptop.reviewState(), {
     conflicts: [], held: [], dirty: [], relationIssues: [], pendingOps: [],
+    deferredWatermarkCheck: false,
     tagHeld: [], tagUnknownIds: [], tagConflicts: [],
   });
   const status = deriveSyncStatus({ selectedId: page.id });

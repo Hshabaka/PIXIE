@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.6.4 — 2026-12-26
+
+- What: unknown-tag and applied-operation accounting fixes.
+  Unknown tag ids referenced by synced base pages (not only pages
+  fetched in the current Pull) or held remote revisions earn one
+  scoped tags refresh; locally authored unsynced ids are excluded
+  even after their page syncs. A complete tags index proves an
+  absent definition and remembers it, a listed-but-unreadable or
+  failed refresh stays pending and retries on a later sync, and
+  known definitions keep warm no-change sync at 1 request.
+  A clean fetched Pull on a device that has acknowledged earlier
+  operations records one deferred watermark debt, because a
+  delete+restore pair can net to no lifecycle signal; the debt is
+  merged into a later clean no-fetch sync, not every no-change
+  sync. Devices refresh acknowledges from operations, sequence,
+  and snapshots it already read, with no extra reads. Presence is
+  written only when appliedOp advances. Dirty, held, conflict,
+  tag-held/conflict, or pending-operation work never
+  acknowledges, so cleanup remains guarded by every active
+  device acknowledgement plus snapshot coverage.
+- Why: live mobile sync showed an unknown tag id preserved on an
+  unchanged synced page with no definition refresh, and applied
+  operation 2 while later delete/restore operations had landed
+  with no signal left to advance accounting.
+- Budgets: known warm no-change 1 pages-index; unknown synced
+  base tag adds 1 tags-index + 1 content per changed/new
+  definition once; proved-absent adds 0 later. Net-zero fetched
+  Pull stays pages-index + page content; its one deferred check
+  later adds trash-index + sequence content + presence PUT only
+  on advance, then no-change returns to 1.
+- Layer: Core lifecycle known-watermark acknowledgement,
+  Features sync-session/tag-session, UI Diagnostics. No shape,
+  permission, folder-scope, merge, or cleanup-rule change.
+- Tests/QA: refresh failure retry from unchanged base, absent
+  remembered, local unsynced exclusion, net-zero deferred
+  advance and ledger, devices-refresh no-extra-read/write-only-
+  on-advance, dirty/held/conflict/pending acknowledgement blocks,
+  cleanup partial until lagging device acknowledges.
+
 ## 0.6.3 — 2026-12-26
 
 - What: delete/restore performance design. Sequence item id +
