@@ -645,19 +645,17 @@ export function initApp({ store, isSignedIn, describe }) {
       let summary;
       try {
         summary = summarizePageConflict(page, conflict.remote ?? null, {
-          pages: session.listPages(),
+          pages: session.listLocal(),
           tags: session.listTags(),
         });
       } catch {
         // A summary failure must never abort render before
         // Settings tabs/Diagnostics are built, or strand the
         // explicit choice behind a stuck Syncing header.
-        summary = {
-          local: `Title: ${page.title || '(empty)'}`,
-          cloud: conflict.remote
-            ? `Title: ${conflict.remote.title || '(empty)'}`
-            : 'Permanently removed from OneDrive.',
-        };
+        const fallback = (version) => version
+          ? `Title: ${version.title || '(empty)'}; Text: ${version.lines?.join(' / ').trim() || '(empty)'}; Deleted: ${version.deleted ? 'Yes' : 'No'}`
+          : 'Permanently removed from OneDrive.';
+        summary = { local: fallback(page), cloud: fallback(conflict.remote) };
       }
       el['conflict-local'].textContent = summary.local;
       el['conflict-cloud'].textContent = summary.cloud;
@@ -1453,10 +1451,9 @@ export function initApp({ store, isSignedIn, describe }) {
   globalThis.addEventListener('online', () => {
     clearRetryTimers();
     retryAttempt = 0;
-    const pending = session.reviewState().dirty.length > 0
-      || session.status().pendingOps.length > 0;
-    if (isSignedIn() && (settings.autoSync || pending
-      || ['offline', 'failed', 'retrying'].includes(syncActivity?.kind))) {
+    // Auto sync off means manual only: returning online never
+    // uploads pending work by itself.
+    if (isSignedIn() && settings.autoSync) {
       void syncNow({ trigger: 'online' });
     } else {
       syncActivity = null;
@@ -1543,7 +1540,12 @@ export function initApp({ store, isSignedIn, describe }) {
       });
   }
   render();
-  if (isSignedIn() && navigator.onLine) void syncNow({ trigger: 'auto' });
+  // Startup sync is automatic sync, named as such in history,
+  // and Auto sync off suppresses it entirely (manual Sync now
+  // remains available).
+  if (isSignedIn() && navigator.onLine && settings.autoSync) {
+    void syncNow({ trigger: 'startup' });
+  }
   else if (isSignedIn()) { syncActivity = { kind: 'offline' }; render(); }
   return { refresh: render, syncNow };
 }
