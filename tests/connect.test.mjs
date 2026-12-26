@@ -957,3 +957,81 @@ test('relations: rename/icon/move budgets, remote pull, cycle guard, orphan chil
   assert.deepEqual(laptop.relationIssues().filter((issue) => issue.pageId === child.id),
     [{ type: 'deleted-parent', pageId: child.id, parentId: parent.id }]);
 });
+
+test('tag definition ledger budgets: create, rename, assign, refresh, delete guard', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const laptopStore = connectedStore(fake, storage);
+  await laptopStore.ensureLayout();
+  const laptop = createSyncSession({
+    store: laptopStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = laptop.createLocalPage({ id: 'page-tags', title: 'Tagged', lines: ['one'] });
+  await laptop.syncAll();
+  const warm = await laptop.syncAll();
+  assert.deepEqual(ledgerReasons(warm), ['pages-index'],
+    'warm no-change stays one request; tags/ is not listed');
+
+  // Inside the fresh active window a create is the upload
+  // session plus one direct upload PUT; outside it the fresh
+  // device-active-stat returns (asserted on the second create).
+  const directBefore = fake.calls.filter((call) => call.url.includes('upload.example')).length;
+  const created = await laptop.tags.createTag({
+    id: 'tag-work', name: 'Work', icon: 'briefcase', color: 'blue',
+  });
+  assert.equal(created.status, 'created');
+  assert.deepEqual(ledgerReasons(created), ['tag-upload-session']);
+  assert.equal(
+    fake.calls.filter((call) => call.url.includes('upload.example')).length,
+    directBefore + 1, 'create pays exactly one direct upload PUT',
+  );
+
+  const renamed = await laptop.tags.updateTag('tag-work', { name: 'Job' });
+  assert.deepEqual(ledgerReasons(renamed), ['tag-write-put'],
+    'warm rename is one conditional definition PUT and no page write');
+
+  laptop.setLocal({ ...laptop.getLocal(page.id), tags: ['tag-work'] });
+  const assigned = await laptop.syncAll();
+  assert.deepEqual(ledgerReasons(assigned).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index'],
+    'assigning an existing tag is the ordinary 3-request page Push');
+  const warmAssigned = await laptop.syncAll();
+  assert.deepEqual(ledgerReasons(warmAssigned), ['pages-index'],
+    'known assigned definition does not tax warm sync');
+
+  const blocked = await laptop.tags.deleteTag('tag-work');
+  assert.equal(blocked.status, 'blocked');
+  assert.equal(blocked.count, 1);
+  assert.deepEqual(ledgerReasons(blocked), [], 'blocked delete makes no requests');
+
+  // Outside the active window the fresh deactivation stat is
+  // part of the explicit create budget again.
+  const realNow = Date.now;
+  Date.now = () => realNow() + 16_000;
+  try {
+    const second = await laptop.tags.createTag({ id: 'tag-home', name: 'Home' });
+    assert.deepEqual(ledgerReasons(second).sort(),
+      ['device-active-stat', 'tag-upload-session']);
+  } finally {
+    Date.now = realNow;
+  }
+
+  const phone = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  await phone.syncAll(); // page arrives referencing an unknown tag id
+  assert.equal(phone.tags.get('tag-work').name, 'Job',
+    'unknown referenced id triggered one scoped tags refresh');
+  const phoneWarm = await phone.syncAll();
+  assert.deepEqual(ledgerReasons(phoneWarm), ['pages-index']);
+  const phoneRefresh = await phone.tags.refresh();
+  assert.deepEqual(ledgerReasons(phoneRefresh), ['tags-index'],
+    'warm explicit refresh is one scoped tags-index request');
+
+  const unassigned = await laptop.tags.deleteTag('tag-work', { unassignAll: true });
+  assert.equal(unassigned.status, 'synced');
+  assert.deepEqual(ledgerReasons(unassigned).sort(),
+    ['page-write-put', 'pages-index', 'tag-write-put'],
+    'unassign-all: Pull index + one page PUT + tombstone PUT inside the active window');
+  assert.deepEqual(laptop.getLocal(page.id).tags, []);
+});

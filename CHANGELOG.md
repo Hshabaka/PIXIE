@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.6.0 — 2026-12-26
+
+- What: Tag list core with a minimal test surface, no shape or
+  full UI. Tag definitions (name/icon/color) are plain files in
+  the organized tags/ scope, one per stable id
+  (tags/<stable-id>.json), written conditionally: create is
+  create-only, edit/rename/delete/restore are If-Match writes on
+  the reviewed revision, and a mismatch re-reviews and merges
+  independent fields or conflicts visibly (same-field and
+  delete-vs-edit). Pages store tag ids only, so rename
+  propagates by id and rewrites no pages; assign/unassign is the
+  ordinary page write. Delete writes a tombstone and is guarded:
+  while assigned it is blocked by default with the count at zero
+  requests, assignments preserved, and unassign-all is a
+  separate explicit choice. A concurrent assign versus delete
+  surfaces as a held assignment, preserved exactly as stored,
+  with restore-tag or unassign choices; newly assigning a known
+  deleted tag is held before upload. Home gains compact Date and
+  Time/reminder inputs plus tag assign checkboxes for the
+  selected page (deleted/unknown assignments preserved and
+  named, never dropped by an edit); tag management (list/select,
+  name/icon/color, create/edit/delete, refresh, held/conflict
+  choices) is its own Settings > Tags tab. Dead
+  acknowledgeKnownOperation code and its sync-session branch are
+  removed; deferred presence acknowledgement, Pull watermark
+  acknowledgement, and devices-refresh acknowledgement remain.
+- Why: owner asked for the Tag list core before shape, with
+  clean organized reviewed code, best safe performance, and the
+  simplest test workflow; definitions must never silently
+  cascade, orphan, or tax normal sync.
+- Layer: Core tag, Features tags session + sync session/history
+  + settings model, UI test surface, Theme tag classes. Layers
+  point down only; Theme remains the single visual source.
+- Budgets (Graph ledger; direct upload PUT named separately):
+  warm no-change sync stays exactly 1 pages-index — definitions
+  refresh only on explicit Settings > Tags refresh (1 tags-index
+  + 1 content per changed/new definition; warm refresh 1) or
+  once when a fetched page references an unknown tag id.
+  Create: device-active-stat + tag-upload-session + 1 direct
+  (stat omitted inside the fresh active window). Warm
+  edit/rename/delete/restore: device-active-stat + tag-write-put
+  (2). Merge after concurrent edit 5; visible conflict stops at
+  4 with no overwrite. Blocked delete 0. Unassign-all: Pull +
+  1 conditional page PUT per assigned page + tombstone PUT.
+  Assign Push 3, remote assign Pull 2. Every tag operation
+  records Diagnostics budget/ledger and a Recent syncs entry
+  (trigger tag; held for blocked/conflict/partial; safe
+  failure phase/code on failure).
+- Tests/QA: tag core/session tests for CRUD budgets,
+  rename-no-page-rewrite, delete guard/unassign-all, concurrent
+  assign-vs-delete held/restore/unassign, definition merge
+  conflicts, assign/refresh/warm budgets, and date/reminder
+  divergent conflicts; live-shaped ledger budget test in connect
+  tests. Live tag ledger still required after merge.
+
 ## 0.5.10 — 2026-12-26
 
 - What: live relation/delete/restore evidence hardening. Recent

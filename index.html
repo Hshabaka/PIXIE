@@ -62,6 +62,19 @@
         <input id="page-order" type="number" step="any" inputmode="decimal">
       </label>
     </div>
+    <div class="relation-inputs" aria-label="Page date and reminder test">
+      <label>Date
+        <input id="page-date" type="date">
+      </label>
+      <label>Time / reminder
+        <input id="page-reminder" type="datetime-local">
+      </label>
+    </div>
+    <fieldset class="tag-assign">
+      <legend>Tags for selected page</legend>
+      <div id="page-tags" class="tag-assign-list"></div>
+      <p id="page-tags-note" class="tag-note" role="status" aria-live="polite"></p>
+    </fieldset>
     <div class="actions">
       <button id="new-page" type="button">New page</button>
       <button id="save-local" type="button">Save on this device</button>
@@ -136,6 +149,33 @@
             <button id="dropbox-sign-out" type="button">Disconnect Dropbox</button>
           </div>
           <p id="dropbox-status" role="status" aria-live="polite">Checking Dropbox setup…</p>
+        </section>
+
+        <section class="settings-panel" data-settings-panel="tags" role="tabpanel" aria-labelledby="tags-h" hidden>
+          <h3 id="tags-h">Tags</h3>
+          <p>Tag definitions live in the organized tags folder, one file per stable tag id. Pages store only tag ids, so renaming a tag never rewrites pages. Definitions refresh only when you ask here, or when a synced page references a tag this device has never seen; normal sync never lists the tags folder. Definition changes are explicit conditional writes and need sign-in; assigning a tag on Home saves locally first and syncs as an ordinary page edit. Deleting a tag that is still assigned is blocked with its count; unassign-all is a separate explicit choice. A deleted tag that a page still references stays held, preserved, until you restore the tag or unassign it.</p>
+          <label>Tag list <select id="tag-select"></select></label>
+          <div class="relation-inputs" aria-label="Tag definition test">
+            <label>Name <input id="tag-name" type="text" placeholder="Tag name" autocomplete="off"></label>
+            <label>Icon <input id="tag-icon" type="text" placeholder="Icon name or symbol" autocomplete="off"></label>
+            <label>Color <input id="tag-color" type="text" placeholder="Color token" autocomplete="off"></label>
+          </div>
+          <div class="actions">
+            <button id="tag-refresh" type="button">Refresh tags</button>
+            <button id="tag-create" class="primary" type="button">Create tag</button>
+            <button id="tag-save" type="button">Save tag edit</button>
+            <button id="tag-delete" type="button">Delete tag</button>
+            <button id="tag-unassign-delete" type="button" hidden>Unassign all, then delete</button>
+          </div>
+          <p id="tags-status" role="status" aria-live="polite">Refresh tags after sign-in to load definitions.</p>
+          <div id="tag-held" class="tag-held"></div>
+          <div id="tag-conflict" class="tag-held" hidden>
+            <p id="tag-conflict-note" role="status" aria-live="polite"></p>
+            <div class="actions">
+              <button id="tag-conflict-mine" class="primary" type="button">Use my tag edit</button>
+              <button id="tag-conflict-cloud" type="button">Use cloud tag</button>
+            </div>
+          </div>
         </section>
 
         <section class="settings-panel" data-settings-panel="sync" role="tabpanel" aria-labelledby="sync-h" hidden>

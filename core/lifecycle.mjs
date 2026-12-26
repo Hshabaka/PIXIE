@@ -274,14 +274,6 @@ export function createLifecycle({
     });
   }
 
-  // The appending device already knows the exact operation it
-  // allocated and applied. Re-reading trash/sequence to learn that
-  // same number is redundant; presence still advances monotonically
-  // and a later lifecycle signal catches any newer operation.
-  async function acknowledgeKnownOperation({ deviceId, name, appliedOp = 0 }) {
-    return upsertPresence({ deviceId, name, appliedOp, lastSyncAt: null });
-  }
-
   async function setDeviceActive(deviceId, active) {
     const path = presencePath(deviceId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -568,7 +560,6 @@ export function createLifecycle({
     upsertPresence,
     readOperationWatermark,
     acknowledgeOperationWatermark,
-    acknowledgeKnownOperation,
     setDeviceActive,
     readOperations,
     appendOperation,
