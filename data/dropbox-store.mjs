@@ -84,7 +84,7 @@ export function createDropboxStore({
     while (page) {
       for (const entry of page.entries ?? []) {
         if (entry['.tag'] !== 'file') continue;
-        entries.push({ path: `${clean}/${entry.name}`, rev: entry.rev ?? null });
+        entries.push({ path: `${clean}/${entry.name}`, rev: entry.rev ?? null, id: entry.id ?? null });
       }
       if (!page.has_more) break;
       page = await rpc('files/list_folder/continue', { cursor: page.cursor });
@@ -109,9 +109,9 @@ export function createDropboxStore({
     if (!after || after.rev !== meta.rev) {
       throw new DropboxError('read-unstable', `${path} changed while it was being read. Try again.`);
     }
-    return { text, rev: meta.rev };
+    return { text, rev: meta.rev, id: meta.id ?? null };
   }
-  async function write(path, text, expectedRev) {
+  async function write(path, text, expectedRev, _options = {}) {
     const existing = await metadata(path);
     if ((expectedRev ?? null) === null && existing) throw new RevMismatch(path);
     if ((expectedRev ?? null) !== null && (!existing || existing.rev !== expectedRev)) throw new RevMismatch(path);
@@ -140,7 +140,7 @@ export function createDropboxStore({
     if (!saved || saved.text !== text) {
       throw new DropboxError('write-unverified', `${path} was uploaded to Dropbox but reading it back did not match.`);
     }
-    return { rev: saved.rev };
+    return { rev: saved.rev, id: payload.id ?? saved.id ?? null };
   }
   async function remove(path, expectedRev, { verify = true } = {}) {
     const existing = await metadata(path);

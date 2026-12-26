@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.6.3 — 2026-12-26
+
+- What: delete/restore performance design. Sequence item id +
+  revision persist across reload, so warm allocation is one
+  conditional PUT with no operation-resolve-index listing; stale
+  id/revision falls back once to the scoped trash resolve and
+  then to a fresh warm, never reusing a number. After the fresh
+  device-active guard and a merge-proven transition prediction,
+  sequence allocation overlaps the page PUT; the operation
+  record is created only after allocation and the page
+  transition succeed. Operation/sequence files use one small
+  create-only PUT with conflictBehavior=fail instead of an
+  upload session plus direct upload. A 409 or lost response
+  reconciles exact bytes: identical is adopted, different is
+  rejected and reallocates. Hash verification is unchanged,
+  with the named read-back only when Graph returns no usable
+  hash. Page failure after allocation leaves a harmless gap;
+  sequence/record failure after page success is an explicit
+  pending-operation state, never reported synced, and presence
+  watermark acknowledgement is withheld while pending.
+- Why: live v0.6.2 delete measured 4068ms/5 Graph + direct
+  upload (finish 2918ms, including operation-resolve-index and
+  upload-session), and restore measured 4304ms/4 Graph + direct
+  upload with serial page, sequence, and upload-session rounds.
+- Budgets: warm explicit delete/restore 4 Graph + 0 direct
+  (device-active-stat; operation-sequence-write-put overlapped
+  with page-write-put; operation-write-put), about 3 network
+  rounds. Warm delete/restore via syncAll is 5 Graph + 0 direct
+  (pages-index overlapped with the stat). Cold/first sequence
+  adds scoped trash reads overlapped with the page write.
+  Conflict detection proven by review allocates nothing;
+  deactivated delete writes no page, sequence, or record.
+- Layer: Core lifecycle allocation/record split, Data OneDrive
+  operation-file PUT contract, Features sync-session/status,
+  UI history outcome. Page/tag/presence/snapshot create paths
+  are unchanged.
+- Tests/QA: create-only PUT 409/hash-absent/lost-response
+  contract, concurrent append race across lifecycle instances,
+  collision reallocation, page-failure gap, sequence-failure
+  pending retry, deactivated delete writes nothing, warm
+  explicit delete/restore ledger exactly 4 named reasons with
+  zero direct uploads, stale sequence id/revision fallback.
+
 ## 0.6.2 — 2026-12-26
 
 - What: tag history semantics. Tag operations record their

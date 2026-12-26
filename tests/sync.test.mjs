@@ -164,6 +164,9 @@ test('delete log append failure keeps pending op and retries without duplicate',
   await session.syncAll();
   session.setLocal({ ...page, deleted: true });
   const deleted = await session.syncAll();
+  assert.equal(deleted.pushes[0].status, 'pending-operation',
+    'never reported synced until the operation record lands');
+  assert.equal(deleted.pushed, 0);
   assert.match(deleted.pushes[0].warning, /will retry/);
   assert.deepEqual(session.status().pendingOps, [{ type: 'delete', pageId: page.id }]);
   await session.pull();

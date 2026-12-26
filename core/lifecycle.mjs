@@ -106,7 +106,7 @@ export function createLifecycle({
 
   const presenceCache = new Map(); // deviceId -> card with rev
   let watermarkCache = null; // { fingerprint, watermark }
-  let sequenceCache = null; // { nextSeq, rev } allocation point
+  let sequenceCache = null; // { id, nextSeq, rev } allocation point
 
   async function mapBounded(items, worker, limit = 4) {
     const results = new Array(items.length);
@@ -248,7 +248,7 @@ export function createLifecycle({
       const raw = JSON.parse(sequenceEntry.text);
       if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
       watermark = Math.max(watermark, raw.nextSeq - 1);
-      sequenceCache = { nextSeq: Math.max(raw.nextSeq, watermark + 1), rev: sequenceEntry.rev };
+      sequenceCache = { id: sequenceEntry.id ?? sequenceListed?.id ?? null, nextSeq: Math.max(raw.nextSeq, watermark + 1), rev: sequenceEntry.rev };
       watermarkCache = { fingerprint, watermark };
       return watermark;
     }
@@ -319,6 +319,7 @@ export function createLifecycle({
       const raw = JSON.parse(sequenceEntry.text);
       if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
       sequenceCache = {
+        id: sequenceEntry.id ?? sequenceListed?.id ?? null,
         nextSeq: Math.max(raw.nextSeq, (sorted.at(-1)?.seq ?? 0) + 1),
         rev: sequenceEntry.rev,
       };
@@ -327,18 +328,15 @@ export function createLifecycle({
   }
 
   // The sequence file is the allocation point. Conditional writes
-  // serialize concurrent appends; a crash may leave a harmless gap,
-  // but a sequence is never reused after cleanup. Allocation needs
-  // only operation names plus the sequence file, never the content
-  // of every prior operation. A persisted sequence revision makes
-  // the warm path optimistic: conditional sequence PUT first, and
-  // any mismatch falls back to the scoped trash index + sequence.
-  // Read-only sequence cache warm-up: scoped trash index plus
-  // sequence content, exactly the cold allocation reads, with no
-  // write. Callers overlap it with the conditional page write so
-  // finish does not serialize those reads after the transition
-  // is already proven. Allocation itself still happens only in
-  // appendOperation, after the page write succeeds.
+  // serialize concurrent appends; a crash or a page write that
+  // fails after allocation may leave a harmless gap, but a
+  // sequence is never reused after cleanup. Allocation and the
+  // operation record are separate steps so a caller can overlap
+  // allocation with the page PUT after the device-active guard,
+  // then create the record only for a proven transition. The
+  // persisted sequence id+revision makes warm allocation one
+  // conditional PUT with no resolve listing; stale id/revision
+  // falls back in the store and then to a fresh scoped warm.
   async function warmSequenceCache() {
     if (sequenceCache) return { ...sequenceCache };
     const entries = await listEntries('trash/');
@@ -350,6 +348,7 @@ export function createLifecycle({
     const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
     let storedNext = 1;
     let sequenceRev = null;
+    let sequenceId = sequenceListed?.id ?? null;
     if (sequenceListed) {
       const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
       if (!sequenceEntry) throw new Error('operation sequence vanished while allocating');
@@ -357,45 +356,69 @@ export function createLifecycle({
       if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
       storedNext = raw.nextSeq;
       sequenceRev = sequenceEntry.rev;
+      sequenceId = sequenceEntry.id ?? sequenceId;
     }
-    sequenceCache = { nextSeq: Math.max(storedNext, maxOp + 1), rev: sequenceRev };
+    sequenceCache = {
+      id: sequenceId,
+      nextSeq: Math.max(storedNext, maxOp + 1),
+      rev: sequenceRev,
+    };
     return { ...sequenceCache };
+  }
+
+  async function allocateOperation() {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const current = sequenceCache ?? await warmSequenceCache();
+      const seq = current.nextSeq;
+      let sequenceWrite;
+      try {
+        sequenceWrite = await store.write(
+          SEQUENCE_PATH,
+          jsonText({ schema: 1, nextSeq: seq + 1 }),
+          current.rev,
+          {
+            reason: 'operation-sequence-write-put',
+            knownItemId: current.id ?? null,
+          },
+        );
+      } catch (error) {
+        if (isRevMismatch(error)) { sequenceCache = null; continue; }
+        throw error;
+      }
+      sequenceCache = {
+        id: sequenceWrite.id ?? current.id ?? null,
+        nextSeq: seq + 1,
+        rev: sequenceWrite.rev,
+      };
+      return { seq, sequence: { ...sequenceCache } };
+    }
+    throw new Error('delete/restore sequence allocation kept conflicting');
+  }
+
+  async function appendAllocatedOperation({ seq, type, pageId, deviceId }) {
+    if (!Number.isInteger(seq) || seq < 1) throw new Error(`invalid operation sequence: ${seq}`);
+    if (type !== 'delete' && type !== 'restore') throw new Error(`unknown operation: ${type}`);
+    presencePath(deviceId);
+    const op = { seq, type, pageId, deviceId, createdAt: now() };
+    const path = operationPath(seq);
+    const { rev } = await store.write(path, serializeOperation(op), null, {
+      reason: 'operation-write-put',
+    });
+    return { ...op, path, rev };
   }
 
   async function appendOperation({ type, pageId, deviceId }) {
     if (type !== 'delete' && type !== 'restore') throw new Error(`unknown operation: ${type}`);
     presencePath(deviceId);
     for (let attempt = 0; attempt < 10; attempt += 1) {
-      let seq;
-      let sequenceRev;
-      if (sequenceCache) {
-        seq = sequenceCache.nextSeq;
-        sequenceRev = sequenceCache.rev;
-      } else {
-        const warmed = await warmSequenceCache();
-        seq = warmed.nextSeq;
-        sequenceRev = warmed.rev;
-      }
-      let sequenceWrite;
+      const allocation = await allocateOperation();
       try {
-        sequenceWrite = await store.write(
-          SEQUENCE_PATH,
-          jsonText({ schema: 1, nextSeq: seq + 1 }),
-          sequenceRev,
-        );
+        return await appendAllocatedOperation({ seq: allocation.seq, type, pageId, deviceId });
       } catch (error) {
-        if (isRevMismatch(error)) { sequenceCache = null; continue; }
-        throw error;
-      }
-      sequenceCache = { nextSeq: seq + 1, rev: sequenceWrite.rev };
-      const op = { seq, type, pageId, deviceId, createdAt: now() };
-      const path = operationPath(seq);
-      try {
-        const { rev } = await store.write(path, serializeOperation(op), null);
-        return { ...op, path, rev };
-      } catch (error) {
-        // Sequence already advanced, so retry allocates the next
-        // number and leaves a harmless gap rather than reusing seq.
+        // A 409 with different bytes means this number was taken
+        // by a concurrent record. Sequence already advanced, so
+        // reallocating leaves a gap and never reuses the number.
+        // Identical bytes are adopted inside the store instead.
         if (isRevMismatch(error)) continue;
         throw error;
       }
@@ -544,7 +567,11 @@ export function createLifecycle({
   }
   function seedSequence(sequence) {
     if (Number.isInteger(sequence?.nextSeq) && sequence.nextSeq >= 1 && sequence.rev) {
-      sequenceCache = { nextSeq: sequence.nextSeq, rev: sequence.rev };
+      sequenceCache = {
+        id: typeof sequence.id === 'string' && sequence.id ? sequence.id : null,
+        nextSeq: sequence.nextSeq,
+        rev: sequence.rev,
+      };
     }
   }
   function exportSequence() {
@@ -562,6 +589,8 @@ export function createLifecycle({
     acknowledgeOperationWatermark,
     setDeviceActive,
     readOperations,
+    allocateOperation,
+    appendAllocatedOperation,
     appendOperation,
     warmSequenceCache,
     readSnapshots,

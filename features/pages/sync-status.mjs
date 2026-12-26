@@ -8,6 +8,7 @@ export function deriveSyncStatus({
   conflicts = [],
   held = [],
   dirty = [],
+  pendingOps = [],
   selectedId = null,
   selectedDeleted = false,
   activity = null,
@@ -63,6 +64,13 @@ export function deriveSyncStatus({
       notice: mine
         ? `Cloud changed for “${named([mine])}” while you edited. Press Push page to review and merge — nothing was overwritten.`
         : `Cloud changed for “${named(held)}” while you edited. Select it, then Push page to review and merge.`,
+    };
+  }
+  if (pendingOps.length) {
+    return {
+      kind: 'pending-operation',
+      pill: 'Delete/restore record pending',
+      notice: `Page transition saved, but its delete/restore operation record has not landed yet: ${named(pendingOps)}. It will retry; this is not reported as synced.${pendingNote}`,
     };
   }
   if (dirty.length) {

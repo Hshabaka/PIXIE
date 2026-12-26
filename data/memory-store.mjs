@@ -14,22 +14,22 @@ export function createMemoryStore() {
   return {
     async read(path) {
       const entry = files.get(path);
-      return entry ? { text: entry.text, rev: entry.rev } : null;
+      return entry ? { text: entry.text, rev: entry.rev, id: `memory:${path}` } : null;
     },
     async readContent(path) {
       const entry = files.get(path);
-      return entry ? { text: entry.text, rev: entry.rev } : null;
+      return entry ? { text: entry.text, rev: entry.rev, id: `memory:${path}` } : null;
     },
     async stat(path) {
       const entry = files.get(path);
-      return entry ? { rev: entry.rev } : null;
+      return entry ? { rev: entry.rev, id: `memory:${path}` } : null;
     },
-    async write(path, text, expectedRev) {
+    async write(path, text, expectedRev, _options = {}) {
       const entry = files.get(path);
       if ((entry?.rev ?? null) !== (expectedRev ?? null)) throw new RevMismatch(path);
       const rev = `rev-${++counter}`;
       files.set(path, { text, rev });
-      return { rev };
+      return { rev, id: `memory:${path}` };
     },
     async list(prefix) {
       return [...files.keys()].filter((p) => p.startsWith(prefix)).sort();
@@ -38,7 +38,7 @@ export function createMemoryStore() {
       return [...files.entries()]
         .filter(([path]) => path.startsWith(prefix))
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([path, entry]) => ({ path, rev: entry.rev }));
+        .map(([path, entry]) => ({ path, rev: entry.rev, id: `memory:${path}` }));
     },
     async remove(path, expectedRev) {
       const entry = files.get(path);
