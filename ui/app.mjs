@@ -12,6 +12,7 @@ import { newPageId, pageTitle, visiblePages } from '../features/pages/page-libra
 import { descendantIds } from '../core/page-tree.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
+import { summarizePageConflict } from '../features/pages/conflict-summary.mjs';
 import {
   appendSyncHistory, failureSummary, formatSyncHistoryEntry,
   normalizeSyncHistory, summarizeLedger,
@@ -507,10 +508,12 @@ export function initApp({ store, isSignedIn, describe }) {
         : conflict.remote
           ? 'The cloud changed while you edited. Both versions are preserved.'
           : 'This page was permanently removed from OneDrive. Nothing was uploaded or resurrected.';
-      el['conflict-local'].textContent = page.lines.join(' ');
-      el['conflict-cloud'].textContent = conflict.remote
-        ? conflict.remote.lines.join(' ')
-        : 'Permanently removed from OneDrive.';
+      const summary = summarizePageConflict(page, conflict.remote ?? null, {
+        pages: session.listPages(),
+        tags: session.listTags(),
+      });
+      el['conflict-local'].textContent = summary.local;
+      el['conflict-cloud'].textContent = summary.cloud;
       el['conflict-cloud-use'].hidden = relationConflict || tagConflict || !conflict.remote;
       el['conflict-accept-delete'].hidden = relationConflict || tagConflict || Boolean(conflict.remote);
       el['conflict-mine'].textContent = tagConflict

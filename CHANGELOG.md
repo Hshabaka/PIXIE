@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.6 — 2026-12-26
+
+- What: field-level conflict summary. The conflict panel now
+  lists only the fields that differ between the preserved local
+  and cloud pages — title, text, icon, color, parent, order,
+  tab, tags, date, reminder, repeat, task done, deleted, and
+  links — for both versions, resolving known parent/link/tag
+  ids to names. A permanently removed cloud page is stated
+  explicitly. Explicit choice buttons and resolution behavior
+  are unchanged.
+- Why: live title-only conflict (local "Mobile" versus cloud
+  "Laptop", empty text lines) rendered blank Your version /
+  Cloud version lines because the panel summarized text lines
+  only, so the choice was uninformed. The same live session
+  first proved different-field merge: laptop title plus mobile
+  icon merged in 2601ms / 4 Graph requests, pushed 1, fetched
+  1, held remaining 0, conflicts 0; conflict detection then
+  preserved both versions with nothing overwritten.
+- Budgets: unchanged; summary is local formatting over pages
+  and tag definitions already in session state, no requests.
+  Summary content is panel-only and never enters Diagnostics
+  or recent-sync history.
+- Layer: Features conflict-summary model, UI conflict panel.
+  No sync, merge, permission, or lifecycle change.
+- Tests/QA: every differing field named for both versions,
+  title-only regression, permanently-removed cloud, known
+  parent/link/tag name resolution, UI wiring guard.
+
 ## 0.6.5 — 2026-12-26
 
 - What: proactive Microsoft session renewal. The access token is
