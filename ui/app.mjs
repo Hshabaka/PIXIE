@@ -62,6 +62,7 @@ export function initApp({ store, isSignedIn, describe }) {
   let activeView = 'home';
   let userMenuOpen = false;
   let cards = [];
+  let lastDevices = null;
   let saveTimer = null;
   let syncTimer = null;
   let syncing = false;
@@ -575,8 +576,8 @@ export function initApp({ store, isSignedIn, describe }) {
     if (page) void resolve({ ...page, deleted: true });
   });
 
-  async function refreshDevices() {
-    const result = await session.refreshDevices();
+  function renderDevices(result) {
+    lastDevices = result;
     cards = result.cards;
     const previous = el['device-list'].value;
     el['device-list'].replaceChildren(...cards.map((card) => {
@@ -597,6 +598,9 @@ export function initApp({ store, isSignedIn, describe }) {
     }
     render();
     return result;
+  }
+  async function refreshDevices() {
+    return renderDevices(await session.refreshDevices());
   }
   async function settingsAction(label, action) {
     if (syncing) return;
@@ -623,9 +627,14 @@ export function initApp({ store, isSignedIn, describe }) {
       const result = await session.lifecycle.createSnapshot({
         deviceId, page: null, operations, presenceCards: listed,
       });
-      await refreshDevices();
+      // The create result proves the new snapshot; a second full
+      // devices/operations/snapshots refresh would only re-read it.
+      renderDevices({
+        ...lastDevices,
+        snapshots: [...(lastDevices?.snapshots ?? []), result],
+      });
       el['devices-status'].textContent =
-        `Snapshot created and read back: ${result.path}\nCovers operations through #${result.snapshot.throughSeq}. Weekly automation is not claimed yet.`;
+        `Snapshot created and hash-verified: ${result.path}\nCovers operations through #${result.snapshot.throughSeq}. Weekly automation is not claimed yet.`;
     });
   });
   el.cleanup.addEventListener('click', () => {
@@ -639,7 +648,12 @@ export function initApp({ store, isSignedIn, describe }) {
         const page = session.getLocal(id);
         if (page && !session.isDirty(page)) session.engine.markAbsent(page);
       }
-      await refreshDevices();
+      if (lastDevices) {
+        renderDevices({
+          ...lastDevices,
+          operations: lastDevices.operations.filter((op) => result.remainingSeqs.includes(op.seq)),
+        });
+      }
       el['devices-status'].textContent = result.status === 'nothing'
         ? 'Deletion log is already empty.'
         : result.status === 'blocked'

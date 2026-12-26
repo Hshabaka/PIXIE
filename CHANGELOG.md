@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.5.8 — 2026-12-26
+
+- What: full sync-operation request audit before any shape/UI.
+  Page schema 2 stores tag assignments and date in the same page
+  file (schema 1 parses with empty metadata), so word, full-line,
+  tag, and date edits are all one conditional page PUT. Tag-set
+  additions merge three-way; same title/date and delete versus
+  any content/metadata edit conflict visibly. Delete/restore no
+  longer re-reads the just-written page, reads every operation
+  file to allocate a sequence, or re-reads trash/sequence to
+  acknowledge its own appended operation: allocation uses trash
+  names + sequence only, the sequence revision persists across
+  reload, and presence advances to the known operation. Pull's
+  exact held remote entry is reused for merge/conflict detection;
+  explicit resolution reuses the reviewed conflict revision.
+  Create-only upload sessions skip the resolve listing because
+  conflictBehavior=fail is the existence guard. First device
+  registration is one shared ensure operation, not a Pull/Push
+  race. Device refresh reads cards/operations/snapshots in
+  parallel without duplicating the own card; snapshot creation
+  uses reviewed state; cleanup deletes in parallel and verifies
+  absence once with scoped pages/trash indexes; UI snapshot,
+  cleanup, and device-active actions render from their results
+  instead of a second full refresh.
+- Why: owner required every delete/edit check to be audited for
+  performance before building shape, removing, parallelizing, or
+  deferring every nonessential request while preserving named
+  safety invariants.
+- Layer: Core page/merge/lifecycle/sync engine, Data OneDrive and
+  Dropbox stores, Features sync session, UI settings actions.
+  Dependencies remain Data -> Core -> Features -> UI -> Theme.
+- Budgets (Graph ledger; direct upload PUTs separate): no-change
+  1; remote edit 2; word/full-line/tag/date Push 3; warm create
+  3+1 direct; different-line merge 4; same-line/delete-vs-edit
+  detection 3; ordinary explicit resolution 1 PUT inside the
+  fresh active window; warm delete/restore 6+1 direct; first
+  delete 7+2 direct including sequence creation; remote
+  delete/restore Pull 5; deactivated Push 2; returning cleaned
+  delete conflict 3 including changed-card refresh and explicit
+  acceptance 3. Snapshot create from reviewed state is
+  1 Graph + 1 direct; cleanup cost is formula-based on scoped
+  card/operation/snapshot contents plus parallel conditional
+  deletes and two batch-verify indexes.
+- Safety preserved: conditional If-Match writes, three-way merge,
+  visible conflicts, numbered delete/restore log, presence
+  accounting, snapshot coverage, cleanup eligibility,
+  deactivation, returning-device review, POST/DELETE non-replay,
+  and pending-operation retry without duplicate log entries.
+- Tests/QA: `npm run verify` 62/62. New live-shaped ledger tests
+  cover create, full-line, tag/date, first/warm delete, restore,
+  deactivated Push, different-line merge, same-line conflict and
+  resolution, delete-vs-metadata and accept-delete, snapshot,
+  blocked/eligible cleanup, returning cleaned delete, metadata
+  merge/conflicts, and delete-log append failure retry. Live
+  timing for the new delete/tag/date/snapshot/cleanup budgets is
+  not claimed until measured on owner devices.
+
 ## 0.5.7 — 2026-12-26
 
 - What: ordinary remote-change Pull request budget. Live

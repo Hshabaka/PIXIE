@@ -5,7 +5,7 @@
 // operations appended only for real transitions, and device-list or
 // snapshot work kept off the page-edit critical path. Conflicts are
 // returned explicitly; nothing is silently overwritten or revived.
-import { createPage, pagePath, parsePage, serializePage } from '../../core/page.mjs';
+import { createPage, normalizePage, pagePath, parsePage, serializePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
@@ -21,8 +21,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let conflicts = new Map();
   let heldIds = new Set();
   let pullIndex = null; // pageId -> rev from the latest scoped Pull index
+  let pullHeldEntries = new Map(); // exact remote entries Pull already fetched
   let ownCard = null; // persisted own presence card (rev seeds fresh stat)
   let activeCheckedAt = 0; // fresh active check validity window start
+  let presenceEnsurePromise = null; // one first-registration, never a race
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -97,21 +99,44 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   }
 
   async function cloudPage(id) {
-    const entry = await store.read(pagePath(id));
+    const entry = store.readContent
+      ? await store.readContent(pagePath(id), { reason: 'page-review' })
+      : await store.read(pagePath(id), { reason: 'page-review' });
     return entry ? { page: parsePage(entry.text), rev: entry.rev } : null;
   }
-  async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false, fresh = false } = {}) {
-    const card = acknowledgeWatermark
+  async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false, acknowledgeKnown = false, fresh = false, knownExisting = undefined } = {}) {
+    const card = acknowledgeKnown
+      ? await lifecycle.acknowledgeKnownOperation({ deviceId, name: deviceName(), appliedOp })
+      : acknowledgeWatermark
       ? await lifecycle.acknowledgeOperationWatermark({
         deviceId, name: deviceName(), appliedOp, lastSyncAt,
       })
       : await lifecycle.upsertPresence({
-        deviceId, name: deviceName(), appliedOp, lastSyncAt, fresh,
+        deviceId, name: deviceName(), appliedOp, lastSyncAt, fresh, knownExisting,
       });
     return rememberCard(card);
   }
   async function readOwnPresence() {
     return rememberCard(await lifecycle.readPresence(deviceId, { fresh: true }));
+  }
+  async function ensureOwnPresence() {
+    if (presenceKnown) return ownCard;
+    if (!presenceEnsurePromise) {
+      presenceEnsurePromise = (async () => {
+        const card = await readOwnPresence();
+        if (!card) {
+          return syncPresence({
+            lastSyncAt: new Date().toISOString(), knownExisting: null,
+          });
+        }
+        const requestedName = deviceName();
+        if (requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName) {
+          return syncPresence({ knownExisting: card });
+        }
+        return card;
+      })().finally(() => { presenceEnsurePromise = null; });
+    }
+    return presenceEnsurePromise;
   }
   // Fresh deactivation check before upload: read-only (one scoped
   // revision stat when the card is unchanged), never a heartbeat
@@ -119,8 +144,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // once. The result covers one sync window (see ACTIVE_WINDOW_MS).
   async function requireActive(action, { force = false } = {}) {
     if (!force && Date.now() - activeCheckedAt < ACTIVE_WINDOW_MS && presenceKnown && ownActive) return;
-    let card = await readOwnPresence();
-    if (!card) card = await syncPresence({ lastSyncAt: new Date().toISOString() });
+    let card = presenceKnown ? await readOwnPresence() : await ensureOwnPresence();
+    if (!card) card = await syncPresence({ lastSyncAt: new Date().toISOString(), knownExisting: null });
     if (!card.active) {
       activeCheckedAt = 0;
       throw new Error(`This device is deactivated, so ${action} is blocked. Review with Pull, then explicitly reactivate this device before uploading. Your local edits are preserved.`);
@@ -133,11 +158,16 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     if (finalPage.deleted && !remote && !engine.isAbsent(finalPage.id) && !hadBaseBefore) return 'delete';
     return null;
   }
-  async function appendPending() {
+  async function appendPending(knownFinalPage = null) {
     const appended = [];
     const remaining = [];
     for (const pending of pendingOps) {
-      const remote = await cloudPage(pending.pageId);
+      // A transition whose conditional page write just succeeded is
+      // already proven; re-reading that same page before appending
+      // its operation is redundant. Older pending operations still
+      // verify current cloud state before they are recorded.
+      const known = knownFinalPage?.id === pending.pageId;
+      const remote = known ? { page: knownFinalPage } : await cloudPage(pending.pageId);
       const matches = pending.type === 'delete'
         ? !remote || remote.page.deleted
         : remote && !remote.page.deleted;
@@ -151,14 +181,14 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     pendingOps = remaining;
     return appended;
   }
-  async function finish(remoteBefore, finalPage, hadBaseBefore) {
+  async function finish(remoteBefore, finalPage, hadBaseBefore, { acknowledgeWatermark = false } = {}) {
     const type = transitionType(remoteBefore, finalPage, hadBaseBefore);
     if (type && !pendingOps.some((op) => op.pageId === finalPage.id && op.type === type)) {
       pendingOps.push({ type, pageId: finalPage.id });
     }
     let appended = [];
     let warning = '';
-    try { appended = await appendPending(); } catch (error) {
+    try { appended = await appendPending(finalPage); } catch (error) {
       warning = `Page synced, but the delete/restore log append will retry: ${error.message}`;
     }
     // Watermark accounting is awaited after a delete/restore
@@ -168,7 +198,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // held a stale card and paid a full presence read before
     // upload. lastSyncAt updates only when a presence write is
     // already required (watermark, name, active state).
-    if (type || appended.length || warning) {
+    if (appended.length && !warning) {
+      await syncPresence({ acknowledgeKnown: true });
+    } else if (type || warning || acknowledgeWatermark
+        || (finalPage.deleted && (!remoteBefore || remoteBefore.page.deleted))) {
+      // Accepting an already-recorded delete appends no duplicate
+      // operation, but this device must still acknowledge the
+      // existing watermark so cleanup accounting can advance.
       await syncPresence({ acknowledgeWatermark: true });
     }
     return { appended, warning };
@@ -210,11 +246,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       timings.watermarkMs = Math.round(performance.now() - phase);
     } else if (!presenceKnown) {
       phase = performance.now();
-      const card = await readOwnPresence().catch(() => null);
-      if (!card) await syncPresence({ lastSyncAt: new Date().toISOString() });
-      else if (requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName) {
-        await syncPresence();
-      }
+      await ensureOwnPresence();
       timings.presenceMs = Math.round(performance.now() - phase);
     } else if (nameChanged) {
       phase = performance.now();
@@ -224,6 +256,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
 
     heldIds = new Set(result.held);
     pullIndex = new Map((result.index ?? []).map((entry) => [entry.id, entry.rev]));
+    pullHeldEntries = new Map(Object.entries(result.heldEntries ?? {}));
     return {
       ...result,
       appended,
@@ -270,13 +303,24 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     } else if (pullIndex && !basePage && !engine.isAbsent(page.id) && !pullIndex.has(page.id)) {
       reviewedEntry = null;
       reviewReason = 'pull-index-absent-new-page';
+    } else if (pullHeldEntries.has(page.id)
+        && pullHeldEntries.get(page.id).rev === pullIndex?.get(page.id)) {
+      // Pull already fetched this exact remote revision for the
+      // held edit. Re-reading it before merge/conflict detection is
+      // redundant; the conditional merged PUT still guards a writer
+      // landing after Pull and falls back to fresh review on 412.
+      const held = pullHeldEntries.get(page.id);
+      reviewedEntry = { text: serializePage(held.page), rev: held.rev };
+      reviewReason = 'pull-held-entry-reused';
     } else {
       reviewReason = 'fresh-review-read';
     }
     const [, remoteEntry] = await Promise.all([
       timed('activeMs', () => requireActive('Push')),
       timed('reviewMs', async () => (reviewReason === 'fresh-review-read'
-        ? store.read(pagePath(page.id))
+        ? (store.readContent
+          ? store.readContent(pagePath(page.id), { reason: 'page-review' })
+          : store.read(pagePath(page.id), { reason: 'page-review' }))
         : reviewedEntry)),
     ]);
     const hadBaseBefore = Boolean(basePage);
@@ -392,7 +436,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     await store.ensureLayout();
     const [, remoteBefore] = await Promise.all([
       requireActive('final-version upload'),
-      cloudPage(page.id),
+      // Conflict detection already reviewed the exact remote
+      // revision (or reviewed absence). The conditional resolve
+      // PUT guards any later writer, so re-reading is redundant.
+      conflict.remote ? { page: conflict.remote, rev: conflict.remoteRev } : null,
     ]);
     const hadBaseBefore = Boolean(engine.basePage(page.id));
     const result = await engine.resolveWith(page, conflict.remoteRev);
@@ -402,7 +449,11 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
     conflicts.delete(page.id);
     heldIds.delete(page.id);
-    const { appended, warning } = await finish(remoteBefore, page, hadBaseBefore);
+    const { appended, warning } = await finish(remoteBefore, page, hadBaseBefore, {
+      acknowledgeWatermark: conflict.conflicts?.some(
+        (item) => item.reason === 'delete-vs-edit',
+      ) || conflict.reason === 'remote-deleted',
+    });
     return {
       ...result, page, appended, warning,
       durationMs: Math.round(performance.now() - started), appliedOp,
@@ -411,14 +462,23 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
 
   async function refreshDevicesInner() {
     await store.ensureLayout();
-    await syncPresence();
     const [cards, operations, snapshots] = await Promise.all([
       lifecycle.readPresenceCards(),
       lifecycle.readOperations(),
       lifecycle.readSnapshots(),
     ]);
-    const own = cards.find((card) => card.deviceId === deviceId);
+    let own = cards.find((card) => card.deviceId === deviceId) ?? null;
     if (own) rememberCard(own);
+    const requestedName = deviceName();
+    const nameMismatch = own && requestedName && requestedName !== 'Unnamed device'
+      && own.name !== requestedName;
+    if (!own || nameMismatch || appliedOp > (own?.appliedOp ?? 0)) {
+      own = await syncPresence({
+        lastSyncAt: own ? null : new Date().toISOString(), knownExisting: own,
+      });
+      const index = cards.findIndex((card) => card.deviceId === deviceId);
+      if (index >= 0) cards[index] = own; else cards.push(own);
+    }
     return { cards, operations, snapshots, appliedOp, ownActive, ownName };
   }
 
@@ -438,12 +498,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     resolvePage,
     refreshDevices,
     flushHeartbeat: () => Promise.resolve(), // ordinary edits write no heartbeat
-    createLocalPage: ({ id, title = '', lines = [] }) => {
-      const page = createPage({ id, title, lines });
+    createLocalPage: ({ id, title = '', lines = [], tags = [], date = null }) => {
+      const page = createPage({ id, title, lines, tags, date });
       engine.setLocal(page);
       return page;
     },
-    setLocal: (page) => engine.setLocal(page),
+    setLocal: (page) => engine.setLocal(normalizePage(page)),
     getLocal: (id) => engine.getLocal(id),
     listLocal: () => engine.listLocal(),
     isDirty: (page) => engine.isDirty(page.id, page),
@@ -467,6 +527,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       conflicts: [...conflicts.entries()],
       held: [...heldIds],
       ownCard,
+      sequence: lifecycle.exportSequence?.() ?? null,
     }),
     importState: (state) => {
       engine.importState(state?.engine);
@@ -479,6 +540,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       heldIds = new Set(state?.held ?? []);
       ownCard = state?.ownCard?.rev ? state.ownCard : null;
       if (ownCard) lifecycle.seedPresence?.(ownCard);
+      lifecycle.seedSequence?.(state?.sequence);
     },
     status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds] }),
   };

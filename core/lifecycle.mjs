@@ -106,6 +106,7 @@ export function createLifecycle({
 
   const presenceCache = new Map(); // deviceId -> card with rev
   let watermarkCache = null; // { fingerprint, watermark }
+  let sequenceCache = null; // { nextSeq, rev } allocation point
 
   async function mapBounded(items, worker, limit = 4) {
     const results = new Array(items.length);
@@ -120,11 +121,24 @@ export function createLifecycle({
     return results;
   }
 
+  async function listEntries(prefix) {
+    return store.listEntries
+      ? store.listEntries(prefix)
+      : (await store.list(prefix)).map((path) => ({ path, rev: null }));
+  }
+  async function readListed(path, reason) {
+    // A scoped listing moments ago carries id+revision, so the
+    // following read is content-only, never content+metadata.
+    return store.readContent
+      ? store.readContent(path, { reason })
+      : store.read(path, { reason });
+  }
+
   async function readPresenceCards() {
-    const paths = (await store.list('devices/'))
-      .filter((path) => /^devices\/device-[A-Za-z0-9-]+\.json$/.test(path));
-    const cards = (await mapBounded(paths, async (path) => {
-      const entry = await store.read(path);
+    const entries = (await listEntries('devices/'))
+      .filter((entry) => /^devices\/device-[A-Za-z0-9-]+\.json$/.test(entry.path));
+    const cards = (await mapBounded(entries, async ({ path }) => {
+      const entry = await readListed(path, 'presence-card');
       if (!entry) return null;
       const card = { ...parsePresence(entry.text), path, rev: entry.rev };
       presenceCache.set(card.deviceId, card);
@@ -160,10 +174,12 @@ export function createLifecycle({
 
   // Presence updates are monotonic in appliedOp. A normal sync never
   // reactivates a deactivated card; rejoining is an explicit action.
-  async function upsertPresence({ deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false, fresh = false }) {
+  async function upsertPresence({ deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false, fresh = false, knownExisting = undefined }) {
     const path = presencePath(deviceId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const existing = await readPresence(deviceId, { fresh: fresh || attempt > 0 });
+      const existing = attempt === 0 && knownExisting !== undefined
+        ? knownExisting
+        : await readPresence(deviceId, { fresh: fresh || attempt > 0 });
       const at = now();
       const requestedName = name && name !== 'Unnamed device' ? name : '';
       const card = {
@@ -227,11 +243,12 @@ export function createLifecycle({
       return watermarkCache.watermark;
     }
     if (sequenceListed) {
-      const sequenceEntry = await store.read(SEQUENCE_PATH, { reason: 'operation-sequence' });
+      const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
       if (!sequenceEntry) throw new Error('operation sequence vanished while reading watermark');
       const raw = JSON.parse(sequenceEntry.text);
       if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
       watermark = Math.max(watermark, raw.nextSeq - 1);
+      sequenceCache = { nextSeq: Math.max(raw.nextSeq, watermark + 1), rev: sequenceEntry.rev };
       watermarkCache = { fingerprint, watermark };
       return watermark;
     }
@@ -255,6 +272,14 @@ export function createLifecycle({
       deviceId, name, appliedOp: Math.max(appliedOp ?? 0, watermark),
       lastSyncAt: null,
     });
+  }
+
+  // The appending device already knows the exact operation it
+  // allocated and applied. Re-reading trash/sequence to learn that
+  // same number is redundant; presence still advances monotonically
+  // and a later lifecycle signal catches any newer operation.
+  async function acknowledgeKnownOperation({ deviceId, name, appliedOp = 0 }) {
+    return upsertPresence({ deviceId, name, appliedOp, lastSyncAt: null });
   }
 
   async function setDeviceActive(deviceId, active) {
@@ -282,51 +307,89 @@ export function createLifecycle({
   }
 
   async function readOperations() {
-    const paths = (await store.list('trash/')).filter((path) => OPERATION_PATH.test(path));
-    const operations = (await mapBounded(paths, async (path) => {
-      const entry = await store.read(path);
-      if (!entry) return null;
-      const op = parseOperation(entry.text);
-      if (op.seq !== Number(OPERATION_PATH.exec(path)[1])) {
-        throw new Error(`operation sequence mismatch: ${path}`);
-      }
-      return { ...op, path, rev: entry.rev };
-    })).filter(Boolean);
-    return operations.sort((a, b) => a.seq - b.seq);
+    const entries = await listEntries('trash/');
+    const operationEntries = entries.filter((entry) => OPERATION_PATH.test(entry.path));
+    const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
+    const [operations, sequenceEntry] = await Promise.all([
+      mapBounded(operationEntries, async ({ path }) => {
+        const entry = await readListed(path, 'operation');
+        if (!entry) return null;
+        const op = parseOperation(entry.text);
+        if (op.seq !== Number(OPERATION_PATH.exec(path)[1])) {
+          throw new Error(`operation sequence mismatch: ${path}`);
+        }
+        return { ...op, path, rev: entry.rev };
+      }),
+      sequenceListed ? readListed(SEQUENCE_PATH, 'operation-sequence') : null,
+    ]);
+    const sorted = operations.filter(Boolean).sort((a, b) => a.seq - b.seq);
+    if (sequenceEntry) {
+      const raw = JSON.parse(sequenceEntry.text);
+      if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+      sequenceCache = {
+        nextSeq: Math.max(raw.nextSeq, (sorted.at(-1)?.seq ?? 0) + 1),
+        rev: sequenceEntry.rev,
+      };
+    }
+    return sorted;
   }
 
   // The sequence file is the allocation point. Conditional writes
   // serialize concurrent appends; a crash may leave a harmless gap,
-  // but a sequence is never reused after cleanup.
+  // but a sequence is never reused after cleanup. Allocation needs
+  // only operation names plus the sequence file, never the content
+  // of every prior operation. A persisted sequence revision makes
+  // the warm path optimistic: conditional sequence PUT first, and
+  // any mismatch falls back to the scoped trash index + sequence.
   async function appendOperation({ type, pageId, deviceId }) {
     if (type !== 'delete' && type !== 'restore') throw new Error(`unknown operation: ${type}`);
     presencePath(deviceId);
     for (let attempt = 0; attempt < 10; attempt += 1) {
-      const operations = await readOperations();
-      const sequenceEntry = await store.read(SEQUENCE_PATH, { reason: 'operation-sequence' });
-      let storedNext = 1;
-      if (sequenceEntry) {
-        const raw = JSON.parse(sequenceEntry.text);
-        if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
-        storedNext = raw.nextSeq;
+      let seq;
+      let sequenceRev;
+      if (sequenceCache) {
+        seq = sequenceCache.nextSeq;
+        sequenceRev = sequenceCache.rev;
+      } else {
+        const entries = await listEntries('trash/');
+        let maxOp = 0;
+        for (const entry of entries) {
+          const match = OPERATION_PATH.exec(entry.path);
+          if (match) maxOp = Math.max(maxOp, Number(match[1]));
+        }
+        const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
+        let storedNext = 1;
+        sequenceRev = null;
+        if (sequenceListed) {
+          const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
+          if (!sequenceEntry) throw new Error('operation sequence vanished while allocating');
+          const raw = JSON.parse(sequenceEntry.text);
+          if (!Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+          storedNext = raw.nextSeq;
+          sequenceRev = sequenceEntry.rev;
+        }
+        seq = Math.max(storedNext, maxOp + 1);
       }
-      const seq = Math.max(storedNext, (operations.at(-1)?.seq ?? 0) + 1);
+      let sequenceWrite;
       try {
-        await store.write(
+        sequenceWrite = await store.write(
           SEQUENCE_PATH,
           jsonText({ schema: 1, nextSeq: seq + 1 }),
-          sequenceEntry?.rev ?? null,
+          sequenceRev,
         );
       } catch (error) {
-        if (isRevMismatch(error)) continue;
+        if (isRevMismatch(error)) { sequenceCache = null; continue; }
         throw error;
       }
+      sequenceCache = { nextSeq: seq + 1, rev: sequenceWrite.rev };
       const op = { seq, type, pageId, deviceId, createdAt: now() };
       const path = operationPath(seq);
       try {
         const { rev } = await store.write(path, serializeOperation(op), null);
         return { ...op, path, rev };
       } catch (error) {
+        // Sequence already advanced, so retry allocates the next
+        // number and leaves a harmless gap rather than reusing seq.
         if (isRevMismatch(error)) continue;
         throw error;
       }
@@ -335,9 +398,10 @@ export function createLifecycle({
   }
 
   async function readSnapshots() {
-    const paths = (await store.list('backups/')).filter((path) => SNAPSHOT_PATH.test(path));
-    const snapshots = (await mapBounded(paths, async (path) => {
-      const entry = await store.read(path);
+    const entries = (await listEntries('backups/'))
+      .filter((entry) => SNAPSHOT_PATH.test(entry.path));
+    const snapshots = (await mapBounded(entries, async ({ path }) => {
+      const entry = await readListed(path, 'snapshot');
       return entry ? { path, rev: entry.rev, snapshot: parseSnapshot(entry.text) } : null;
     })).filter(Boolean);
     return snapshots.sort((a, b) => a.snapshot.throughSeq - b.snapshot.throughSeq);
@@ -347,7 +411,14 @@ export function createLifecycle({
     presencePath(deviceId);
     const ops = operations ?? await readOperations();
     const cards = presenceCards ?? await readPresenceCards();
-    const throughSeq = Math.max(ops.at(-1)?.seq ?? 0, await readOperationWatermark());
+    // Supplied operations came from a lifecycle read that also
+    // seeded the sequence cache. A snapshot covering only what was
+    // reviewed is safe; re-reading trash/sequence here is redundant.
+    // Without supplied operations, readOperations seeded the cache.
+    const throughSeq = Math.max(
+      ops.at(-1)?.seq ?? 0,
+      sequenceCache ? sequenceCache.nextSeq - 1 : 0,
+    );
     const createdAt = now();
     const stamp = createdAt.replace(/[^0-9]/g, '').slice(0, 14) || 'snapshot';
     const snapshot = {
@@ -408,22 +479,45 @@ export function createLifecycle({
     }
 
     const eligibleSeqs = new Set(eligible.map((op) => op.seq));
-    const removedPageIds = [];
     // Remove a deleted page marker only when its latest operation is
     // an eligible delete. A later restore, eligible or not, keeps it.
     const latestByPage = new Map();
     for (const op of operations) latestByPage.set(op.pageId, op);
-    for (const op of latestByPage.values()) {
-      if (op.type !== 'delete' || !eligibleSeqs.has(op.seq)) continue;
+    const markerOps = [...latestByPage.values()]
+      .filter((op) => op.type === 'delete' && eligibleSeqs.has(op.seq));
+    const pageEntries = markerOps.length ? await listEntries('pages/') : [];
+    const pageRevByPath = new Map(pageEntries.map((entry) => [entry.path, entry.rev]));
+    const markers = (await mapBounded(markerOps, async (op) => {
       const path = pagePath(op.pageId);
-      const entry = await store.read(path);
-      if (!entry) continue;
-      const page = parsePage(entry.text);
-      if (!page.deleted) continue;
-      await store.remove(path, entry.rev);
-      removedPageIds.push(op.pageId);
+      if (!pageRevByPath.has(path)) return null;
+      const entry = await readListed(path, 'page');
+      if (!entry || !parsePage(entry.text).deleted) return null;
+      return { op, path, rev: entry.rev };
+    })).filter(Boolean);
+    const removals = [
+      ...markers.map((marker) => ({ path: marker.path, rev: marker.rev, pageId: marker.op.pageId })),
+      ...eligible.map((op) => ({ path: op.path, rev: op.rev, pageId: null })),
+    ];
+    // Conditional deletes run in parallel. Absence is then verified
+    // once with scoped pages/trash indexes instead of one verify
+    // request per removed file; nothing is reported cleaned while
+    // a removed path is still listed.
+    await mapBounded(removals, async (removal) => {
+      await store.remove(removal.path, removal.rev, { verify: false });
+    });
+    const [remainingPages, remainingTrash] = await Promise.all([
+      markers.length ? listEntries('pages/') : [],
+      listEntries('trash/'),
+    ]);
+    const stillListed = new Set([
+      ...remainingPages.map((entry) => entry.path),
+      ...remainingTrash.map((entry) => entry.path),
+    ]);
+    const unverified = removals.filter((removal) => stillListed.has(removal.path));
+    if (unverified.length) {
+      throw new Error(`cleanup delete unverified: ${unverified.map((r) => r.path).join(', ')}`);
     }
-    for (const op of eligible) await store.remove(op.path, op.rev);
+    const removedPageIds = markers.map((marker) => marker.op.pageId);
     const remainingSeqs = operations.filter((op) => !eligibleSeqs.has(op.seq)).map((op) => op.seq);
     return {
       status: remainingSeqs.length ? 'partial' : 'cleaned',
@@ -442,14 +536,25 @@ export function createLifecycle({
   function seedPresence(card) {
     if (card?.deviceId && card?.rev) presenceCache.set(card.deviceId, card);
   }
+  function seedSequence(sequence) {
+    if (Number.isInteger(sequence?.nextSeq) && sequence.nextSeq >= 1 && sequence.rev) {
+      sequenceCache = { nextSeq: sequence.nextSeq, rev: sequence.rev };
+    }
+  }
+  function exportSequence() {
+    return sequenceCache ? { ...sequenceCache } : null;
+  }
 
   return {
     seedPresence,
+    seedSequence,
+    exportSequence,
     readPresenceCards,
     readPresence,
     upsertPresence,
     readOperationWatermark,
     acknowledgeOperationWatermark,
+    acknowledgeKnownOperation,
     setDeviceActive,
     readOperations,
     appendOperation,

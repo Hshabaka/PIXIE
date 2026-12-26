@@ -1,8 +1,9 @@
 // PIXIE tests: sync foundation, synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPage } from '../core/page.mjs';
-import { mergeLines } from '../core/merge.mjs';
+import { createPage, parsePage, serializePage } from '../core/page.mjs';
+import { mergeLines, mergePages } from '../core/merge.mjs';
+import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { appendOperation, cleanupEligible, deactivateDevice, pendingFor } from '../core/deletion-log.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
@@ -107,4 +108,62 @@ test('pull never overwrites an unsynced local edit', async () => {
   assert.deepEqual(result.pulled, []);
   assert.deepEqual(result.held, ['p1']);
   assert.equal(phone.getLocal('p1').lines[0], 'phone offline');
+});
+
+
+test('page metadata: schema 1 parses, tags merge as a set, date conflicts visibly', () => {
+  const legacy = parsePage(JSON.stringify({
+    schema: 1, id: 'p1', title: 'Old', lines: ['a'], deleted: false,
+  }));
+  assert.deepEqual(legacy.tags, []);
+  assert.equal(legacy.date, null);
+  assert.equal(JSON.parse(serializePage(legacy)).schema, 2);
+
+  const base = createPage({ id: 'p1', lines: ['a'], tags: ['keep', 'remove-me'], date: '2026-12-27' });
+  const local = { ...base, tags: ['keep', 'local-tag'], date: '2026-12-28' };
+  const remote = { ...base, tags: ['keep', 'remove-me', 'remote-tag'] };
+  const merged = mergePages(base, local, remote);
+  assert.equal(merged.ok, true);
+  assert.deepEqual(merged.page.tags, ['keep', 'local-tag', 'remote-tag']);
+  assert.equal(merged.page.date, '2026-12-28');
+
+  const dateConflict = mergePages(base, local, { ...base, date: '2026-12-29' });
+  assert.equal(dateConflict.ok, false);
+  assert.equal(dateConflict.conflicts[0].reason, 'date-conflict');
+
+  const deleteVsMetadata = mergePages(
+    base,
+    { ...base, tags: ['keep', 'remove-me', 'new-tag'] },
+    { ...base, deleted: true },
+  );
+  assert.equal(deleteVsMetadata.ok, false);
+  assert.equal(deleteVsMetadata.conflicts[0].reason, 'delete-vs-edit');
+});
+
+test('delete log append failure keeps pending op and retries without duplicate', async () => {
+  const memory = createMemoryStore();
+  let failOperationOnce = true;
+  const store = {
+    ...memory,
+    ensureLayout: async () => ({ folders: [] }),
+    write: async (path, text, expectedRev) => {
+      if (failOperationOnce && /^trash\/op-/.test(path)) {
+        failOperationOnce = false;
+        throw new Error('synthetic operation append failure');
+      }
+      return memory.write(path, text, expectedRev);
+    },
+  };
+  const session = createSyncSession({
+    store, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = session.createLocalPage({ id: 'page-pending-op', lines: ['one'] });
+  await session.syncAll();
+  session.setLocal({ ...page, deleted: true });
+  const deleted = await session.syncAll();
+  assert.match(deleted.pushes[0].warning, /will retry/);
+  assert.deepEqual(session.status().pendingOps, [{ type: 'delete', pageId: page.id }]);
+  await session.pull();
+  assert.deepEqual(session.status().pendingOps, []);
+  assert.equal((await session.lifecycle.readOperations()).length, 1);
 });
