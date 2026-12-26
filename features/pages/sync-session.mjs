@@ -23,7 +23,6 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let pullIndex = null; // pageId -> rev from the latest scoped Pull index
   let ownCard = null; // persisted own presence card (rev seeds fresh stat)
   let activeCheckedAt = 0; // fresh active check validity window start
-  let heartbeatPromise = null;
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -39,14 +38,21 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       childrenRequests: stats.childrenRequests ?? null,
       contentReads: stats.contentReads ?? null,
       writes: stats.writes ?? null,
+      ledger: stats.graph?.ledger ?? [],
     };
   }
   function requestDelta(before) {
     const after = requestSnapshot();
-    return Object.fromEntries(Object.entries(after).map(([key, value]) => [
-      key,
-      value === null || before[key] === null ? value : value - before[key],
-    ]));
+    const delta = Object.fromEntries(Object.entries(after)
+      .filter(([key]) => key !== 'ledger')
+      .map(([key, value]) => [
+        key,
+        value === null || before[key] === null ? value : value - before[key],
+      ]));
+    // Actual per-request ledger for this operation: reason,
+    // method, status, duration. No budget text substitutes for it.
+    delta.ledger = after.ledger.slice(before.ledger?.length ?? 0);
+    return delta;
   }
   function rememberCard(card) {
     if (!card) return card;
@@ -124,19 +130,17 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       warning = `Page synced, but the delete/restore log append will retry: ${error.message}`;
     }
     // Watermark accounting is awaited after a delete/restore
-    // transition. An ordinary page edit changes no appliedOp, name,
-    // or active state, so its presence heartbeat is deferred off
-    // the user-visible synced path (still throttled, still safe to
-    // lose on app close: it carries only a timestamp).
+    // transition. An ordinary page edit writes no presence at
+    // all: the old deferred heartbeat changed the card revision
+    // after the UI had persisted the session, so the next reload
+    // held a stale card and paid a full presence read before
+    // upload. lastSyncAt updates only when a presence write is
+    // already required (watermark, name, active state).
     if (type || appended.length || warning) {
       await syncPresence({
         lastSyncAt: new Date().toISOString(),
         acknowledgeWatermark: true,
       });
-    } else if (!heartbeatPromise) {
-      heartbeatPromise = syncPresence({ lastSyncAt: new Date().toISOString() })
-        .catch(() => null)
-        .finally(() => { heartbeatPromise = null; });
     }
     return { appended, warning };
   }
@@ -292,18 +296,28 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // warm no-change sync stays exactly one scoped index request.
     const dirtyBefore = engine.listLocal()
       .some((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page));
+    const activeStarted = performance.now();
+    let activeMs = 0;
     const activePromise = dirtyBefore
-      ? requireActive('Push', { force: true }).catch((error) => error)
+      ? requireActive('Push', { force: true })
+        .then(() => null, (error) => error)
+        .finally(() => { activeMs = Math.round(performance.now() - activeStarted); })
       : null;
     const pullResult = await pull();
     if (activePromise) {
       const activeError = await activePromise;
       if (activeError instanceof Error) throw activeError;
     }
+    // Phase 1 ends when both the Pull index and the overlapped
+    // fresh active guard finish. The guard wait beyond Pull is
+    // named activeWaitMs, never unexplained other time.
+    const phase1Ms = Math.round(performance.now() - started);
+    const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs);
     const pushStarted = performance.now();
     const pushes = await pushDirty();
     const pushMs = Math.round(performance.now() - pushStarted);
-    const totalMs = Math.round(performance.now() - started);
+    const otherMs = Math.max(0, Math.round(performance.now() - started) - phase1Ms - pushMs);
+    const totalMs = phase1Ms + pushMs + otherMs;
     const conflictResults = pushes.filter((result) => result.status === 'conflict');
     return {
       pull: pullResult,
@@ -314,8 +328,11 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       durationMs: totalMs,
       timings: {
         pullMs: pullResult.durationMs,
+        activeMs,
+        activeWaitMs,
+        phase1Ms,
         pushMs,
-        otherMs: Math.max(0, totalMs - pullResult.durationMs - pushMs),
+        otherMs,
         totalMs,
       },
       requests: requestDelta(requestsBefore),
@@ -371,7 +388,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     pushDirty,
     resolvePage,
     refreshDevices,
-    flushHeartbeat: () => heartbeatPromise ?? Promise.resolve(),
+    flushHeartbeat: () => Promise.resolve(), // ordinary edits write no heartbeat
     createLocalPage: ({ id, title = '', lines = [] }) => {
       const page = createPage({ id, title, lines });
       engine.setLocal(page);

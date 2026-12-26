@@ -8,5 +8,5 @@
     "verify": "npm test && npm run check"
   },
   "type": "module",
-  "version": "0.5.3"
+  "version": "0.5.4"
 }

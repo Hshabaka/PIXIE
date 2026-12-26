@@ -144,7 +144,14 @@ export function createLifecycle({
       if (!stat) presenceCache.delete(deviceId);
     }
     const path = presencePath(deviceId);
-    const entry = await store.read(path);
+    // A changed card revision (for example a stale persisted card
+    // from the old deferred heartbeat, or a real deactivation)
+    // needs the card content to decide active state, but not a
+    // second metadata request: the fresh stat already supplied
+    // the revision, and the devices listing is cached from it.
+    const entry = fresh && presenceCache.has(deviceId) && store.readContent
+      ? await store.readContent(path, { reason: 'presence-refresh' })
+      : await store.read(path);
     const card = entry ? { ...parsePresence(entry.text), path, rev: entry.rev } : null;
     if (card) presenceCache.set(deviceId, card); else presenceCache.delete(deviceId);
     return card;
