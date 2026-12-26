@@ -11,6 +11,7 @@ import { createDropboxAuth } from '../data/dropbox-auth.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { newPageId, pageTitle, visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
 import { normalizeSettings, settingsSections } from '../features/settings/settings-model.mjs';
 
 const APP_KEY = 'pixie.app.v1';
@@ -63,6 +64,7 @@ export function initApp({ store, isSignedIn, describe }) {
   let syncing = false;
   let installPrompt = null;
   let lastMetrics = 'No sync measured yet on this device.';
+  let transientPill = null;
 
   function persist() {
     localStorage.setItem(APP_KEY, JSON.stringify({
@@ -87,14 +89,25 @@ export function initApp({ store, isSignedIn, describe }) {
   restore();
 
   function selectedPage() { return selectedId ? session.getLocal(selectedId) : null; }
-  function setPill(text) { el['sync-pill'].textContent = text; }
+  function setPill(text) { transientPill = text; el['sync-pill'].textContent = text; }
+  // Header pill and Home notice derive from the same current
+  // session state, so they cannot contradict or go stale.
+  function currentStatus() {
+    const review = session.reviewState();
+    const item = (id) => ({ id, title: pageTitle(session.getLocal(id) ?? { id, title: id }) });
+    const page = selectedPage();
+    return deriveSyncStatus({
+      conflicts: review.conflicts.map(item),
+      held: review.held.map(item),
+      dirty: review.dirty.map(item),
+      selectedId,
+      selectedDeleted: Boolean(page?.deleted),
+    });
+  }
   function setDiagnostics(text) { lastMetrics = text; el.diagnostics.textContent = text; }
   function pageState(page) {
     if (!page) return 'Create a test page or Sync now to pull existing pages.';
-    if (session.conflictFor(page.id)) return 'Conflict waiting for your choice. Nothing was overwritten.';
-    if (page.deleted && session.isDirty(page)) return 'Deleted on this device. Push to record the delete operation.';
-    if (page.deleted) return 'Deleted page. Restore explicitly if needed.';
-    return session.isDirty(page) ? 'Saved on this device. Not synced yet.' : 'Synced with OneDrive.';
+    return currentStatus().notice;
   }
 
   function renderSettings() {
@@ -199,6 +212,7 @@ export function initApp({ store, isSignedIn, describe }) {
       if (document.activeElement !== el['page-text']) el['page-text'].value = '';
     }
     el['page-state'].textContent = pageState(page);
+    if (!transientPill) el['sync-pill'].textContent = currentStatus().pill;
     const conflict = page && session.conflictFor(page.id);
     el['conflict-panel'].hidden = !conflict;
     if (conflict) {
@@ -246,7 +260,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const page = currentEditedPage();
     if (page) session.setLocal(page);
     persist();
-    setPill('Saved on this device');
+    transientPill = null;
     render();
     clearTimeout(syncTimer);
     if (schedule && settings.autoSync && isSignedIn() && navigator.onLine) {
@@ -281,30 +295,29 @@ export function initApp({ store, isSignedIn, describe }) {
     render();
     const started = performance.now();
     try {
-      const pull = await session.pull();
-      const pushes = await session.pushDirty();
-      const conflicts = pushes.filter((result) => result.status === 'conflict');
-      const duration = Math.round(performance.now() - started);
+      const result = await session.syncAll();
+      const pull = result.pull;
       const t = pull.timings ?? {};
-      const r = pull.requests ?? {};
+      const pr = pull.requests ?? {};
+      const pushTimings = result.pushes.map((push) => {
+        const pt = push.timings ?? {};
+        return `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0}, write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}`;
+      }).join('; ') || 'none';
       setDiagnostics(
-        `Last sync: ${duration} ms total. Pull ${pull.durationMs} ms ` +
-        `(layout ${t.layoutMs ?? 0}, index ${t.indexMs ?? 0}, fetch ${t.fetchMs ?? 0}, ` +
-        `presence ${t.presenceMs ?? 0}, watermark ${t.watermarkMs ?? 0}, pending ${t.pendingMs ?? 0}). ` +
-        `Requests: Graph ${r.graphRequests ?? 'n/a'}, children ${r.childrenRequests ?? 'n/a'}, ` +
-        `content reads ${r.contentReads ?? 'n/a'}, writes ${r.writes ?? 'n/a'}, ` +
-        `auth ${r.authMs ?? 'n/a'} ms, Graph time ${r.graphMs ?? 'n/a'} ms. ` +
+        `Last sync: ${result.durationMs} ms total = Pull ${result.timings.pullMs} + Push ${result.timings.pushMs} + other ${result.timings.otherMs}. ` +
+        `Pull detail: layout ${t.layoutMs ?? 0}, index ${t.indexMs ?? 0}, fetch ${t.fetchMs ?? 0}, ` +
+        `presence ${t.presenceMs ?? 0}, watermark ${t.watermarkMs ?? 0}, pending ${t.pendingMs ?? 0}; ` +
+        `Graph requests ${pr.graphRequests ?? 'n/a'} (children ${pr.childrenRequests ?? 'n/a'}, content reads ${pr.contentReads ?? 'n/a'}, writes ${pr.writes ?? 'n/a'}). ` +
+        `Push detail: ${pushTimings}; Graph requests total ${result.requests.graphRequests ?? 'n/a'}, auth ${result.requests.authMs ?? 'n/a'} ms, Graph time ${result.requests.graphMs ?? 'n/a'} ms. ` +
         `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
-        `unchanged ${pull.metrics.unchanged}, held ${pull.held.length}. ` +
-        `Pushed ${pushes.length - conflicts.length}; conflicts ${conflicts.length}. ` +
+        `unchanged ${pull.metrics.unchanged}, held at Pull ${pull.held.length}, held remaining ${result.held.length}. ` +
+        `Pushed ${result.pushed}; conflicts ${result.conflicts.length}. ` +
         `Applied delete/restore operation ${session.status().appliedOp}.`,
       );
       if (!settings.deviceName && session.status().ownName) {
         settings = normalizeSettings({ ...settings, deviceName: session.status().ownName });
       }
-      setPill(conflicts.length
-        ? 'Conflict — your choice needed'
-        : pull.held.length ? 'Cloud changed — review needed' : 'Synced');
+      transientPill = null; // pill re-derives from current state
       persist();
       render();
       void mirrorInBackground();
@@ -329,15 +342,16 @@ export function initApp({ store, isSignedIn, describe }) {
     render();
     try {
       const result = await session.pushPage(page);
+      const pt = result.timings ?? {};
       setDiagnostics(
-        `Last page Push: ${result.durationMs} ms; status ${result.status}; ` +
+        `Last page Push: ${result.durationMs} ms (layout ${pt.layoutMs ?? 0}, active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0}, write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}); status ${result.status}; ` +
         `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
         `applied operation ${result.appliedOp}.${result.warning ? `\n${result.warning}` : ''}`,
       );
       if (!settings.deviceName && result.ownName) {
         settings = normalizeSettings({ ...settings, deviceName: result.ownName });
       }
-      setPill(result.status === 'conflict' ? 'Conflict — your choice needed' : 'Synced');
+      transientPill = null;
       void mirrorInBackground();
     } catch (error) {
       setPill('Push failed — saved on this device');
@@ -387,7 +401,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const page = session.createLocalPage({ id: newPageId(), title: '', lines: [''] });
     selectedId = page.id;
     persist();
-    setPill('Saved on this device');
+    transientPill = null;
     render();
     el['page-title'].focus();
   });
@@ -401,7 +415,7 @@ export function initApp({ store, isSignedIn, describe }) {
     if (!page) return;
     session.setLocal({ ...page, deleted: !page.deleted });
     persist();
-    setPill(page.deleted ? 'Restore saved on this device' : 'Delete saved on this device');
+    transientPill = null;
     render();
     if (isSignedIn()) void pushSelected();
   });
@@ -412,7 +426,7 @@ export function initApp({ store, isSignedIn, describe }) {
     render();
     try {
       const result = await session.resolvePage(page);
-      setPill(result.status === 'conflict' ? 'Conflict changed — review again' : 'Synced');
+      transientPill = null;
       setDiagnostics(`Conflict resolution: ${result.durationMs} ms; status ${result.status}.`);
       void mirrorInBackground();
     } catch (error) {

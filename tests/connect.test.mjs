@@ -162,6 +162,16 @@ function fakeGraph() {
     }
 
     match = /\/me\/drive\/items\/([^/]+)\/content$/.exec(path);
+    if (match && method === 'PUT') {
+      const item = items.get(match[1]);
+      if (!item) return error(404, 'itemNotFound', 'Item not found.');
+      if (options.headers['If-Match'] !== item.eTag) {
+        return error(412, 'preconditionFailed', 'ETag does not match.');
+      }
+      item.text = Buffer.from(options.body).toString('utf8');
+      item.eTag = `etag-${++counter}`;
+      return jsonResponse(200, view(item));
+    }
     if (match && method === 'GET') {
       const item = items.get(match[1]);
       if (!item) return error(404, 'itemNotFound', 'Item not found.');
@@ -223,6 +233,9 @@ test('write is create-only, conditional, and read back', async () => {
   assert.deepEqual(await store.list('pages/'), ['pages/a.json']);
   const uploadCalls = fake.calls.filter((c) => c.url.includes('upload.example'));
   assert.ok(uploadCalls.length > 0);
+  const putCalls = fake.calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/content'));
+  assert.equal(putCalls.length, 1, 'small existing-file edit uses one conditional PUT, no upload session');
+  assert.ok(putCalls[0].headers['If-Match']);
   assert.ok(uploadCalls.every((c) => !('Authorization' in c.headers)));
 });
 

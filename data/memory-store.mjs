@@ -16,6 +16,10 @@ export function createMemoryStore() {
       const entry = files.get(path);
       return entry ? { text: entry.text, rev: entry.rev } : null;
     },
+    async stat(path) {
+      const entry = files.get(path);
+      return entry ? { rev: entry.rev } : null;
+    },
     async write(path, text, expectedRev) {
       const entry = files.get(path);
       if ((entry?.rev ?? null) !== (expectedRev ?? null)) throw new RevMismatch(path);

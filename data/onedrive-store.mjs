@@ -18,6 +18,7 @@ export const ONEDRIVE_FOLDERS = Object.freeze([
 ]);
 
 const CHUNK_BYTES = 10 * 320 * 1024; // Graph requires 320 KiB multiples.
+const SIMPLE_PUT_MAX_BYTES = 4 * 1024 * 1024; // Graph simple-upload ceiling guidance.
 const SELECT = '$select=id,name,eTag,folder,file&$top=200';
 
 export class OneDriveError extends Error {
@@ -189,8 +190,14 @@ export function createOneDriveStore({
       if (!item) return null;
       if (item.folder) throw new OneDriveError('is-folder', `${path} is a folder, not a file.`);
       stats.contentReads += 1;
-      const content = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, { raw: true });
-      const after = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`);
+      // Content and revision metadata in parallel: if a writer lands
+      // between them the eTags disagree and we re-read; if it lands
+      // after both, the conditional write on this rev fails safely
+      // and Push reviews again. No silent overwrite either way.
+      const [content, after] = await Promise.all([
+        graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, { raw: true }),
+        graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`),
+      ]);
       if (after.eTag === item.eTag) return { text: content.text, rev: item.eTag };
       invalidateChildren(parentId);
       // Changed while reading: read once more so text and rev agree.
@@ -199,6 +206,21 @@ export function createOneDriveStore({
   }
   async function read(path) {
     return withLayoutRecovery(() => readOnce(path));
+  }
+
+  async function statOnce(path) {
+    // One scoped fresh listing of the known parent folder returns the
+    // item revision without downloading content.
+    const segments = splitPath(path);
+    const parentId = segments.length > 1
+      ? await ensureFolder(segments.slice(0, -1))
+      : await appRoot();
+    const item = (await children(parentId, { fresh: true }))
+      .find((entry) => entry.name === segments.at(-1)) ?? null;
+    return item && !item.folder ? { rev: item.eTag ?? null } : null;
+  }
+  async function stat(path) {
+    return withLayoutRecovery(() => statOnce(path));
   }
 
   async function listEntries(prefix) {
@@ -278,6 +300,42 @@ export function createOneDriveStore({
     if ((expectedRev ?? null) === null && item) throw new RevMismatch(path);
     if ((expectedRev ?? null) !== null && (!item || item.eTag !== expectedRev)) throw new RevMismatch(path);
 
+    // Fast path for a small edit to an existing file: one conditional
+    // PUT content (If-Match on the reviewed revision) instead of
+    // createUploadSession + upload PUT. Read-back verification below
+    // is unchanged. Creates keep the fail-if-exists upload session,
+    // and large files keep chunked resumable upload.
+    if (item && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
+      let uploaded;
+      try {
+        uploaded = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, {
+          method: 'PUT',
+          headers: { 'If-Match': expectedRev, 'Content-Type': 'text/plain; charset=utf-8' },
+          body: bytes,
+        });
+      } catch (error) {
+        if (error.status === 412 || error.status === 409) throw new RevMismatch(path);
+        throw error;
+      }
+      stats.writes += 1;
+      invalidateChildren(parentId);
+      if (uploaded?.id && uploaded?.eTag) {
+        stats.contentReads += 1;
+        const content = await graph.request(
+          `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`, { raw: true },
+        );
+        if (content.text !== text) {
+          throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
+        }
+        return { rev: uploaded.eTag };
+      }
+      const saved = await readOnce(path);
+      if (!saved || saved.text !== text) {
+        throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
+      }
+      return { rev: saved.rev };
+    }
+
     let session;
     try {
       session = item
@@ -352,7 +410,7 @@ export function createOneDriveStore({
   }
 
   return {
-    ensureLayout, read, write, list, listEntries, remove,
+    ensureLayout, read, stat, write, list, listEntries, remove,
     stats: () => ({ ...stats, graph: graph.stats?.() ?? null }),
   };
 }

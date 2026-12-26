@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.5.2 — 2026-12-26
+
+- What: live status/speed fix from the owner's laptop screenshots
+  (Pull improved 9490 -> 1755 ms, but total 7255 ms with held 1,
+  header "Cloud changed — review needed", Home "Synced with
+  OneDrive", pushed 1, conflicts 0). Root cause: a brand-new
+  never-synced local page missing from the cloud was counted as
+  held/permanently-removed, and the header kept that stale Pull
+  state after Push succeeded; diagnostics also measured only Pull
+  requests, leaving Push time unexplained. Fixes: never-synced
+  local pages are pending upload, not held; held state is tracked
+  in the session and cleared on Push/resolve; header pill and Home
+  notice derive from one sync-status function over current
+  conflicts/held/dirty state, naming any genuinely held page with
+  its Push-to-review action; measured syncAll diagnostics account
+  for total = Pull + Push + other with per-phase timing and Graph
+  request counts. Fastest-safe normal sync: warm no-change sync is
+  one scoped `pages/` index request and pushes nothing; a small
+  one-page edit writes only that page via one conditional PUT
+  content (If-Match) plus read-back verification instead of
+  createUploadSession + upload; fresh presence check is one scoped
+  revision stat when the card is unchanged and runs in parallel
+  with the cloud review read; content+metadata reads are parallel;
+  creates keep fail-if-exists upload sessions and large files keep
+  chunked resumable upload; auto-sync debounce default is now 2s
+  (1s selectable), local save stays immediate, manual Sync now has
+  no artificial wait. A Graph delta token was evaluated and not
+  adopted: it cannot go below the current one scoped request for
+  warm sync and adds token-invalidation complexity.
+- Why: owner asked for sync as fast as safely possible, especially
+  with no meaningful edit, and status must never contradict itself.
+- Layer: Core sync-engine/lifecycle, Data Graph/OneDrive store,
+  Features sync session/status/settings, UI status rendering.
+  Dependencies remain Data -> Core -> Features -> UI -> Theme.
+- User impact: no stale review-needed after a successful Push;
+  genuinely held pages are named with an explicit action; normal
+  sync request count is provable in Diagnostics. Conditional
+  writes, three-way merge, visible conflicts, deletion guards,
+  returning-device review, and app-folder-only permission are
+  unchanged. Live seconds still require owner retest.
+- Tests/QA: `npm run verify`, including new-page-not-held,
+  held-named-then-cleared, status-derivation precedence, warm
+  syncAll one-request scope, small-edit single-page write with
+  presence stat shortcut, conditional PUT fast path, and all prior
+  safety tests.
+
 ## 0.5.1 — 2026-12-26
 
 - What: core-surface correction and scoped-sync speed work. Home is

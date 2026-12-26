@@ -11,8 +11,8 @@ source file missing from this registry or a reverse dependency.
 | `core/page.mjs` | Page record shape, serialize/parse, file path | Programmatic | Sync engine | Every page file |
 | `core/merge.mjs` | Three-way line/page merge, conflict detection | Programmatic | Sync engine | Offline edits, delete-vs-edit |
 | `core/deletion-log.mjs` | Pure cleanup eligibility, pending operations, deactivate rule | Programmatic | Lifecycle | Permanent delete, restore, cleanup safety |
-| `core/lifecycle.mjs` | Presence cards with name preservation and throttled heartbeat, numbered operation files, scoped operation watermark acknowledgement, snapshots, guarded cleanup | Programmatic | Settings foundation, all surfaces | Devices, deletion log, snapshots, deactivation |
-| `core/sync-engine.mjs` | Scoped delta Pull with index/fetch timing, cloud-review-before-upload Push reusing the reviewed entry once, merge-or-conflict, absent-page guard | Programmatic | Sync session, all surfaces | Every synced page, returning devices |
+| `core/lifecycle.mjs` | Presence cards with name preservation, throttled heartbeat, and revision-stat fresh check, numbered operation files, scoped operation watermark acknowledgement, snapshots, guarded cleanup | Programmatic | Settings foundation, all surfaces | Devices, deletion log, snapshots, deactivation |
+| `core/sync-engine.mjs` | Scoped delta Pull with index/fetch timing, cloud-review-before-upload Push reusing the reviewed entry once, merge-or-conflict, absent-page guard; never-synced local pages are pending upload, not held | Programmatic | Sync session, all surfaces | Every synced page, returning devices |
 | `core/mirror.mjs` | One-way backup mirror from reference store to target, known folders only | Programmatic | Settings > Dropbox | Backup copy only; never sync decisions |
 | `data/memory-store.mjs` | Provider contract reference store for tests | Programmatic | Tests | Test fidelity to OneDrive contract |
 | `tools/check.mjs` | Publish gate: registry, import direction, secret scan, English-only | CLI | CI | Every change |
@@ -20,11 +20,12 @@ source file missing from this registry or a reverse dependency.
 | `data/provider-contract.mjs` | Provider contract incl. conditional remove, revision-mismatch error | Programmatic | Every store, sync engine, lifecycle | All synced files |
 | `data/microsoft-auth.mjs` | Microsoft PKCE sign-in, token renewal, scope check | Programmatic | Sign-in surface, Graph client | OneDrive session |
 | `data/graph-client.mjs` | Graph requests: timeout, refresh, Retry-After, error detail, request/auth timing stats | Programmatic | OneDrive store | Every Graph call |
-| `data/onedrive-store.mjs` | OneDrive app-folder store, persisted known folder IDs with stale-cache recovery, scoped children index, verified writes and conditional deletes | Programmatic | Sync engine, lifecycle, settings | All cloud files |
+| `data/onedrive-store.mjs` | OneDrive app-folder store, persisted known folder IDs with stale-cache recovery, scoped children index and stat, small-edit conditional PUT fast path, verified writes and conditional deletes | Programmatic | Sync engine, lifecycle, settings | All cloud files |
 | `data/dropbox-auth.mjs` | Dropbox PKCE sign-in preparation; setup-required until public app key is configured | Programmatic | Settings > Dropbox | Dropbox mirror session |
 | `data/dropbox-store.mjs` | Dropbox app-folder store, scoped listing, conditional verified writes/deletes | Programmatic | Mirror | Backup mirror files |
 | `features/pages/page-library.mjs` | Page titles, previews, visible-page selection, new page IDs | Programmatic | Sync test surface | Page list |
-| `features/pages/sync-session.mjs` | Multi-page local-first sync session; warm no-change Pull touches only pages index; phase/request diagnostics | Programmatic | Sync test surface, settings | Pages, conflicts, operations, presence |
+| `features/pages/sync-session.mjs` | Multi-page local-first sync session; warm no-change sync is one scoped pages-index request; measured syncAll with pull/push/other accounting and per-phase request counts; held state tracked and cleared on Push | Programmatic | Sync test surface, settings | Pages, conflicts, operations, presence |
+| `features/pages/sync-status.mjs` | Single derived sync status for header pill and Home notice from conflicts/held/dirty state | Programmatic | Sync test surface | Status consistency |
 | `features/settings/settings-model.mjs` | Structured User/Login/Settings sections and one normalized persisted settings model | Programmatic | Settings list | Device name, auto-sync, mirror behaviour |
 | `ui/app.mjs` | Clear sync-test Home, top-right user connection menu, Settings left-tabs/right-content rendering/actions | Two test input lines + user menu + settings tabs | `index.html` | Sync testing and settings |
 | `ui/sign-in.mjs` | Microsoft sign-in wiring, app-folder check, verified write check | Settings actions + status | `index.html` | Account and OneDrive connection |

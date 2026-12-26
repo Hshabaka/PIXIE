@@ -134,6 +134,15 @@ export function createLifecycle({
 
   async function readPresence(deviceId, { fresh = false } = {}) {
     if (!fresh && presenceCache.has(deviceId)) return presenceCache.get(deviceId);
+    // Fresh deactivation check before upload: one scoped stat of the
+    // known card. If its revision is unchanged, the cached card is
+    // still exact and no content read is paid for.
+    if (fresh && presenceCache.has(deviceId) && store.stat) {
+      const cached = presenceCache.get(deviceId);
+      const stat = await store.stat(presencePath(deviceId));
+      if (stat && stat.rev === cached.rev) return cached;
+      if (!stat) presenceCache.delete(deviceId);
+    }
     const path = presencePath(deviceId);
     const entry = await store.read(path);
     const card = entry ? { ...parsePresence(entry.text), path, rev: entry.rev } : null;

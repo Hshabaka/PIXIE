@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   schema: SETTINGS_SCHEMA,
   deviceName: '',
   autoSync: true,
-  syncDebounceSeconds: 5,
+  syncDebounceSeconds: 2,
   mirrorAfterSync: true,
 });
 
@@ -17,7 +17,7 @@ export function normalizeSettings(raw = {}) {
     schema: SETTINGS_SCHEMA,
     deviceName: typeof raw.deviceName === 'string' ? raw.deviceName.slice(0, 80) : '',
     autoSync: raw.autoSync !== false,
-    syncDebounceSeconds: [2, 5, 15, 30].includes(debounce) ? debounce : 5,
+    syncDebounceSeconds: [1, 2, 5, 15, 30].includes(debounce) ? debounce : 2,
     mirrorAfterSync: raw.mirrorAfterSync !== false,
   };
 }
@@ -52,7 +52,7 @@ export function settingsSections(state = {}) {
       id: 'sync',
       title: 'Sync',
       summary: state.autoSync
-        ? `Auto sync on · ${state.syncDebounceSeconds ?? 5}s after edit`
+        ? `Auto sync on · ${state.syncDebounceSeconds ?? 2}s after edit`
         : 'Auto sync off · manual Sync now',
     },
     {
