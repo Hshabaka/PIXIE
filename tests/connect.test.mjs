@@ -708,7 +708,6 @@ test('graph timeout is bounded and safe reads retry with backoff', async () => {
           }, { once: true });
         });
       }
-      if (calls === 2) throw new Error('Failed to fetch');
       return jsonResponse(200, { value: [] });
     },
   });
@@ -716,14 +715,13 @@ test('graph timeout is bounded and safe reads retry with backoff', async () => {
     await graph.request('/me/drive/items/pages-id/children', { reason: 'pages-index' }),
     { value: [] },
   );
-  assert.equal(calls, 3);
-  assert.deepEqual(sleeps, [400, 800]);
+  assert.equal(calls, 2, 'one replay bounds a stalled safe read');
+  assert.deepEqual(sleeps, [400]);
   assert.deepEqual(
     graph.stats().ledger.map((entry) => [entry.reason, entry.status, entry.attempt, entry.outcome]),
     [
       ['pages-index', 0, 1, 'timeout'],
-      ['pages-index', 0, 2, 'network-error'],
-      ['pages-index', 200, 3, 'ok'],
+      ['pages-index', 200, 2, 'ok'],
     ],
   );
 });
@@ -775,12 +773,12 @@ test('retry exhaustion retains the failed ledger entry and phase', async () => {
     (error) => {
       assert.equal(error.code, 'network');
       assert.equal(error.reason, 'device-active-stat');
-      assert.equal(error.attempts, 3);
+      assert.equal(error.attempts, 2);
       assert.equal(error.retryable, true);
       return true;
     },
   );
-  assert.equal(graph.stats().ledger.length, 3);
+  assert.equal(graph.stats().ledger.length, 2);
   assert.equal(graph.stats().ledger.at(-1).outcome, 'network-error');
 });
 

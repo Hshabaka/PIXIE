@@ -4,6 +4,30 @@
 // (activity, conflicts, held pages, dirty pages), so a failed sync
 // can never sit in Diagnostics while the header claims generic
 // background syncing, or vice versa.
+// A completed attempt must never leave a stale syncing activity
+// behind: terminal rendering re-derives from conflicts, held,
+// pending-operation, dirty, or synced state. Retry/offline/failed
+// activities are already terminal and are preserved.
+export function settleSyncActivity(activity) {
+  return activity?.kind === 'syncing' ? null : activity;
+}
+
+// Auto-sync may chase ordinary dirty pages only. A conflict or
+// held page needs the explicit review/choice already on screen;
+// rescheduling it every debounce makes mobile status oscillate
+// Conflict <-> Syncing and rebuilds the surface forever. A
+// pending delete/restore record likewise must not spin at the
+// edit debounce; explicit Sync now (or a later ordinary edit)
+// retries it without an unbounded request/render loop.
+export function autoSyncableDirtyIds({ dirty = [], conflicts = [], held = [] } = {}) {
+  const blocked = new Set([...conflicts, ...held]);
+  return dirty.filter((id) => !blocked.has(id));
+}
+
+export function shouldScheduleAutoSync(review = {}) {
+  return autoSyncableDirtyIds(review).length > 0;
+}
+
 export function deriveSyncStatus({
   conflicts = [],
   held = [],

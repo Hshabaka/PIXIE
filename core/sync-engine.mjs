@@ -283,7 +283,20 @@ export function createSyncEngine({ store, deviceId }) {
       if (error.code !== 'rev-mismatch') throw error;
       const entry = await store.read(pagePath(page.id));
       if (!entry) return conflict(page, null, null, 'remote-deleted');
-      return conflict(page, parsePage(entry.text), entry.rev, 'changed-during-resolution');
+      const remote = parsePage(entry.text);
+      // The explicit final choice may have landed while its
+      // response was lost. Identical bytes are success, not a
+      // manufactured second conflict.
+      if (serializePage(remote) === serializePage(page)) {
+        local.set(page.id, remote);
+        base.set(page.id, { page: remote, rev: entry.rev });
+        absent.delete(page.id);
+        return {
+          status: 'synced', reviewed: true, rev: entry.rev,
+          page: remote, remoteBefore: { page: remote, rev: entry.rev },
+        };
+      }
+      return conflict(page, remote, entry.rev, 'changed-during-resolution');
     }
   }
 
