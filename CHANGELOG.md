@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.10 — 2026-12-26
+
+- What: live relation/delete/restore evidence hardening. Recent
+  syncs now retains a safe failure phase/code pair (never error
+  text or content), page parse failures carry machine codes such
+  as unsupported-page-schema, and Pull changed-page workers all
+  settle before a failure is thrown so sibling reads apply and
+  the request ledger is complete. Every sync path records
+  history with its ledger: syncAll, explicit Push/Delete/Restore,
+  and conflict resolution, whose Diagnostics also show the
+  ledger. Delete/restore finish is leaner: sequence-cache
+  warm-up (trash index + sequence content when cold) overlaps
+  the conditional page write, presence acknowledgement of our
+  own appended operation is deferred off the critical path
+  (cleanup stays conservative until the next acknowledgement),
+  and an explicit Push records its written revision in the Pull
+  index so Restore after Delete pays no fresh review read.
+- Why: live laptop rename 1071ms/3 Graph, icon 980ms/3, create
+  2034ms/3+direct, parent move 1024ms/3, mobile Pull of two
+  changed pages 1814ms/3; a transient mobile auto failure
+  (2610ms/2 requests) kept no reason, and explicit delete
+  (6270ms/7 Graph, finish 4142ms) and restore (5057ms/7 Graph,
+  review 1446ms, finish 2838ms) were missing from Recent syncs.
+- Layer: Core page/sync-engine/lifecycle, Features sync
+  session/history, UI Diagnostics/history recording.
+- Budgets: warm delete/restore 5 Graph + 1 direct upload;
+  cold sequence adds two overlapped reads; ordinary paths
+  unchanged. No conditional-write, merge, conflict, deletion
+  log, snapshot, or cleanup guard weakened.
+- Tests/QA: failure-evidence tests for history phase/code
+  retention without content, coded schema errors, Pull
+  sibling-settle partial apply, and delete/restore budgets.
+
 ## 0.5.9 — 2026-12-26
 
 - What: core content relations before shape. Page schema 3 adds

@@ -9,12 +9,22 @@
 // definition itself is created or changed.
 export const PAGE_SCHEMA = 3;
 
+// Parse/validation failures carry a safe machine code so sync
+// history can retain why an attempt broke (for example an older
+// shell meeting a newer schema) without persisting messages or
+// page content.
+function pageError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
 function normalizeTags(tags) {
-  if (!Array.isArray(tags)) throw new Error('malformed page tags');
+  if (!Array.isArray(tags)) throw pageError('malformed-page', 'malformed page tags');
   const seen = new Set();
   const normalized = [];
   for (const tag of tags) {
-    if (typeof tag !== 'string' || !tag.trim()) throw new Error('malformed page tag');
+    if (typeof tag !== 'string' || !tag.trim()) throw pageError('malformed-page', 'malformed page tag');
     const value = tag.trim();
     if (!seen.has(value)) { seen.add(value); normalized.push(value); }
   }
@@ -24,7 +34,7 @@ function normalizeTags(tags) {
 function normalizeIcon(icon) {
   if (icon === null || icon === undefined || icon === '') return null;
   if (typeof icon !== 'string' || !icon.trim() || icon.trim().length > 64) {
-    throw new Error('malformed page icon');
+    throw pageError('malformed-page', 'malformed page icon');
   }
   return icon.trim();
 }
@@ -32,17 +42,17 @@ function normalizeIcon(icon) {
 function normalizeParentId(parentId, id) {
   if (parentId === null || parentId === undefined || parentId === '') return null;
   if (typeof parentId !== 'string' || !parentId.trim()) {
-    throw new Error('malformed page parent');
+    throw pageError('malformed-page', 'malformed page parent');
   }
   const value = parentId.trim();
-  if (value === id) throw new Error('page cannot be its own parent');
+  if (value === id) throw pageError('malformed-page', 'page cannot be its own parent');
   return value;
 }
 
 function normalizeOrder(order) {
   if (order === null || order === undefined) return 0;
   if (typeof order !== 'number' || !Number.isFinite(order)) {
-    throw new Error('malformed page order');
+    throw pageError('malformed-page', 'malformed page order');
   }
   return order;
 }
@@ -50,19 +60,19 @@ function normalizeOrder(order) {
 function normalizeToken(value, label) {
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 64) {
-    throw new Error(`malformed page ${label}`);
+    throw pageError('malformed-page', `malformed page ${label}`);
   }
   return value.trim();
 }
 
 function normalizeLinks(links, id) {
-  if (!Array.isArray(links)) throw new Error('malformed page links');
+  if (!Array.isArray(links)) throw pageError('malformed-page', 'malformed page links');
   const seen = new Set();
   const normalized = [];
   for (const link of links) {
-    if (typeof link !== 'string' || !link.trim()) throw new Error('malformed page link');
+    if (typeof link !== 'string' || !link.trim()) throw pageError('malformed-page', 'malformed page link');
     const value = link.trim();
-    if (value === id) throw new Error('page cannot link to itself');
+    if (value === id) throw pageError('malformed-page', 'page cannot link to itself');
     if (!seen.has(value)) { seen.add(value); normalized.push(value); }
   }
   return normalized;
@@ -71,7 +81,7 @@ function normalizeLinks(links, id) {
 function normalizeDate(date) {
   if (date === null || date === undefined) return null;
   if (typeof date !== 'string' || !date.trim() || Number.isNaN(Date.parse(date))) {
-    throw new Error('malformed page date');
+    throw pageError('malformed-page', 'malformed page date');
   }
   return date;
 }
@@ -98,7 +108,7 @@ export function normalizePage(page) {
 }
 
 export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) {
-  if (!id || typeof id !== 'string') throw new Error('page id required');
+  if (!id || typeof id !== 'string') throw pageError('malformed-page', 'page id required');
   return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, deleted: false });
 }
 
@@ -116,15 +126,24 @@ export function serializePage(page) {
 }
 
 export function parsePage(text) {
-  const raw = JSON.parse(text);
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw pageError('malformed-page-json', 'malformed page JSON');
+  }
   // Schema 1/2 pages predate relation fields. They parse with
   // root/no-icon/default-order metadata and are upgraded only when
   // that page is next written; schema 3 prevents an older build
-  // silently dropping icon/parent/order on a later write.
+  // silently dropping icon/parent/order on a later write. The
+  // coded error lets that older shell's sync history say exactly
+  // this instead of an unexplained failed attempt.
   if (![1, 2, PAGE_SCHEMA].includes(raw.schema)) {
-    throw new Error(`unsupported page schema: ${raw.schema}`);
+    throw pageError('unsupported-page-schema', `unsupported page schema: ${raw.schema}`);
   }
-  if (!raw.id || !Array.isArray(raw.lines)) throw new Error('malformed page record');
+  if (!raw.id || !Array.isArray(raw.lines)) {
+    throw pageError('malformed-page', 'malformed page record');
+  }
   return normalizePage(raw);
 }
 

@@ -699,8 +699,8 @@ test('request audit: create, full-line, tag/date, delete, restore, deactivated b
   const deleted = await session.syncAll();
   assert.deepEqual(ledgerReasons(deleted).sort(), [
     'device-active-stat', 'operation-upload-session', 'operation-upload-session',
-    'page-write-put', 'pages-index', 'presence-write-put', 'trash-index',
-  ], 'first delete also creates sequence.json create-only');
+    'page-write-put', 'pages-index', 'trash-index',
+  ], 'first delete also creates sequence.json create-only; presence ack deferred');
   assert.equal(directUploads(fake) - uploadsBefore, 2,
     'first delete direct uploads: sequence file + operation file');
   assert.equal(deleted.appliedOp, 1);
@@ -710,8 +710,8 @@ test('request audit: create, full-line, tag/date, delete, restore, deactivated b
   const restored = await session.syncAll();
   assert.deepEqual(ledgerReasons(restored).sort(), [
     'device-active-stat', 'operation-upload-session', 'operation-write-put',
-    'page-write-put', 'pages-index', 'presence-write-put',
-  ], 'warm restore: no page re-read, no trash re-read, no watermark re-read');
+    'page-write-put', 'pages-index',
+  ], 'warm restore: no page re-read, no trash re-read, no watermark or presence write');
   assert.equal(directUploads(fake) - uploadsBefore, 1);
   assert.equal(restored.appliedOp, 2);
 
@@ -816,9 +816,9 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
     phoneStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
     [
       'backups-index', 'devices-index', 'operation-content', 'operation-sequence-content',
-      'presence-card-content', 'presence-card-content', 'trash-index',
+      'presence-card-content', 'presence-card-content', 'presence-write-put', 'trash-index',
     ],
-    'device refresh: 3 scoped indexes + contents in parallel, no own-card duplicate',
+    'device refresh: 3 scoped indexes + contents in parallel, deferred presence ack lands here',
   );
 
   ledgerBefore = phoneStore.stats().graph.ledger.length;

@@ -13,7 +13,8 @@ import { descendantIds } from '../core/page-tree.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
 import {
-  appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger,
+  appendSyncHistory, failureSummary, formatSyncHistoryEntry,
+  normalizeSyncHistory, summarizeLedger,
 } from '../features/pages/sync-history.mjs';
 import { normalizeSettings, settingsSections } from '../features/settings/settings-model.mjs';
 
@@ -481,6 +482,7 @@ export function initApp({ store, isSignedIn, describe }) {
         held: error?.syncDiagnostics?.held?.length ?? 0,
         conflicts: error?.syncDiagnostics?.conflicts?.length ?? 0,
         ledger: summarizeLedger(error?.syncDiagnostics?.requests?.ledger ?? []),
+        failure: failureSummary(error),
       });
       scheduleRetry(error);
       persist();
@@ -513,10 +515,21 @@ export function initApp({ store, isSignedIn, describe }) {
       const result = await session.pushPage(page);
       const pt = result.timings ?? {};
       setDiagnostics(
-        `Last page Push: ${result.durationMs} ms (layout ${pt.layoutMs ?? 0}, active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0}, write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}); status ${result.status}; ` +
+        `Last page Push: ${result.durationMs} ms (layout ${pt.layoutMs ?? 0}, active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${result.reviewReason ?? 'fresh-review-read'}), write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}); status ${result.status}; ` +
         `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
+        `Ledger: ${formatLedger(result.requests?.ledger ?? [])}. ` +
         `applied operation ${result.appliedOp}.${result.warning ? `\n${result.warning}` : ''}`,
       );
+      // Explicit Push/Delete/Restore is a sync attempt too: it
+      // belongs in Recent syncs with its ledger, not only in the
+      // latest Diagnostics text the next sync overwrites.
+      recordSyncHistory({
+        trigger: 'manual', outcome: 'synced', totalMs: result.durationMs,
+        pushed: result.status === 'conflict' ? 0 : 1, fetched: 0,
+        held: session.reviewState().held.length,
+        conflicts: result.status === 'conflict' ? 1 : 0,
+        ledger: summarizeLedger(result.requests?.ledger ?? []),
+      });
       if (!settings.deviceName && result.ownName) {
         settings = normalizeSettings({ ...settings, deviceName: result.ownName });
       }
@@ -525,6 +538,15 @@ export function initApp({ store, isSignedIn, describe }) {
       void mirrorInBackground();
     } catch (error) {
       setDiagnostics(failureDiagnostics('Last page Push', error, started));
+      recordSyncHistory({
+        trigger: 'manual', outcome: 'failed',
+        totalMs: error?.syncDiagnostics?.durationMs ?? Math.round(performance.now() - started),
+        pushed: 0, fetched: 0,
+        held: error?.syncDiagnostics?.held?.length ?? 0,
+        conflicts: error?.syncDiagnostics?.conflicts?.length ?? 0,
+        ledger: summarizeLedger(error?.syncDiagnostics?.requests?.ledger ?? []),
+        failure: failureSummary(error),
+      });
       scheduleRetry(error);
     } finally {
       syncing = false;
@@ -600,10 +622,30 @@ export function initApp({ store, isSignedIn, describe }) {
     const started = performance.now();
     try {
       const result = await session.resolvePage(page);
-        setDiagnostics(`Conflict resolution: ${result.durationMs} ms; status ${result.status}.`);
+      setDiagnostics(
+        `Conflict resolution: ${result.durationMs} ms; status ${result.status}; ` +
+        `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
+        `Ledger: ${formatLedger(result.requests?.ledger ?? [])}.`,
+      );
+      recordSyncHistory({
+        trigger: 'manual', outcome: 'synced', totalMs: result.durationMs,
+        pushed: result.status === 'conflict' ? 0 : 1, fetched: 0,
+        held: session.reviewState().held.length,
+        conflicts: result.status === 'conflict' ? 1 : 0,
+        ledger: summarizeLedger(result.requests?.ledger ?? []),
+      });
       void mirrorInBackground();
     } catch (error) {
       setDiagnostics(failureDiagnostics('Conflict resolution', error, started));
+      recordSyncHistory({
+        trigger: 'manual', outcome: 'failed',
+        totalMs: error?.syncDiagnostics?.durationMs ?? Math.round(performance.now() - started),
+        pushed: 0, fetched: 0,
+        held: error?.syncDiagnostics?.held?.length ?? 0,
+        conflicts: error?.syncDiagnostics?.conflicts?.length ?? 0,
+        ledger: summarizeLedger(error?.syncDiagnostics?.requests?.ledger ?? []),
+        failure: failureSummary(error),
+      });
       scheduleRetry(error);
     } finally {
       syncing = false;

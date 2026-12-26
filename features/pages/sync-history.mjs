@@ -4,15 +4,52 @@
 // text with a no-change result, losing the push evidence. The
 // last five attempts stay visible instead. Entries are
 // content-free by construction: trigger, time, outcome, counts,
-// and a request-ledger summary only -- never page titles, page
-// ids, error messages, or account data.
+// a request-ledger summary, and for failures a safe phase/code
+// pair only -- never page titles, page ids, error messages, or
+// account data. A transient failure that a retry then fixes
+// must still say where and why it broke; otherwise the ledger
+// alone cannot distinguish a network drop from an older shell
+// rejecting a newer page schema.
 export const SYNC_HISTORY_LIMIT = 5;
 const TRIGGERS = new Set(['auto', 'manual', 'retry', 'online']);
 const OUTCOMES = new Set(['synced', 'failed']);
+// Phase and code are machine tokens from our own code (request
+// reasons, operation names, coded errors). Anything that is not
+// a short lowercase token is dropped, so provider text or page
+// content can never ride into persisted history through here.
+const SAFE_TOKEN = /^[a-z][a-z0-9-]{0,47}$/;
 
 function count(value) {
   const number = Math.trunc(Number(value));
   return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+function safeToken(value) {
+  return typeof value === 'string' && SAFE_TOKEN.test(value) ? value : null;
+}
+
+// Safe failure descriptor for one attempt: where it broke
+// (phase: operation or request reason) and the coded cause.
+// Graph errors carry their provider code; coded core errors
+// carry theirs; anything else is the honest class 'error' or
+// 'network'/'timeout' from the HTTP status, never the message.
+export function failureSummary(error) {
+  const detail = error?.syncDiagnostics ?? {};
+  const phase = safeToken(detail.failedPhase)
+    ?? safeToken(error?.reason)
+    ?? safeToken(detail.operation)
+    ?? 'sync';
+  const status = count(error?.status);
+  const code = safeToken(error?.code)
+    ?? (status === 0 ? 'network' : `http-${status}`);
+  return { phase, code };
+}
+
+function normalizeFailure(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const phase = safeToken(raw.phase);
+  const code = safeToken(raw.code);
+  return phase || code ? { phase: phase ?? 'sync', code: code ?? 'error' } : null;
 }
 
 // Ledger summary keeps the proof shape (which requests ran) in
@@ -43,6 +80,7 @@ export function normalizeSyncHistory(raw) {
       held: count(entry.held),
       conflicts: count(entry.conflicts),
       ledger: typeof entry.ledger === 'string' ? entry.ledger.slice(0, 600) : '0 req',
+      failure: entry.outcome === 'failed' ? normalizeFailure(entry.failure) : null,
     }))
     .filter((entry) => entry.at)
     .slice(0, SYNC_HISTORY_LIMIT);
@@ -57,7 +95,9 @@ export function formatSyncHistoryEntry(entry) {
   const time = new Date(entry.at).toLocaleTimeString([], {
     hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
+  const failure = entry.failure
+    ? ` · failed at ${entry.failure.phase} (${entry.failure.code})` : '';
   return `${time} · ${entry.trigger} · ${entry.outcome} · ${entry.totalMs} ms · ` +
     `pushed ${entry.pushed}, fetched ${entry.fetched}, held ${entry.held}, ` +
-    `conflicts ${entry.conflicts} · ${entry.ledger}`;
+    `conflicts ${entry.conflicts}${failure} · ${entry.ledger}`;
 }

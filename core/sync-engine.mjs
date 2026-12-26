@@ -57,6 +57,12 @@ export function createSyncEngine({ store, deviceId }) {
     }
 
     // Independent changed pages are read with bounded parallelism.
+    // All workers settle before a failure is thrown: an early
+    // rejection (for example one page this build cannot parse)
+    // must not abandon sibling reads mid-flight, because their
+    // requests would land in the ledger after diagnostics already
+    // snapshotted it, and pages that did fetch cleanly are applied
+    // so the retry only refetches what actually failed.
     let cursor = 0;
     async function worker() {
       while (cursor < changed.length) {
@@ -85,10 +91,12 @@ export function createSyncEngine({ store, deviceId }) {
         }
       }
     }
-    await Promise.all(Array.from(
+    const settled = await Promise.allSettled(Array.from(
       { length: Math.min(4, changed.length) },
       () => worker(),
     ));
+    const failure = settled.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
 
     // A known page missing from the store was permanently removed
     // after deletion cleanup. A clean device accepts that state; a
