@@ -1,7 +1,8 @@
 // PIXIE core: three-way line/page merge.
 // base = last synced version both devices started from.
 // Edits in different places merge automatically. Edits to the same
-// line, title, or date are a conflict the user decides; tag
+// line, title, date, icon, parent, or order are a conflict the
+// user decides; independent metadata edits merge and tag
 // assignments merge as a three-way set. Nothing is silently lost.
 import { normalizePage } from './page.mjs';
 
@@ -46,7 +47,7 @@ function mergeScalar(field, base, local, remote, conflicts) {
   return local;
 }
 
-function mergeTags(base, local, remote) {
+function mergeSet(base, local, remote) {
   const baseSet = new Set(base);
   const localSet = new Set(local);
   const remoteSet = new Set(remote);
@@ -59,11 +60,13 @@ function mergeTags(base, local, remote) {
 }
 
 function pageContentChanged(editor, base) {
-  return JSON.stringify({
-    title: editor.title, lines: editor.lines, tags: editor.tags, date: editor.date,
-  }) !== JSON.stringify({
-    title: base.title, lines: base.lines, tags: base.tags, date: base.date,
+  const fields = (page) => ({
+    title: page.title, lines: page.lines, tags: page.tags, date: page.date,
+    icon: page.icon, color: page.color, parentId: page.parentId, order: page.order,
+    tabId: page.tabId, links: page.links, taskDone: page.taskDone,
+    reminderAt: page.reminderAt, repeat: page.repeat,
   });
+  return JSON.stringify(fields(editor)) !== JSON.stringify(fields(base));
 }
 
 export function mergePages(baseInput, localInput, remoteInput) {
@@ -82,6 +85,14 @@ export function mergePages(baseInput, localInput, remoteInput) {
   const conflicts = [];
   const title = mergeScalar('title', base.title, local.title, remote.title, conflicts);
   const date = mergeScalar('date', base.date, local.date, remote.date, conflicts);
+  const icon = mergeScalar('icon', base.icon, local.icon, remote.icon, conflicts);
+  const parentId = mergeScalar('parent', base.parentId, local.parentId, remote.parentId, conflicts);
+  const order = mergeScalar('order', base.order, local.order, remote.order, conflicts);
+  const color = mergeScalar('color', base.color, local.color, remote.color, conflicts);
+  const tabId = mergeScalar('tab', base.tabId, local.tabId, remote.tabId, conflicts);
+  const taskDone = mergeScalar('task-done', base.taskDone, local.taskDone, remote.taskDone, conflicts);
+  const reminderAt = mergeScalar('reminder', base.reminderAt, local.reminderAt, remote.reminderAt, conflicts);
+  const repeat = mergeScalar('repeat', base.repeat, local.repeat, remote.repeat, conflicts);
   if (conflicts.length) return { ok: false, conflicts, local, remote };
   return {
     ok: true,
@@ -89,7 +100,16 @@ export function mergePages(baseInput, localInput, remoteInput) {
       ...local,
       title,
       date,
-      tags: mergeTags(base.tags, local.tags, remote.tags),
+      icon,
+      color,
+      parentId,
+      order,
+      tabId,
+      links: mergeSet(base.links, local.links, remote.links),
+      taskDone,
+      reminderAt,
+      repeat,
+      tags: mergeSet(base.tags, local.tags, remote.tags),
       lines: result.lines,
     },
   };

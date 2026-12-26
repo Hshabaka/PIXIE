@@ -1,11 +1,13 @@
 // PIXIE core: page record shape. Single source for page fields.
 // A page is one plain JSON file. `rev` is the provider revision of
 // the file as last read or written; it is never invented locally.
-// Tag assignments and the page date live in this same file, so an
-// ordinary tag/date edit is the same one conditional page write as
-// a word or full-line edit. Tag definitions live under tags/ and
-// are written only when a definition itself is created or changed.
-export const PAGE_SCHEMA = 2;
+// Tag assignments, date, icon, parent, and sibling order live in
+// this same file, so rename/icon/move/tag/date are the same one
+// conditional page write as a word or full-line edit. The stable
+// page id (and therefore filename) never changes on rename/move.
+// Tag definitions live under tags/ and are written only when a
+// definition itself is created or changed.
+export const PAGE_SCHEMA = 3;
 
 function normalizeTags(tags) {
   if (!Array.isArray(tags)) throw new Error('malformed page tags');
@@ -14,6 +16,53 @@ function normalizeTags(tags) {
   for (const tag of tags) {
     if (typeof tag !== 'string' || !tag.trim()) throw new Error('malformed page tag');
     const value = tag.trim();
+    if (!seen.has(value)) { seen.add(value); normalized.push(value); }
+  }
+  return normalized;
+}
+
+function normalizeIcon(icon) {
+  if (icon === null || icon === undefined || icon === '') return null;
+  if (typeof icon !== 'string' || !icon.trim() || icon.trim().length > 64) {
+    throw new Error('malformed page icon');
+  }
+  return icon.trim();
+}
+
+function normalizeParentId(parentId, id) {
+  if (parentId === null || parentId === undefined || parentId === '') return null;
+  if (typeof parentId !== 'string' || !parentId.trim()) {
+    throw new Error('malformed page parent');
+  }
+  const value = parentId.trim();
+  if (value === id) throw new Error('page cannot be its own parent');
+  return value;
+}
+
+function normalizeOrder(order) {
+  if (order === null || order === undefined) return 0;
+  if (typeof order !== 'number' || !Number.isFinite(order)) {
+    throw new Error('malformed page order');
+  }
+  return order;
+}
+
+function normalizeToken(value, label) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 64) {
+    throw new Error(`malformed page ${label}`);
+  }
+  return value.trim();
+}
+
+function normalizeLinks(links, id) {
+  if (!Array.isArray(links)) throw new Error('malformed page links');
+  const seen = new Set();
+  const normalized = [];
+  for (const link of links) {
+    if (typeof link !== 'string' || !link.trim()) throw new Error('malformed page link');
+    const value = link.trim();
+    if (value === id) throw new Error('page cannot link to itself');
     if (!seen.has(value)) { seen.add(value); normalized.push(value); }
   }
   return normalized;
@@ -35,13 +84,22 @@ export function normalizePage(page) {
     lines: [...(page.lines ?? [])],
     tags: normalizeTags(page.tags ?? []),
     date: normalizeDate(page.date ?? null),
+    icon: normalizeIcon(page.icon ?? null),
+    color: normalizeToken(page.color ?? null, 'color'),
+    parentId: normalizeParentId(page.parentId ?? null, page.id),
+    order: normalizeOrder(page.order ?? 0),
+    tabId: normalizeToken(page.tabId ?? null, 'tab'),
+    links: normalizeLinks(page.links ?? [], page.id),
+    taskDone: page.taskDone === true,
+    reminderAt: normalizeDate(page.reminderAt ?? null),
+    repeat: normalizeToken(page.repeat ?? null, 'repeat'),
     deleted: page.deleted === true,
   };
 }
 
-export function createPage({ id, title = '', lines = [], tags = [], date = null }) {
+export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) {
   if (!id || typeof id !== 'string') throw new Error('page id required');
-  return normalizePage({ id, title, lines, tags, date, deleted: false });
+  return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, deleted: false });
 }
 
 export function serializePage(page) {
@@ -49,16 +107,21 @@ export function serializePage(page) {
   return JSON.stringify({
     schema: normalized.schema, id: normalized.id, title: normalized.title,
     lines: normalized.lines, tags: normalized.tags, date: normalized.date,
+    icon: normalized.icon, color: normalized.color,
+    parentId: normalized.parentId, order: normalized.order, tabId: normalized.tabId,
+    links: normalized.links, taskDone: normalized.taskDone,
+    reminderAt: normalized.reminderAt, repeat: normalized.repeat,
     deleted: normalized.deleted,
   }, null, 2) + '\n';
 }
 
 export function parsePage(text) {
   const raw = JSON.parse(text);
-  // Schema 1 pages predate tag/date fields. They parse with empty
-  // metadata and are upgraded only when that page is next written;
-  // schema 2 prevents an older build silently dropping metadata.
-  if (raw.schema !== 1 && raw.schema !== PAGE_SCHEMA) {
+  // Schema 1/2 pages predate relation fields. They parse with
+  // root/no-icon/default-order metadata and are upgraded only when
+  // that page is next written; schema 3 prevents an older build
+  // silently dropping icon/parent/order on a later write.
+  if (![1, 2, PAGE_SCHEMA].includes(raw.schema)) {
     throw new Error(`unsupported page schema: ${raw.schema}`);
   }
   if (!raw.id || !Array.isArray(raw.lines)) throw new Error('malformed page record');
@@ -66,3 +129,11 @@ export function parsePage(text) {
 }
 
 export function pagePath(id) { return `pages/${id}.json`; }
+
+// Duplicate is a new stable id with copied content/relations.
+// It is never deleted, and links do not point back to the source
+// unless the user explicitly adds that link later.
+export function duplicatePage(page, newId) {
+  const source = normalizePage(page);
+  return normalizePage({ ...source, id: newId, deleted: false, taskDone: false });
+}

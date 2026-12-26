@@ -141,3 +141,17 @@ touch only the scoped `pages/` index. Diagnostics now break down
 layout/index/fetch/presence/watermark time and Graph request
 counts. Seconds-level live performance remains unproven until the
 owner retests on mobile and laptop; no safety rule weakens.
+
+
+## 2026-12-26 — Content relations before shape
+
+Parent/child, rename, icon, color, order, tab classification,
+links, and task fields are core page-file data, not shape. They
+share the ordinary one-page conditional write and request budget.
+Cycles and missing/deleted parents are explicit held/orphan
+states; stored links are never silently repaired and children are
+never cascade-deleted. The delete-parent product choice (preserve
+orphans, warn/block, reparent, or cascade) remains the owner's;
+the implemented safe default is preserve as explicit orphans at
+effective root. The full independently designed operation map is
+docs/CONTENT-OPERATIONS.md.

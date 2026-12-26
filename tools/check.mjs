@@ -41,6 +41,44 @@ if (/[\u0600-\u06FF]/.test(allText)) problems.push('non-English script in reposi
 const secretPattern = new RegExp(['-----' + 'BEGIN', 'gh' + 'p_[A-Za-z0-9]{20,}', 's' + 'k-[A-Za-z0-9]{20,}'].join('|'));
 if (secretPattern.test(allText)) problems.push('secret pattern found');
 
+// Theme is the single visual source. UI/Features/index may use
+// semantic classes only: no colors, font rules, pixel sizes, or
+// inline styles. Manifest/icon colors must match Theme tokens.
+const theme = readFileSync(join(root, 'theme/pixie-theme.css'), 'utf8');
+for (const token of ['--pixie-font', '--pixie-bg', '--pixie-text', '--pixie-accent',
+  '--pixie-space-1', '--pixie-icon-size', '--pixie-touch-target']) {
+  if (!theme.includes(token)) problems.push(`missing theme token: ${token}`);
+}
+for (const file of [...sources.filter((f) => f.startsWith('ui/') || f.startsWith('features/')), 'index.html']) {
+  const text = readFileSync(join(root, file), 'utf8')
+    .replace(/<meta name="theme-color"[^>]*>/, ''); // exact Theme-token match checked below
+  if (/#[0-9a-fA-F]{3,8}\b|\brgb\(|font-family|font-size|\b\d+(?:\.\d+)?px\b|style\s*=|<style\b/.test(text)) {
+    problems.push(`hardcoded visual value outside Theme: ${file}`);
+  }
+}
+const themeToken = (name) => theme.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim();
+const manifest = readFileSync(join(root, 'manifest.webmanifest'), 'utf8');
+const entry = readFileSync(join(root, 'index.html'), 'utf8');
+const icon = readFileSync(join(root, 'assets/pixie-icon.svg'), 'utf8');
+for (const [file, text, token] of [
+  ['manifest.webmanifest', manifest, '--pixie-bg'],
+  ['index.html', entry, '--pixie-bg'],
+  ['assets/pixie-icon.svg', icon, '--pixie-bg'],
+  ['assets/pixie-icon.svg', icon, '--pixie-accent'],
+  ['assets/pixie-icon.svg', icon, '--pixie-text'],
+]) {
+  if (!text.includes(themeToken(token))) problems.push(`${file} color does not match Theme ${token}`);
+}
+
+// Organized OneDrive scope is exact and enforced in splitPath.
+const onedrive = readFileSync(join(root, 'data/onedrive-store.mjs'), 'utf8');
+for (const folder of ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files']) {
+  if (!onedrive.includes(`'${folder}'`)) problems.push(`missing organized OneDrive folder: ${folder}`);
+}
+if (!onedrive.includes('ONEDRIVE_FOLDERS.includes(segments[0])')) {
+  problems.push('OneDrive paths are not restricted to organized folders');
+}
+
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 if (pkg.dependencies && Object.keys(pkg.dependencies).length) {
   problems.push('dependency declared without DECISIONS justification');

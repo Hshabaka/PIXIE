@@ -222,7 +222,7 @@ export function createSyncEngine({ store, deviceId }) {
 
       // Returning/stale device: cloud moved since the exact base.
       // Merge against that base or stop with both versions kept.
-      const ancestor = known?.page ?? { ...page, title: '', lines: [], tags: [], date: null, deleted: false };
+      const ancestor = known?.page ?? { ...page, title: '', lines: [], tags: [], date: null, icon: null, color: null, parentId: null, order: 0, tabId: null, links: [], taskDone: false, reminderAt: null, repeat: null, deleted: false };
       const merged = mergePages(ancestor, page, remote);
       if (!merged.ok) {
         return {
