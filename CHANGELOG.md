@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.5.3 — 2026-12-26
+
+- What: major small-edit Push optimization from the owner's live
+  diagnostics (no-change sync proven 425 ms / 1 Graph request;
+  small edit 5709 ms total = Pull 1005 + Push 4704, 10 Graph
+  requests: active 1878 ms parallel review 941, write 1512,
+  finish 1315). Audit of the 10: Pull index 1; presence card read
+  3 (devices listing + content + metadata, card cache not persisted
+  across reload); page review read 2 (content + metadata); write
+  2 (conditional PUT + read-back); finish presence heartbeat write
+  2 (PUT + read-back). Strict request budget now: small-edit
+  Pull+Push is 3 Graph requests — scoped `pages/` index (change
+  check), one fresh device-active revision stat overlapped with
+  Pull (deactivation guard, only when uploading; own card persisted
+  so it is a stat, not a card read), and one conditional PUT per
+  changed page. The Pull index revision is reused as the review
+  basis when it equals the exact base, so no review read is paid;
+  If-Match guards any writer landing after the index and a
+  mismatch (412/409/404) re-reviews fresh and merges or conflicts.
+  Changed/held remote still pays the full review read because
+  three-way merge needs the remote text. Write verification uses
+  the SHA-256 hash in the PUT response when Graph returns it; a
+  read-back request remains only as the named fallback when no
+  hash is returned. Ordinary-edit finish writes nothing: the
+  presence heartbeat (timestamp only, appliedOp/name/active
+  unchanged) is deferred off the synced path and throttled;
+  delete/restore watermark accounting is still awaited. The fresh
+  active check covers one 15 s sync window; deactivation before
+  the window is always caught. Graph $batch was evaluated and not
+  adopted: the active stat already overlaps the index request in
+  one round trip, so batching adds subrequest error complexity
+  for no wall-time gain. Diagnostics state the budget and the
+  review reason per Push.
+- Why: owner: small-edit sync took far too long; fastest safe sync
+  is a core requirement, especially for tiny edits.
+- Layer: Core sync-engine/lifecycle, Data OneDrive store, Features
+  sync session, UI diagnostics. Dependencies remain
+  Data -> Core -> Features -> UI -> Theme.
+- User impact: small edit should drop from 10 Graph requests /
+  5.7 s toward 3 requests in about two round trips, subject to
+  Graph latency and live retest. Conditional writes, three-way
+  merge, visible conflicts, deletion/returning-device guards, and
+  app-folder-only permission are unchanged; no permission widening.
+- Tests/QA: `npm run verify` 42/42, including strict small-edit
+  request-budget test (index + stat + write, zero reads), race
+  after Pull index merging different-line and conflicting
+  same-line, deactivated device blocked with local edit preserved,
+  PUT hash verification with no read-back, warm no-change
+  one-request scope, and all prior safety tests.
+
 ## 0.5.2 — 2026-12-26
 
 - What: live status/speed fix from the owner's laptop screenshots

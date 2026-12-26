@@ -301,7 +301,7 @@ export function initApp({ store, isSignedIn, describe }) {
       const pr = pull.requests ?? {};
       const pushTimings = result.pushes.map((push) => {
         const pt = push.timings ?? {};
-        return `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0}, write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}`;
+        return `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-review-read'}), write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}`;
       }).join('; ') || 'none';
       setDiagnostics(
         `Last sync: ${result.durationMs} ms total = Pull ${result.timings.pullMs} + Push ${result.timings.pushMs} + other ${result.timings.otherMs}. ` +
@@ -309,6 +309,7 @@ export function initApp({ store, isSignedIn, describe }) {
         `presence ${t.presenceMs ?? 0}, watermark ${t.watermarkMs ?? 0}, pending ${t.pendingMs ?? 0}; ` +
         `Graph requests ${pr.graphRequests ?? 'n/a'} (children ${pr.childrenRequests ?? 'n/a'}, content reads ${pr.contentReads ?? 'n/a'}, writes ${pr.writes ?? 'n/a'}). ` +
         `Push detail: ${pushTimings}; Graph requests total ${result.requests.graphRequests ?? 'n/a'}, auth ${result.requests.authMs ?? 'n/a'} ms, Graph time ${result.requests.graphMs ?? 'n/a'} ms. ` +
+        `Request budget: scoped pages index (change check) + fresh device-active stat overlapped with Pull (deactivation guard, only when uploading) + one conditional PUT per changed page (If-Match, hash-verified); no review read when the Pull index revision equals the base, no finish write for an ordinary edit. ` +
         `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
         `unchanged ${pull.metrics.unchanged}, held at Pull ${pull.held.length}, held remaining ${result.held.length}. ` +
         `Pushed ${result.pushed}; conflicts ${result.conflicts.length}. ` +

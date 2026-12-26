@@ -5,7 +5,7 @@
 // operations appended only for real transitions, and device-list or
 // snapshot work kept off the page-edit critical path. Conflicts are
 // returned explicitly; nothing is silently overwritten or revived.
-import { createPage, pagePath, parsePage } from '../../core/page.mjs';
+import { createPage, pagePath, parsePage, serializePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
@@ -20,6 +20,15 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let pendingOps = [];
   let conflicts = new Map();
   let heldIds = new Set();
+  let pullIndex = null; // pageId -> rev from the latest scoped Pull index
+  let ownCard = null; // persisted own presence card (rev seeds fresh stat)
+  let activeCheckedAt = 0; // fresh active check validity window start
+  let heartbeatPromise = null;
+  // A fresh deactivation check covers uploads started within this
+  // window (one sync operation). Deactivation before the window is
+  // always caught; the race inside the window is the same race
+  // that already existed between check and conditional PUT.
+  const ACTIVE_WINDOW_MS = 15_000;
 
   function requestSnapshot() {
     const stats = store.stats?.() ?? {};
@@ -41,6 +50,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   }
   function rememberCard(card) {
     if (!card) return card;
+    if (card.rev) ownCard = card;
     ownActive = card.active;
     ownName = card.name && card.name !== deviceId ? card.name : ownName;
     presenceKnown = true;
@@ -65,11 +75,19 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   async function readOwnPresence() {
     return rememberCard(await lifecycle.readPresence(deviceId, { fresh: true }));
   }
-  async function requireActive(action) {
-    const card = await syncPresence({ fresh: true });
+  // Fresh deactivation check before upload: read-only (one scoped
+  // revision stat when the card is unchanged), never a heartbeat
+  // write on the upload critical path. A missing card is created
+  // once. The result covers one sync window (see ACTIVE_WINDOW_MS).
+  async function requireActive(action, { force = false } = {}) {
+    if (!force && Date.now() - activeCheckedAt < ACTIVE_WINDOW_MS && presenceKnown && ownActive) return;
+    let card = await readOwnPresence();
+    if (!card) card = await syncPresence({ lastSyncAt: new Date().toISOString() });
     if (!card.active) {
+      activeCheckedAt = 0;
       throw new Error(`This device is deactivated, so ${action} is blocked. Review with Pull, then explicitly reactivate this device before uploading. Your local edits are preserved.`);
     }
+    activeCheckedAt = Date.now();
   }
   function transitionType(remote, finalPage, hadBaseBefore) {
     if (finalPage.deleted && remote && !remote.page.deleted) return 'delete';
@@ -105,13 +123,21 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     try { appended = await appendPending(); } catch (error) {
       warning = `Page synced, but the delete/restore log append will retry: ${error.message}`;
     }
-    // Watermark accounting is needed after a delete/restore
-    // transition. An ordinary page edit only needs the throttled
-    // presence heartbeat, which usually writes nothing.
-    await syncPresence({
-      lastSyncAt: new Date().toISOString(),
-      acknowledgeWatermark: Boolean(type || appended.length || warning),
-    });
+    // Watermark accounting is awaited after a delete/restore
+    // transition. An ordinary page edit changes no appliedOp, name,
+    // or active state, so its presence heartbeat is deferred off
+    // the user-visible synced path (still throttled, still safe to
+    // lose on app close: it carries only a timestamp).
+    if (type || appended.length || warning) {
+      await syncPresence({
+        lastSyncAt: new Date().toISOString(),
+        acknowledgeWatermark: true,
+      });
+    } else if (!heartbeatPromise) {
+      heartbeatPromise = syncPresence({ lastSyncAt: new Date().toISOString() })
+        .catch(() => null)
+        .finally(() => { heartbeatPromise = null; });
+    }
     return { appended, warning };
   }
 
@@ -150,6 +176,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
 
     heldIds = new Set(result.held);
+    pullIndex = new Map((result.index ?? []).map((entry) => [entry.id, entry.rev]));
     return {
       ...result,
       appended,
@@ -179,14 +206,33 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         timings[key] = Math.round(performance.now() - at);
       }
     };
+    // Request budget for a small edit: reuse the just-completed
+    // Pull index when its revision still equals the exact base
+    // (or the page is brand-new and absent from the index). The
+    // conditional PUT (If-Match) guards any writer landing after
+    // the index; a mismatch re-reviews fresh and merges/conflicts.
+    // A changed index revision (held/returning) still pays the
+    // full review read, because merge needs the remote text.
+    const basePage = engine.basePage(page.id);
+    const baseRev = engine.baseRev(page.id);
+    let reviewedEntry;
+    let reviewReason;
+    if (pullIndex && basePage && pullIndex.get(page.id) === baseRev) {
+      reviewedEntry = { text: serializePage(basePage), rev: baseRev };
+      reviewReason = 'pull-index-reused';
+    } else if (pullIndex && !basePage && !engine.isAbsent(page.id) && !pullIndex.has(page.id)) {
+      reviewedEntry = null;
+      reviewReason = 'pull-index-absent-new-page';
+    } else {
+      reviewReason = 'fresh-review-read';
+    }
     const [, remoteEntry] = await Promise.all([
       timed('activeMs', () => requireActive('Push')),
-      timed('reviewMs', () => store.read(pagePath(page.id))),
+      timed('reviewMs', async () => (reviewReason === 'fresh-review-read'
+        ? store.read(pagePath(page.id))
+        : reviewedEntry)),
     ]);
-    const remoteBefore = remoteEntry
-      ? { page: parsePage(remoteEntry.text), rev: remoteEntry.rev }
-      : null;
-    const hadBaseBefore = Boolean(engine.basePage(page.id));
+    const hadBaseBefore = Boolean(basePage);
     phase = performance.now();
     const result = await engine.push(page, { reviewedEntry: remoteEntry });
     timings.writeMs = Math.round(performance.now() - phase);
@@ -195,13 +241,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       conflicts.set(page.id, result);
       return {
         ...result, durationMs: Math.round(performance.now() - started), timings,
-        requests: requestDelta(requestsBefore), appliedOp, ownName,
+        requests: requestDelta(requestsBefore), appliedOp, ownName, reviewReason,
       };
     }
     conflicts.delete(page.id);
     const finalPage = result.page ?? page;
     phase = performance.now();
-    const { appended, warning } = await finish(remoteBefore, finalPage, hadBaseBefore);
+    const { appended, warning } = await finish(result.remoteBefore ?? null, finalPage, hadBaseBefore);
     timings.finishMs = Math.round(performance.now() - phase);
     return {
       ...result,
@@ -213,6 +259,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       requests: requestDelta(requestsBefore),
       appliedOp,
       ownName,
+      reviewReason,
     };
   }
 
@@ -239,7 +286,20 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   async function syncAll() {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
+    // Overlap the fresh active check with the Pull index request
+    // when an upload is already pending: one round trip, not two
+    // serial phases. No dirty page = no active check at all, so
+    // warm no-change sync stays exactly one scoped index request.
+    const dirtyBefore = engine.listLocal()
+      .some((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page));
+    const activePromise = dirtyBefore
+      ? requireActive('Push', { force: true }).catch((error) => error)
+      : null;
     const pullResult = await pull();
+    if (activePromise) {
+      const activeError = await activePromise;
+      if (activeError instanceof Error) throw activeError;
+    }
     const pushStarted = performance.now();
     const pushes = await pushDirty();
     const pushMs = Math.round(performance.now() - pushStarted);
@@ -311,6 +371,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     pushDirty,
     resolvePage,
     refreshDevices,
+    flushHeartbeat: () => heartbeatPromise ?? Promise.resolve(),
     createLocalPage: ({ id, title = '', lines = [] }) => {
       const page = createPage({ id, title, lines });
       engine.setLocal(page);
@@ -339,6 +400,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       pendingOps,
       conflicts: [...conflicts.entries()],
       held: [...heldIds],
+      ownCard,
     }),
     importState: (state) => {
       engine.importState(state?.engine);
@@ -349,6 +411,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       pendingOps = Array.isArray(state?.pendingOps) ? state.pendingOps : [];
       conflicts = new Map(state?.conflicts ?? []);
       heldIds = new Set(state?.held ?? []);
+      ownCard = state?.ownCard?.rev ? state.ownCard : null;
+      if (ownCard) lifecycle.seedPresence?.(ownCard);
     },
     status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds] }),
   };
