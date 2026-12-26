@@ -91,7 +91,8 @@ export function createOneDriveStore({
   if (!graph?.request) throw new Error('onedrive store requires a graph client');
   let rootId = null;
   const folderIds = new Map(); // 'pages' or 'a/b' -> item id
-  const childrenCache = new Map(); // folder id -> { items, fresh }
+  const childrenCache = new Map(); // folder id -> { items, fresh, at }
+  const itemCache = new Map(); // path -> { id, parentId, rev }
   const stats = { childrenRequests: 0, contentReads: 0, writes: 0, removes: 0, layoutRecoveries: 0 };
   let layoutPromise = null;
   let layoutReady = false;
@@ -121,6 +122,7 @@ export function createOneDriveStore({
     rootId = null;
     folderIds.clear();
     childrenCache.clear();
+    itemCache.clear();
     layoutReady = false;
     layoutFromCache = false;
     try { storage?.removeItem(LAYOUT_KEY); } catch { /* ignore */ }
@@ -137,7 +139,15 @@ export function createOneDriveStore({
       items.push(...(page.value ?? []));
       next = page['@odata.nextLink'] ?? null;
     }
-    childrenCache.set(parentId, { items, fresh: true });
+    childrenCache.set(parentId, { items, fresh: true, at: Date.now() });
+    const folder = [...folderIds.entries()].find(([, id]) => id === parentId)?.[0];
+    if (folder) {
+      for (const item of items) {
+        if (!item.folder) itemCache.set(`${folder}/${item.name}`, {
+          id: item.id, parentId, rev: item.eTag ?? null,
+        });
+      }
+    }
     return items;
   }
   function invalidateChildren(parentId) {
@@ -219,15 +229,33 @@ export function createOneDriveStore({
     if (!item && !childrenCache.get(parentId)?.fresh) {
       item = (await children(parentId, { fresh: true, reason })).find((entry) => entry.name === name) ?? null;
     }
-    return { item, parentId, name };
+    const listedAt = childrenCache.get(parentId)?.at ?? 0;
+    return { item, parentId, name, listingAgeMs: Date.now() - listedAt };
   }
 
+  // A listing fetched moments ago (pages index before a changed
+  // page fetch, trash index before the sequence read, device stat
+  // before a presence refresh) already carries the exact item id
+  // and revision, so the read is content-only: no duplicate
+  // metadata request. A writer landing after the listing makes
+  // the returned revision stale, never unsafe: the next index
+  // differs and refetches, and any conditional write on the stale
+  // revision fails If-Match and re-reviews/merges/conflicts.
+  const FRESH_LISTING_MS = 15_000;
   async function readOnce(path, { reason = null } = {}) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const { item, parentId } = await resolveItem(path);
+      const { item, parentId, listingAgeMs } = await resolveItem(path);
       if (!item) return null;
       if (item.folder) throw new OneDriveError('is-folder', `${path} is a folder, not a file.`);
       stats.contentReads += 1;
+      if (listingAgeMs <= FRESH_LISTING_MS) {
+        const kind = pathKind(path);
+        const content = await graph.request(
+          `/me/drive/items/${encodeURIComponent(item.id)}/content`,
+          { raw: true, reason: reason ? `${reason}-content` : `${kind}-read-content` },
+        );
+        return { text: content.text, rev: item.eTag };
+      }
       // Content and revision metadata in parallel: if a writer lands
       // between them the eTags disagree and we re-read; if it lands
       // after both, the conditional write on this rev fails safely
@@ -399,7 +427,17 @@ export function createOneDriveStore({
     if (bytes.length === 0) {
       throw new OneDriveError('empty-file', 'PIXIE never writes an empty file; refusing to upload zero bytes.');
     }
-    const { item, parentId, name } = await resolveItem(path);
+    // A known item id+revision from a recent scoped listing needs
+    // no resolve listing before a conditional write; If-Match on
+    // that exact revision is the guard, and a mismatch re-reviews.
+    const cachedItem = expectedRev ? itemCache.get(path) : null;
+    const { item, parentId, name } = cachedItem?.rev === expectedRev
+      ? {
+        item: { id: cachedItem.id, eTag: cachedItem.rev },
+        parentId: cachedItem.parentId,
+        name: path.split('/').at(-1),
+      }
+      : await resolveItem(path);
     if ((expectedRev ?? null) === null && item) throw new RevMismatch(path);
     if ((expectedRev ?? null) !== null && (!item || item.eTag !== expectedRev)) throw new RevMismatch(path);
 
@@ -427,7 +465,10 @@ export function createOneDriveStore({
       invalidateChildren(parentId);
       const verification = uploaded?.id && uploaded?.eTag
         ? await verifiedByHash(uploaded, bytes) : null;
-      if (verification) return { rev: uploaded.eTag, verification };
+      if (verification) {
+        itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
+        return { rev: uploaded.eTag, verification };
+      }
       if (uploaded?.id && uploaded?.eTag) {
         // Named fallback invariant: stored-byte verification when
         // Graph returns no usable hash. This is the only justified
@@ -477,7 +518,10 @@ export function createOneDriveStore({
     // verifies identical bytes without rediscovering the folder.
     const verification = uploaded?.id && uploaded?.eTag
       ? await verifiedByHash(uploaded, bytes) : null;
-    if (verification) return { rev: uploaded.eTag, verification };
+    if (verification) {
+      itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
+      return { rev: uploaded.eTag, verification };
+    }
     if (uploaded?.id && uploaded?.eTag) {
       stats.contentReads += 1;
       const content = await graph.request(
@@ -500,7 +544,10 @@ export function createOneDriveStore({
   }
 
   async function removeOnce(path, expectedRev) {
-    const { item, parentId } = await resolveItem(path);
+    const cachedItem = expectedRev ? itemCache.get(path) : null;
+    const { item, parentId } = cachedItem?.rev === expectedRev
+      ? { item: { id: cachedItem.id, eTag: cachedItem.rev }, parentId: cachedItem.parentId }
+      : await resolveItem(path);
     if (!item || item.folder || item.eTag !== expectedRev) throw new RevMismatch(path);
     try {
       await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}`, {
@@ -512,6 +559,7 @@ export function createOneDriveStore({
       throw error;
     }
     stats.removes += 1;
+    itemCache.delete(path);
     invalidateChildren(parentId);
     try {
       await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`, { reason: `${pathKind(path)}-delete-verify` });
