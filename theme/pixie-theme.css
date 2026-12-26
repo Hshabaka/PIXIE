@@ -66,6 +66,8 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
 .home-view { width: min(var(--pixie-home-max), 100%); margin: 28px auto 0; }
 .test-inputs { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(320px, 1.2fr); gap: 18px; }
 .test-inputs label { margin-bottom: 0; }
+.relation-inputs { display: grid; grid-template-columns: minmax(140px,.7fr) minmax(200px,1.3fr) minmax(110px,.5fr); gap: 18px; }
+.relation-inputs label { margin-bottom: 0; }
 .notification { min-height: 1.55em; }
 #conflict-panel { border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius); padding: 16px; }
 
@@ -145,6 +147,8 @@ input[type="checkbox"] { display: inline-block; width: auto; min-height: auto; m
   .home-view { margin-top: 22px; }
   .test-inputs { grid-template-columns: 1fr; gap: 0; }
   .test-inputs label { margin-bottom: 14px; }
+  .relation-inputs { grid-template-columns: 1fr; gap: 0; }
+  .relation-inputs label { margin-bottom: 14px; }
   .settings-view { margin-top: 22px; }
   .settings-heading { align-items: center; }
   .settings-tabs { top: 12px; padding-inline-end: 10px; }

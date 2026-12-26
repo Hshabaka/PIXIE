@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.5.9 — 2026-12-26
+
+- What: core content relations before shape. Page schema 3 adds
+  icon, color, parentId, order, tabId, links, taskDone,
+  reminderAt, and repeat to the same plain page file; schema 1/2
+  parse as root/default and upgrade on next write. Stable id/path
+  never changes on rename/move. Independent scalar metadata and
+  tag/link sets merge three-way; divergent same-field edits and
+  delete versus relation/metadata edits conflict visibly.
+  Parent-tree analysis makes cycles and missing/deleted parents
+  explicit, preserves stored links, shows orphans at effective
+  root, and never cascade-deletes children. A changed parent link
+  is judged against exact held remote pages before upload; cycle
+  or missing/deleted parent is held with no write. Parents upload
+  before children in one sync. Minimal Home test row adds Icon,
+  Parent (self/descendants excluded), and Order; editing preserves
+  all other page fields.
+- Why: owner asked whether parent/child move, rename, icon, and
+  similar interactions need more foundation, then asked for the
+  widest practical operation study before shape, with no other
+  app code or shape used.
+- Layer: Core page/merge/page-tree, Features sync session, UI
+  relation test row, Theme responsive tokens.
+- Budgets: rename/icon/color/move/reorder/tag/date/task Push 3
+  Graph requests; remote relation Pull 2; cycle detection reuses
+  Pull content and writes nothing. Delete parent writes no child
+  pages. Full operation map: docs/CONTENT-OPERATIONS.md.
+- Safety/product decision: delete-parent default is preserve
+  children as explicit orphans at effective root. Block, warn,
+  reparent to grandparent/root, or cascade remains an owner
+  product choice; no destructive behavior was invented.
+- Tests/QA: schema migration, independent/conflicting metadata,
+  duplicate, cycle/orphan/sibling order, rename/icon/move ledger
+  budgets, remote Pull, concurrent cycle guard, and orphan child
+  after parent delete. Live relation ledger still required.
+
 ## 0.5.8 — 2026-12-26
 
 - What: full sync-operation request audit before any shape/UI.

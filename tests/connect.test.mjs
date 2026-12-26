@@ -889,3 +889,68 @@ test('request audit: returning edit after permanent cleanup conflicts in 3, acce
   );
   assert.equal(laptop.status().appliedOp, 1);
 });
+
+test('relations: rename/icon/move budgets, remote pull, cycle guard, orphan child', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const laptopStore = connectedStore(fake, storage);
+  await laptopStore.ensureLayout();
+  const laptop = createSyncSession({
+    store: laptopStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const phoneStore = connectedStore(fake, storage);
+  const phone = createSyncSession({
+    store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  const parent = laptop.createLocalPage({ id: 'page-parent', title: 'Parent', lines: ['parent'] });
+  const child = laptop.createLocalPage({ id: 'page-child', title: 'Child', lines: ['child'] });
+  await laptop.syncAll();
+  await phone.syncAll();
+
+  for (const edit of [
+    { title: 'Renamed child' },
+    { icon: 'star', color: 'green' },
+    { parentId: parent.id, order: 2 },
+  ]) {
+    laptop.setLocal({ ...laptop.getLocal(child.id), ...edit });
+    const pushed = await laptop.syncAll();
+    assert.deepEqual(ledgerReasons(pushed).sort(),
+      ['device-active-stat', 'page-write-put', 'pages-index'],
+      'rename/icon/move ride the same page file: 3 Graph requests');
+    const pulled = await phone.syncAll();
+    assert.deepEqual(ledgerReasons(pulled).sort(),
+      ['page-read-content', 'pages-index'],
+      'remote rename/icon/move pull: index + changed page only');
+  }
+  assert.equal(phone.getLocal(child.id).title, 'Renamed child');
+  assert.equal(phone.getLocal(child.id).icon, 'star');
+  assert.equal(phone.getLocal(child.id).parentId, parent.id);
+
+  const a = laptop.createLocalPage({ id: 'page-cycle-a', title: 'A', lines: ['a'] });
+  const b = laptop.createLocalPage({ id: 'page-cycle-b', title: 'B', lines: ['b'] });
+  await laptop.syncAll();
+  await phone.syncAll();
+  laptop.setLocal({ ...laptop.getLocal(a.id), parentId: b.id });
+  phone.setLocal({ ...phone.getLocal(b.id), parentId: a.id });
+  await phone.syncAll();
+  const cycle = await laptop.syncAll();
+  assert.equal(cycle.conflicts.length, 1);
+  assert.equal(cycle.conflicts[0].reason, 'parent-cycle');
+  assert.deepEqual(ledgerReasons(cycle).sort(),
+    ['device-active-stat', 'page-read-content', 'pages-index'],
+    'cycle detection reuses Pull content and writes nothing');
+  assert.equal(laptop.getLocal(a.id).parentId, b.id, 'local move preserved for explicit choice');
+  laptop.setLocal({ ...laptop.getLocal(a.id), parentId: null });
+  const fixed = await laptop.syncAll();
+  assert.equal(fixed.conflicts.length, 0);
+
+  // Deleting a parent never cascade-deletes its child. The child
+  // keeps its stored parentId and is explicit orphan/effective root.
+  await phone.syncAll();
+  laptop.setLocal({ ...laptop.getLocal(parent.id), deleted: true });
+  await laptop.syncAll();
+  assert.equal(laptop.getLocal(child.id).deleted, false);
+  assert.equal(laptop.getLocal(child.id).parentId, parent.id);
+  assert.deepEqual(laptop.relationIssues().filter((issue) => issue.pageId === child.id),
+    [{ type: 'deleted-parent', pageId: child.id, parentId: parent.id }]);
+});

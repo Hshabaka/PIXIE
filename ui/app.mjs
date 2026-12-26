@@ -5,11 +5,11 @@
 // and selected content on the right on mobile and laptop alike.
 // Settings state comes from one persisted model, not scattered
 // command buttons. Shape and full UI come later.
-import { createPage } from '../core/page.mjs';
 import { createMirror } from '../core/mirror.mjs';
 import { createDropboxAuth } from '../data/dropbox-auth.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { newPageId, pageTitle, visiblePages } from '../features/pages/page-library.mjs';
+import { descendantIds } from '../core/page-tree.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
 import {
@@ -35,7 +35,7 @@ export function initApp({ store, isSignedIn, describe }) {
     'sync-pill', 'install', 'sync-now', 'user-menu-button', 'user-menu',
     'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
     'menu-device-status', 'open-settings', 'home-view', 'settings-view',
-    'close-settings', 'page-select', 'page-title', 'page-text',
+    'close-settings', 'page-select', 'page-title', 'page-text', 'page-icon', 'page-parent', 'page-order',
     'new-page', 'save-local', 'push-page', 'delete-page', 'page-state',
     'conflict-panel', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
@@ -139,6 +139,19 @@ export function initApp({ store, isSignedIn, describe }) {
   }
   function pageState(page) {
     if (!page && !syncActivity) return 'Create a test page or Sync now to pull existing pages.';
+    const issue = page && session.relationIssues().find((item) =>
+      item.pageId === page.id || item.pageIds?.includes(page.id));
+    if (issue?.type === 'parent-cycle') {
+      return 'Parent cycle detected. Stored links are preserved; move one page to Root or another parent.';
+    }
+    if (issue?.type === 'missing-parent' || issue?.type === 'deleted-parent') {
+      return 'Parent is missing or deleted. This page is preserved at effective Root; choose Root, another parent, or restore the parent.';
+    }
+    const children = page && session.listLocal()
+      .filter((candidate) => !candidate.deleted && candidate.parentId === page.id);
+    if (page?.deleted && children?.length) {
+      return `Deleted parent: ${children.length} child page(s) preserved at effective Root, not cascade-deleted.`;
+    }
     return currentStatus().notice;
   }
   function formatLedger(entries = []) {
@@ -285,29 +298,59 @@ export function initApp({ store, isSignedIn, describe }) {
     el['page-select'].value = selectedId ?? '';
     el['page-select'].disabled = !pages.length;
     const page = selectedPage();
+    const descendants = page ? descendantIds(session.listLocal(), page.id) : new Set();
+    const parentOptions = [
+      { id: '', title: 'Root (no parent)' },
+      ...pages.filter((candidate) => !candidate.deleted && candidate.id !== page?.id
+        && !descendants.has(candidate.id)),
+    ];
+    el['page-parent'].replaceChildren(...parentOptions.map((candidate) => {
+      const option = document.createElement('option');
+      option.value = candidate.id;
+      option.textContent = candidate.id ? pageTitle(candidate) : candidate.title;
+      return option;
+    }));
     if (page) {
       if (document.activeElement !== el['page-title']) el['page-title'].value = page.title ?? '';
       if (document.activeElement !== el['page-text']) el['page-text'].value = page.lines.join(' ');
+      if (document.activeElement !== el['page-icon']) el['page-icon'].value = page.icon ?? '';
+      if (document.activeElement !== el['page-parent']) {
+        el['page-parent'].value = parentOptions.some((candidate) => candidate.id === (page.parentId ?? ''))
+          ? (page.parentId ?? '') : '';
+      }
+      if (document.activeElement !== el['page-order']) el['page-order'].value = String(page.order ?? 0);
       el['delete-page'].textContent = page.deleted ? 'Restore page' : 'Delete page';
     } else {
       if (document.activeElement !== el['page-title']) el['page-title'].value = '';
       if (document.activeElement !== el['page-text']) el['page-text'].value = '';
+      if (document.activeElement !== el['page-icon']) el['page-icon'].value = '';
+      el['page-parent'].value = '';
+      if (document.activeElement !== el['page-order']) el['page-order'].value = '0';
     }
+    el['page-icon'].disabled = !page;
+    el['page-parent'].disabled = !page || page.deleted;
+    el['page-order'].disabled = !page;
     el['page-state'].textContent = pageState(page);
     el['sync-pill'].textContent = currentStatus().pill;
     const conflict = page && session.conflictFor(page.id);
     el['conflict-panel'].hidden = !conflict;
     if (conflict) {
-      el['conflict-note'].textContent = conflict.remote
-        ? 'The cloud changed while you edited. Both versions are preserved.'
-        : 'This page was permanently removed from OneDrive. Nothing was uploaded or resurrected.';
+      const relationConflict = ['parent-cycle', 'missing-parent', 'deleted-parent']
+        .includes(conflict.reason);
+      el['conflict-note'].textContent = relationConflict
+        ? 'This move would create a parent cycle or point to a missing/deleted parent. Nothing was uploaded; choose Root or another parent, then Sync now.'
+        : conflict.remote
+          ? 'The cloud changed while you edited. Both versions are preserved.'
+          : 'This page was permanently removed from OneDrive. Nothing was uploaded or resurrected.';
       el['conflict-local'].textContent = page.lines.join(' ');
       el['conflict-cloud'].textContent = conflict.remote
         ? conflict.remote.lines.join(' ')
         : 'Permanently removed from OneDrive.';
-      el['conflict-cloud-use'].hidden = !conflict.remote;
-      el['conflict-accept-delete'].hidden = Boolean(conflict.remote);
-      el['conflict-mine'].textContent = conflict.remote ? 'Use edited page as final' : 'Restore my version';
+      el['conflict-cloud-use'].hidden = relationConflict || !conflict.remote;
+      el['conflict-accept-delete'].hidden = relationConflict || Boolean(conflict.remote);
+      el['conflict-mine'].textContent = relationConflict
+        ? 'Move to Root and sync'
+        : conflict.remote ? 'Use edited page as final' : 'Restore my version';
     }
     el['sync-now'].disabled = !signedIn || syncing;
     el['push-page'].disabled = !signedIn || !page || syncing;
@@ -331,12 +374,12 @@ export function initApp({ store, isSignedIn, describe }) {
     const page = selectedPage();
     if (!page) return null;
     return {
-      ...createPage({
-        id: page.id,
-        title: el['page-title'].value,
-        lines: el['page-text'].value ? [el['page-text'].value] : [''],
-      }),
-      deleted: page.deleted,
+      ...page,
+      title: el['page-title'].value,
+      lines: el['page-text'].value ? [el['page-text'].value] : [''],
+      icon: el['page-icon'].value.trim() || null,
+      parentId: el['page-parent'].value || null,
+      order: Number(el['page-order'].value || 0),
     };
   }
   function saveLocal({ schedule = true } = {}) {
@@ -533,6 +576,9 @@ export function initApp({ store, isSignedIn, describe }) {
   });
   el['page-title'].addEventListener('input', scheduleSave);
   el['page-text'].addEventListener('input', scheduleSave);
+  el['page-icon'].addEventListener('input', scheduleSave);
+  el['page-parent'].addEventListener('change', scheduleSave);
+  el['page-order'].addEventListener('input', scheduleSave);
   el['save-local'].addEventListener('click', () => saveLocal({ schedule: false }));
   el['push-page'].addEventListener('click', () => { void pushSelected(); });
   el['sync-now'].addEventListener('click', () => { void syncNow(); });
@@ -565,7 +611,18 @@ export function initApp({ store, isSignedIn, describe }) {
       render();
     }
   }
-  el['conflict-mine'].addEventListener('click', () => { void resolve(currentEditedPage()); });
+  el['conflict-mine'].addEventListener('click', () => {
+    const page = currentEditedPage();
+    const conflict = page && session.conflictFor(page.id);
+    if (conflict && ['parent-cycle', 'missing-parent', 'deleted-parent'].includes(conflict.reason)) {
+      el['page-parent'].value = '';
+      session.setLocal({ ...page, parentId: null });
+      persist();
+      void syncNow();
+      return;
+    }
+    void resolve(page);
+  });
   el['conflict-cloud-use'].addEventListener('click', () => {
     const page = selectedPage();
     const conflict = page && session.conflictFor(page.id);

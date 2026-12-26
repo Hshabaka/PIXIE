@@ -198,7 +198,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.5\.8/);
+  assert.match(worker, /pixie-shell-v0\.5\.9/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
@@ -375,7 +375,7 @@ test('brand-new local page is pending upload, never held, and status clears afte
   assert.deepEqual(result.held, []);
   assert.equal(result.pushed, 1);
   assert.equal(result.conflicts.length, 0);
-  assert.deepEqual(laptop.reviewState(), { conflicts: [], held: [], dirty: [] });
+  assert.deepEqual(laptop.reviewState(), { conflicts: [], held: [], dirty: [], relationIssues: [] });
   const status = deriveSyncStatus({ selectedId: page.id });
   assert.equal(status.pill, 'Synced');
   assert.equal(status.notice, 'Synced with OneDrive.');

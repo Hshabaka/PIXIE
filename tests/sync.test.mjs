@@ -1,7 +1,8 @@
 // PIXIE tests: sync foundation, synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPage, parsePage, serializePage } from '../core/page.mjs';
+import { createPage, duplicatePage, parsePage, serializePage } from '../core/page.mjs';
+import { analyzePageTree, sortedSiblings } from '../core/page-tree.mjs';
 import { mergeLines, mergePages } from '../core/merge.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { appendOperation, cleanupEligible, deactivateDevice, pendingFor } from '../core/deletion-log.mjs';
@@ -117,7 +118,9 @@ test('page metadata: schema 1 parses, tags merge as a set, date conflicts visibl
   }));
   assert.deepEqual(legacy.tags, []);
   assert.equal(legacy.date, null);
-  assert.equal(JSON.parse(serializePage(legacy)).schema, 2);
+  assert.equal(JSON.parse(serializePage(legacy)).schema, 3);
+  assert.equal(legacy.parentId, null);
+  assert.equal(legacy.icon, null);
 
   const base = createPage({ id: 'p1', lines: ['a'], tags: ['keep', 'remove-me'], date: '2026-12-27' });
   const local = { ...base, tags: ['keep', 'local-tag'], date: '2026-12-28' };
@@ -166,4 +169,62 @@ test('delete log append failure keeps pending op and retries without duplicate',
   await session.pull();
   assert.deepEqual(session.status().pendingOps, []);
   assert.equal((await session.lifecycle.readOperations()).length, 1);
+});
+
+
+test('relations: independent metadata merges, same-field conflicts, duplicate keeps stable new id', () => {
+  const base = createPage({
+    id: 'child', title: 'Old', lines: ['a'], icon: 'dot', color: 'blue',
+    parentId: 'parent-a', order: 1, tabId: 'work', links: ['keep'],
+  });
+  const local = { ...base, title: 'Renamed', icon: 'star', order: 2, links: ['keep', 'local-link'], taskDone: true };
+  const remote = { ...base, color: 'green', parentId: 'parent-b', tabId: 'personal', links: ['keep', 'remote-link'], reminderAt: '2026-12-27T09:00:00+03:00' };
+  const merged = mergePages(base, local, remote);
+  assert.equal(merged.ok, true);
+  assert.equal(merged.page.title, 'Renamed');
+  assert.equal(merged.page.icon, 'star');
+  assert.equal(merged.page.color, 'green');
+  assert.equal(merged.page.parentId, 'parent-b');
+  assert.equal(merged.page.order, 2);
+  assert.equal(merged.page.tabId, 'personal');
+  assert.deepEqual(merged.page.links, ['keep', 'local-link', 'remote-link']);
+  assert.equal(merged.page.taskDone, true);
+  assert.equal(merged.page.reminderAt, '2026-12-27T09:00:00+03:00');
+
+  for (const [field, localValue, remoteValue, reason] of [
+    ['title', 'Local name', 'Remote name', 'title-conflict'],
+    ['icon', 'star', 'moon', 'icon-conflict'],
+    ['parentId', 'parent-b', 'parent-c', 'parent-conflict'],
+    ['order', 2, 3, 'order-conflict'],
+  ]) {
+    const conflict = mergePages(base, { ...base, [field]: localValue }, { ...base, [field]: remoteValue });
+    assert.equal(conflict.ok, false, field);
+    assert.equal(conflict.conflicts[0].reason, reason);
+  }
+
+  const copy = duplicatePage({ ...base, deleted: true, taskDone: true }, 'child-copy');
+  assert.equal(copy.id, 'child-copy');
+  assert.equal(copy.parentId, 'parent-a');
+  assert.equal(copy.deleted, false);
+  assert.equal(copy.taskDone, false);
+  assert.throws(() => createPage({ id: 'self', parentId: 'self' }), /own parent/);
+});
+
+test('page tree: cycle and orphan are explicit, children are not cascade-deleted', () => {
+  const a = createPage({ id: 'a', parentId: 'b', order: 2 });
+  const b = createPage({ id: 'b', parentId: 'a', order: 1 });
+  const cycle = analyzePageTree([a, b]);
+  assert.deepEqual(cycle.issues, [{ type: 'parent-cycle', pageIds: ['a', 'b'] }]);
+  assert.equal(cycle.effectiveParentId(a), null, 'smallest cycle id is deterministic effective root');
+  assert.equal(cycle.effectiveParentId(b), 'a');
+  assert.equal(a.parentId, 'b', 'stored link is preserved, never silently rewritten');
+
+  const parent = { ...createPage({ id: 'parent' }), deleted: true };
+  const child = createPage({ id: 'child', parentId: 'parent', order: 1 });
+  const missing = createPage({ id: 'missing-child', parentId: 'gone', order: 0 });
+  const orphan = analyzePageTree([parent, child, missing]);
+  assert.deepEqual(orphan.issues.map((issue) => issue.type), ['deleted-parent', 'missing-parent']);
+  assert.equal(child.deleted, false);
+  assert.deepEqual(sortedSiblings([parent, child, missing], null).map((page) => page.id),
+    ['missing-child', 'child'], 'orphans stay visible at effective root in deterministic order');
 });

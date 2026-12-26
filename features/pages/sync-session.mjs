@@ -8,6 +8,7 @@
 import { createPage, normalizePage, pagePath, parsePage, serializePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
+import { analyzePageTree } from '../../core/page-tree.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
 
 export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed device' } = {}) {
@@ -96,6 +97,43 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     presenceKnown = true;
     appliedOp = Math.max(appliedOp, card.appliedOp);
     return card;
+  }
+
+  function candidatePages(proposed = null) {
+    const pages = new Map(engine.listLocal().map((page) => [page.id, page]));
+    // Pull already fetched exact held remote revisions. Overlay
+    // them so a concurrent parent move is judged against cloud
+    // state, not this device's stale copy, with no extra request.
+    for (const [id, entry] of pullHeldEntries) pages.set(id, entry.page);
+    if (proposed) pages.set(proposed.id, normalizePage(proposed));
+    return [...pages.values()];
+  }
+  function relationIssues(proposed = null) {
+    return analyzePageTree(candidatePages(proposed)).issues;
+  }
+  function blockingRelationIssues(page) {
+    const proposed = normalizePage(page);
+    if (proposed.deleted) return [];
+    const base = engine.basePage(proposed.id);
+    // Editing content on an already-orphaned/cyclic page does not
+    // worsen the relation and must not be trapped. A new/changed
+    // parent link is judged before upload.
+    if (base && base.parentId === proposed.parentId) return [];
+    return relationIssues(proposed).filter((issue) =>
+      issue.pageId === proposed.id || issue.pageIds?.includes(proposed.id));
+  }
+  function relationConflict(page, issues) {
+    const base = engine.basePage(page.id);
+    return {
+      status: 'conflict',
+      reviewed: true,
+      reason: issues[0].type,
+      relationIssues: issues,
+      conflicts: issues.map((issue) => ({ line: -1, reason: issue.type, ...issue })),
+      local: normalizePage(page),
+      remote: base,
+      remoteRev: engine.baseRev(page.id),
+    };
   }
 
   async function cloudPage(id) {
@@ -274,6 +312,17 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const requestsBefore = requestSnapshot();
     const timings = { layoutMs: 0, activeMs: 0, reviewMs: 0, writeMs: 0, finishMs: 0 };
     engine.setLocal(page);
+    const relationBlock = blockingRelationIssues(page);
+    if (relationBlock.length) {
+      const result = relationConflict(page, relationBlock);
+      conflicts.set(page.id, result);
+      heldIds.add(page.id);
+      return {
+        ...result, durationMs: Math.round(performance.now() - started), timings,
+        requests: requestDelta(requestsBefore), appliedOp, ownName,
+        reviewReason: 'relation-guard',
+      };
+    }
     let phase = performance.now();
     await store.ensureLayout();
     timings.layoutMs = Math.round(performance.now() - phase);
@@ -355,8 +404,17 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   }
 
   async function pushDirty() {
+    const localById = new Map(engine.listLocal().map((page) => [page.id, page]));
+    const depth = (page, seen = new Set()) => {
+      if (!page.parentId || seen.has(page.id) || !localById.has(page.parentId)) return 0;
+      seen.add(page.id);
+      return 1 + depth(localById.get(page.parentId), seen);
+    };
+    // Parents upload before children in the same sync, so a new
+    // child never points at a parent that is still only local.
     const dirty = engine.listLocal()
-      .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page));
+      .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
+      .sort((a, b) => depth(a) - depth(b) || a.order - b.order || a.id.localeCompare(b.id));
     const results = [];
     for (const page of dirty) {
       // Created and deleted before ever syncing: nothing exists in
@@ -433,6 +491,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     if (!conflict) throw new Error('No conflict is waiting for this page.');
     const started = performance.now();
     engine.setLocal(page);
+    const relationBlock = blockingRelationIssues(page);
+    if (relationBlock.length) {
+      const result = relationConflict(page, relationBlock);
+      conflicts.set(page.id, result);
+      heldIds.add(page.id);
+      return { ...result, durationMs: Math.round(performance.now() - started), appliedOp };
+    }
     await store.ensureLayout();
     const [, remoteBefore] = await Promise.all([
       requireActive('final-version upload'),
@@ -498,8 +563,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     resolvePage,
     refreshDevices,
     flushHeartbeat: () => Promise.resolve(), // ordinary edits write no heartbeat
-    createLocalPage: ({ id, title = '', lines = [], tags = [], date = null }) => {
-      const page = createPage({ id, title, lines, tags, date });
+    createLocalPage: ({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) => {
+      const page = createPage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat });
       engine.setLocal(page);
       return page;
     },
@@ -508,6 +573,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     listLocal: () => engine.listLocal(),
     isDirty: (page) => engine.isDirty(page.id, page),
     conflictFor: (id) => conflicts.get(id) ?? null,
+    relationIssues: () => relationIssues(),
     heldFor: (id) => heldIds.has(id),
     reviewState: () => ({
       conflicts: [...conflicts.keys()],
@@ -515,6 +581,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       dirty: engine.listLocal()
         .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
         .map((page) => page.id),
+      relationIssues: relationIssues(),
     }),
     conflicts: () => [...conflicts.values()],
     exportState: () => ({
@@ -542,6 +609,6 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       if (ownCard) lifecycle.seedPresence?.(ownCard);
       lifecycle.seedSequence?.(state?.sequence);
     },
-    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds] }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues() }),
   };
 }
