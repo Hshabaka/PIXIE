@@ -70,6 +70,25 @@ export function createGraphClient({
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('graph client requires auth.getAccessToken');
   const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0, ledger: [] };
+  let authInFlight = null;
+
+  // Parallel Graph reads after idle join one token acquisition.
+  // authMs counts that shared wait once; each ledger duration
+  // still shows the full latency that request actually waited.
+  // (Live full-line edit: auth 1524ms was two overlapped waits
+  // for one renewal, not two token requests.)
+  function acquireToken(forceRefresh = false, staleAccessToken = null) {
+    if (authInFlight) return authInFlight;
+    const started = now();
+    const acquisition = (async () => auth.getAccessToken(forceRefresh, staleAccessToken))();
+    authInFlight = acquisition;
+    const settle = () => {
+      stats.authMs += Math.max(0, now() - started);
+      if (authInFlight === acquisition) authInFlight = null;
+    };
+    acquisition.then(settle, settle);
+    return acquisition;
+  }
 
   function resolveUrl(pathOrUrl) {
     if (pathOrUrl.startsWith('/')) return GRAPH_BASE + pathOrUrl;
@@ -118,26 +137,23 @@ export function createGraphClient({
       });
     };
     stats.requests += 1;
+    let tokenUsed = null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response;
     try {
-      const authStarted = now();
       let token;
-      try {
-        token = await Promise.race([
-          auth.getAccessToken(false),
-          new Promise((_, reject) => {
-            controller.signal.addEventListener('abort', () => {
-              const error = new Error('auth timeout');
-              error.name = 'AbortError';
-              reject(error);
-            }, { once: true });
-          }),
-        ]);
-      } finally {
-        stats.authMs += Math.max(0, now() - authStarted);
-      }
+      token = await Promise.race([
+        acquireToken(false),
+        new Promise((_, reject) => {
+          controller.signal.addEventListener('abort', () => {
+            const error = new Error('auth timeout');
+            error.name = 'AbortError';
+            reject(error);
+          }, { once: true });
+        }),
+      ]);
+      tokenUsed = token;
       response = await fetchFn(url, {
         method,
         headers: {
@@ -198,7 +214,7 @@ export function createGraphClient({
     const provider = payload?.error ?? {};
     clearTimeout(timer);
     record(response.status, 'http-error');
-    throw new GraphError({
+    const httpError = new GraphError({
       status: response.status,
       code: sanitize(provider.code ?? `http-${response.status}`, 80) || `http-${response.status}`,
       message: sanitize(provider.message ?? response.statusText ?? 'Microsoft Graph request failed.'),
@@ -209,6 +225,11 @@ export function createGraphClient({
       durationMs: Math.max(0, now() - requestStarted),
       attempts: attemptNumber,
     });
+    // Internal only: lets a 401 renewal prove whether another
+    // tab already replaced this exact token. Never described,
+    // logged, or put in the ledger.
+    httpError.accessTokenUsed = tokenUsed;
+    throw httpError;
   }
 
   async function request(pathOrUrl, options = {}) {
@@ -229,7 +250,7 @@ export function createGraphClient({
           let refreshTimer;
           try {
             await Promise.race([
-              auth.getAccessToken(true),
+              acquireToken(true, error.accessTokenUsed ?? null),
               new Promise((_, reject) => {
                 refreshTimer = setTimeout(() => reject(new GraphError({
                   status: 0, code: 'timeout',
