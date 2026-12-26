@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.5.4 — 2026-12-26
+
+- What: small-edit live budget miss audit and fix. Owner retest
+  improved 5709 ms / 10 Graph requests to 3341 ms / 6
+  (Pull 942 + Push 1375 + other 1024; Pull children 2;
+  review pull-index-reused; write 1374; finish 0), still above
+  the 3-request budget. Ledger audit found: (1) write
+  verification waited for sha256Hash, which Microsoft documents
+  as unsupported, so every live PUT paid a read-back request;
+  verification now uses QuickXorHash (guaranteed for OneDrive
+  home and work/school) or SHA-1 from the PUT response, with a
+  named read-back only when Graph returns no usable hash.
+  (2) The deferred presence heartbeat changed the card revision
+  after the UI persisted the session, so a reload held a stale
+  card and the fresh active check paid stat + full card read
+  (content + metadata); ordinary edits now write no heartbeat,
+  and a genuinely changed/stale card refreshes content-only
+  (one request) using the stat revision. (3) other 1024 ms was
+  the overlapped active guard finishing after Pull; diagnostics
+  now name active guard time and guard wait separately, and
+  list the actual per-request ledger (reason, method, duration,
+  status) instead of budget text.
+- Why: owner required the fastest safe sync; a 3-request budget
+  must hold live, not only against a mock encoding an
+  unsupported hash.
+- Layer: Data Graph client/OneDrive store/memory store, Core
+  lifecycle presence refresh, Features sync session accounting,
+  UI diagnostics. Dependencies remain
+  Data -> Core -> Features -> UI -> Theme.
+- User impact: small edit should be pages-index +
+  device-active-stat + page-write-put (3 Graph requests) after
+  reload; a stale card from the old heartbeat may show one
+  extra presence-refresh-content on the first edit, then 3.
+  Warm no-change remains one pages-index request. Conditional
+  If-Match race merge/conflict, deactivation guard, and
+  delete/returning-device review are unchanged; no permission
+  widening.
+- Tests/QA: `npm run verify` 46/46, including live-shaped fake
+  returning QuickXorHash/SHA-1 and no sha256Hash, exact ledger
+  after reload for no-change (1) and small edit (3),
+  hash-absent named read-back, stale-card content-only refresh
+  then back to 3, and all prior safety tests.
+
 ## 0.5.3 — 2026-12-26
 
 - What: major small-edit Push optimization from the owner's live

@@ -48,7 +48,7 @@ export function createGraphClient({
   newRequestId = () => globalThis.crypto.randomUUID(),
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('graph client requires auth.getAccessToken');
-  const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0 };
+  const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0, ledger: [] };
 
   function resolveUrl(pathOrUrl) {
     if (pathOrUrl.startsWith('/')) return GRAPH_BASE + pathOrUrl;
@@ -59,12 +59,20 @@ export function createGraphClient({
     return url.toString();
   }
 
-  async function attempt(url, { method, headers, body, raw }) {
+  async function attempt(url, { method, headers, body, raw, reason = 'graph-request' }) {
     const authStarted = now();
     const token = await auth.getAccessToken(false);
     stats.authMs += Math.max(0, now() - authStarted);
     const requestStarted = now();
     stats.requests += 1;
+    const ledgerReason = /^[a-z0-9-]+$/.test(reason) ? reason : 'graph-request';
+    const record = (status) => stats.ledger.push({
+      seq: stats.ledger.length + 1,
+      method,
+      reason: ledgerReason,
+      status,
+      durationMs: Math.max(0, now() - requestStarted),
+    });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response;
@@ -83,6 +91,7 @@ export function createGraphClient({
         signal: controller.signal,
       });
     } catch (error) {
+      record(0);
       const timedOut = error.name === 'AbortError';
       throw new GraphError({
         status: 0,
@@ -93,6 +102,7 @@ export function createGraphClient({
       clearTimeout(timer);
       stats.durationMs += Math.max(0, now() - requestStarted);
     }
+    record(response.status);
     if (response.ok) {
       if (raw) return { status: response.status, text: await response.text(), headers: response.headers };
       const text = await response.text();
@@ -135,5 +145,5 @@ export function createGraphClient({
     }
   }
 
-  return { request, stats: () => ({ ...stats }) };
+  return { request, stats: () => ({ ...stats, ledger: stats.ledger.map((entry) => ({ ...entry })) }) };
 }

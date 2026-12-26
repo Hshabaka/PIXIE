@@ -303,13 +303,18 @@ export function initApp({ store, isSignedIn, describe }) {
         const pt = push.timings ?? {};
         return `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-review-read'}), write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}`;
       }).join('; ') || 'none';
+      const ledger = (result.requests.ledger ?? [])
+        .map((entry, index) => `${index + 1} ${entry.reason} ${entry.method} ${entry.durationMs}ms/${entry.status}`)
+        .join('; ') || 'none';
       setDiagnostics(
-        `Last sync: ${result.durationMs} ms total = Pull ${result.timings.pullMs} + Push ${result.timings.pushMs} + other ${result.timings.otherMs}. ` +
+        `Last sync: ${result.durationMs} ms total = Pull+guard phase ${result.timings.phase1Ms ?? result.timings.pullMs} ` +
+        `(Pull ${result.timings.pullMs}, active guard ${result.timings.activeMs ?? 0} overlapped, guard wait ${result.timings.activeWaitMs ?? 0}) ` +
+        `+ Push ${result.timings.pushMs} + other ${result.timings.otherMs}. ` +
         `Pull detail: layout ${t.layoutMs ?? 0}, index ${t.indexMs ?? 0}, fetch ${t.fetchMs ?? 0}, ` +
         `presence ${t.presenceMs ?? 0}, watermark ${t.watermarkMs ?? 0}, pending ${t.pendingMs ?? 0}; ` +
         `Graph requests ${pr.graphRequests ?? 'n/a'} (children ${pr.childrenRequests ?? 'n/a'}, content reads ${pr.contentReads ?? 'n/a'}, writes ${pr.writes ?? 'n/a'}). ` +
         `Push detail: ${pushTimings}; Graph requests total ${result.requests.graphRequests ?? 'n/a'}, auth ${result.requests.authMs ?? 'n/a'} ms, Graph time ${result.requests.graphMs ?? 'n/a'} ms. ` +
-        `Request budget: scoped pages index (change check) + fresh device-active stat overlapped with Pull (deactivation guard, only when uploading) + one conditional PUT per changed page (If-Match, hash-verified); no review read when the Pull index revision equals the base, no finish write for an ordinary edit. ` +
+        `Ledger: ${ledger}. ` +
         `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
         `unchanged ${pull.metrics.unchanged}, held at Pull ${pull.held.length}, held remaining ${result.held.length}. ` +
         `Pushed ${result.pushed}; conflicts ${result.conflicts.length}. ` +

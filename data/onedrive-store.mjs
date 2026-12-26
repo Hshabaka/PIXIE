@@ -5,8 +5,12 @@
 // with conflictBehavior fail. Writes go through an upload session:
 // create-only uses conflictBehavior fail, updates carry If-Match
 // with the revision last read, and every write is verified before
-// it is reported as saved: by the SHA-256 hash Graph returns in
-// the write response when present, otherwise by read-back compare. The preauthenticated
+// it is reported as saved: by the QuickXorHash (guaranteed for
+// OneDrive home and work/school) or SHA-1 hash Graph returns in
+// the write response; Microsoft documents sha256Hash as
+// unsupported, so it is never relied on. Only when Graph returns
+// no usable hash does a named read-back request verify the stored
+// bytes. The preauthenticated
 // upload URL is accepted only over HTTPS without credentials or a
 // fragment, and no Authorization header is ever sent to it.
 // Known app-folder IDs are cached on this device so normal sync
@@ -24,6 +28,39 @@ const SELECT = '$select=id,name,eTag,folder,file&$top=200';
 
 export class OneDriveError extends Error {
   constructor(code, message) { super(message); this.code = code; }
+}
+
+// Microsoft QuickXorHash: 160-bit circular-shift XOR, shift 11
+// bits per byte, file length XORed little-endian into the last
+// 8 bytes. Returned base64, matching Graph quickXorHash.
+export function quickXorHash(bytes) {
+  const data = new Uint8Array(11 * 160);
+  for (let i = 0; i < bytes.length; i += 1) data[i % data.length] ^= bytes[i];
+  const hash = new Uint8Array(21);
+  for (let i = 0; i < data.length; i += 1) {
+    const shift = (i * 11) % 160;
+    const shifted = data[i] << (shift % 8);
+    hash[Math.floor(shift / 8)] ^= shifted & 0xff;
+    hash[Math.floor(shift / 8) + 1] ^= (shifted >> 8) & 0xff;
+  }
+  hash[0] ^= hash[20];
+  let length = BigInt(bytes.length);
+  for (let i = 0; i < 8; i += 1) {
+    hash[12 + i] ^= Number(length & 0xffn);
+    length >>= 8n;
+  }
+  let binary = '';
+  for (const byte of hash.subarray(0, 20)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function pathKind(path) {
+  const folder = String(path).split('/')[0];
+  return {
+    pages: 'page', devices: 'presence', trash: 'operation',
+    backups: 'snapshot', records: 'record', tags: 'tag',
+    media: 'media', 'cloud-files': 'cloud-file',
+  }[folder] ?? 'file';
 }
 
 function splitPath(path) {
@@ -89,14 +126,14 @@ export function createOneDriveStore({
     try { storage?.removeItem(LAYOUT_KEY); } catch { /* ignore */ }
   }
 
-  async function children(parentId, { fresh = false } = {}) {
+  async function children(parentId, { fresh = false, reason = 'children-index' } = {}) {
     const cached = childrenCache.get(parentId);
     if (!fresh && cached) return cached.items;
     stats.childrenRequests += 1;
     const items = [];
     let next = `/me/drive/items/${encodeURIComponent(parentId)}/children?${SELECT}`;
     while (next) {
-      const page = await graph.request(next);
+      const page = await graph.request(next, { reason });
       items.push(...(page.value ?? []));
       next = page['@odata.nextLink'] ?? null;
     }
@@ -109,7 +146,7 @@ export function createOneDriveStore({
 
   async function appRoot() {
     if (rootId) return rootId;
-    const root = await graph.request(`/me/drive/special/approot?${SELECT}`);
+    const root = await graph.request(`/me/drive/special/approot?${SELECT}`, { reason: 'layout-approot' });
     if (!root?.id) throw new OneDriveError('no-approot', 'Microsoft did not return the PIXIE app folder.');
     rootId = root.id;
     return rootId;
@@ -121,20 +158,20 @@ export function createOneDriveStore({
     for (const segment of segments) {
       prefix = prefix ? `${prefix}/${segment}` : segment;
       if (folderIds.has(prefix)) { parentId = folderIds.get(prefix); continue; }
-      let existing = (await children(parentId)).find((item) => item.name === segment);
+      let existing = (await children(parentId, { reason: 'layout-index' })).find((item) => item.name === segment);
       if (existing && !existing.folder) {
         throw new OneDriveError('layout-conflict', `A file named "${segment}" blocks the PIXIE folder of the same name.`);
       }
       if (!existing) {
         try {
           existing = await graph.request(`/me/drive/items/${encodeURIComponent(parentId)}/children`, {
-            method: 'POST',
+            method: 'POST', reason: 'layout-create-folder',
             body: { name: segment, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' },
           });
           invalidateChildren(parentId);
         } catch (error) {
           if (error.status !== 409) throw error;
-          existing = (await children(parentId, { fresh: true })).find((item) => item.name === segment && item.folder);
+          existing = (await children(parentId, { fresh: true, reason: 'layout-index' })).find((item) => item.name === segment && item.folder);
           if (!existing) throw error;
         }
       }
@@ -151,7 +188,7 @@ export function createOneDriveStore({
       await appRoot();
       // One scoped root listing seeds every known folder; missing
       // folders are then created in parallel by parent ID.
-      if (folderIds.size < ONEDRIVE_FOLDERS.length) await children(rootId);
+      if (folderIds.size < ONEDRIVE_FOLDERS.length) await children(rootId, { reason: 'layout-index' });
       await Promise.all(ONEDRIVE_FOLDERS.map((folder) => ensureFolder([folder])));
       layoutReady = true;
       saveLayout();
@@ -172,20 +209,20 @@ export function createOneDriveStore({
     }
   }
 
-  async function resolveItem(path) {
+  async function resolveItem(path, reason = `${pathKind(path)}-resolve-index`) {
     const segments = splitPath(path);
     const parentId = segments.length > 1
       ? await ensureFolder(segments.slice(0, -1))
       : await appRoot();
     const name = segments.at(-1);
-    let item = (await children(parentId)).find((entry) => entry.name === name) ?? null;
+    let item = (await children(parentId, { reason })).find((entry) => entry.name === name) ?? null;
     if (!item && !childrenCache.get(parentId)?.fresh) {
-      item = (await children(parentId, { fresh: true })).find((entry) => entry.name === name) ?? null;
+      item = (await children(parentId, { fresh: true, reason })).find((entry) => entry.name === name) ?? null;
     }
     return { item, parentId, name };
   }
 
-  async function readOnce(path) {
+  async function readOnce(path, { reason = null } = {}) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const { item, parentId } = await resolveItem(path);
       if (!item) return null;
@@ -195,9 +232,14 @@ export function createOneDriveStore({
       // between them the eTags disagree and we re-read; if it lands
       // after both, the conditional write on this rev fails safely
       // and Push reviews again. No silent overwrite either way.
+      const kind = pathKind(path);
       const [content, after] = await Promise.all([
-        graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, { raw: true }),
-        graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`),
+        graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, {
+          raw: true, reason: reason ? `${reason}-content` : `${kind}-read-content`,
+        }),
+        graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`, {
+          reason: reason ? `${reason}-metadata` : `${kind}-read-metadata`,
+        }),
       ]);
       if (after.eTag === item.eTag) return { text: content.text, rev: item.eTag };
       invalidateChildren(parentId);
@@ -205,33 +247,59 @@ export function createOneDriveStore({
     }
     throw new OneDriveError('read-unstable', `${path} kept changing while it was being read. Try sync again.`);
   }
-  async function read(path) {
-    return withLayoutRecovery(() => readOnce(path));
+  async function read(path, options = {}) {
+    return withLayoutRecovery(() => readOnce(path, options));
   }
 
-  async function statOnce(path) {
+  // Content-only read for a caller that already holds a fresh
+  // revision from a stat (presence refresh): one request, no
+  // duplicate metadata request. The returned rev is the listed
+  // item revision; a writer landing after the stat changes the
+  // next stat, so staleness is detected, never silently trusted
+  // for a conditional write without re-review.
+  async function readContentOnce(path, { reason = null } = {}) {
+    const { item } = await resolveItem(path);
+    if (!item) return null;
+    if (item.folder) throw new OneDriveError('is-folder', `${path} is a folder, not a file.`);
+    stats.contentReads += 1;
+    const content = await graph.request(
+      `/me/drive/items/${encodeURIComponent(item.id)}/content`,
+      { raw: true, reason: reason ? `${reason}-content` : `${pathKind(path)}-read-content` },
+    );
+    return { text: content.text, rev: item.eTag };
+  }
+  async function readContent(path, options = {}) {
+    return withLayoutRecovery(() => readContentOnce(path, options));
+  }
+
+  async function statOnce(path, { reason = null } = {}) {
     // One scoped fresh listing of the known parent folder returns the
     // item revision without downloading content.
     const segments = splitPath(path);
     const parentId = segments.length > 1
       ? await ensureFolder(segments.slice(0, -1))
       : await appRoot();
-    const item = (await children(parentId, { fresh: true }))
-      .find((entry) => entry.name === segments.at(-1)) ?? null;
-    return item && !item.folder ? { rev: item.eTag ?? null } : null;
+    const item = (await children(parentId, {
+      fresh: true,
+      reason: reason ?? (segments[0] === 'devices' ? 'device-active-stat' : `${pathKind(path)}-stat`),
+    })).find((entry) => entry.name === segments.at(-1)) ?? null;
+    return item && !item.folder ? { rev: item.eTag ?? null, id: item.id } : null;
   }
-  async function stat(path) {
-    return withLayoutRecovery(() => statOnce(path));
+  async function stat(path, options = {}) {
+    return withLayoutRecovery(() => statOnce(path, options));
   }
 
-  async function listEntries(prefix) {
+  async function listEntries(prefix, { reason = null } = {}) {
     // Scoped index only: one known folder, names + revisions. This
     // is the normal-sync change check; it never searches the drive
     // or scans every app folder.
     const clean = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
     if (!clean) throw new OneDriveError('bad-path', 'list requires a folder prefix.');
     const folderId = await ensureFolder(splitPath(clean));
-    return (await withLayoutRecovery(() => children(folderId, { fresh: true })))
+    return (await withLayoutRecovery(() => children(folderId, {
+      fresh: true,
+      reason: reason ?? (clean === 'pages' ? 'pages-index' : `${clean}-index`),
+    })))
       .filter((item) => !item.folder)
       .map((item) => ({ path: `${clean}/${item.name}`, rev: item.eTag ?? null }))
       .sort((a, b) => a.path.localeCompare(b.path));
@@ -294,15 +362,28 @@ export function createOneDriveStore({
 
 
   async function verifiedByHash(uploaded, bytes) {
-    const expected = uploaded?.file?.hashes?.sha256Hash;
-    if (!expected || !globalThis.crypto?.subtle) return false;
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-    const hex = [...new Uint8Array(digest)]
-      .map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    if (hex.toLowerCase() !== String(expected).toLowerCase()) {
-      throw new OneDriveError('write-unverified', 'Uploaded bytes do not match the hash Microsoft returned. Not reported as synced.');
+    const hashes = uploaded?.file?.hashes ?? {};
+    // QuickXorHash is the only hash Microsoft guarantees for both
+    // OneDrive home and work/school. sha256Hash is documented as
+    // unsupported and must not be the verification plan (the old
+    // code waited for it, so every live write paid a read-back).
+    if (hashes.quickXorHash) {
+      if (quickXorHash(bytes) !== hashes.quickXorHash) {
+        throw new OneDriveError('write-unverified', 'Uploaded bytes do not match the QuickXorHash Microsoft returned. Not reported as synced.');
+      }
+      return 'quickxorhash';
     }
-    return true;
+    if (hashes.sha1Hash && globalThis.crypto?.subtle) {
+      const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-1', bytes));
+      const hex = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      let binary = '';
+      for (const byte of digest) binary += String.fromCharCode(byte);
+      if (hex !== String(hashes.sha1Hash).toLowerCase() && btoa(binary) !== hashes.sha1Hash) {
+        throw new OneDriveError('write-unverified', 'Uploaded bytes do not match the SHA-1 hash Microsoft returned. Not reported as synced.');
+      }
+      return 'sha1hash';
+    }
+    return null;
   }
 
   async function writeOnce(path, text, expectedRev) {
@@ -323,7 +404,7 @@ export function createOneDriveStore({
       let uploaded;
       try {
         uploaded = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, {
-          method: 'PUT',
+          method: 'PUT', reason: `${pathKind(path)}-write-put`,
           headers: { 'If-Match': expectedRev, 'Content-Type': 'text/plain; charset=utf-8' },
           body: bytes,
         });
@@ -336,18 +417,22 @@ export function createOneDriveStore({
       }
       stats.writes += 1;
       invalidateChildren(parentId);
-      if (uploaded?.id && uploaded?.eTag && await verifiedByHash(uploaded, bytes)) {
-        return { rev: uploaded.eTag };
-      }
+      const verification = uploaded?.id && uploaded?.eTag
+        ? await verifiedByHash(uploaded, bytes) : null;
+      if (verification) return { rev: uploaded.eTag, verification };
       if (uploaded?.id && uploaded?.eTag) {
+        // Named fallback invariant: stored-byte verification when
+        // Graph returns no usable hash. This is the only justified
+        // fourth request for a small edit.
         stats.contentReads += 1;
         const content = await graph.request(
-          `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`, { raw: true },
+          `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`,
+          { raw: true, reason: `${pathKind(path)}-write-readback-hash-absent` },
         );
         if (content.text !== text) {
           throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
         }
-        return { rev: uploaded.eTag };
+        return { rev: uploaded.eTag, verification: 'read-back-hash-absent' };
       }
       const saved = await readOnce(path);
       if (!saved || saved.text !== text) {
@@ -360,14 +445,14 @@ export function createOneDriveStore({
     try {
       session = item
         ? await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/createUploadSession`, {
-            method: 'POST',
+            method: 'POST', reason: `${pathKind(path)}-upload-session`,
             headers: { 'If-Match': expectedRev },
             body: { item: { '@microsoft.graph.conflictBehavior': 'replace' } },
           })
         : await graph.request(
             `/me/drive/items/${encodeURIComponent(parentId)}:/${encodeURIComponent(name)}:/createUploadSession`,
             {
-              method: 'POST',
+              method: 'POST', reason: `${pathKind(path)}-upload-session`,
               body: { item: { '@microsoft.graph.conflictBehavior': 'fail', name } },
             },
           );
@@ -382,14 +467,14 @@ export function createOneDriveStore({
 
     // Read back by the uploaded item ID when Graph returns it; this
     // verifies identical bytes without rediscovering the folder.
-    if (uploaded?.id && uploaded?.eTag && await verifiedByHash(uploaded, bytes)) {
-      return { rev: uploaded.eTag };
-    }
+    const verification = uploaded?.id && uploaded?.eTag
+      ? await verifiedByHash(uploaded, bytes) : null;
+    if (verification) return { rev: uploaded.eTag, verification };
     if (uploaded?.id && uploaded?.eTag) {
       stats.contentReads += 1;
       const content = await graph.request(
         `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`,
-        { raw: true },
+        { raw: true, reason: `${pathKind(path)}-write-readback-hash-absent` },
       );
       if (content.text !== text) {
         throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
@@ -411,7 +496,7 @@ export function createOneDriveStore({
     if (!item || item.folder || item.eTag !== expectedRev) throw new RevMismatch(path);
     try {
       await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}`, {
-        method: 'DELETE',
+        method: 'DELETE', reason: `${pathKind(path)}-delete`,
         headers: { 'If-Match': expectedRev },
       });
     } catch (error) {
@@ -421,7 +506,7 @@ export function createOneDriveStore({
     stats.removes += 1;
     invalidateChildren(parentId);
     try {
-      await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`);
+      await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`, { reason: `${pathKind(path)}-delete-verify` });
       throw new OneDriveError('delete-unverified', `${path} still exists after delete. Not reported as cleaned.`);
     } catch (error) {
       if (error.status !== 404) throw error;
@@ -433,7 +518,7 @@ export function createOneDriveStore({
   }
 
   return {
-    ensureLayout, read, stat, write, list, listEntries, remove,
+    ensureLayout, read, readContent, stat, write, list, listEntries, remove,
     stats: () => ({ ...stats, graph: graph.stats?.() ?? null }),
   };
 }

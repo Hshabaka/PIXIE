@@ -8,7 +8,9 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createMicrosoftAuth, MICROSOFT_CONFIG } from '../data/microsoft-auth.mjs';
 import { createGraphClient, GraphError } from '../data/graph-client.mjs';
-import { createOneDriveStore, ONEDRIVE_FOLDERS } from '../data/onedrive-store.mjs';
+import { createOneDriveStore, ONEDRIVE_FOLDERS, quickXorHash } from '../data/onedrive-store.mjs';
+import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createLifecycle } from '../core/lifecycle.mjs';
 
 function memoryStorage() {
   const map = new Map();
@@ -81,7 +83,7 @@ test('sign-in rejects a state mismatch and a missing required scope', async () =
 // Minimal documented-behaviour Graph fake: app root, children by
 // parent id, content by item id, upload sessions with conflict
 // rules. eTags change on every write.
-function fakeGraph() {
+function fakeGraph({ omitHashes = false } = {}) {
   let counter = 0;
   const items = new Map();
   const sessions = new Map();
@@ -89,11 +91,19 @@ function fakeGraph() {
   items.set(root.id, root);
   const calls = [];
 
+  // Documented Graph behaviour: sha256Hash is unsupported.
+  // quickXorHash is guaranteed for OneDrive home/work; sha1Hash
+  // may also be present. The old fake invented sha256Hash, which
+  // hid a read-back request on every live write.
   const view = (item) => ({
     id: item.id, name: item.name, eTag: item.eTag,
-    ...(item.folder ? { folder: item.folder } : { file: { hashes: {
-      sha256Hash: createHash('sha256').update(item.text ?? '').digest('hex'),
-    } } }),
+    ...(item.folder ? { folder: item.folder } : {
+      size: Buffer.byteLength(item.text ?? ''),
+      file: omitHashes ? {} : { hashes: {
+        quickXorHash: quickXorHash(new TextEncoder().encode(item.text ?? '')),
+        sha1Hash: createHash('sha1').update(item.text ?? '').digest('hex'),
+      } },
+    }),
   });
   const childrenOf = (parentId) => [...items.values()].filter((i) => i.parent === parentId);
   const error = (status, code, message) => jsonResponse(status, {
@@ -242,7 +252,7 @@ test('write is create-only, conditional, and read back', async () => {
   const putIndex = fake.calls.indexOf(putCalls[0]);
   assert.equal(
     fake.calls.slice(putIndex + 1).filter((c) => c.method === 'GET' && c.url.endsWith('/content')).length,
-    0, 'PUT response SHA-256 hash verifies the write; no read-back request');
+    0, 'PUT response QuickXorHash verifies the write; no read-back request');
   assert.ok(uploadCalls.every((c) => !('Authorization' in c.headers)));
 });
 
@@ -315,4 +325,109 @@ test('known layout is cached across loads and normal index stays scoped', async 
   assert.equal(indexCalls.length, 1);
   assert.match(indexCalls[0].url, /\/children\?/);
   assert.doesNotMatch(indexCalls[0].url, /search|delta/);
+});
+
+
+test('quickXorHash matches the documented 160-bit algorithm shape', () => {
+  assert.equal(quickXorHash(new Uint8Array()), 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+  assert.equal(quickXorHash(new TextEncoder().encode('hello')), 'aCgDG9jwBgAAAAAABQAAAAAAAAA=');
+  assert.notEqual(
+    quickXorHash(new TextEncoder().encode('hello')),
+    quickXorHash(new TextEncoder().encode('hellp')),
+  );
+});
+
+test('hash-absent PUT response pays exactly one named read-back', async () => {
+  const fake = fakeGraph({ omitHashes: true });
+  const store = connectedStore(fake);
+  await store.ensureLayout();
+  const first = await store.write('pages/a.json', '{"v":1}\n', null);
+  await store.listEntries('pages/'); // Pull index caches the listing, as in syncAll
+  const before = store.stats().graph.ledger.length;
+  const second = await store.write('pages/a.json', '{"v":2}\n', first.rev);
+  assert.equal(second.verification, 'read-back-hash-absent');
+  assert.deepEqual(
+    store.stats().graph.ledger.slice(before).map((entry) => entry.reason),
+    ['page-write-put', 'page-write-readback-hash-absent'],
+  );
+});
+
+test('live-shaped small edit after reload is exactly index + stat + PUT in the ledger', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const firstStore = connectedStore(fake, storage);
+  await firstStore.ensureLayout();
+  const first = createSyncSession({
+    store: firstStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = first.createLocalPage({ id: 'page-ledger', title: 'PC Page', lines: ['one'] });
+  await first.syncAll();
+  const savedState = first.exportState();
+
+  // Reload: new store/session, persisted layout IDs + session.
+  const reloadedStore = connectedStore(fake, storage);
+  const reloaded = createSyncSession({
+    store: reloadedStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  reloaded.importState(savedState);
+  const warm = await reloaded.syncAll();
+  assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
+    'warm no-change stays one scoped index request');
+  assert.ok(warm.timings.otherMs <= 2, 'no unexplained phase beyond rounding');
+
+  reloaded.setLocal({ ...page, lines: ['two'] });
+  const edited = await reloaded.syncAll();
+  assert.equal(edited.pushed, 1);
+  assert.equal(edited.requests.graphRequests, 3);
+  assert.deepEqual(
+    edited.requests.ledger.map((entry) => entry.reason).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index'],
+  );
+  assert.equal(edited.requests.ledger.at(-1).reason, 'page-write-put');
+  assert.ok(edited.requests.ledger.every((entry) => entry.status >= 200 && entry.status < 300));
+  assert.equal(typeof edited.timings.activeWaitMs, 'number');
+  assert.equal(
+    edited.timings.pullMs + edited.timings.activeWaitMs
+      + edited.timings.pushMs + edited.timings.otherMs,
+    edited.timings.totalMs,
+  );
+});
+
+test('stale persisted presence card refreshes content-only once, then budget is 3', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const firstStore = connectedStore(fake, storage);
+  await firstStore.ensureLayout();
+  const first = createSyncSession({
+    store: firstStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = first.createLocalPage({ id: 'page-stale', title: 'PC Page', lines: ['one'] });
+  await first.syncAll();
+  const staleState = first.exportState();
+  // Simulate the old deferred heartbeat landing after persist:
+  // the cloud card revision moves, the persisted card is stale.
+  await createLifecycle({ store: firstStore }).upsertPresence({
+    deviceId: 'device-laptop', name: 'Home PC', appliedOp: 1,
+    lastSyncAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+  });
+
+  const reloadedStore = connectedStore(fake, storage);
+  const reloaded = createSyncSession({
+    store: reloadedStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  reloaded.importState(staleState);
+  reloaded.setLocal({ ...page, lines: ['two'] });
+  const refreshed = await reloaded.syncAll();
+  assert.deepEqual(
+    refreshed.requests.ledger.map((entry) => entry.reason).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index', 'presence-refresh-content'],
+    'stale card costs one content-only refresh, never content+metadata',
+  );
+  reloaded.setLocal({ ...page, lines: ['three'] });
+  const next = await reloaded.syncAll();
+  assert.equal(next.requests.graphRequests, 3);
+  assert.deepEqual(
+    next.requests.ledger.map((entry) => entry.reason).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index'],
+  );
 });
