@@ -82,6 +82,9 @@ export function normalizeSyncHistory(raw) {
       // evidence; their missing operations are never invented.
       appVersion: typeof entry.appVersion === 'string' &&
         SAFE_VERSION.test(entry.appVersion) ? entry.appVersion : null,
+      operation: safeToken(entry.operation),
+      writes: count(entry.writes),
+      reads: count(entry.reads),
       trigger: TRIGGERS.has(entry.trigger) ? entry.trigger : 'manual',
       outcome: OUTCOMES.has(entry.outcome) ? entry.outcome : 'synced',
       totalMs: count(entry.totalMs),
@@ -123,8 +126,12 @@ export function formatSyncHistoryEntry(entry, now = Date.now()) {
     ? `v${entry.appVersion}` : 'earlier build (version not recorded)';
   const failure = entry.failure
     ? ` · failed at ${entry.failure.phase} (${entry.failure.code})` : '';
+  const counts = entry.operation?.startsWith('tag-')
+    ? `tag writes ${entry.writes}, tag reads ${entry.reads}`
+    : `pushed ${entry.pushed}, fetched ${entry.fetched}`;
+  const operation = entry.operation ? `${entry.operation} · ` : '';
   return `${stamp} · ${relativeAge(date.getTime(), now)} · ${build} · ` +
-    `${entry.trigger} · ${entry.outcome} · ${entry.totalMs} ms · ` +
-    `pushed ${entry.pushed}, fetched ${entry.fetched}, held ${entry.held}, ` +
+    `${operation}${entry.trigger} · ${entry.outcome} · ${entry.totalMs} ms · ` +
+    `${counts}, held ${entry.held}, ` +
     `conflicts ${entry.conflicts}${failure} · ${entry.ledger}`;
 }

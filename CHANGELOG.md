@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.2 — 2026-12-26
+
+- What: tag history semantics. Tag operations record their
+  operation name (tag-refresh/create/edit/delete/restore/
+  unassign-all-delete/unassign-held/conflict-resolution) with
+  operation-specific counts rendered as "tag writes N, tag
+  reads M" instead of page pushed/fetched. A read-only refresh
+  records tag writes 0; create/edit/delete/restore record one
+  definition write; unassign paths count their page writes;
+  adopting the cloud definition records zero writes.
+- Why: live tag refresh 522ms/1 request and create
+  2122ms/2 Graph + direct upload both showed "pushed 1", so a
+  read-only refresh claimed a pushed page. Assigning the tag
+  to Child Test measured 1153ms/3 Graph as an ordinary page
+  edit, which keeps page pushed/fetched labels.
+- Layer: Features sync history, UI tag recording. No sync
+  behaviour or request-budget change.
+
 ## 0.6.1 — 2026-12-26
 
 - What: Diagnostics Recent syncs clarity. Every new attempt is

@@ -978,7 +978,7 @@ export function initApp({ store, isSignedIn, describe }) {
   // Diagnostics and Recent syncs (trigger 'tag'), with the budget
   // it was held to. Blocked/conflict/partial outcomes record as
   // 'held', never as a silent success.
-  async function tagAction(label, budget, action, describeResult) {
+  async function tagAction(label, budget, action, describeResult, counts = () => ({ writes: 1, reads: 0 })) {
     if (syncing || !isSignedIn()) return null;
     syncing = true;
     render();
@@ -991,10 +991,15 @@ export function initApp({ store, isSignedIn, describe }) {
         `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
         `Ledger: ${formatLedger(result.requests?.ledger ?? [])}. Budget: ${budget}.`,
       );
+      const tagCounts = label === 'refresh'
+        ? { writes: 0, reads: result.fetched ?? 0 }
+        : held ? { writes: 0, reads: result.fetched ?? 0 } : counts(result);
       recordSyncHistory({
+        operation: `tag-${label.replaceAll(' ', '-')}`,
+        writes: tagCounts.writes, reads: tagCounts.reads,
         trigger: 'tag', outcome: held ? 'held' : 'synced',
         totalMs: result.durationMs,
-        pushed: held ? 0 : 1, fetched: result.fetched ?? 0,
+        pushed: 0, fetched: 0,
         held: session.tagHeldIssues().length,
         conflicts: session.tags.conflicts().length,
         ledger: summarizeLedger(result.requests?.ledger ?? []),
@@ -1004,6 +1009,7 @@ export function initApp({ store, isSignedIn, describe }) {
     } catch (error) {
       setDiagnostics(failureDiagnostics(`Tag ${label}`, error, started));
       recordSyncHistory({
+        operation: `tag-${label.replaceAll(' ', '-')}`, writes: 0, reads: 0,
         trigger: 'tag', outcome: 'failed',
         totalMs: error?.syncDiagnostics?.durationMs ?? Math.round(performance.now() - started),
         pushed: 0, fetched: 0,
@@ -1130,6 +1136,7 @@ export function initApp({ store, isSignedIn, describe }) {
         blockedTagId = null;
         return `Tag unassigned from ${result.unassigned?.length ?? 0} page(s), then deleted.`;
       },
+      (result) => ({ writes: (result.unassigned?.length ?? 0) + 1, reads: 0 }),
     );
   });
   el['tag-held'].addEventListener('click', (event) => {
@@ -1151,6 +1158,7 @@ export function initApp({ store, isSignedIn, describe }) {
         (result) => result.status === 'partial'
           ? `Unassign stopped at a page conflict after ${result.unassigned.length} page(s); the rest stay held and preserved.`
           : `Tag unassigned from ${result.unassigned.length} page(s); definition stays deleted.`,
+        (result) => ({ writes: result.unassigned.length, reads: 0 }),
       );
     }
   });
@@ -1172,6 +1180,7 @@ export function initApp({ store, isSignedIn, describe }) {
       'adopt reviewed cloud definition: 0 requests',
       () => session.tags.resolveConflict(conflict.id, 'cloud'),
       (result) => `Cloud tag definition "${result.tag.name}" adopted; your conflicting edit was discarded by your choice.`,
+      () => ({ writes: 0, reads: 0 }),
     );
   });
 
