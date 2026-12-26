@@ -54,6 +54,38 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     delta.ledger = after.ledger.slice(before.ledger?.length ?? 0);
     return delta;
   }
+  function attachFailure(error, started, requestsBefore, operation) {
+    if (error && typeof error === 'object') {
+      const requests = requestDelta(requestsBefore);
+      const failed = [...(requests.ledger ?? [])].reverse()
+        .find((entry) => entry.status === 0 || entry.status >= 400) ?? null;
+      error.syncDiagnostics = {
+        operation,
+        // Inner phase survives outer wrapping: syncAll reports the
+        // whole ledger/duration, failedPhase names where it broke.
+        failedPhase: error.syncDiagnostics?.failedPhase
+          ?? error.reason ?? failed?.reason ?? operation,
+        durationMs: Math.round(performance.now() - started),
+        requests,
+        failedRequest: failed,
+        dirty: engine.listLocal()
+          .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
+          .map((page) => page.id),
+        held: [...heldIds],
+        conflicts: [...conflicts.keys()],
+        pendingOps: pendingOps.map((op) => ({ ...op })),
+        appliedOp,
+      };
+    }
+    return error;
+  }
+  async function measured(operation, action) {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    try { return await action(); } catch (error) {
+      throw attachFailure(error, started, requestsBefore, operation);
+    }
+  }
   function rememberCard(card) {
     if (!card) return card;
     if (card.rev) ownCard = card;
@@ -145,7 +177,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     return { appended, warning };
   }
 
-  async function pull() {
+  async function pullInner() {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     const timings = { layoutMs: 0, pendingMs: 0, presenceMs: 0, indexMs: 0, fetchMs: 0, watermarkMs: 0 };
@@ -193,7 +225,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     };
   }
 
-  async function pushPage(page) {
+  async function pushPageInner(page) {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     const timings = { layoutMs: 0, activeMs: 0, reviewMs: 0, writeMs: 0, finishMs: 0 };
@@ -287,7 +319,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // One measured sync: Pull then Push of dirty pages. Diagnostics
   // account for the whole total (pull + push + other), with request
   // counts per phase, so no seconds are unexplained.
-  async function syncAll() {
+  async function syncAllInner() {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     // Overlap the fresh active check with the Pull index request
@@ -341,7 +373,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     };
   }
 
-  async function resolvePage(page) {
+  async function resolvePageInner(page) {
     const conflict = conflicts.get(page.id);
     if (!conflict) throw new Error('No conflict is waiting for this page.');
     const started = performance.now();
@@ -366,7 +398,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     };
   }
 
-  async function refreshDevices() {
+  async function refreshDevicesInner() {
     await store.ensureLayout();
     await syncPresence();
     const [cards, operations, snapshots] = await Promise.all([
@@ -378,6 +410,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     if (own) rememberCard(own);
     return { cards, operations, snapshots, appliedOp, ownActive, ownName };
   }
+
+  const pull = () => measured('pull', pullInner);
+  const pushPage = (page) => measured('push', () => pushPageInner(page));
+  const syncAll = () => measured('sync', syncAllInner);
+  const resolvePage = (page) => measured('resolve', () => resolvePageInner(page));
+  const refreshDevices = () => measured('refresh-devices', refreshDevicesInner);
 
   return {
     engine,

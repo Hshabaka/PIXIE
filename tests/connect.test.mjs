@@ -431,3 +431,99 @@ test('stale persisted presence card refreshes content-only once, then budget is 
     ['device-active-stat', 'page-write-put', 'pages-index'],
   );
 });
+
+
+test('graph timeout is bounded and safe reads retry with backoff', async () => {
+  const sleeps = [];
+  let calls = 0;
+  const graph = createGraphClient({
+    auth: { getAccessToken: async () => 't' },
+    timeoutMs: 20,
+    random: () => 0,
+    sleep: async (ms) => sleeps.push(ms),
+    fetchFn: async (url, options) => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((_, reject) => {
+          options.signal.addEventListener('abort', () => {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+            reject(error);
+          }, { once: true });
+        });
+      }
+      if (calls === 2) throw new Error('Failed to fetch');
+      return jsonResponse(200, { value: [] });
+    },
+  });
+  assert.deepEqual(
+    await graph.request('/me/drive/items/pages-id/children', { reason: 'pages-index' }),
+    { value: [] },
+  );
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [400, 800]);
+  assert.deepEqual(
+    graph.stats().ledger.map((entry) => [entry.reason, entry.status, entry.attempt, entry.outcome]),
+    [
+      ['pages-index', 0, 1, 'timeout'],
+      ['pages-index', 0, 2, 'network-error'],
+      ['pages-index', 200, 3, 'ok'],
+    ],
+  );
+});
+
+test('conditional PUT retries identically; POST and DELETE never replay', async () => {
+  const seen = [];
+  let putCalls = 0;
+  const graph = createGraphClient({
+    auth: { getAccessToken: async () => 't' },
+    random: () => 0,
+    sleep: async () => {},
+    fetchFn: async (url, options) => {
+      seen.push({ method: options.method, headers: options.headers, body: options.body });
+      if (options.method === 'PUT') {
+        putCalls += 1;
+        if (putCalls === 1) throw new Error('Failed to fetch');
+        return jsonResponse(200, { id: 'item-1', eTag: 'etag-2' });
+      }
+      throw new Error('Failed to fetch');
+    },
+  });
+  await graph.request('/me/drive/items/item-1/content', {
+    method: 'PUT', reason: 'page-write-put',
+    headers: { 'If-Match': 'etag-1' }, body: new TextEncoder().encode('same body'),
+  });
+  assert.equal(putCalls, 2);
+  assert.equal(seen[0].headers['If-Match'], 'etag-1');
+  assert.equal(seen[1].headers['If-Match'], 'etag-1');
+  assert.deepEqual(seen[1].body, seen[0].body);
+  await assert.rejects(graph.request('/me/drive/items/parent/children', {
+    method: 'POST', reason: 'layout-create-folder', body: { name: 'pages', folder: {} },
+  }), (error) => error.code === 'network' && error.attempts === 1);
+  await assert.rejects(graph.request('/me/drive/items/item-1', {
+    method: 'DELETE', reason: 'operation-delete', headers: { 'If-Match': 'etag-2' },
+  }), (error) => error.code === 'network' && error.attempts === 1);
+  assert.equal(seen.filter((call) => call.method === 'POST').length, 1);
+  assert.equal(seen.filter((call) => call.method === 'DELETE').length, 1);
+});
+
+test('retry exhaustion retains the failed ledger entry and phase', async () => {
+  const graph = createGraphClient({
+    auth: { getAccessToken: async () => 't' },
+    random: () => 0,
+    sleep: async () => {},
+    fetchFn: async () => { throw new Error('Failed to fetch'); },
+  });
+  await assert.rejects(
+    graph.request('/me/drive/items/devices-id/children', { reason: 'device-active-stat' }),
+    (error) => {
+      assert.equal(error.code, 'network');
+      assert.equal(error.reason, 'device-active-stat');
+      assert.equal(error.attempts, 3);
+      assert.equal(error.retryable, true);
+      return true;
+    },
+  );
+  assert.equal(graph.stats().ledger.length, 3);
+  assert.equal(graph.stats().ledger.at(-1).outcome, 'network-error');
+});

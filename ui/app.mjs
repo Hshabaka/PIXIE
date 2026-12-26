@@ -64,7 +64,16 @@ export function initApp({ store, isSignedIn, describe }) {
   let syncing = false;
   let installPrompt = null;
   let lastMetrics = 'No sync measured yet on this device.';
-  let transientPill = null;
+  // One activity state feeds header pill, Home notice, and the
+  // Diagnostics summary through deriveSyncStatus: syncing,
+  // retrying (with next attempt), offline, or failed. No separate
+  // transient pill can contradict Diagnostics again.
+  let syncActivity = null;
+  let retryTimer = null;
+  let retryCountdownTimer = null;
+  let retryAttempt = 0;
+  let retryAt = 0;
+  const RETRY_DELAYS_SECONDS = [2, 5, 15, 30, 60];
 
   function persist() {
     localStorage.setItem(APP_KEY, JSON.stringify({
@@ -89,9 +98,8 @@ export function initApp({ store, isSignedIn, describe }) {
   restore();
 
   function selectedPage() { return selectedId ? session.getLocal(selectedId) : null; }
-  function setPill(text) { transientPill = text; el['sync-pill'].textContent = text; }
   // Header pill and Home notice derive from the same current
-  // session state, so they cannot contradict or go stale.
+  // session + activity state, so they cannot contradict or go stale.
   function currentStatus() {
     const review = session.reviewState();
     const item = (id) => ({ id, title: pageTitle(session.getLocal(id) ?? { id, title: id }) });
@@ -102,12 +110,65 @@ export function initApp({ store, isSignedIn, describe }) {
       dirty: review.dirty.map(item),
       selectedId,
       selectedDeleted: Boolean(page?.deleted),
+      activity: syncActivity?.kind === 'retrying'
+        ? { ...syncActivity, retryInSeconds: Math.max(1, (retryAt - Date.now()) / 1000) }
+        : syncActivity,
     });
   }
   function setDiagnostics(text) { lastMetrics = text; el.diagnostics.textContent = text; }
   function pageState(page) {
-    if (!page) return 'Create a test page or Sync now to pull existing pages.';
+    if (!page && !syncActivity) return 'Create a test page or Sync now to pull existing pages.';
     return currentStatus().notice;
+  }
+  function formatLedger(entries = []) {
+    return entries.map((entry, index) =>
+      `${index + 1} ${entry.reason} ${entry.method} ${entry.durationMs}ms/${entry.status}` +
+      `${entry.attempt > 1 ? ` attempt ${entry.attempt}` : ''}` +
+      `${entry.outcome && entry.outcome !== 'ok' ? ` ${entry.outcome}` : ''}`,
+    ).join('; ') || 'none';
+  }
+  function failureDiagnostics(label, error, started) {
+    const detail = error?.syncDiagnostics;
+    const duration = detail?.durationMs ?? Math.round(performance.now() - started);
+    const ledger = formatLedger(detail?.requests?.ledger ?? []);
+    const dirty = detail?.dirty?.length
+      ? detail.dirty.map((id) => pageTitle(session.getLocal(id) ?? { id, title: id })).join(', ')
+      : 'none';
+    return `${label} failed after ${duration} ms` +
+      `${detail?.failedPhase ? ` in phase ${detail.failedPhase}` : ''}.\n` +
+      `${describe(error)}\nLedger: ${ledger}. ` +
+      `Graph requests ${detail?.requests?.graphRequests ?? 'n/a'}. ` +
+      `Local edits preserved/pending: ${dirty}. ` +
+      `Held: ${detail?.held?.length ?? 0}; conflicts: ${detail?.conflicts?.length ?? 0}; ` +
+      `pending delete/restore ops: ${detail?.pendingOps?.length ?? 0}.`;
+  }
+  function clearRetryTimers() {
+    clearTimeout(retryTimer);
+    clearInterval(retryCountdownTimer);
+    retryTimer = null;
+    retryCountdownTimer = null;
+  }
+  function scheduleRetry(error) {
+    clearRetryTimers();
+    if (!navigator.onLine) {
+      syncActivity = { kind: 'offline' };
+      return;
+    }
+    const retryable = error?.retryable === true || error?.status === 0
+      || [408, 429, 500, 502, 503, 504].includes(error?.status);
+    if (!settings.autoSync || !retryable || retryAttempt >= RETRY_DELAYS_SECONDS.length) {
+      syncActivity = { kind: 'failed' };
+      return;
+    }
+    const delaySeconds = RETRY_DELAYS_SECONDS[retryAttempt];
+    retryAttempt += 1;
+    retryAt = Date.now() + delaySeconds * 1000;
+    syncActivity = { kind: 'retrying', retryInSeconds: delaySeconds };
+    retryCountdownTimer = setInterval(() => { el['sync-pill'].textContent = currentStatus().pill; }, 1000);
+    retryTimer = setTimeout(() => {
+      clearRetryTimers();
+      void syncNow({ background: true });
+    }, delaySeconds * 1000);
   }
 
   function renderSettings() {
@@ -212,7 +273,7 @@ export function initApp({ store, isSignedIn, describe }) {
       if (document.activeElement !== el['page-text']) el['page-text'].value = '';
     }
     el['page-state'].textContent = pageState(page);
-    if (!transientPill) el['sync-pill'].textContent = currentStatus().pill;
+    el['sync-pill'].textContent = currentStatus().pill;
     const conflict = page && session.conflictFor(page.id);
     el['conflict-panel'].hidden = !conflict;
     if (conflict) {
@@ -260,18 +321,24 @@ export function initApp({ store, isSignedIn, describe }) {
     const page = currentEditedPage();
     if (page) session.setLocal(page);
     persist();
-    transientPill = null;
     render();
     clearTimeout(syncTimer);
-    if (schedule && settings.autoSync && isSignedIn() && navigator.onLine) {
+    if (schedule && settings.autoSync && isSignedIn()) {
+      if (!navigator.onLine) {
+        syncActivity = { kind: 'offline' };
+        render();
+        return;
+      }
+      clearRetryTimers();
+      if (syncActivity?.kind === 'retrying' || syncActivity?.kind === 'failed') syncActivity = null;
       syncTimer = setTimeout(
         () => { void syncNow({ background: true }); },
         settings.syncDebounceSeconds * 1000,
       );
+      render();
     }
   }
   function scheduleSave() {
-    setPill('Saving on this device…');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveLocal(), 250);
   }
@@ -290,8 +357,16 @@ export function initApp({ store, isSignedIn, describe }) {
 
   async function syncNow({ background = false } = {}) {
     if (syncing || !isSignedIn()) return;
+    if (!navigator.onLine) {
+      syncActivity = { kind: 'offline' };
+      persist();
+      render();
+      return;
+    }
+    clearRetryTimers();
+    clearTimeout(syncTimer);
     syncing = true;
-    setPill(background ? 'Syncing in background…' : 'Syncing…');
+    syncActivity = { kind: 'syncing', background };
     render();
     const started = performance.now();
     try {
@@ -303,9 +378,7 @@ export function initApp({ store, isSignedIn, describe }) {
         const pt = push.timings ?? {};
         return `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-review-read'}), write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}`;
       }).join('; ') || 'none';
-      const ledger = (result.requests.ledger ?? [])
-        .map((entry, index) => `${index + 1} ${entry.reason} ${entry.method} ${entry.durationMs}ms/${entry.status}`)
-        .join('; ') || 'none';
+      const ledger = formatLedger(result.requests.ledger ?? []);
       setDiagnostics(
         `Last sync: ${result.durationMs} ms total = Pull+guard phase ${result.timings.phase1Ms ?? result.timings.pullMs} ` +
         `(Pull ${result.timings.pullMs}, active guard ${result.timings.activeMs ?? 0} overlapped, guard wait ${result.timings.activeWaitMs ?? 0}) ` +
@@ -323,17 +396,26 @@ export function initApp({ store, isSignedIn, describe }) {
       if (!settings.deviceName && session.status().ownName) {
         settings = normalizeSettings({ ...settings, deviceName: session.status().ownName });
       }
-      transientPill = null; // pill re-derives from current state
+      retryAttempt = 0;
+      syncActivity = null; // pill re-derives from current state
       persist();
       render();
       void mirrorInBackground();
     } catch (error) {
-      setPill(navigator.onLine ? 'Sync failed — saved on this device' : 'Offline — saved on this device');
-      setDiagnostics(`Last sync failed after ${Math.round(performance.now() - started)} ms.\n${describe(error)}`);
+      setDiagnostics(failureDiagnostics('Last sync', error, started));
+      scheduleRetry(error);
       persist();
       render();
     } finally {
       syncing = false;
+      if (!syncActivity && settings.autoSync && isSignedIn() && navigator.onLine
+        && session.reviewState().dirty.length) {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(
+          () => { void syncNow({ background: true }); },
+          settings.syncDebounceSeconds * 1000,
+        );
+      }
       render();
     }
   }
@@ -343,9 +425,11 @@ export function initApp({ store, isSignedIn, describe }) {
     if (!page || syncing) return;
     session.setLocal(page);
     persist();
+    clearRetryTimers();
     syncing = true;
-    setPill('Pushing page…');
+    syncActivity = { kind: 'syncing', background: false };
     render();
+    const started = performance.now();
     try {
       const result = await session.pushPage(page);
       const pt = result.timings ?? {};
@@ -357,11 +441,12 @@ export function initApp({ store, isSignedIn, describe }) {
       if (!settings.deviceName && result.ownName) {
         settings = normalizeSettings({ ...settings, deviceName: result.ownName });
       }
-      transientPill = null;
+      retryAttempt = 0;
+      syncActivity = null;
       void mirrorInBackground();
     } catch (error) {
-      setPill('Push failed — saved on this device');
-      setDiagnostics(`Last page Push failed.\n${describe(error)}`);
+      setDiagnostics(failureDiagnostics('Last page Push', error, started));
+      scheduleRetry(error);
     } finally {
       syncing = false;
       persist();
@@ -407,7 +492,6 @@ export function initApp({ store, isSignedIn, describe }) {
     const page = session.createLocalPage({ id: newPageId(), title: '', lines: [''] });
     selectedId = page.id;
     persist();
-    transientPill = null;
     render();
     el['page-title'].focus();
   });
@@ -421,22 +505,24 @@ export function initApp({ store, isSignedIn, describe }) {
     if (!page) return;
     session.setLocal({ ...page, deleted: !page.deleted });
     persist();
-    transientPill = null;
     render();
     if (isSignedIn()) void pushSelected();
   });
 
   async function resolve(page) {
     if (!page || syncing) return;
+    clearRetryTimers();
     syncing = true;
+    syncActivity = { kind: 'syncing', background: false };
     render();
+    const started = performance.now();
     try {
       const result = await session.resolvePage(page);
-      transientPill = null;
-      setDiagnostics(`Conflict resolution: ${result.durationMs} ms; status ${result.status}.`);
+        setDiagnostics(`Conflict resolution: ${result.durationMs} ms; status ${result.status}.`);
       void mirrorInBackground();
     } catch (error) {
-      setDiagnostics(`Conflict resolution failed.\n${describe(error)}`);
+      setDiagnostics(failureDiagnostics('Conflict resolution', error, started));
+      scheduleRetry(error);
     } finally {
       syncing = false;
       persist();
@@ -481,8 +567,11 @@ export function initApp({ store, isSignedIn, describe }) {
     if (syncing) return;
     syncing = true;
     render();
+    const started = performance.now();
     try { return await action(); } catch (error) {
-      el['devices-status'].textContent = `${label} failed.\n${describe(error)}`;
+      el['devices-status'].textContent = failureDiagnostics(label, error, started);
+      setDiagnostics(failureDiagnostics(label, error, started));
+      scheduleRetry(error);
       return null;
     } finally {
       syncing = false;
@@ -543,12 +632,20 @@ export function initApp({ store, isSignedIn, describe }) {
   });
   el['auto-sync'].addEventListener('change', () => {
     settings = normalizeSettings({ ...settings, autoSync: el['auto-sync'].checked });
-    if (!settings.autoSync) clearTimeout(syncTimer);
+    if (!settings.autoSync) {
+      clearTimeout(syncTimer);
+      clearRetryTimers();
+      if (syncActivity?.kind === 'retrying') syncActivity = { kind: 'failed' };
+    }
     persist();
     render();
   });
   el['sync-debounce'].addEventListener('change', () => {
-    settings = normalizeSettings({ ...settings, syncDebounceSeconds: Number(el['sync-debounce'].value) });
+    settings = normalizeSettings({
+      ...settings,
+      syncDebounceSeconds: Number(el['sync-debounce'].value),
+      syncDebounceExplicit: true,
+    });
     persist();
     render();
   });
@@ -586,10 +683,25 @@ export function initApp({ store, isSignedIn, describe }) {
     el.install.hidden = true;
   });
   globalThis.addEventListener('online', () => {
-    setPill('Back online — syncing…');
-    if (settings.autoSync) void syncNow({ background: true });
+    clearRetryTimers();
+    retryAttempt = 0;
+    const pending = session.reviewState().dirty.length > 0
+      || session.status().pendingOps.length > 0;
+    if (isSignedIn() && (settings.autoSync || pending
+      || ['offline', 'failed', 'retrying'].includes(syncActivity?.kind))) {
+      void syncNow({ background: true });
+    } else {
+      syncActivity = null;
+      render();
+    }
   });
-  globalThis.addEventListener('offline', () => setPill('Offline — saved on this device'));
+  globalThis.addEventListener('offline', () => {
+    clearTimeout(syncTimer);
+    clearRetryTimers();
+    syncActivity = { kind: 'offline' };
+    persist();
+    render();
+  });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./service-worker.js').catch((error) => {
       setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
@@ -597,6 +709,6 @@ export function initApp({ store, isSignedIn, describe }) {
   }
   render();
   if (isSignedIn() && navigator.onLine) void syncNow({ background: true });
-  else setPill(isSignedIn() ? 'Offline — saved on this device' : 'Saved on this device — sign in to sync');
+  else if (isSignedIn()) { syncActivity = { kind: 'offline' }; render(); }
   return { refresh: render, syncNow };
 }

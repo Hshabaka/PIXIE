@@ -2,22 +2,33 @@
 // One persisted model is the source of truth for device identity,
 // sync behaviour, and mirror behaviour. Connection state is derived
 // from the providers at render time; secrets never enter settings.
-export const SETTINGS_SCHEMA = 1;
+export const SETTINGS_SCHEMA = 2;
 export const DEFAULT_SETTINGS = Object.freeze({
   schema: SETTINGS_SCHEMA,
   deviceName: '',
   autoSync: true,
   syncDebounceSeconds: 2,
+  syncDebounceExplicit: false,
   mirrorAfterSync: true,
 });
 
 export function normalizeSettings(raw = {}) {
   const debounce = Number(raw.syncDebounceSeconds);
+  const explicit = raw.syncDebounceExplicit === true;
+  // Schema 1 persisted the old 30s default even when the user had
+  // never chosen it. Migrate that stale default once to the fast
+  // 2s default; a delay explicitly chosen in Settings (schema 2
+  // marker) is preserved exactly, including 30s.
+  const migratedStaleDefault = Number(raw.schema ?? 1) < SETTINGS_SCHEMA
+    && debounce === 30 && !explicit;
   return {
     schema: SETTINGS_SCHEMA,
     deviceName: typeof raw.deviceName === 'string' ? raw.deviceName.slice(0, 80) : '',
     autoSync: raw.autoSync !== false,
-    syncDebounceSeconds: [1, 2, 5, 15, 30].includes(debounce) ? debounce : 2,
+    syncDebounceSeconds: migratedStaleDefault
+      ? DEFAULT_SETTINGS.syncDebounceSeconds
+      : [1, 2, 5, 15, 30].includes(debounce) ? debounce : DEFAULT_SETTINGS.syncDebounceSeconds,
+    syncDebounceExplicit: explicit,
     mirrorAfterSync: raw.mirrorAfterSync !== false,
   };
 }

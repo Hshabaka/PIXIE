@@ -327,14 +327,22 @@ export function createOneDriveStore({
       const end = Math.min(offset + CHUNK_BYTES, bytes.length);
       let response;
       try {
-        response = await fetchFn(uploadUrl, {
-          method: 'PUT',
-          headers: {
-            'Content-Length': String(end - offset),
-            'Content-Range': `bytes ${offset}-${end - 1}/${bytes.length}`,
-          },
-          body: bytes.slice(offset, end),
-        });
+        // Chunk uploads are resumable by range, so a bounded
+        // timeout plus the session-status resume below is safe;
+        // a hung chunk can no longer stall sync unbounded.
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30_000);
+        try {
+          response = await fetchFn(uploadUrl, {
+            method: 'PUT',
+            headers: {
+              'Content-Length': String(end - offset),
+              'Content-Range': `bytes ${offset}-${end - 1}/${bytes.length}`,
+            },
+            body: bytes.slice(offset, end),
+            signal: controller.signal,
+          });
+        } finally { clearTimeout(timer); }
       } catch (error) {
         response = null;
         if (failures >= 3) throw new OneDriveError('upload-network', `Upload stopped: ${error.message}`);

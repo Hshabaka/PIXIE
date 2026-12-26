@@ -169,6 +169,19 @@ export function createSyncEngine({ store, deviceId }) {
 
       const remote = parsePage(entry.text);
       absent.delete(page.id);
+      // A conditional PUT may have landed while its response was
+      // lost to a network failure; the safe replay then gets 412
+      // and re-review finds identical bytes already in the cloud.
+      // Adopt that revision instead of manufacturing a conflict
+      // or writing the same page again.
+      if (serializePage(remote) === serializePage(page)) {
+        local.set(page.id, remote);
+        base.set(page.id, { page: remote, rev: entry.rev });
+        return {
+          status: 'synced', reviewed: true, rev: entry.rev,
+          page: remote, remoteBefore: { page: remote, rev: entry.rev },
+        };
+      }
       if (known?.rev === entry.rev) {
         try {
           const { rev } = await store.write(path, serializePage(page), entry.rev);
