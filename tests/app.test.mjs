@@ -13,6 +13,7 @@ import { visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import { deriveSyncStatus } from '../features/pages/sync-status.mjs';
+import { summarizePageConflict } from '../features/pages/conflict-summary.mjs';
 import {
   appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger,
 } from '../features/pages/sync-history.mjs';
@@ -97,6 +98,61 @@ test('daily session surfaces conflict and resolves only by explicit choice', asy
   assert.equal(resolved.status, 'synced');
   await laptop.pull();
   assert.equal(laptop.getLocal(base.id).lines[0], 'phone final');
+});
+
+test('conflict summary names every differing field, never blank versions', () => {
+  const local = createPage({
+    id: 'page-conflict', title: 'Mobile', lines: [], icon: 'heart', color: 'rose',
+    parentId: 'page-parent-a', order: 2, tabId: 'personal', tags: ['tag-task'],
+    date: '2026-12-27', reminderAt: '2026-12-27T09:00:00.000Z', repeat: 'weekly',
+    taskDone: true, links: ['page-link-a'],
+  });
+  const remote = {
+    ...createPage({
+      id: 'page-conflict', title: 'Laptop', lines: ['cloud line'], icon: 'star',
+      color: 'blue', parentId: 'page-parent-b', order: 5, tabId: 'work',
+      tags: ['tag-old'], date: '2026-12-28',
+      reminderAt: '2026-12-28T10:30:00.000Z', repeat: 'daily',
+      taskDone: false, links: ['page-link-b'],
+    }),
+    deleted: true,
+  };
+  const summary = summarizePageConflict(local, remote, {
+    pages: [
+      createPage({ id: 'page-parent-a', title: 'Parent A' }),
+      createPage({ id: 'page-parent-b', title: 'Parent B' }),
+      createPage({ id: 'page-link-a', title: 'Link A' }),
+      createPage({ id: 'page-link-b', title: 'Link B' }),
+    ],
+    tags: [
+      { id: 'tag-task', name: 'Task', deleted: false },
+      { id: 'tag-old', name: 'Old', deleted: true },
+    ],
+  });
+  assert.deepEqual(summary.fields, [
+    'Title', 'Text', 'Icon', 'Color', 'Parent', 'Order', 'Tab', 'Tags',
+    'Date', 'Reminder', 'Repeat', 'Task done', 'Deleted', 'Links',
+  ]);
+  assert.match(summary.local, /Title: Mobile; Text: \(empty\); Icon: heart/);
+  assert.match(summary.local, /Parent: Parent A; Order: 2; Tab: personal; Tags: Task/);
+  assert.match(summary.local, /Reminder: 2026-12-27 09:00 UTC; Repeat: weekly; Task done: Yes; Deleted: No; Links: Link A/);
+  assert.match(summary.cloud, /Title: Laptop; Text: cloud line; Icon: star/);
+  assert.match(summary.cloud, /Tags: Old \(deleted\)/);
+  assert.match(summary.cloud, /Task done: No; Deleted: Yes; Links: Link B/);
+
+  const titleOnly = summarizePageConflict(
+    createPage({ id: 'page-title', title: 'Mobile', lines: [] }),
+    createPage({ id: 'page-title', title: 'Laptop', lines: [] }),
+  );
+  assert.deepEqual(titleOnly, {
+    fields: ['Title'], local: 'Title: Mobile', cloud: 'Title: Laptop',
+  });
+  const removed = summarizePageConflict(local, null);
+  assert.match(removed.local, /Title: Mobile/);
+  assert.equal(removed.cloud, 'Permanently removed from OneDrive.');
+  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /summarizePageConflict\(page, conflict\.remote/);
+  assert.doesNotMatch(app, /conflict-local.*lines\.join/);
 });
 
 test('proof page is hidden from the daily library', () => {
@@ -198,11 +254,11 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.6\.5/);
+  assert.match(worker, /pixie-shell-v0\.6\.6/);
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.5');
+  assert.equal(pkg.version, '0.6.6');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
