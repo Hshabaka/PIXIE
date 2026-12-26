@@ -1,0 +1,32 @@
+// PIXIE data: in-memory store implementing the provider contract.
+// Stands in for OneDrive in tests with synthetic data only. The
+// contract every real provider must honour:
+//   read(path) -> { text, rev } | null
+//   write(path, text, expectedRev) -> { rev }
+//     expectedRev null means create-only. A stale expectedRev is
+//     rejected with code 'rev-mismatch'; it never overwrites.
+export class RevMismatch extends Error {
+  constructor(path) { super(`revision mismatch: ${path}`); this.code = 'rev-mismatch'; }
+}
+
+export function createMemoryStore() {
+  const files = new Map();
+  let counter = 0;
+  return {
+    async read(path) {
+      const entry = files.get(path);
+      return entry ? { text: entry.text, rev: entry.rev } : null;
+    },
+    async write(path, text, expectedRev) {
+      const entry = files.get(path);
+      if ((entry?.rev ?? null) !== (expectedRev ?? null)) throw new RevMismatch(path);
+      const rev = `rev-${++counter}`;
+      files.set(path, { text, rev });
+      return { rev };
+    },
+    async list(prefix) {
+      return [...files.keys()].filter((p) => p.startsWith(prefix)).sort();
+    },
+    paths() { return [...files.keys()].sort(); },
+  };
+}

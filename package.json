@@ -1,0 +1,12 @@
+{
+  "description": "PIXIE - built piece by piece under binding operational rules.",
+  "name": "pixie",
+  "private": true,
+  "scripts": {
+    "check": "node tools/check.mjs",
+    "test": "node --test",
+    "verify": "npm test && npm run check"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
