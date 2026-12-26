@@ -130,6 +130,7 @@ export function initApp({ store, isSignedIn, describe }) {
       conflicts: review.conflicts.map(item),
       held: review.held.map(item),
       dirty: review.dirty.map(item),
+      pendingOps: (review.pendingOps ?? []).map((op) => item(op.pageId)),
       selectedId,
       selectedDeleted: Boolean(page?.deleted),
       activity: syncActivity?.kind === 'retrying'
@@ -639,7 +640,7 @@ export function initApp({ store, isSignedIn, describe }) {
         `Ledger: ${ledger}. ` +
         `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
         `unchanged ${pull.metrics.unchanged}, held at Pull ${pull.held.length}, held remaining ${result.held.length}. ` +
-        `Pushed ${result.pushed}; conflicts ${result.conflicts.length}. ` +
+        `Pushed ${result.pushed}; conflicts ${result.conflicts.length}; pending delete/restore records ${result.pendingOperations?.length ?? 0}. ` +
         (result.tagRefresh
           ? `Tags refreshed for unknown id(s): fetched ${result.tagRefresh.fetched}, unchanged ${result.tagRefresh.unchanged}. `
           : '') +
@@ -649,7 +650,7 @@ export function initApp({ store, isSignedIn, describe }) {
         `Applied delete/restore operation ${session.status().appliedOp}.`,
       );
       recordSyncHistory({
-        trigger, outcome: 'synced', totalMs: result.durationMs,
+        trigger, outcome: result.pendingOperations?.length ? 'held' : 'synced', totalMs: result.durationMs,
         pushed: result.pushed, fetched: pull.metrics.fetched,
         held: result.held.length, conflicts: result.conflicts.length,
         ledger: summarizeLedger(result.requests.ledger ?? []),
@@ -679,7 +680,7 @@ export function initApp({ store, isSignedIn, describe }) {
     } finally {
       syncing = false;
       if (!syncActivity && settings.autoSync && isSignedIn() && navigator.onLine
-        && session.reviewState().dirty.length) {
+        && (session.reviewState().dirty.length || session.reviewState().pendingOps?.length)) {
         clearTimeout(syncTimer);
         syncTimer = setTimeout(
           () => { void syncNow({ trigger: 'auto' }); },
@@ -713,8 +714,10 @@ export function initApp({ store, isSignedIn, describe }) {
       // belongs in Recent syncs with its ledger, not only in the
       // latest Diagnostics text the next sync overwrites.
       recordSyncHistory({
-        trigger: 'manual', outcome: 'synced', totalMs: result.durationMs,
-        pushed: result.status === 'conflict' ? 0 : 1, fetched: 0,
+        trigger: 'manual',
+        outcome: result.status === 'pending-operation' ? 'held' : 'synced',
+        totalMs: result.durationMs,
+        pushed: ['conflict', 'pending-operation'].includes(result.status) ? 0 : 1, fetched: 0,
         held: session.reviewState().held.length,
         conflicts: result.status === 'conflict' ? 1 : 0,
         ledger: summarizeLedger(result.requests?.ledger ?? []),
@@ -820,8 +823,10 @@ export function initApp({ store, isSignedIn, describe }) {
         `Ledger: ${formatLedger(result.requests?.ledger ?? [])}.`,
       );
       recordSyncHistory({
-        trigger: 'manual', outcome: 'synced', totalMs: result.durationMs,
-        pushed: result.status === 'conflict' ? 0 : 1, fetched: 0,
+        trigger: 'manual',
+        outcome: result.status === 'pending-operation' ? 'held' : 'synced',
+        totalMs: result.durationMs,
+        pushed: ['conflict', 'pending-operation'].includes(result.status) ? 0 : 1, fetched: 0,
         held: session.reviewState().held.length,
         conflicts: result.status === 'conflict' ? 1 : 0,
         ledger: summarizeLedger(result.requests?.ledger ?? []),

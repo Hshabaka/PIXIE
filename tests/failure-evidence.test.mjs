@@ -52,7 +52,7 @@ test('history shows date, age, and build; retained older records stay labelled',
   const now = Date.parse('2026-12-26T14:36:26.000Z');
   const history = normalizeSyncHistory([
     {
-      at: '2026-12-26T14:36:26.000Z', appVersion: '0.6.2',
+      at: '2026-12-26T14:36:26.000Z', appVersion: '0.6.3',
       trigger: 'manual', outcome: 'synced', totalMs: 445,
       ledger: '1 req: pages-index GET 445ms/200',
     },
@@ -67,7 +67,7 @@ test('history shows date, age, and build; retained older records stay labelled',
     },
   ]);
   assert.match(formatSyncHistoryEntry(history[0], now),
-    /2026-12-26 \d{2}:\d{2}:\d{2} · just now · v0\.6\.2 · manual/);
+    /2026-12-26 \d{2}:\d{2}:\d{2} · just now · v0\.6\.3 · manual/);
   assert.match(formatSyncHistoryEntry(history[1], now),
     /22m ago · earlier build \(version not recorded\) · auto/);
   assert.equal(history[2].appVersion, null);
@@ -77,12 +77,12 @@ test('history shows date, age, and build; retained older records stay labelled',
 
 test('tag refresh history is read-only, never a pushed page', () => {
   const history = normalizeSyncHistory([{
-    at: '2026-12-26T14:38:00.000Z', appVersion: '0.6.2',
+    at: '2026-12-26T14:38:00.000Z', appVersion: '0.6.3',
     operation: 'tag-refresh', writes: 0, reads: 0,
     trigger: 'tag', outcome: 'synced', totalMs: 522,
     pushed: 1, fetched: 0, ledger: '1 req: tags-index GET 522ms/200',
   }, {
-    at: '2026-12-26T14:39:00.000Z', appVersion: '0.6.2',
+    at: '2026-12-26T14:39:00.000Z', appVersion: '0.6.3',
     operation: 'tag-create', writes: 1, reads: 0,
     trigger: 'tag', outcome: 'synced', totalMs: 2122,
     ledger: '2 req: device-active-stat GET 1ms/200, tag-upload-session POST 1ms/200',
@@ -184,11 +184,13 @@ test('explicit delete/restore budgets: no review re-read, no presence write', as
   // the Pull index: no fresh review read, no trash/sequence
   // reads, no presence write.
   assert.equal(restoreResult.reviewReason, 'pull-index-reused');
-  assert.deepEqual(calls, [
+  assert.deepEqual([...calls].sort(), [
     'write pages/page-one.json',
-    'write trash/sequence.json',
     'write trash/op-000002.json',
+    'write trash/sequence.json',
   ]);
+  assert.equal(calls.at(-1), 'write trash/op-000002.json',
+    'operation record is created only after allocation + page write');
   assert.equal(session.status().appliedOp, 2);
 
   // Deferred acknowledgement lands on devices refresh, before
@@ -206,4 +208,69 @@ test('every sync path records history with ledger in the UI wiring', () => {
   assert.equal((app.match(/failure: failureSummary\(error\)/g) ?? []).length, 4);
   assert.match(app, /Last page Push:[\s\S]*Ledger: \$\{formatLedger/);
   assert.match(app, /Conflict resolution:[\s\S]*Ledger: \$\{formatLedger/);
+});
+
+test('page failure after allocation leaves only a sequence gap', async () => {
+  const base = createMemoryStore();
+  let failPageOnce = false;
+  const store = {
+    ...base,
+    ensureLayout: async () => ({ folders: [] }),
+    write: async (path, text, rev, options) => {
+      if (failPageOnce && path === 'pages/page-gap.json') {
+        failPageOnce = false;
+        throw Object.assign(new Error('synthetic page PUT failure'), { status: 503 });
+      }
+      return base.write(path, text, rev, options);
+    },
+  };
+  const session = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  const page = session.createLocalPage({ id: 'page-gap', lines: ['one'] });
+  await session.syncAll();
+  failPageOnce = true;
+  session.setLocal({ ...page, deleted: true });
+  await assert.rejects(session.pushPage(session.getLocal(page.id)), /page PUT failure/);
+  assert.equal(JSON.parse((await base.read('trash/sequence.json')).text).nextSeq, 2,
+    'allocation landed and number 1 is burned, never reused');
+  assert.deepEqual(await session.lifecycle.readOperations(), []);
+  assert.equal(session.getLocal(page.id).deleted, true, 'local transition preserved');
+
+  const retried = await session.pushPage(session.getLocal(page.id));
+  assert.equal(retried.status, 'synced');
+  assert.equal(retried.appended[0].seq, 2, 'retry uses the next number; gap at 1 is harmless');
+});
+
+test('sequence failure after page success stays pending-operation until retry lands', async () => {
+  const base = createMemoryStore();
+  let failSequenceOnce = false;
+  const store = {
+    ...base,
+    ensureLayout: async () => ({ folders: [] }),
+    write: async (path, text, rev, options) => {
+      if (failSequenceOnce && path === 'trash/sequence.json') {
+        failSequenceOnce = false;
+        throw Object.assign(new Error('synthetic sequence PUT failure'), { status: 503 });
+      }
+      return base.write(path, text, rev, options);
+    },
+  };
+  const session = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  const page = session.createLocalPage({ id: 'page-pending-seq', lines: ['one'] });
+  await session.syncAll();
+  failSequenceOnce = true;
+  session.setLocal({ ...page, deleted: true });
+  const result = await session.pushPage(session.getLocal(page.id));
+  assert.equal(result.status, 'pending-operation');
+  assert.match(result.warning, /pending and will retry/);
+  assert.deepEqual(session.status().pendingOps, [{ type: 'delete', pageId: page.id }]);
+  assert.deepEqual(await session.lifecycle.readOperations(), []);
+
+  const pulled = await session.pull();
+  assert.deepEqual(pulled.pendingOps, []);
+  assert.equal(pulled.appended[0].seq, 1);
+  assert.deepEqual(session.status().pendingOps, []);
 });

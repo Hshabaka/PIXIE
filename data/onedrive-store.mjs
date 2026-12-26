@@ -2,8 +2,9 @@
 // Everything lives inside the app folder (Files.ReadWrite.AppFolder)
 // in organized folders. Items are addressed by verified item id
 // after the app root is resolved; folders are created by parent id
-// with conflictBehavior fail. Writes go through an upload session:
-// create-only uses conflictBehavior fail, updates carry If-Match
+// with conflictBehavior fail. Small delete/restore operation and
+// sequence files use one create-only/conditional PUT; other creates
+// keep an upload session. Updates carry If-Match
 // with the revision last read, and every write is verified before
 // it is reported as saved: by the QuickXorHash (guaranteed for
 // OneDrive home and work/school) or SHA-1 hash Graph returns in
@@ -55,6 +56,7 @@ export function quickXorHash(bytes) {
 }
 
 function pathKind(path) {
+  if (path === 'trash/sequence.json') return 'operation-sequence';
   const folder = String(path).split('/')[0];
   return {
     pages: 'page', devices: 'presence', trash: 'operation',
@@ -257,7 +259,7 @@ export function createOneDriveStore({
           `/me/drive/items/${encodeURIComponent(item.id)}/content`,
           { raw: true, reason: reason ? `${reason}-content` : `${kind}-read-content` },
         );
-        return { text: content.text, rev: item.eTag };
+        return { text: content.text, rev: item.eTag, id: item.id };
       }
       // Content and revision metadata in parallel: if a writer lands
       // between them the eTags disagree and we re-read; if it lands
@@ -272,7 +274,7 @@ export function createOneDriveStore({
           reason: reason ? `${reason}-metadata` : `${kind}-read-metadata`,
         }),
       ]);
-      if (after.eTag === item.eTag) return { text: content.text, rev: item.eTag };
+      if (after.eTag === item.eTag) return { text: content.text, rev: item.eTag, id: item.id };
       invalidateChildren(parentId);
       // Changed while reading: read once more so text and rev agree.
     }
@@ -297,7 +299,7 @@ export function createOneDriveStore({
       `/me/drive/items/${encodeURIComponent(item.id)}/content`,
       { raw: true, reason: reason ? `${reason}-content` : `${pathKind(path)}-read-content` },
     );
-    return { text: content.text, rev: item.eTag };
+    return { text: content.text, rev: item.eTag, id: item.id };
   }
   async function readContent(path, options = {}) {
     return withLayoutRecovery(() => readContentOnce(path, options));
@@ -332,7 +334,7 @@ export function createOneDriveStore({
       reason: reason ?? (clean === 'pages' ? 'pages-index' : `${clean}-index`),
     })))
       .filter((item) => !item.folder)
-      .map((item) => ({ path: `${clean}/${item.name}`, rev: item.eTag ?? null }))
+      .map((item) => ({ path: `${clean}/${item.name}`, rev: item.eTag ?? null, id: item.id ?? null }))
       .sort((a, b) => a.path.localeCompare(b.path));
   }
   async function list(prefix) {
@@ -425,20 +427,160 @@ export function createOneDriveStore({
     return null;
   }
 
-  async function writeOnce(path, text, expectedRev) {
+  async function verifiedWrite(uploaded, bytes, text, path, parentId, readbackReason) {
+    const verification = uploaded?.id && uploaded?.eTag
+      ? await verifiedByHash(uploaded, bytes) : null;
+    if (verification) {
+      itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
+      return { rev: uploaded.eTag, id: uploaded.id, verification };
+    }
+    if (uploaded?.id && uploaded?.eTag) {
+      // Named fallback invariant: stored-byte verification when
+      // Graph returns no usable hash. This extra request is paid
+      // only in that case, never on the normal warm path.
+      stats.contentReads += 1;
+      const content = await graph.request(
+        `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`,
+        { raw: true, reason: readbackReason },
+      );
+      if (content.text !== text) {
+        throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
+      }
+      itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
+      return { rev: uploaded.eTag, id: uploaded.id, verification: 'read-back-hash-absent' };
+    }
+    const saved = await readOnce(path);
+    if (!saved || saved.text !== text) {
+      throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
+    }
+    return { rev: saved.rev, id: saved.id ?? null, verification: 'read-back' };
+  }
+
+  async function conditionalPut(itemId, expectedRev, bytes, reason) {
+    return graph.request(`/me/drive/items/${encodeURIComponent(itemId)}/content`, {
+      method: 'PUT', reason,
+      headers: { 'If-Match': expectedRev, 'Content-Type': 'text/plain; charset=utf-8' },
+      body: bytes,
+    });
+  }
+
+  // Delete/restore operation records and the sequence allocation
+  // file are tiny immutable/conditional JSON. One small PUT with
+  // conflictBehavior=fail is the create-only guard; an upload
+  // session plus a second direct-upload round trip bought no
+  // extra safety for these files. Scope is deliberately only
+  // trash/op-*.json and trash/sequence.json: page/tag/presence/
+  // snapshot creates keep their existing upload-session path.
+  function isOperationFile(path) {
+    return path === 'trash/sequence.json' || /^trash\/op-\d+\.json$/.test(path);
+  }
+
+  async function reconcileCreateOnly(path, text, parentId, name, reason) {
+    invalidateChildren(parentId);
+    const { item } = await resolveItem(path, `${reason}-reconcile-index`);
+    if (!item) return null;
+    if (item.folder) throw new RevMismatch(path);
+    stats.contentReads += 1;
+    const content = await graph.request(
+      `/me/drive/items/${encodeURIComponent(item.id)}/content`,
+      { raw: true, reason: `${reason}-reconcile-content` },
+    );
+    if (content.text !== text) throw new RevMismatch(path);
+    itemCache.set(path, { id: item.id, parentId, rev: item.eTag });
+    return { rev: item.eTag, id: item.id, verification: 'reconcile-identical' };
+  }
+
+  async function createOperationPut(path, text, bytes, parentId, name, reason) {
+    let uploaded;
+    try {
+      uploaded = await graph.request(
+        `/me/drive/items/${encodeURIComponent(parentId)}:/${encodeURIComponent(name)}:/content?@microsoft.graph.conflictBehavior=fail`,
+        {
+          method: 'PUT', reason,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          body: bytes,
+        },
+      );
+    } catch (error) {
+      // 409 is the create-only collision. A network/timeout/5xx
+      // response may also have landed. Reconcile by exact bytes:
+      // identical content is adopted (lost response / replay),
+      // different content is a revision mismatch for the caller
+      // to reallocate around, and absence rethrows the original
+      // failure so the pending operation retries later. Existing
+      // bytes are never overwritten.
+      const ambiguous = error.status === 409 || error.status === 0
+        || [408, 429, 500, 502, 503, 504].includes(error.status);
+      if (!ambiguous) throw error;
+      const adopted = await reconcileCreateOnly(path, text, parentId, name, reason);
+      if (adopted) { stats.writes += 1; return adopted; }
+      if (error.status === 409) throw new RevMismatch(path);
+      throw error;
+    }
+    stats.writes += 1;
+    invalidateChildren(parentId);
+    return verifiedWrite(
+      uploaded, bytes, text, path, parentId,
+      `${reason}-readback-hash-absent`,
+    );
+  }
+
+  async function writeOnce(path, text, expectedRev, options = {}) {
     const bytes = new TextEncoder().encode(text);
     if (bytes.length === 0) {
       throw new OneDriveError('empty-file', 'PIXIE never writes an empty file; refusing to upload zero bytes.');
     }
+    const segments = splitPath(path);
+    const kind = pathKind(path);
+    const reason = options.reason ?? `${kind}-write-put`;
+
+    // Warm sequence allocation: the persisted item id + revision
+    // address the conditional PUT directly, with no resolve
+    // listing. A stale id/revision (404/412) falls back once to
+    // the scoped trash index; the retry proceeds only if the
+    // resolved revision is still the exact expected revision.
+    if (path === 'trash/sequence.json' && expectedRev && options.knownItemId
+        && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
+      const parentId = await ensureFolder(['trash']);
+      let uploaded;
+      try {
+        uploaded = await conditionalPut(options.knownItemId, expectedRev, bytes, reason);
+      } catch (error) {
+        if (![404, 412].includes(error.status)) throw error;
+        itemCache.delete(path);
+        invalidateChildren(parentId);
+        const resolved = await resolveItem(path, 'operation-resolve-index');
+        if (!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev) {
+          throw new RevMismatch(path);
+        }
+        try {
+          uploaded = await conditionalPut(resolved.item.id, expectedRev, bytes, reason);
+        } catch (retryError) {
+          if ([404, 409, 412].includes(retryError.status)) throw new RevMismatch(path);
+          throw retryError;
+        }
+      }
+      stats.writes += 1;
+      invalidateChildren(parentId);
+      return verifiedWrite(
+        uploaded, bytes, text, path, parentId,
+        `${reason}-readback-hash-absent`,
+      );
+    }
+
+    if (expectedRev === null && isOperationFile(path)
+        && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
+      const parentId = await ensureFolder(['trash']);
+      return createOperationPut(path, text, bytes, parentId, segments.at(-1), reason);
+    }
+
     // A known item id+revision from a recent scoped listing needs
     // no resolve listing before a conditional write; If-Match on
     // that exact revision is the guard, and a mismatch re-reviews.
     const cachedItem = expectedRev ? itemCache.get(path) : null;
-    // Create-only writes need no resolve listing: the upload
+    // Other create-only writes need no resolve listing: the upload
     // session's conflictBehavior=fail is the existence guard, and
-    // a 409 becomes RevMismatch. Resolving first only duplicated
-    // that check (for example before every operation file).
-    const segments = splitPath(path);
+    // a 409 becomes RevMismatch.
     const { item, parentId, name } = expectedRev === null
       ? {
         item: null,
@@ -459,17 +601,13 @@ export function createOneDriveStore({
 
     // Fast path for a small edit to an existing file: one conditional
     // PUT content (If-Match on the reviewed revision) instead of
-    // createUploadSession + upload PUT. Read-back verification below
-    // is unchanged. Creates keep the fail-if-exists upload session,
-    // and large files keep chunked resumable upload.
+    // createUploadSession + upload PUT. Hash verification is
+    // unchanged. Other creates keep the fail-if-exists upload
+    // session, and large files keep chunked resumable upload.
     if (item && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
       let uploaded;
       try {
-        uploaded = await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/content`, {
-          method: 'PUT', reason: `${pathKind(path)}-write-put`,
-          headers: { 'If-Match': expectedRev, 'Content-Type': 'text/plain; charset=utf-8' },
-          body: bytes,
-        });
+        uploaded = await conditionalPut(item.id, expectedRev, bytes, reason);
       } catch (error) {
         // 412/409: revision moved. 404: item removed after review.
         // Both mean the reviewed revision is gone; Push re-reviews
@@ -479,45 +617,24 @@ export function createOneDriveStore({
       }
       stats.writes += 1;
       invalidateChildren(parentId);
-      const verification = uploaded?.id && uploaded?.eTag
-        ? await verifiedByHash(uploaded, bytes) : null;
-      if (verification) {
-        itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
-        return { rev: uploaded.eTag, verification };
-      }
-      if (uploaded?.id && uploaded?.eTag) {
-        // Named fallback invariant: stored-byte verification when
-        // Graph returns no usable hash. This is the only justified
-        // fourth request for a small edit.
-        stats.contentReads += 1;
-        const content = await graph.request(
-          `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`,
-          { raw: true, reason: `${pathKind(path)}-write-readback-hash-absent` },
-        );
-        if (content.text !== text) {
-          throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
-        }
-        return { rev: uploaded.eTag, verification: 'read-back-hash-absent' };
-      }
-      const saved = await readOnce(path);
-      if (!saved || saved.text !== text) {
-        throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
-      }
-      return { rev: saved.rev };
+      return verifiedWrite(
+        uploaded, bytes, text, path, parentId,
+        `${kind}-write-readback-hash-absent`,
+      );
     }
 
     let session;
     try {
       session = item
         ? await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}/createUploadSession`, {
-            method: 'POST', reason: `${pathKind(path)}-upload-session`,
+            method: 'POST', reason: `${kind}-upload-session`,
             headers: { 'If-Match': expectedRev },
             body: { item: { '@microsoft.graph.conflictBehavior': 'replace' } },
           })
         : await graph.request(
             `/me/drive/items/${encodeURIComponent(parentId)}:/${encodeURIComponent(name)}:/createUploadSession`,
             {
-              method: 'POST', reason: `${pathKind(path)}-upload-session`,
+              method: 'POST', reason: `${kind}-upload-session`,
               body: { item: { '@microsoft.graph.conflictBehavior': 'fail', name } },
             },
           );
@@ -529,34 +646,13 @@ export function createOneDriveStore({
     stats.writes += 1;
     const uploaded = await uploadBytes(checkedUploadUrl(session.uploadUrl), bytes);
     invalidateChildren(parentId);
-
-    // Read back by the uploaded item ID when Graph returns it; this
-    // verifies identical bytes without rediscovering the folder.
-    const verification = uploaded?.id && uploaded?.eTag
-      ? await verifiedByHash(uploaded, bytes) : null;
-    if (verification) {
-      itemCache.set(path, { id: uploaded.id, parentId, rev: uploaded.eTag });
-      return { rev: uploaded.eTag, verification };
-    }
-    if (uploaded?.id && uploaded?.eTag) {
-      stats.contentReads += 1;
-      const content = await graph.request(
-        `/me/drive/items/${encodeURIComponent(uploaded.id)}/content`,
-        { raw: true, reason: `${pathKind(path)}-write-readback-hash-absent` },
-      );
-      if (content.text !== text) {
-        throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
-      }
-      return { rev: uploaded.eTag };
-    }
-    const saved = await readOnce(path);
-    if (!saved || saved.text !== text) {
-      throw new OneDriveError('write-unverified', `${path} was uploaded but reading it back did not match. Not reported as synced.`);
-    }
-    return { rev: saved.rev };
+    return verifiedWrite(
+      uploaded, bytes, text, path, parentId,
+      `${kind}-write-readback-hash-absent`,
+    );
   }
-  async function write(path, text, expectedRev) {
-    return withLayoutRecovery(() => writeOnce(path, text, expectedRev));
+  async function write(path, text, expectedRev, options = {}) {
+    return withLayoutRecovery(() => writeOnce(path, text, expectedRev, options));
   }
 
   async function removeOnce(path, expectedRev, { verify = true } = {}) {

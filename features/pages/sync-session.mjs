@@ -9,6 +9,7 @@
 // a page references an unknown tag id; see features/tags.
 import { createPage, normalizePage, pagePath, parsePage, serializePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
+import { mergePages } from '../../core/merge.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
 import { analyzePageTree } from '../../core/page-tree.mjs';
 import { createTagSession } from '../tags/tag-session.mjs';
@@ -197,62 +198,150 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     if (finalPage.deleted && !remote && !engine.isAbsent(finalPage.id) && !hadBaseBefore) return 'delete';
     return null;
   }
-  async function appendPending(knownFinalPage = null) {
+  async function appendPending(knownFinalPage = null, { skip = null } = {}) {
     const appended = [];
-    const remaining = [];
-    for (const pending of pendingOps) {
-      // A transition whose conditional page write just succeeded is
-      // already proven; re-reading that same page before appending
-      // its operation is redundant. Older pending operations still
-      // verify current cloud state before they are recorded.
-      const known = knownFinalPage?.id === pending.pageId;
-      const remote = known ? { page: knownFinalPage } : await cloudPage(pending.pageId);
-      const matches = pending.type === 'delete'
-        ? !remote || remote.page.deleted
-        : remote && !remote.page.deleted;
-      if (!matches) { remaining.push(pending); continue; }
-      const op = await lifecycle.appendOperation({
-        type: pending.type, pageId: pending.pageId, deviceId,
-      });
-      appliedOp = Math.max(appliedOp, op.seq);
-      appended.push(op);
+    const queue = [...pendingOps];
+    pendingOps = [];
+    for (let index = 0; index < queue.length; index += 1) {
+      const pending = queue[index];
+      if (skip && pending.pageId === skip.pageId && pending.type === skip.type) {
+        pendingOps.push(pending);
+        continue;
+      }
+      try {
+        // A transition whose conditional page write just succeeded
+        // is already proven; re-reading that same page before
+        // appending its operation is redundant. Older pending
+        // operations still verify current cloud state first.
+        const known = knownFinalPage?.id === pending.pageId;
+        const remote = known ? { page: knownFinalPage } : await cloudPage(pending.pageId);
+        const matches = pending.type === 'delete'
+          ? !remote || remote.page.deleted
+          : remote && !remote.page.deleted;
+        if (!matches) { pendingOps.push(pending); continue; }
+        const op = await lifecycle.appendOperation({
+          type: pending.type, pageId: pending.pageId, deviceId,
+        });
+        appliedOp = Math.max(appliedOp, op.seq);
+        appended.push(op);
+      } catch (error) {
+        // Keep this and every not-yet-attempted operation pending;
+        // operations already appended above stay removed, so a
+        // retry cannot duplicate them.
+        pendingOps.push(pending, ...queue.slice(index + 1));
+        throw error;
+      }
     }
-    pendingOps = remaining;
     return appended;
   }
-  async function finish(remoteBefore, finalPage, hadBaseBefore, { acknowledgeWatermark = false } = {}) {
+
+  function predictedTransition(page, remoteBefore, hadBaseBefore) {
+    return transitionType(remoteBefore, normalizePage(page), hadBaseBefore);
+  }
+  // Allocation must not tax a conflict that review already proves:
+  // predict the engine's merge result from base/local/remote and
+  // allocate only for a transition that merge would actually
+  // write. A writer landing after review can still turn the page
+  // PUT into a conflict; then the allocation is only a gap.
+  function predictedPushTransition(page, remoteBefore, hadBaseBefore) {
+    const local = normalizePage(page);
+    if (!remoteBefore) {
+      return !hadBaseBefore && !engine.isAbsent(page.id) && local.deleted
+        ? 'delete' : null;
+    }
+    if (serializePage(remoteBefore.page) === serializePage(local)) return null;
+    let finalPage = local;
+    if (engine.baseRev(page.id) !== remoteBefore.rev) {
+      const ancestor = engine.basePage(page.id) ?? {
+        ...local, title: '', lines: [], tags: [], date: null, icon: null,
+        color: null, parentId: null, order: 0, tabId: null, links: [],
+        taskDone: false, reminderAt: null, repeat: null, deleted: false,
+      };
+      const merged = mergePages(ancestor, local, remoteBefore.page);
+      if (!merged.ok) return null;
+      finalPage = merged.page;
+    }
+    return transitionType(remoteBefore, finalPage, hadBaseBefore);
+  }
+
+  // After the fresh device-active guard (and review), sequence
+  // allocation overlaps the conditional page PUT: one network
+  // round for both writes instead of page -> sequence -> record.
+  // The operation record is created only in finish, after both
+  // allocation and the page transition are proven. Allocation
+  // gaps are harmless; numbers are never reused.
+  async function writeWithAllocation(predicted, writeAction) {
+    if (!predicted) return { result: await writeAction(), allocationOutcome: null };
+    const allocationPromise = lifecycle.allocateOperation().then(
+      (value) => ({ status: 'fulfilled', value }),
+      (reason) => ({ status: 'rejected', reason }),
+    );
+    let result;
+    try {
+      result = await writeAction();
+    } catch (error) {
+      await allocationPromise; // gap only; page failure is primary
+      throw error;
+    }
+    return { result, allocationOutcome: await allocationPromise };
+  }
+
+  async function finish(remoteBefore, finalPage, hadBaseBefore, {
+    acknowledgeWatermark = false,
+    allocationOutcome = null,
+  } = {}) {
     const type = transitionType(remoteBefore, finalPage, hadBaseBefore);
     if (type && !pendingOps.some((op) => op.pageId === finalPage.id && op.type === type)) {
       pendingOps.push({ type, pageId: finalPage.id });
     }
     let appended = [];
     let warning = '';
-    try { appended = await appendPending(finalPage); } catch (error) {
-      warning = `Page synced, but the delete/restore log append will retry: ${error.message}`;
+    let skip = null;
+    if (type && allocationOutcome?.status === 'fulfilled') {
+      try {
+        let op;
+        try {
+          op = await lifecycle.appendAllocatedOperation({
+            seq: allocationOutcome.value.seq, type, pageId: finalPage.id, deviceId,
+          });
+        } catch (error) {
+          if (error?.code !== 'rev-mismatch') throw error;
+          // 409 collision with different bytes: reallocate. The
+          // collided number is never reused.
+          op = await lifecycle.appendOperation({ type, pageId: finalPage.id, deviceId });
+        }
+        appliedOp = Math.max(appliedOp, op.seq);
+        appended.push(op);
+        pendingOps = pendingOps.filter((pending) =>
+          !(pending.pageId === finalPage.id && pending.type === type));
+      } catch (error) {
+        warning = `Page transition saved, but the delete/restore operation record is pending and will retry: ${error.message}`;
+        skip = { type, pageId: finalPage.id };
+      }
+    } else if (type && allocationOutcome?.status === 'rejected') {
+      warning = `Page transition saved, but delete/restore sequence allocation is pending and will retry: ${allocationOutcome.reason?.message ?? 'allocation failed'}`;
+      skip = { type, pageId: finalPage.id };
     }
-    // Watermark accounting is awaited after a delete/restore
-    // transition. An ordinary page edit writes no presence at
-    // all: the old deferred heartbeat changed the card revision
-    // after the UI had persisted the session, so the next reload
-    // held a stale card and paid a full presence read before
-    // upload. lastSyncAt updates only when a presence write is
-    // already required (watermark, name, active state).
-    // Presence acknowledgement of our own just-appended
-    // operation is accounting, not safety: deferring it keeps
-    // one serial Graph write off the delete/restore critical
-    // path. Cleanup stays safe in the conservative direction
-    // (this device looks lagging until its next Pull lifecycle
-    // acknowledgement or a devices refresh, which acknowledges
-    // a known appliedOp before any cleanup decision).
+    try {
+      appended = [...appended, ...await appendPending(finalPage, { skip })];
+    } catch (error) {
+      if (!warning) {
+        warning = `Page transition saved, but the delete/restore operation record is pending and will retry: ${error.message}`;
+      }
+    }
+    // Presence acknowledgement of our own just-appended operation
+    // is accounting, not safety: deferring it keeps one serial
+    // Graph write off the delete/restore critical path. Cleanup
+    // stays conservative until the next Pull lifecycle
+    // acknowledgement or devices refresh. While any operation is
+    // pending, never acknowledge the allocated watermark: the
+    // record has not landed, so no device may look applied.
     const ownAppendDeferred = appended.length && !warning;
-    if (!ownAppendDeferred && (type || warning || acknowledgeWatermark
+    if (!pendingOps.length && !ownAppendDeferred && (type || warning || acknowledgeWatermark
         || (finalPage.deleted && (!remoteBefore || remoteBefore.page.deleted)))) {
-      // Accepting an already-recorded delete appends no duplicate
-      // operation, but this device must still acknowledge the
-      // existing watermark so cleanup accounting can advance.
       await syncPresence({ acknowledgeWatermark: true });
     }
-    return { appended, warning };
+    return { appended, warning, pendingOperation: pendingOps.length > 0 };
   }
 
   async function pullInner() {
@@ -264,9 +353,17 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     timings.layoutMs = Math.round(performance.now() - phase);
 
     let appended = [];
+    let pendingWarning = '';
     if (pendingOps.length) {
       phase = performance.now();
-      appended = await appendPending().catch(() => []);
+      try {
+        // Pending-record retry is a write: fresh active guard
+        // first, so a deactivated device writes nothing on Pull.
+        await requireActive('delete/restore log append', { force: true });
+        appended = await appendPending();
+      } catch (error) {
+        pendingWarning = `Delete/restore operation record is still pending and will retry: ${error.message}`;
+      }
       timings.pendingMs = Math.round(performance.now() - phase);
     }
 
@@ -305,6 +402,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     return {
       ...result,
       appended,
+      pendingOps: pendingOps.map((op) => ({ ...op })),
+      warning: pendingWarning,
       durationMs: Math.round(performance.now() - started),
       timings,
       requests: requestDelta(requestsBefore),
@@ -357,19 +456,6 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         reviewReason: 'tag-guard',
       };
     }
-    // A delete/restore transition will append a numbered
-    // operation in finish. Warm the sequence allocation cache in
-    // parallel with the active check, review, and page write, so
-    // a cold sequence (trash index + sequence content) does not
-    // serialize inside finish after the page already synced.
-    // Warming only reads; allocation still happens after the
-    // conditional page write proves the transition.
-    const baseDeleted = engine.basePage(page.id)?.deleted === true;
-    const transitionLikely = Boolean(page.deleted) !== baseDeleted
-      || (page.deleted && !engine.basePage(page.id) && !engine.isAbsent(page.id));
-    const warmSequence = transitionLikely
-      ? lifecycle.warmSequenceCache().catch(() => null)
-      : null;
     let phase = performance.now();
     await store.ensureLayout();
     timings.layoutMs = Math.round(performance.now() - phase);
@@ -420,8 +506,14 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         : reviewedEntry)),
     ]);
     const hadBaseBefore = Boolean(basePage);
+    const remoteBeforePredicted = remoteEntry
+      ? { page: parsePage(remoteEntry.text), rev: remoteEntry.rev } : null;
+    const predicted = predictedPushTransition(page, remoteBeforePredicted, hadBaseBefore);
     phase = performance.now();
-    const result = await engine.push(page, { reviewedEntry: remoteEntry });
+    const { result, allocationOutcome } = await writeWithAllocation(
+      predicted,
+      () => engine.push(page, { reviewedEntry: remoteEntry }),
+    );
     timings.writeMs = Math.round(performance.now() - phase);
     heldIds.delete(page.id);
     if (result.status === 'conflict') {
@@ -442,15 +534,20 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       pullIndex.set(page.id, result.rev);
     }
     const finalPage = result.page ?? page;
-    if (warmSequence) await warmSequence;
     phase = performance.now();
-    const { appended, warning } = await finish(result.remoteBefore ?? null, finalPage, hadBaseBefore);
+    const { appended, warning, pendingOperation } = await finish(
+      result.remoteBefore ?? null, finalPage, hadBaseBefore, { allocationOutcome },
+    );
     timings.finishMs = Math.round(performance.now() - phase);
     return {
       ...result,
+      // Never report synced/merged until the operation record
+      // has landed; a pending record is its own explicit state.
+      status: pendingOperation ? 'pending-operation' : result.status,
       page: finalPage,
       appended,
       warning,
+      pendingOperation,
       durationMs: Math.round(performance.now() - started),
       timings,
       requests: requestDelta(requestsBefore),
@@ -547,10 +644,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const otherMs = Math.max(0, Math.round(performance.now() - started) - phase1Ms - pushMs);
     const totalMs = phase1Ms + pushMs + otherMs;
     const conflictResults = pushes.filter((result) => result.status === 'conflict');
+    const pendingResults = pushes.filter((result) => result.status === 'pending-operation');
     return {
       pull: pullResult,
       pushes,
-      pushed: pushes.length - conflictResults.length,
+      pushed: pushes.filter((result) => ['synced', 'merged'].includes(result.status)).length,
+      pendingOperations: pendingOps.map((op) => ({ ...op })),
+      pendingResults,
       conflicts: conflictResults,
       held: [...heldIds],
       durationMs: totalMs,
@@ -599,7 +699,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       conflict.remote ? { page: conflict.remote, rev: conflict.remoteRev } : null,
     ]);
     const hadBaseBefore = Boolean(engine.basePage(page.id));
-    const result = await engine.resolveWith(page, conflict.remoteRev);
+    const predicted = conflict.remoteRev === null && page.deleted
+      ? null : predictedTransition(page, remoteBefore, hadBaseBefore);
+    const { result, allocationOutcome } = await writeWithAllocation(
+      predicted,
+      () => engine.resolveWith(page, conflict.remoteRev),
+    );
     if (result.status === 'conflict') {
       conflicts.set(page.id, result);
       return {
@@ -609,7 +714,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
     conflicts.delete(page.id);
     heldIds.delete(page.id);
-    const { appended, warning } = await finish(remoteBefore, page, hadBaseBefore, {
+    const { appended, warning, pendingOperation } = await finish(remoteBefore, page, hadBaseBefore, {
+      allocationOutcome,
       acknowledgeWatermark: conflict.conflicts?.some(
         (item) => item.reason === 'delete-vs-edit',
       ) || conflict.reason === 'remote-deleted',
@@ -619,7 +725,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       pullIndex.set(page.id, result.rev);
     }
     return {
-      ...result, page, appended, warning,
+      ...result,
+      status: pendingOperation ? 'pending-operation' : result.status,
+      page, appended, warning, pendingOperation,
       durationMs: Math.round(performance.now() - started),
       requests: requestDelta(requestsBefore), appliedOp,
     };
@@ -701,6 +809,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         .filter((page) => page.id !== PROOF_PAGE_ID && engine.isDirty(page.id, page))
         .map((page) => page.id),
       relationIssues: relationIssues(),
+      pendingOps: pendingOps.map((op) => ({ ...op })),
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
       tagConflicts: tagSession.conflicts().map((conflict) => conflict.id),

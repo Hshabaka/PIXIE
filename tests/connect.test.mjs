@@ -151,6 +151,24 @@ function fakeGraph({ omitHashes = false } = {}) {
       return jsonResponse(201, view(item));
     }
 
+    match = /\/me\/drive\/items\/([^/]+):\/(.+):\/content$/.exec(path);
+    if (match && method === 'PUT') {
+      // Documented simple-upload create guard for operation files.
+      if (u.searchParams.get('@microsoft.graph.conflictBehavior') !== 'fail') {
+        return error(400, 'invalidRequest', 'conflictBehavior=fail is required.');
+      }
+      if (childrenOf(match[1]).some((i) => i.name === match[2])) {
+        return error(409, 'nameAlreadyExists', 'Name already exists.');
+      }
+      const item = {
+        id: `item-${++counter}`, name: match[2], parent: match[1],
+        text: Buffer.from(options.body).toString('utf8'),
+      };
+      item.eTag = `etag-${++counter}`;
+      items.set(item.id, item);
+      return jsonResponse(201, view(item));
+    }
+
     match = /\/me\/drive\/items\/([^/]+):\/(.+):\/createUploadSession$/.exec(path);
     if (match && method === 'POST') {
       const body = JSON.parse(options.body);
@@ -236,7 +254,7 @@ test('write is create-only, conditional, and read back', async () => {
   const store = connectedStore(fake);
   await store.ensureLayout();
   const first = await store.write('pages/a.json', '{"v":1}\n', null);
-  assert.deepEqual(await store.read('pages/a.json'), { text: '{"v":1}\n', rev: first.rev });
+  assert.deepEqual(await store.read('pages/a.json'), { text: '{"v":1}\n', rev: first.rev, id: first.id });
   await assert.rejects(store.write('pages/a.json', '{"v":2}\n', null),
     (error) => error.code === 'rev-mismatch');
   await assert.rejects(store.write('pages/a.json', '{"v":2}\n', 'stale-etag'),
@@ -698,21 +716,21 @@ test('request audit: create, full-line, tag/date, delete, restore, deactivated b
   uploadsBefore = directUploads(fake);
   const deleted = await session.syncAll();
   assert.deepEqual(ledgerReasons(deleted).sort(), [
-    'device-active-stat', 'operation-upload-session', 'operation-upload-session',
+    'device-active-stat', 'operation-sequence-write-put', 'operation-write-put',
     'page-write-put', 'pages-index', 'trash-index',
-  ], 'first delete also creates sequence.json create-only; presence ack deferred');
-  assert.equal(directUploads(fake) - uploadsBefore, 2,
-    'first delete direct uploads: sequence file + operation file');
+  ], 'first delete: cold trash index, then page/sequence PUTs overlapped, then operation PUT');
+  assert.equal(directUploads(fake) - uploadsBefore, 0,
+    'operation and sequence creates use small PUTs, never upload sessions');
   assert.equal(deleted.appliedOp, 1);
 
   session.setLocal({ ...session.getLocal(page.id), deleted: false });
   uploadsBefore = directUploads(fake);
   const restored = await session.syncAll();
   assert.deepEqual(ledgerReasons(restored).sort(), [
-    'device-active-stat', 'operation-upload-session', 'operation-write-put',
+    'device-active-stat', 'operation-sequence-write-put', 'operation-write-put',
     'page-write-put', 'pages-index',
-  ], 'warm restore: no page re-read, no trash re-read, no watermark or presence write');
-  assert.equal(directUploads(fake) - uploadsBefore, 1);
+  ], 'warm restore syncAll: index+stat, page/sequence overlapped, operation PUT');
+  assert.equal(directUploads(fake) - uploadsBefore, 0);
   assert.equal(restored.appliedOp, 2);
 
   await session.lifecycle.setDeviceActive('device-laptop', false);
@@ -1034,4 +1052,178 @@ test('tag definition ledger budgets: create, rename, assign, refresh, delete gua
     ['page-write-put', 'pages-index', 'tag-write-put'],
     'unassign-all: Pull index + one page PUT + tombstone PUT inside the active window');
   assert.deepEqual(laptop.getLocal(page.id).tags, []);
+});
+
+test('operation create-only PUT contract: 409 reconcile, hash verify, lost response', async () => {
+  const fake = fakeGraph();
+  const store = connectedStore(fake);
+  await store.ensureLayout();
+  const before = store.stats().graph.ledger.length;
+  const callsBefore = fake.calls.length;
+  const written = await store.write(
+    'trash/op-000001.json', '{"seq":1}\n', null, { reason: 'operation-write-put' },
+  );
+  assert.equal(written.verification, 'quickxorhash');
+  assert.deepEqual(
+    store.stats().graph.ledger.slice(before).map((entry) => entry.reason),
+    ['operation-write-put'],
+  );
+  const createCall = fake.calls.slice(callsBefore).find((call) => call.method === 'PUT');
+  assert.match(createCall.url, /@microsoft\.graph\.conflictBehavior=fail/);
+  assert.equal(fake.calls.slice(callsBefore).some((call) => call.url.includes('upload.example')), false);
+
+  // 409 with identical bytes adopts the existing record.
+  const adopted = await store.write(
+    'trash/op-000001.json', '{"seq":1}\n', null, { reason: 'operation-write-put' },
+  );
+  assert.equal(adopted.rev, written.rev);
+  assert.equal(adopted.verification, 'reconcile-identical');
+  // 409 with different bytes rejects and never overwrites.
+  await assert.rejects(
+    store.write('trash/op-000001.json', '{"seq":1,"other":true}\n', null,
+      { reason: 'operation-write-put' }),
+    (error) => error.code === 'rev-mismatch',
+  );
+  assert.equal((await store.read('trash/op-000001.json')).text, '{"seq":1}\n');
+
+  // Hash-absent create pays exactly one named read-back.
+  const noHashFake = fakeGraph({ omitHashes: true });
+  const noHashStore = connectedStore(noHashFake);
+  await noHashStore.ensureLayout();
+  const noHashBefore = noHashStore.stats().graph.ledger.length;
+  const noHashWritten = await noHashStore.write(
+    'trash/op-000001.json', '{"seq":1}\n', null, { reason: 'operation-write-put' },
+  );
+  assert.equal(noHashWritten.verification, 'read-back-hash-absent');
+  assert.deepEqual(
+    noHashStore.stats().graph.ledger.slice(noHashBefore).map((entry) => entry.reason),
+    ['operation-write-put', 'operation-write-put-readback-hash-absent'],
+  );
+
+  // Lost response: the PUT landed, the client saw a network
+  // failure, and exact-byte reconciliation adopts it.
+  const lostFake = fakeGraph();
+  let loseOnce = true;
+  const lostStore = connectedStore({
+    ...lostFake,
+    fetchFn: async (url, options = {}) => {
+      const response = await lostFake.fetchFn(url, options);
+      if (loseOnce && options.method === 'PUT'
+          && String(url).includes('op-000001.json')) {
+        loseOnce = false;
+        throw new TypeError('Failed to fetch');
+      }
+      return response;
+    },
+  });
+  await lostStore.ensureLayout();
+  const lost = await lostStore.write(
+    'trash/op-000001.json', '{"seq":1}\n', null, { reason: 'operation-write-put' },
+  );
+  assert.equal(lost.verification, 'reconcile-identical');
+  assert.equal((await lostStore.read('trash/op-000001.json')).text, '{"seq":1}\n');
+});
+
+test('warm explicit delete/restore after reload is exactly 4 Graph, no direct upload', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const firstStore = connectedStore(fake, storage);
+  await firstStore.ensureLayout();
+  const first = createSyncSession({
+    store: firstStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = first.createLocalPage({ id: 'page-warm-op', title: 'Warm', lines: ['one'] });
+  await first.syncAll();
+  first.setLocal({ ...page, deleted: true });
+  await first.syncAll();
+  first.setLocal({ ...page, deleted: false });
+  await first.syncAll();
+  const saved = first.exportState();
+  assert.ok(saved.sequence.id, 'sequence item id is persisted with its revision');
+  assert.ok(saved.sequence.rev);
+
+  // Reload: persisted layout + sequence id/rev, fresh active guard.
+  const reloaded = createSyncSession({
+    store: connectedStore(fake, storage),
+    deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  reloaded.importState(saved);
+  await reloaded.pull();
+  reloaded.setLocal({ ...reloaded.getLocal(page.id), deleted: true });
+  let uploadsBefore = directUploads(fake);
+  const deleted = await reloaded.pushPage(reloaded.getLocal(page.id));
+  assert.equal(deleted.status, 'synced');
+  assert.equal(deleted.requests.graphRequests, 4);
+  assert.deepEqual(ledgerReasons(deleted).sort(), [
+    'device-active-stat', 'operation-sequence-write-put',
+    'operation-write-put', 'page-write-put',
+  ]);
+  assert.equal(ledgerReasons(deleted)[0], 'device-active-stat');
+  assert.equal(ledgerReasons(deleted).at(-1), 'operation-write-put');
+  assert.equal(directUploads(fake) - uploadsBefore, 0);
+
+  const savedAgain = reloaded.exportState();
+  const reloadedAgain = createSyncSession({
+    store: connectedStore(fake, storage),
+    deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  reloadedAgain.importState(savedAgain);
+  await reloadedAgain.pull();
+  reloadedAgain.setLocal({ ...reloadedAgain.getLocal(page.id), deleted: false });
+  uploadsBefore = directUploads(fake);
+  const restored = await reloadedAgain.pushPage(reloadedAgain.getLocal(page.id));
+  assert.equal(restored.status, 'synced');
+  assert.equal(restored.requests.graphRequests, 4);
+  assert.deepEqual(ledgerReasons(restored).sort(), [
+    'device-active-stat', 'operation-sequence-write-put',
+    'operation-write-put', 'page-write-put',
+  ]);
+  assert.equal(ledgerReasons(restored).at(-1), 'operation-write-put');
+  assert.equal(directUploads(fake) - uploadsBefore, 0);
+});
+
+test('stale sequence id falls back to resolve; stale revision rewarms without reuse', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const store = connectedStore(fake, storage);
+  await store.ensureLayout();
+  const session = createSyncSession({
+    store, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const page = session.createLocalPage({ id: 'page-stale-seq', lines: ['one'] });
+  await session.syncAll();
+  session.setLocal({ ...page, deleted: true });
+  await session.syncAll();
+  session.setLocal({ ...page, deleted: false });
+  await session.syncAll();
+  const saved = session.exportState();
+
+  const staleIdState = structuredClone(saved);
+  staleIdState.sequence.id = 'item-does-not-exist';
+  const staleId = createSyncSession({
+    store: connectedStore(fake, storage),
+    deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  staleId.importState(staleIdState);
+  await staleId.pull();
+  staleId.setLocal({ ...staleId.getLocal(page.id), deleted: true });
+  const deleted = await staleId.pushPage(staleId.getLocal(page.id));
+  assert.equal(deleted.status, 'synced');
+  assert.ok(ledgerReasons(deleted).includes('operation-resolve-index'));
+  assert.equal(deleted.appended[0].seq, 3);
+
+  const staleRevState = structuredClone(staleId.exportState());
+  staleRevState.sequence.rev = 'etag-stale';
+  const staleRev = createSyncSession({
+    store: connectedStore(fake, storage),
+    deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  staleRev.importState(staleRevState);
+  await staleRev.pull();
+  staleRev.setLocal({ ...staleRev.getLocal(page.id), deleted: false });
+  const restored = await staleRev.pushPage(staleRev.getLocal(page.id));
+  assert.equal(restored.status, 'synced');
+  assert.ok(ledgerReasons(restored).includes('operation-resolve-index'));
+  assert.ok(ledgerReasons(restored).includes('trash-index'));
+  assert.equal(restored.appended[0].seq, 4, 'stale revision never reuses a sequence');
 });

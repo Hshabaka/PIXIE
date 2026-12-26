@@ -87,13 +87,30 @@ test('deactivating a dead device unblocks cleanup without reactivating it on syn
 
 test('concurrent delete/restore appends get unique ordered sequences', async () => {
   const store = createMemoryStore();
-  const life = lifecycle(store);
+  const phoneLife = lifecycle(store);
+  const laptopLife = lifecycle(store);
   const [a, b] = await Promise.all([
-    life.appendOperation({ type: 'delete', pageId: 'proof-page', deviceId: PHONE }),
-    life.appendOperation({ type: 'restore', pageId: 'proof-page', deviceId: LAPTOP }),
+    phoneLife.appendOperation({ type: 'delete', pageId: 'proof-page', deviceId: PHONE }),
+    laptopLife.appendOperation({ type: 'restore', pageId: 'proof-page', deviceId: LAPTOP }),
   ]);
   assert.deepEqual([a.seq, b.seq].sort((x, y) => x - y), [1, 2]);
-  assert.deepEqual((await life.readOperations()).map((op) => op.seq), [1, 2]);
+  assert.deepEqual((await phoneLife.readOperations()).map((op) => op.seq), [1, 2]);
+});
+
+test('operation record collision reallocates and never reuses the taken number', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  await life.warmSequenceCache();
+  // A concurrent record lands at the next number after warm-up.
+  await store.write('trash/op-000001.json', JSON.stringify({
+    schema: 1, seq: 1, type: 'delete', pageId: 'other-page',
+    deviceId: LAPTOP, createdAt: '2026-12-26T00:00:00.000Z',
+  }) + '\n', null);
+  const op = await life.appendOperation({
+    type: 'restore', pageId: 'proof-page', deviceId: PHONE,
+  });
+  assert.equal(op.seq, 2);
+  assert.deepEqual((await life.readOperations()).map((item) => item.seq), [1, 2]);
 });
 
 test('returning stale device reviews cloud first and cannot overwrite newer edits', async () => {

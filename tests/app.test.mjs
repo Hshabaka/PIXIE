@@ -188,7 +188,7 @@ test('dropbox store is conditional, scoped, and read-back verified', async () =>
   await assert.rejects(store.write('pages/page-a.json', 'stale\n', 'wrong-rev'),
     (error) => error.code === 'rev-mismatch');
   const updated = await store.write('pages/page-a.json', 'two\n', created.rev);
-  assert.deepEqual(await store.listEntries('pages/'), [{ path: 'pages/page-a.json', rev: updated.rev }]);
+  assert.deepEqual(await store.listEntries('pages/'), [{ path: 'pages/page-a.json', rev: updated.rev, id: null }]);
   await store.remove('pages/page-a.json', updated.rev);
   assert.equal(await store.read('pages/page-a.json'), null);
 });
@@ -198,11 +198,11 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.start_url, './');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /pixie-shell-v0\.6\.2/);
+  assert.match(worker, /pixie-shell-v0\.6\.3/);
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.2');
+  assert.equal(pkg.version, '0.6.3');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -379,7 +379,7 @@ test('brand-new local page is pending upload, never held, and status clears afte
   assert.equal(result.pushed, 1);
   assert.equal(result.conflicts.length, 0);
   assert.deepEqual(laptop.reviewState(), {
-    conflicts: [], held: [], dirty: [], relationIssues: [],
+    conflicts: [], held: [], dirty: [], relationIssues: [], pendingOps: [],
     tagHeld: [], tagUnknownIds: [], tagConflicts: [],
   });
   const status = deriveSyncStatus({ selectedId: page.id });
@@ -524,6 +524,11 @@ test('deactivated device is blocked by the fresh active stat before upload', asy
   const cloud = await store.read('pages/page-deact.json');
   assert.match(cloud.text, /one/, 'deactivated edit never uploaded');
   assert.equal(laptop.getLocal('page-deact').lines[0], 'two', 'local edit preserved');
+  const pathsBefore = store.paths();
+  laptop.setLocal({ ...laptop.getLocal('page-deact'), deleted: true });
+  await assert.rejects(laptop.pushPage(laptop.getLocal('page-deact')), /deactivated/);
+  assert.deepEqual(store.paths(), pathsBefore,
+    'deactivated delete writes no page, sequence allocation, or operation record');
 });
 
 
