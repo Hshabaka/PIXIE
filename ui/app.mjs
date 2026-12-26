@@ -17,6 +17,7 @@ import {
   normalizeSyncHistory, summarizeLedger,
 } from '../features/pages/sync-history.mjs';
 import { normalizeSettings, settingsSections } from '../features/settings/settings-model.mjs';
+import { APP_VERSION } from '../features/app-version.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -138,13 +139,15 @@ export function initApp({ store, isSignedIn, describe }) {
   }
   function setDiagnostics(text) { lastMetrics = text; el.diagnostics.textContent = text; }
   function recordSyncHistory(entry) {
-    syncHistory = appendSyncHistory(syncHistory, { at: new Date().toISOString(), ...entry });
+    syncHistory = appendSyncHistory(syncHistory, {
+      at: new Date().toISOString(), appVersion: APP_VERSION, ...entry,
+    });
   }
   function renderSyncHistory() {
     el['sync-history'].replaceChildren(...(syncHistory.length
       ? syncHistory.map((entry) => {
         const item = document.createElement('li');
-        item.textContent = formatSyncHistoryEntry(entry);
+        item.textContent = formatSyncHistoryEntry(entry, Date.now());
         return item;
       })
       : [Object.assign(document.createElement('li'), { textContent: 'No sync attempts recorded yet.' })]));

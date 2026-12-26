@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.1 — 2026-12-26
+
+- What: Diagnostics Recent syncs clarity. Every new attempt is
+  stamped with the app version from one source
+  (features/app-version.mjs; package.json and the service-worker
+  cache name carry the same version, test-enforced), and each
+  record renders date + time, relative age, and build before
+  trigger/outcome/ledger. Records retained from earlier shells
+  stay visible, labelled "earlier build (version not
+  recorded)"; operations those builds never recorded (the live
+  delete/restore before the history fix) are not reconstructed,
+  and nothing is pruned to hide the gap.
+- Why: live Diagnostics at 17:36 showed two current one-request
+  records above retained 17:14/17:13/17:12 records with only a
+  clock time, so old evidence read as current and the missing
+  delete/restore was indistinguishable from a new failure.
+- Layer: Features app-version + sync history, UI recording,
+  index note. No sync behaviour change; warm no-change stays
+  exactly 1 pages-index request.
+- Tests/QA: date/age/build formatting, earlier-build labelling,
+  corrupt version dropped on restore, version consistency
+  across package/service worker, shell caches app-version.
+
 ## 0.6.0 — 2026-12-26
 
 - What: Tag list core with a minimal test surface, no shape or
