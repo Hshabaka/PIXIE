@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.18",
-    "appVersion": "0.6.18",
-    "serviceWorkerCache": "pixie-shell-v0.6.18",
-    "expectedCache": "pixie-shell-v0.6.18"
+    "package": "0.6.19",
+    "appVersion": "0.6.19",
+    "serviceWorkerCache": "pixie-shell-v0.6.19",
+    "expectedCache": "pixie-shell-v0.6.19"
   },
   "registry": {
     "specRows": [
@@ -54,6 +54,7 @@
       "tools/contracts.mjs",
       "tools/e2e.mjs",
       "tests/simulator/graph-simulator.mjs",
+      "tests/simulator/dropbox-simulator.mjs",
       "tests/e2e/harness.mjs",
       "tests/simulator.test.mjs",
       "tests/contracts.test.mjs",
@@ -103,6 +104,7 @@
       "tests/lifecycle.test.mjs",
       "tests/security.test.mjs",
       "tests/simulator.test.mjs",
+      "tests/simulator/dropbox-simulator.mjs",
       "tests/simulator/graph-simulator.mjs",
       "tests/stress.test.mjs",
       "tests/sync.test.mjs",
@@ -175,6 +177,7 @@
     "tests/lifecycle.test.mjs": "tests",
     "tests/security.test.mjs": "tests",
     "tests/simulator.test.mjs": "tests",
+    "tests/simulator/dropbox-simulator.mjs": "tests",
     "tests/simulator/graph-simulator.mjs": "tests",
     "tests/stress.test.mjs": "tests",
     "tests/sync.test.mjs": "tests",
@@ -264,7 +267,8 @@
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
-      "features/pages/sync-status.mjs"
+      "features/pages/sync-status.mjs",
+      "tests/simulator/dropbox-simulator.mjs"
     ],
     "tests/connect.test.mjs": [
       "core/lifecycle.mjs",
@@ -292,6 +296,7 @@
       "data/onedrive-store.mjs",
       "features/app-version.mjs",
       "features/pages/sync-session.mjs",
+      "tests/simulator/dropbox-simulator.mjs",
       "tests/simulator/graph-simulator.mjs",
       "ui/app.mjs"
     ],
@@ -326,6 +331,7 @@
     "tests/simulator.test.mjs": [
       "tests/simulator/graph-simulator.mjs"
     ],
+    "tests/simulator/dropbox-simulator.mjs": [],
     "tests/simulator/graph-simulator.mjs": [
       "data/onedrive-store.mjs"
     ],
@@ -497,7 +503,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.18",
+      "name": "pixie-shell-v0.6.19",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

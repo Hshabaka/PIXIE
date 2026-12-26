@@ -9,6 +9,7 @@ import { createSyncSession } from '../../features/pages/sync-session.mjs';
 import { initApp } from '../../ui/app.mjs';
 import { APP_VERSION } from '../../features/app-version.mjs';
 import { createGraphSimulator } from '../simulator/graph-simulator.mjs';
+import { createDropboxSimulator } from '../simulator/dropbox-simulator.mjs';
 
 const steps = [];
 const $ = (id) => document.querySelector(`#${id}`);
@@ -39,6 +40,19 @@ async function run() {
   localStorage.clear();
   sessionStorage.clear();
   const simulator = createGraphSimulator();
+  // Dropbox mirror against the real-contract simulator: seed a
+  // connected session and route only Dropbox hosts to it, so the
+  // explicit Mirror now below exercises layout, serialized writes,
+  // read-back verification, and warm unchanged skipping in-browser.
+  const dropboxSimulator = createDropboxSimulator();
+  localStorage.setItem('pixie.dropbox.tokens.v1', JSON.stringify({
+    accessToken: 'simulator-token', refreshToken: 'simulator-refresh',
+    expiresAt: Date.now() + 3_600_000, scope: '',
+  }));
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (url, options) => (String(url).includes('dropboxapi.com')
+    ? dropboxSimulator.fetchFn(url, options)
+    : realFetch(url, options));
   const auth = { getAccessToken: async () => 'simulator-token' };
   const makeStore = () => createOneDriveStore({
     graph: createGraphClient({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} }),
@@ -222,13 +236,33 @@ async function run() {
   await synced('recovery sync');
   check('recovery uploaded edit', JSON.parse(simulator.readPath(`pages/${childId}.json`)).lines.join(' ').includes('survives failure'));
 
-  // Dropbox configured/not-connected state is explicit; mirror does not break sync.
+  // Dropbox mirror live in-browser: connected state explicit,
+  // Mirror now copies the reference into the app-folder simulator,
+  // and a warm second run copies nothing. OneDrive stays Synced.
   $('user-menu-button').click(); $('open-settings').click();
   document.querySelector('#settings-tab-dropbox').click();
-  check('dropbox setup explicit', /setup|prepared|ready|connected/i.test($('dropbox-status').textContent));
+  check('dropbox connected explicit', /connected|mirror updated/i.test($('dropbox-status').textContent),
+    $('dropbox-status').textContent + ' paths=' + dropboxSimulator.listPaths().join(','));
   $('dropbox-mirror').click();
-  await sleep(200);
-  check('dropbox mirror failure isolated', $('sync-pill').textContent === 'Synced', $('dropbox-status').textContent);
+  await waitFor('dropbox mirror updated',
+    () => $('dropbox-status').textContent.includes('mirror updated')
+    && !$('dropbox-mirror').disabled, 12000);
+  check('dropbox mirror copied reference files',
+    dropboxSimulator.listPaths().some((path) => path === `pages/${childId}.json`)
+    && dropboxSimulator.folders().length === 8,
+    dropboxSimulator.listPaths());
+  check('onedrive unaffected by mirror', $('sync-pill').textContent === 'Synced');
+  const dropboxCallsBeforeWarm = dropboxSimulator.calls.length;
+  await waitFor('warm mirror clickable', () => {
+    if ($('dropbox-mirror').disabled) return false;
+    $('dropbox-mirror').click();
+    return true;
+  }, 12000);
+  await waitFor('dropbox warm mirror',
+    () => dropboxSimulator.calls.length > dropboxCallsBeforeWarm
+    && /mirror (updated|failed)/.test($('dropbox-status').textContent)
+    && !$('dropbox-status').textContent.includes('running'), 12000);
+  check('dropbox warm mirror copies nothing', /mirror updated: 0 copied/.test($('dropbox-status').textContent), $('dropbox-status').textContent + ' paths=' + dropboxSimulator.listPaths().join(','));
   document.querySelector('#settings-tab-diagnostics').click();
   check('diagnostics final ledger', $('diagnostics').textContent.includes('Ledger'));
 

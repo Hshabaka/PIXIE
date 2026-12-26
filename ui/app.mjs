@@ -831,7 +831,17 @@ export function initApp({ store, isSignedIn, describe }) {
       el['dropbox-status'].textContent =
         `Dropbox mirror updated: ${result.metrics.copied} copied, ${result.metrics.removed} removed, ${result.metrics.unchanged} unchanged. OneDrive remains the reference.`;
     } catch (error) {
-      el['dropbox-status'].textContent = `Dropbox mirror failed; OneDrive sync is unaffected.\n${describe(error)}`;
+      // Partial progress is real progress: persist the recorded
+      // revision pairs so the next Mirror now resumes instead of
+      // recopying what already landed in Dropbox.
+      if (error?.state) {
+        mirrorState = normalizeMirrorState(error.state);
+        persist();
+      }
+      const progress = error?.metrics
+        ? ` Progress kept: ${error.metrics.copied} copied, ${error.metrics.removed} removed, ${error.metrics.unchanged} unchanged; Mirror now resumes.`
+        : '';
+      el['dropbox-status'].textContent = `Dropbox mirror failed; OneDrive sync is unaffected.${progress}\n${describe(error)}`;
     } finally {
       mirrorRunning = false;
       render();

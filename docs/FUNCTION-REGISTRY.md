@@ -159,10 +159,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `normalizeMirrorState` | yes | raw = {} | { entries } |
-| `createMirror` | yes | { source, target, folders = MIRROR_FOLDERS, state = null } = {} | object { status: 'mirrored', metrics, state: { entries: { ...known } |
-| `(!target?.listEntries || !target?.read || !target?.write || !target?.remove)` | yes | none | { status: 'mirrored', metrics, state: { entries: { ...known } } } |
-| `(!sourceFile)` | yes | none | { status: 'mirrored', metrics, state: { entries: { ...known } } } |
-| `(targetFile?.text === sourceFile.text)` | yes | none | { status: 'mirrored', metrics, state: { entries: { ...known } } } |
+| `createMirror` | yes | { source, target, folders = MIRROR_FOLDERS, state = null } = {} | object { rev: current.rev, id: current.id ?? null, adopted: true } |
+| `(failures, metrics, state)` | yes | none | { entries } |
+| `(!target?.listEntries || !target?.read || !target?.write || !target?.remove)` | yes | none | await target.write(path, text, expectedRev) |
+| `(!sourceFile)` | yes | none | { status: 'mirrored', metrics, state: resultState } |
+| `(targetFile?.text === sourceFile.text)` | yes | none | { status: 'mirrored', metrics, state: resultState } |
+| `(written.adopted)` | yes | none | { status: 'mirrored', metrics, state: resultState } |
+| `MirrorError` | yes | none | { entries } |
 | `MIRROR_FOLDERS` | yes | none | { entries } |
 
 ## `core/page-tree.mjs`
@@ -308,15 +311,21 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `dropboxPath` | internal | path | `/${path}` |
 | `apiArg` | internal | value | JSON.stringify(value).replace(/[\u007f-\uffff]/g, (ch) => |
-| `createDropboxStore` | yes | { auth, fetchFn = (...args | object { folders: ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'] } |
+| `tagHierarchy` | internal | error | tags.join('/') |
+| `parseError` | internal | response | { |
+| `createDropboxStore` | yes | { auth, fetchFn = (...args | run |
 | `(code, message, status = null)` | yes | none | `/${path}` |
 | `(const segment of segments)` | yes | none | `/${path}` |
 | `(!segment || segment === '.' || segment === '..')` | yes | none | `/${path}` |
-| `(response.status === 401 && retry)` | yes | none | request(url, options, false) |
+| `(node && typeof node === 'object')` | yes | none | tags.join('/') |
+| `(response.status === 401 && retryAuth)` | yes | none | request(url, options, false) |
 | `(!response.ok)` | yes | none | null |
-| `(const folder of ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'])` | yes | none | null |
+| `(let attempt = 0; ; attempt += 1)` | yes | none | await fn() |
+| `(reconcile)` | yes | none | adopted |
+| `(const folder of DROPBOX_FOLDERS)` | yes | none | { folders: [...DROPBOX_FOLDERS] } |
 | `(page)` | yes | none | entries.sort((a, b) => a.path.localeCompare(b.path)) |
 | `(const entry of page.entries ?? [])` | yes | none | entries.sort((a, b) => a.path.localeCompare(b.path)) |
+| `(response.status === 409)` | yes | none | null |
 | `(!after || after.rev !== meta.rev)` | yes | none | { text, rev: meta.rev, id: meta.id ?? null } |
 | `(!saved || saved.text !== text)` | yes | none | { rev: saved.rev, id: payload.id ?? saved.id ?? null } |
 | `DropboxError` | yes | none | `/${path}` |
@@ -694,14 +703,14 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/app.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../features/pages/page-library.mjs, ../features/pages/sync-session.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs
+- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ./simulator/dropbox-simulator.mjs, ../features/pages/page-library.mjs, ../features/pages/sync-session.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `memoryStorage` | internal | none | { |
 | `jsonResponse` | internal | status, payload | { |
-| `(arg.mode?.['.tag'] === 'update' && existing?.rev !== arg.mode.update)` | yes | none | jsonResponse(409, { error_summary: 'path/conflict/file' }) |
+| `(const failure of cases)` | yes | none | true |
 | `(let second = 3; second <= 8; second += 1)` | yes | none | base.listEntries(prefix) |
 | `(const trigger of ['auto', 'manual', 'retry', 'online', 'startup'])` | yes | none | base.listEntries(prefix) |
 | `(const choice of ['mine', 'cloud'])` | yes | none | callback(null) |
@@ -745,7 +754,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/e2e/harness.mjs`
 
-- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../features/pages/sync-session.mjs, ../../ui/app.mjs, ../../features/app-version.mjs, ../simulator/graph-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-device, #settings-tab-onedrive, #settings-tab-dropbox, #settings-tab-diagnostics
+- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../features/pages/sync-session.mjs, ../../ui/app.mjs, ../../features/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-device, #settings-tab-onedrive, #settings-tab-dropbox, #settings-tab-diagnostics
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
@@ -851,6 +860,38 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 - Listens to: node:test, node:assert/strict, ./simulator/graph-simulator.mjs
 - Hands to: entry point / reader
 - Functions: none (document / asset / markup)
+
+## `tests/simulator/dropbox-simulator.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: tests/app.test.mjs, tests/e2e/harness.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `response` | internal | status, body, { json = true, headers = {} } = {} | { |
+| `errorResponse` | internal | status, summary, error, userMessage = null | response(status, { |
+| `pathError` | internal | kind, detail = '' | errorResponse(409, summary, { |
+| `createDropboxSimulator` | yes | { token = 'simulator-token', writeDelayMs = 5 } = {} | response(429, { |
+| `(activeWrites > 0)` | yes | none | response(429, { |
+| `(options.headers?.Authorization !== `Bearer ${token}`)` | yes | none | errorResponse(401, 'invalid_access_token/...', { '.tag': 'invalid_access_token' }) |
+| `(parsed.hostname === 'content.dropboxapi.com')` | yes | none | response(400, 'Error in call to API function "files/upload": HTTP header "Dropbox-API-Arg" |
+| `(route === 'files/download')` | yes | none | pathError('not_found') |
+| `(route === 'files/upload')` | yes | none | writeGate(async () => { |
+| `(failNextUpload)` | yes | none | failure.response |
+| `(failure.commit)` | yes | none | failure.response |
+| `(mode?.['.tag'] === 'update' && existing?.rev !== mode.update)` | yes | none | pathError('conflict', 'file') |
+| `(mode !== 'add' && mode?.['.tag'] !== 'update' && mode !== 'overwrite')` | yes | none | response(400, 'Error in call to API function "files/upload": mode is malformed', { json: f |
+| `(existing && existing.text === text && !arg.strict_conflict)` | yes | none | response(200, meta(arg.path, existing)) |
+| `(parsed.hostname !== 'api.dropboxapi.com')` | yes | none | response(400, 'Unknown host', { json: false }) |
+| `(route === 'files/create_folder_v2')` | yes | none | writeGate(async () => { |
+| `(route === 'files/get_metadata')` | yes | none | pathError('malformed_path') |
+| `(route === 'files/list_folder' || route === 'files/list_folder/continue')` | yes | none | pathError('malformed_path') |
+| `(const folder of folders)` | yes | none | response(200, { entries, cursor: path, has_more: false }) |
+| `(const [filePath, entry] of files)` | yes | none | response(200, { entries, cursor: path, has_more: false }) |
+| `(route === 'files/delete_v2')` | yes | none | writeGate(async () => { |
+| `(body.parent_rev && entry.rev !== body.parent_rev)` | yes | none | errorResponse(409, 'path_lookup/conflict/...', { '.tag': 'path_lookup' }) |
+| `(path, text)` | yes | none | rev |
+| `(simResponse, { commit = false } = {})` | yes | none | exported value |
 
 ## `tests/simulator/graph-simulator.mjs`
 
@@ -1032,6 +1073,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(conflict && !conflictWasVisible)` | yes | none | exported value |
 | `(focusTargetId)` | yes | none | null |
 | `(mirrorRunning)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `(error?.state)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(syncing)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(locked.status === 'coalesced')` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(!settings.deviceName && result.ownName)` | yes | none | exported value |

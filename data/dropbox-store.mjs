@@ -1,14 +1,34 @@
 // PIXIE data: Dropbox app-folder store for the one-way mirror.
 // Implements the provider contract over Dropbox API v2 with scoped
-// app-folder access. Paths are known PIXIE paths only; this store
-// never searches the account. Writes are conditional: create uses
-// mode add, update uses mode update with the revision last read,
-// and every write is read back and compared. Delete carries the
-// parent revision so a changed mirror file is not removed blindly.
+// app-folder access. App-folder paths are chrooted: the root list
+// path is "" and file paths are "/<folder>/<file>" relative to the
+// app folder, never "/Apps/<name>/...". Paths are known PIXIE
+// paths only; this store never searches the account.
+//
+// Dropbox namespace locks make parallel state-modifying calls fail
+// with 429 too_many_write_operations, so every create-folder,
+// upload, and delete through this store is serialized on one queue
+// (reads stay parallel). Conditional writes: create uses mode add,
+// update uses mode update with the revision last read, both with
+// strict_conflict, and every write is read back and compared. A
+// 429/503 write is retried bounded times; before a retry the
+// target is re-read, so an attempt that actually committed (or a
+// concurrent mirror that wrote identical bytes) is adopted
+// idempotently instead of conflicting. Delete carries parent_rev.
+//
+// Error bodies are parsed as Dropbox really sends them: 409 JSON
+// {error_summary,error,user_message}, 400 plaintext, 429 JSON or
+// plaintext. The surfaced reason is never blank: summary, error
+// tag hierarchy, user message, plaintext, then HTTP status, with
+// the X-Dropbox-Request-Id when present.
 import { RevMismatch } from './provider-contract.mjs';
 
 export class DropboxError extends Error {
-  constructor(code, message, status = null) { super(message); this.code = code; this.status = status; }
+  constructor(code, message, status = null) {
+    super(message);
+    this.code = code || 'dropbox-error';
+    this.status = status;
+  }
 }
 
 const DROPBOX_FOLDERS = ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'];
@@ -32,24 +52,70 @@ function dropboxPath(path) {
   return `/${path}`;
 }
 function apiArg(value) {
+  // Dropbox-API-Arg must be ASCII JSON on one line; escape every
+  // non-ASCII code unit as \uXXXX exactly as Dropbox documents.
   return JSON.stringify(value).replace(/[\u007f-\uffff]/g, (ch) =>
     `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+function tagHierarchy(error) {
+  const tags = [];
+  let node = error;
+  while (node && typeof node === 'object') {
+    if (typeof node['.tag'] === 'string' && node['.tag']) tags.push(node['.tag']);
+    node = node.reason ?? node.conflict ?? node.path_lookup ?? null;
+  }
+  return tags.join('/');
+}
+async function parseError(response) {
+  const text = await response.text().catch(() => '');
+  let payload = null;
+  try { payload = JSON.parse(text); } catch { payload = null; }
+  const summary = typeof payload?.error_summary === 'string'
+    ? payload.error_summary.replace(/\.+$/, '').trim() : '';
+  const hierarchy = tagHierarchy(payload?.error);
+  const userMessage = typeof payload?.user_message?.text === 'string'
+    ? payload.user_message.text.trim() : '';
+  const plain = payload ? '' : text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const reason = summary || hierarchy || userMessage || plain.slice(0, 300)
+    || `http-${response.status}`;
+  const requestId = response.headers?.get?.('x-dropbox-request-id');
+  return {
+    reason,
+    code: reason.split('/')[0] || `http-${response.status}`,
+    detail: `${reason} (HTTP ${response.status}${requestId ? `, request ${requestId}` : ''})`,
+    retryAfter: Number(response.headers?.get?.('retry-after')),
+  };
 }
 
 export function createDropboxStore({
   auth,
   fetchFn = (...args) => globalThis.fetch(...args),
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('dropbox store requires auth');
-  const stats = { rpcRequests: 0, contentReads: 0, writes: 0, removes: 0 };
+  const stats = { rpcRequests: 0, contentReads: 0, writes: 0, removes: 0, retries: 0 };
 
-  async function request(url, options = {}, retry = true) {
+  // One queue for every state-modifying call: Dropbox takes a
+  // namespace lock per write and parallel writers contend into
+  // 429 too_many_write_operations. Reads never queue behind it.
+  let writeQueue = Promise.resolve();
+  function serializeWrite(fn) {
+    const run = writeQueue.then(fn, fn);
+    writeQueue = run.catch(() => {});
+    return run;
+  }
+
+  async function request(url, options = {}, retryAuth = true) {
     const token = await auth.getAccessToken();
     const response = await fetchFn(url, {
       ...options,
       headers: { ...(options.headers ?? {}), Authorization: `Bearer ${token}` },
     });
-    if (response.status === 401 && retry) {
+    if (response.status === 401 && retryAuth) {
+      // Drain before retrying so the connection can be reused; a
+      // missing-scope 401 refreshes into the same refusal and is
+      // then surfaced with its real reason below.
+      await response.text().catch(() => '');
       await auth.getAccessToken(true);
       return request(url, options, false);
     }
@@ -62,27 +128,79 @@ export function createDropboxStore({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const summary = payload.error_summary ?? `http-${response.status}`;
-      if (response.status === 409 && String(summary).includes('not_found')) return null;
-      throw new DropboxError(String(summary).split('/')[0], `Dropbox ${path} failed: ${summary}`, response.status);
+      const parsed = await parseError(response);
+      if (response.status === 409 && parsed.reason.startsWith('path/not_found')) return null;
+      if (response.status === 409 && parsed.reason.startsWith('path_lookup/not_found')) return null;
+      const error = new DropboxError(parsed.code,
+        `Dropbox ${path} failed: ${parsed.detail}`, response.status);
+      error.reason = parsed.reason;
+      error.retryAfter = parsed.retryAfter;
+      throw error;
     }
-    return payload;
+    return response.json().catch(() => ({}));
+  }
+  // Bounded retry for the two transient write refusals Dropbox
+  // documents: 429 (too_many_requests / too_many_write_operations,
+  // Retry-After may be 0 meaning retry now) and 503. Conditional
+  // semantics make the retry safe; callers reconcile committed
+  // attempts before re-issuing.
+  async function withWriteRetry(fn, reconcile = null) {
+    let delay = 250;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await fn();
+      } catch (error) {
+        const transient = error?.status === 429 || error?.status === 503;
+        if (!transient || attempt >= 4) throw error;
+        stats.retries += 1;
+        const wait = Number.isFinite(error.retryAfter) && error.retryAfter > 0
+          ? Math.min(error.retryAfter * 1000, 30_000) : delay;
+        await sleep(wait);
+        delay = Math.min(delay * 2, 4000);
+        if (reconcile) {
+          const adopted = await reconcile();
+          if (adopted) return adopted;
+        }
+      }
+    }
   }
   async function metadata(path) {
     const result = await rpc('files/get_metadata', { path: dropboxPath(path), include_deleted: false });
     return result?.['.tag'] === 'file' ? result : null;
   }
-  async function ensureLayout() {
-    for (const folder of ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files']) {
-      const result = await rpc('files/create_folder_v2', { path: `/${folder}`, autorename: false }).catch((error) => {
-        if (String(error.message).includes('path/conflict')) return null;
+  async function folderExists(folder) {
+    const result = await rpc('files/get_metadata', { path: `/${folder}`, include_deleted: false });
+    return result?.['.tag'] === 'folder';
+  }
+  async function createFolderUnlocked(folder) {
+    return withWriteRetry(async () => {
+      try {
+        await rpc('files/create_folder_v2', { path: `/${folder}`, autorename: false });
+      } catch (error) {
+        // Already there is success only when it is really a folder;
+        // a file squatting on the folder name is an explicit error.
+        if (String(error.reason ?? '').startsWith('path/conflict') && await folderExists(folder)) return;
         throw error;
-      });
-      void result;
+      }
+    });
+  }
+  async function createFolder(folder) {
+    return serializeWrite(() => createFolderUnlocked(folder));
+  }
+  async function ensureLayout() {
+    // One root listing (app-folder root is "") and create only the
+    // missing folders: warm mirrors pay one read, not eight writes.
+    const page = await rpc('files/list_folder', {
+      path: '', recursive: false, include_deleted: false, limit: 2000,
+    });
+    const present = new Set((page?.entries ?? [])
+      .filter((entry) => entry['.tag'] === 'folder')
+      .map((entry) => entry.name));
+    for (const folder of DROPBOX_FOLDERS) {
+      if (!present.has(folder)) await createFolder(folder);
     }
-    return { folders: ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'] };
+    return { folders: [...DROPBOX_FOLDERS] };
   }
   async function listEntries(prefix) {
     const clean = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
@@ -115,8 +233,17 @@ export function createDropboxStore({
       method: 'POST',
       headers: { 'Dropbox-API-Arg': apiArg({ path: dropboxPath(path) }) },
     });
-    if (response.status === 409) return null;
-    if (!response.ok) throw new DropboxError(`http-${response.status}`, `Dropbox download failed for ${path}.`, response.status);
+    if (response.status === 409) {
+      const parsed = await parseError(response);
+      if (parsed.reason.startsWith('path/not_found')) return null;
+      throw new DropboxError(parsed.code,
+        `Dropbox download failed for ${path}: ${parsed.detail}`, response.status);
+    }
+    if (!response.ok) {
+      const parsed = await parseError(response);
+      throw new DropboxError(parsed.code,
+        `Dropbox download failed for ${path}: ${parsed.detail}`, response.status);
+    }
     const text = await response.text();
     const after = await metadata(path);
     if (!after || after.rev !== meta.rev) {
@@ -135,10 +262,7 @@ export function createDropboxStore({
     if (entry && knownRev && entry.rev !== knownRev) throw new RevMismatch(path);
     return entry;
   }
-  async function write(path, text, expectedRev, _options = {}) {
-    const existing = await metadata(path);
-    if ((expectedRev ?? null) === null && existing) throw new RevMismatch(path);
-    if ((expectedRev ?? null) !== null && (!existing || existing.rev !== expectedRev)) throw new RevMismatch(path);
+  async function uploadOnce(path, text, expectedRev) {
     stats.writes += 1;
     const response = await request('https://content.dropboxapi.com/2/files/upload', {
       method: 'POST',
@@ -154,12 +278,48 @@ export function createDropboxStore({
       },
       body: new TextEncoder().encode(text),
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const summary = payload.error_summary ?? `http-${response.status}`;
-      if (response.status === 409) throw new RevMismatch(path);
-      throw new DropboxError(String(summary).split('/')[0], `Dropbox upload failed for ${path}: ${summary}`, response.status);
+      const parsed = await parseError(response);
+      // Only a real path conflict is a revision mismatch; a missing
+      // parent, quota, scope, or lock refusal keeps its own reason.
+      if (response.status === 409 && parsed.reason.startsWith('path/conflict')) {
+        throw new RevMismatch(path);
+      }
+      const error = new DropboxError(parsed.code,
+        `Dropbox upload failed for ${path}: ${parsed.detail}`, response.status);
+      error.reason = parsed.reason;
+      error.retryAfter = parsed.retryAfter;
+      throw error;
     }
+    return response.json().catch(() => ({}));
+  }
+  async function write(path, text, expectedRev, _options = {}) {
+    const existing = await metadata(path);
+    if ((expectedRev ?? null) === null && existing) throw new RevMismatch(path);
+    if ((expectedRev ?? null) !== null && (!existing || existing.rev !== expectedRev)) throw new RevMismatch(path);
+    const payload = await serializeWrite(() => withWriteRetry(
+      async () => {
+        try {
+          return await uploadOnce(path, text, expectedRev);
+        } catch (error) {
+          // Parent folder deleted (or never created) between layout
+          // and upload: create it once and retry the same
+          // conditional upload instead of failing the mirror.
+          if (error?.status === 409 && String(error.reason ?? '').startsWith('path/not_found')) {
+            await createFolderUnlocked(path.split('/')[0]);
+            return uploadOnce(path, text, expectedRev);
+          }
+          throw error;
+        }
+      },
+      async () => {
+        // A 429/503 attempt may still have committed, and a
+        // concurrent mirror may have written the same bytes:
+        // adopt identical content instead of conflicting.
+        const current = await read(path).catch(() => null);
+        return current?.text === text ? { id: current.id } : null;
+      },
+    ));
     const saved = await read(path);
     if (!saved || saved.text !== text) {
       throw new DropboxError('write-unverified', `${path} was uploaded to Dropbox but reading it back did not match.`);
@@ -170,7 +330,17 @@ export function createDropboxStore({
     const existing = await metadata(path);
     if (!existing || existing.rev !== expectedRev) throw new RevMismatch(path);
     stats.removes += 1;
-    await rpc('files/delete_v2', { path: dropboxPath(path), parent_rev: expectedRev });
+    await serializeWrite(() => withWriteRetry(async () => {
+      try {
+        await rpc('files/delete_v2', { path: dropboxPath(path), parent_rev: expectedRev });
+      } catch (error) {
+        if (String(error.reason ?? '').startsWith('path_lookup/conflict')) throw new RevMismatch(path);
+        throw error;
+      }
+    }, async () => {
+      // Committed-then-refused delete: absence is the goal state.
+      return (await metadata(path).catch(() => null)) ? null : { removed: true };
+    }));
     if (!verify) return { removed: true, verified: false };
     const after = await metadata(path);
     if (after) throw new DropboxError('delete-unverified', `${path} still exists in Dropbox after delete.`);
