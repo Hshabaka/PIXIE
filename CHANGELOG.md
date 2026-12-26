@@ -31,6 +31,7 @@
   children as explicit orphans at effective root. Block, warn,
   reparent to grandparent/root, or cascade remains an owner
   product choice; no destructive behavior was invented.
+- Foundations gate: Theme is the checked single source for font/colors/icons/spacing/responsive tokens, UI/Features/index cannot hardcode visual values, manifest/icon colors must match Theme, and OneDrive paths are restricted to the eight organized app folders.
 - Tests/QA: schema migration, independent/conflicting metadata,
   duplicate, cycle/orphan/sibling order, rename/icon/move ledger
   budgets, remote Pull, concurrent cycle guard, and orphan child

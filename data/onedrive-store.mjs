@@ -68,6 +68,9 @@ function splitPath(path) {
     throw new OneDriveError('bad-path', `Invalid PIXIE path: ${path}`);
   }
   const segments = path.split('/');
+  if (!ONEDRIVE_FOLDERS.includes(segments[0])) {
+    throw new OneDriveError('bad-path', `Path outside organized PIXIE folders: ${path}`);
+  }
   for (const segment of segments) {
     if (!segment || segment === '.' || segment === '..' || /[\u0000-\u001f\u007f]/.test(segment)) {
       throw new OneDriveError('bad-path', `Invalid PIXIE path: ${path}`);

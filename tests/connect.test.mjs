@@ -244,6 +244,9 @@ test('write is create-only, conditional, and read back', async () => {
   const second = await store.write('pages/a.json', '{"v":2}\n', first.rev);
   assert.notEqual(second.rev, first.rev);
   assert.deepEqual(await store.list('pages/'), ['pages/a.json']);
+  await assert.rejects(store.write('outside/a.json', 'x\n', null),
+    /outside organized PIXIE folders/);
+  await assert.rejects(store.list('outside/'), /outside organized PIXIE folders/);
   const uploadCalls = fake.calls.filter((c) => c.url.includes('upload.example'));
   assert.ok(uploadCalls.length > 0);
   const putCalls = fake.calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/content'));
