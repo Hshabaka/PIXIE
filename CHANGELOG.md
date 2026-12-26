@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.19 — 2026-12-27
+
+- What: live Dropbox Mirror now created the organized folders and
+  copied part of the reference (backups/devices/pages/tags/trash
+  present) before failing on a device upload with a blank reason;
+  OneDrive sync was unaffected. Root causes fixed: mirror writes
+  ran up to sixteen-way parallel into one Dropbox namespace,
+  which Dropbox documents as lock contention returning 429
+  too_many_write_operations; error parsing trusted error_summary
+  alone, so an empty summary surfaced as no reason; partial
+  progress was discarded, so a resume recopied landed files; and
+  ensureLayout paid eight folder writes on every mirror.
+- Fixes: every Dropbox state-modifying call (create folder,
+  upload, delete) is serialized on one queue while reads stay
+  parallel; 429/503 writes retry bounded times respecting
+  Retry-After, reconciling exact bytes first so a committed
+  attempt or concurrent identical mirror is adopted idempotently;
+  layout is one app-folder root listing (root path "") creating
+  only missing folders, and a missing parent folder at upload is
+  created once and the conditional upload retried; only a real
+  path/conflict 409 is a revision mismatch, every other refusal
+  keeps its reason. Error reasons are never blank: summary, error
+  tag hierarchy, user message, plaintext body, then HTTP status,
+  with X-Dropbox-Request-Id when present. The mirror collects
+  per-file failures instead of aborting, persists partial
+  revision-pair state for resume, adopts existing identical
+  target bytes, and retries a moved target revision conditionally
+  once (reference content wins; mirror never feeds sync).
+- Tests: new real-contract Dropbox simulator (app-folder chroot,
+  content-host ASCII Dropbox-API-Arg, mode add/update strict
+  conflicts, 409 JSON / 400 plaintext errors, concurrent-write
+  429) shared by unit tests and browser E2E; serialized parallel
+  writes, committed-429 adoption, never-blank reasons across
+  empty-summary/plaintext/HTML/user-message bodies, partial
+  mirror resume with existing-target update, and in-browser
+  Mirror now plus warm zero-copy mirror.
+- Risks: live Dropbox completion is not proven until the owner
+  updates to 0.6.19 and presses Mirror now again; the partial
+  target already in Dropbox is adopted/resumed, not recopied.
+
 ## 0.6.18 — 2026-12-26
 
 - What: configured the public Dropbox app key for the owner's

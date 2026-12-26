@@ -7,9 +7,32 @@
 // A persisted source-rev/target-rev pair proves a file unchanged
 // since the last verified copy, so warm mirrors list indexes only
 // and fetch nothing. First sight still compares exact bytes.
+//
+// Resume/idempotency: a partial run keeps its progress. Per-file
+// failures are collected instead of aborting the whole mirror, the
+// thrown MirrorError carries the partial state and metrics for the
+// caller to persist, and the next run resumes from recorded
+// revision pairs plus exact-byte adoption of files a previous run
+// already copied. A target that changed under the mirror (another
+// device mirroring, a presence card advancing) is re-read once:
+// identical bytes are adopted, different bytes are overwritten
+// conditionally on the fresh revision, because the reference —
+// never the mirror — decides content.
 export const MIRROR_FOLDERS = Object.freeze([
   'pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files',
 ]);
+
+export class MirrorError extends Error {
+  constructor(failures, metrics, state) {
+    const first = failures[0];
+    super(`mirror incomplete: ${failures.length} file(s) failed; `
+      + `first ${first.path}: ${first.error?.message ?? first.error}`);
+    this.code = 'mirror-incomplete';
+    this.failures = failures;
+    this.metrics = metrics;
+    this.state = state;
+  }
+}
 
 export function normalizeMirrorState(raw = {}) {
   const entries = {};
@@ -40,18 +63,60 @@ export function createMirror({ source, target, folders = MIRROR_FOLDERS, state =
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
   }
 
+  // Write with one fresh-revision retry: the target may have been
+  // created or advanced after the index listing (partial earlier
+  // run, second device mirroring). Identical bytes adopt; the
+  // reference content wins conditionally on the fresh revision.
+  async function writeResilient(path, text, expectedRev) {
+    try {
+      return await target.write(path, text, expectedRev);
+    } catch (error) {
+      if (error?.code !== 'rev-mismatch') throw error;
+      const current = await target.read(path);
+      if (current?.text === text) return { rev: current.rev, id: current.id ?? null, adopted: true };
+      return target.write(path, text, current?.rev ?? null);
+    }
+  }
+  async function removeResilient(path, expectedRev) {
+    try {
+      return await target.remove(path, expectedRev);
+    } catch (error) {
+      if (error?.code !== 'rev-mismatch') throw error;
+      const current = await target.stat(path);
+      if (!current) return { removed: true, verified: true, adopted: true };
+      return target.remove(path, current.rev);
+    }
+  }
+
   async function run() {
-    const metrics = { listed: 0, fetched: 0, copied: 0, removed: 0, unchanged: 0, skipped: 0 };
+    const metrics = { listed: 0, fetched: 0, copied: 0, removed: 0, unchanged: 0, skipped: 0, failed: 0 };
+    const failures = [];
+    const guard = async (path, fn) => {
+      try {
+        await fn();
+      } catch (error) {
+        metrics.failed += 1;
+        failures.push({ path, error });
+      }
+    };
     await mapBounded(folders, async (folder) => {
-      const [sourceEntries, targetEntries] = await Promise.all([
-        source.listEntries(`${folder}/`),
-        target.listEntries(`${folder}/`),
-      ]);
+      let sourceEntries;
+      let targetEntries;
+      try {
+        [sourceEntries, targetEntries] = await Promise.all([
+          source.listEntries(`${folder}/`),
+          target.listEntries(`${folder}/`),
+        ]);
+      } catch (error) {
+        metrics.failed += 1;
+        failures.push({ path: `${folder}/`, error });
+        return;
+      }
       metrics.listed += sourceEntries.length;
       const targetByPath = new Map(targetEntries.map((entry) => [entry.path, entry]));
       const sourcePaths = new Set(sourceEntries.map((entry) => entry.path));
 
-      await mapBounded(sourceEntries, async (entry) => {
+      await mapBounded(sourceEntries, (entry) => guard(entry.path, async () => {
         const existing = targetByPath.get(entry.path);
         const recorded = known[entry.path];
         if (existing && recorded
@@ -73,26 +138,31 @@ export function createMirror({ source, target, folders = MIRROR_FOLDERS, state =
             metrics.unchanged += 1;
             return;
           }
-          const written = await target.write(entry.path, sourceFile.text, targetFile?.rev ?? existing.rev);
+          const written = await writeResilient(entry.path, sourceFile.text, targetFile?.rev ?? existing.rev);
           known[entry.path] = { sourceRev: entry.rev, targetRev: written.rev, size };
+          if (written.adopted) { metrics.unchanged += 1; return; }
         } else {
-          const written = await target.write(
-            entry.path, sourceFile.text, existing?.rev ?? null,
-          );
+          const written = await writeResilient(entry.path, sourceFile.text, existing?.rev ?? null);
           known[entry.path] = { sourceRev: entry.rev, targetRev: written.rev, size };
+          if (written.adopted) { metrics.unchanged += 1; return; }
         }
         metrics.copied += 1;
-      });
+      }));
 
       // Deletions propagate only inside the known mirror folders,
       // and only from the reference to the mirror.
-      await mapBounded(targetEntries.filter((entry) => !sourcePaths.has(entry.path)), async (entry) => {
-        await target.remove(entry.path, entry.rev);
-        delete known[entry.path];
-        metrics.removed += 1;
-      });
+      await mapBounded(
+        targetEntries.filter((entry) => !sourcePaths.has(entry.path)),
+        (entry) => guard(entry.path, async () => {
+          await removeResilient(entry.path, entry.rev);
+          delete known[entry.path];
+          metrics.removed += 1;
+        }),
+      );
     });
-    return { status: 'mirrored', metrics, state: { entries: { ...known } } };
+    const resultState = { entries: { ...known } };
+    if (failures.length) throw new MirrorError(failures, metrics, resultState);
+    return { status: 'mirrored', metrics, state: resultState };
   }
 
   return { run, exportState: () => ({ entries: { ...known } }) };

@@ -9,6 +9,9 @@ import { createMirror } from '../core/mirror.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
 import { createDropboxAuth, DROPBOX_CONFIG } from '../data/dropbox-auth.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
+import {
+  createDropboxSimulator, dropboxSimError, dropboxSimResponse,
+} from './simulator/dropbox-simulator.mjs';
 import { visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
@@ -230,67 +233,119 @@ test('dropbox auth uses configured public app key and PKCE without a secret', as
 });
 
 test('dropbox store is conditional, scoped, and read-back verified', async () => {
-  const files = new Map();
-  let counter = 0;
-  const auth = { getAccessToken: async () => 'synthetic-token' };
-  const fetchFn = async (url, options = {}) => {
-    const path = new URL(url).pathname;
-    if (path.endsWith('/files/get_metadata')) {
-      const body = JSON.parse(options.body);
-      const entry = files.get(body.path);
-      return entry
-        ? jsonResponse(200, { '.tag': 'file', name: body.path.split('/').at(-1), rev: entry.rev })
-        : jsonResponse(409, { error_summary: 'path/not_found' });
-    }
-    if (path.endsWith('/files/list_folder')) {
-      const body = JSON.parse(options.body);
-      const entries = [...files.entries()]
-        .filter(([filePath]) => filePath.startsWith(`${body.path}/`))
-        .map(([filePath, entry]) => ({
-          '.tag': 'file', name: filePath.split('/').at(-1), rev: entry.rev,
-        }));
-      return jsonResponse(200, { entries, cursor: 'cursor', has_more: false });
-    }
-    if (path.endsWith('/files/upload')) {
-      const arg = JSON.parse(options.headers['Dropbox-API-Arg']);
-      const existing = files.get(arg.path);
-      if (arg.mode === 'add' && existing) return jsonResponse(409, { error_summary: 'path/conflict/file' });
-      if (arg.mode?.['.tag'] === 'update' && existing?.rev !== arg.mode.update) {
-        return jsonResponse(409, { error_summary: 'path/conflict/file' });
-      }
-      const rev = `rev-${++counter}`;
-      files.set(arg.path, { text: Buffer.from(options.body).toString('utf8'), rev });
-      return jsonResponse(200, { name: arg.path.split('/').at(-1), rev });
-    }
-    if (path.endsWith('/files/download')) {
-      const arg = JSON.parse(options.headers['Dropbox-API-Arg']);
-      const entry = files.get(arg.path);
-      return {
-        ok: Boolean(entry), status: entry ? 200 : 409,
-        headers: { get: () => null },
-        json: async () => ({}),
-        text: async () => entry?.text ?? '',
-      };
-    }
-    if (path.endsWith('/files/delete_v2')) {
-      const body = JSON.parse(options.body);
-      if (files.get(body.path)?.rev !== body.parent_rev) {
-        return jsonResponse(409, { error_summary: 'path_lookup/conflict' });
-      }
-      files.delete(body.path);
-      return jsonResponse(200, { metadata: { '.tag': 'file' } });
-    }
-    throw new Error(`unexpected Dropbox fake path ${path}`);
-  };
-  const store = createDropboxStore({ auth, fetchFn });
+  const simulator = createDropboxSimulator();
+  const auth = { getAccessToken: async () => 'simulator-token' };
+  const store = createDropboxStore({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} });
+  await store.ensureLayout();
+  assert.deepEqual(simulator.folders(),
+    ['backups', 'cloud-files', 'devices', 'media', 'pages', 'records', 'tags', 'trash']);
+  const callsAfterLayout = simulator.calls.length;
+  await store.ensureLayout();
+  assert.equal(simulator.calls.length - callsAfterLayout, 1,
+    'warm layout is one root listing, not eight folder writes');
   const created = await store.write('pages/page-a.json', 'one\n', null);
   assert.equal((await store.read('pages/page-a.json')).text, 'one\n');
   await assert.rejects(store.write('pages/page-a.json', 'stale\n', 'wrong-rev'),
     (error) => error.code === 'rev-mismatch');
+  await assert.rejects(store.write('pages/page-a.json', 'again\n', null),
+    (error) => error.code === 'rev-mismatch');
   const updated = await store.write('pages/page-a.json', 'two\n', created.rev);
-  assert.deepEqual(await store.listEntries('pages/'), [{ path: 'pages/page-a.json', rev: updated.rev, id: null }]);
+  assert.deepEqual(await store.listEntries('pages/'),
+    [{ path: 'pages/page-a.json', rev: updated.rev, id: created.id, size: 4 }]);
   await store.remove('pages/page-a.json', updated.rev);
   assert.equal(await store.read('pages/page-a.json'), null);
+  await assert.rejects(store.write('outside/page.json', 'x', null),
+    (error) => error.code === 'bad-path');
+});
+
+test('dropbox writes serialize and 429 lock contention retries idempotently', async () => {
+  const simulator = createDropboxSimulator({ writeDelayMs: 20 });
+  const auth = { getAccessToken: async () => 'simulator-token' };
+  const store = createDropboxStore({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} });
+  await store.ensureLayout();
+  // Parallel mirror writes used to contend on the namespace lock;
+  // the store queue must land every one of them.
+  const written = await Promise.all([
+    store.write('devices/device-a.json', 'a\n', null),
+    store.write('pages/page-a.json', 'p\n', null),
+    store.write('tags/tag-a.json', 't\n', null),
+    store.write('backups/snap.json', 's\n', null),
+  ]);
+  assert.equal(written.length, 4);
+  assert.deepEqual(simulator.listPaths(),
+    ['backups/snap.json', 'devices/device-a.json', 'pages/page-a.json', 'tags/tag-a.json']);
+  // A 429 whose attempt actually committed is adopted by exact
+  // bytes on retry instead of conflicting with itself.
+  simulator.failNextUploadWith(dropboxSimError(429, 'too_many_write_operations/...',
+    { reason: { '.tag': 'too_many_write_operations' }, retry_after: 0 }), { commit: true });
+  const adopted = await store.write('devices/device-b.json', 'b\n', null);
+  assert.ok(adopted.rev);
+  assert.equal(simulator.readPath('devices/device-b.json'), 'b\n');
+});
+
+test('dropbox error reasons are never blank', async () => {
+  const auth = { getAccessToken: async () => 'simulator-token' };
+  const cases = [
+    // The live failure shape: empty error_summary.
+    dropboxSimResponse(409, { error_summary: '', error: { '.tag': 'path', reason: { '.tag': 'insufficient_space' } } }),
+    dropboxSimResponse(400, 'Error in call to API function "files/upload": malformed', { json: false }),
+    dropboxSimResponse(500, '<html><body>Something went wrong</body></html>', { json: false }),
+    dropboxSimResponse(403, { error_summary: '', error: {}, user_message: { text: 'No space left.', locale: 'en' } }),
+  ];
+  for (const failure of cases) {
+    const simulator = createDropboxSimulator();
+    const store = createDropboxStore({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} });
+    await store.ensureLayout();
+    simulator.failNextUploadWith(failure);
+    await assert.rejects(store.write('devices/device-x.json', 'x\n', null), (error) => {
+      assert.ok(error.code, 'code never blank');
+      assert.match(error.message, /Dropbox upload failed for devices\/device-x\.json: \S/);
+      assert.match(error.message, /HTTP \d{3}/);
+      return true;
+    });
+  }
+});
+
+test('mirror resumes partial progress and adopts existing target bytes', async () => {
+  const source = createMemoryStore();
+  await source.write('pages/page-a.json', 'a\n', null);
+  await source.write('devices/device-a.json', 'd\n', null);
+  await source.write('tags/tag-a.json', 't\n', null);
+  const simulator = createDropboxSimulator();
+  // Partial earlier run: folders exist, two files already landed,
+  // the device file holds older bytes under a moved revision.
+  simulator.seed('pages/page-a.json', 'a\n');
+  simulator.seed('devices/device-a.json', 'old\n');
+  const auth = { getAccessToken: async () => 'simulator-token' };
+  const target = createDropboxStore({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} });
+  await target.ensureLayout();
+  let failTags = true;
+  const flaky = {
+    ...target,
+    write: async (path, text, rev) => {
+      if (failTags && path.startsWith('tags/')) {
+        const error = new Error('Dropbox upload failed for tags/tag-a.json: too_many_requests (HTTP 429)');
+        error.code = 'too_many_requests';
+        throw error;
+      }
+      return target.write(path, text, rev);
+    },
+  };
+  const failure = await createMirror({ source, target: flaky }).run().catch((error) => error);
+  assert.equal(failure.code, 'mirror-incomplete');
+  assert.equal(failure.metrics.failed, 1);
+  assert.ok(failure.metrics.copied >= 1, 'other files still copied');
+  assert.ok(failure.state.entries['pages/page-a.json'], 'partial state kept for resume');
+  assert.equal(simulator.readPath('devices/device-a.json'), 'd\n',
+    'existing target updated conditionally on its fresh revision');
+  failTags = false;
+  const resumed = await createMirror({ source, target: flaky, state: failure.state }).run();
+  assert.equal(resumed.metrics.copied, 1, 'only the failed file recopies');
+  assert.ok(resumed.metrics.skipped >= 1, 'recorded pairs skip content reads');
+  assert.equal(simulator.readPath('tags/tag-a.json'), 't\n');
+  const warm = await createMirror({ source, target: flaky, state: resumed.state }).run();
+  assert.equal(warm.metrics.copied, 0);
+  assert.equal(warm.metrics.fetched, 0);
 });
 
 test('PWA shell caches app files only, never provider data', () => {
@@ -303,7 +358,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.18');
+  assert.equal(pkg.version, '0.6.19');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
