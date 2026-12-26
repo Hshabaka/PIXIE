@@ -152,11 +152,32 @@ links, and task fields are core page-file data, not shape. They
 share the ordinary one-page conditional write and request budget.
 Cycles and missing/deleted parents are explicit held/orphan
 states; stored links are never silently repaired and children are
-never cascade-deleted. The delete-parent product choice (preserve
-orphans, warn/block, reparent, or cascade) remains the owner's;
-the implemented safe default is preserve as explicit orphans at
-effective root. The full independently designed operation map is
+never cascade-deleted by default. The owner later decided the
+delete-parent rule on 2026-12-27 (children to grandparent/root,
+cascade explicit only); see that section below. The full independently designed operation map is
 docs/CONTENT-OPERATIONS.md.
+
+## 2026-12-27 — Display direction and delete-parent rule
+
+Owner direction after reviewing concept images (shape details still
+deferred): the primary daily view is an indented tree-list (parent
+above, children below with node lines, tags/date/reminder/status on
+the row); the relationship graph is a secondary view. Laptop uses
+multi-panel layout; mobile uses a single-column tree-list with page
+detail opened full-screen or as a sheet, because laptop-density
+panels do not fit a phone. Same Core/Features data and Theme tokens;
+no separate mobile logic.
+
+Deleting a parent does not cascade by default. Once the parent
+delete has synced (or an explicit deleted resolution is proven),
+live direct children move to the grandparent — more generally the
+nearest live ancestor — or to root when none exists, by stored
+conditional page writes. Children do not move while the delete is
+local-only or conflicted. Cascade deletion of descendants happens
+only when explicitly chosen. Restoring a parent later does not move
+children back. This replaces the earlier preserve-as-orphan default;
+orphan/effective-root remains the explicit fallback for legacy or
+concurrently incomplete states.
 
 ## 2026-12-26 — Shared-origin trust boundary (open owner decision)
 

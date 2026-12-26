@@ -994,7 +994,7 @@ test('request audit: returning edit after permanent cleanup conflicts in 5, acce
   assert.equal(laptop.status().appliedOp, 1);
 });
 
-test('relations: rename/icon/move budgets, remote pull, cycle guard, orphan child', async () => {
+test('relations: rename/icon/move budgets, remote pull, cycle guard, delete-parent reparent', async () => {
   const fake = fakeGraph();
   const storage = memoryStorage();
   const laptopStore = connectedStore(fake, storage);
@@ -1048,15 +1048,78 @@ test('relations: rename/icon/move budgets, remote pull, cycle guard, orphan chil
   const fixed = await laptop.syncAll();
   assert.equal(fixed.conflicts.length, 0);
 
-  // Deleting a parent never cascade-deletes its child. The child
-  // keeps its stored parentId and is explicit orphan/effective root.
+  // Owner rule: deleting a root parent moves its live child to
+  // root (no grandparent), never cascade-deletes it, and the move
+  // is a stored conditional child write after the delete succeeds.
   await phone.syncAll();
-  laptop.setLocal({ ...laptop.getLocal(parent.id), deleted: true });
-  await laptop.syncAll();
+  laptop.deletePage(laptop.getLocal(parent.id));
+  const deletedParent = await laptop.syncAll();
   assert.equal(laptop.getLocal(child.id).deleted, false);
-  assert.equal(laptop.getLocal(child.id).parentId, parent.id);
-  assert.deepEqual(laptop.relationIssues().filter((issue) => issue.pageId === child.id),
-    [{ type: 'deleted-parent', pageId: child.id, parentId: parent.id }]);
+  assert.equal(laptop.getLocal(child.id).parentId, null);
+  assert.equal(deletedParent.pushed, 2, 'parent delete + child reparent both counted');
+  assert.deepEqual(laptop.relationIssues().filter((issue) => issue.pageId === child.id), []);
+  await phone.syncAll();
+  assert.equal(phone.getLocal(child.id).parentId, null, 'other device pulls stored root move');
+});
+
+test('delete parent: child to grandparent, conflict holds move, cascade explicit only', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const phone = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  const grandparent = laptop.createLocalPage({ id: 'page-grandparent', title: 'Grandparent' });
+  const parent = laptop.createLocalPage({ id: 'page-mid-parent', title: 'Parent', parentId: grandparent.id });
+  const child = laptop.createLocalPage({ id: 'page-mid-child', title: 'Child', lines: ['child'], parentId: parent.id });
+  await laptop.syncAll();
+  await phone.syncAll();
+
+  // Concurrent child text edit merges with the reparent write.
+  phone.setLocal({ ...phone.getLocal(child.id), lines: ['child edited on phone'] });
+  await phone.syncAll();
+  laptop.deletePage(laptop.getLocal(parent.id));
+  const moved = await laptop.syncAll();
+  assert.equal(moved.conflicts.length, 0);
+  assert.equal(laptop.getLocal(child.id).parentId, grandparent.id);
+  assert.deepEqual(laptop.getLocal(child.id).lines, ['child edited on phone'],
+    'reparent merges with concurrent child edit, nothing overwritten');
+  await phone.syncAll();
+  assert.equal(phone.getLocal(child.id).parentId, grandparent.id);
+
+  // If the parent delete itself conflicts, children do not move
+  // until the explicit resolution proves the delete.
+  laptop.setLocal({ ...laptop.getLocal(parent.id), deleted: false });
+  await laptop.syncAll();
+  await phone.syncAll();
+  laptop.setLocal({ ...laptop.getLocal(child.id), parentId: parent.id });
+  await laptop.syncAll();
+  await phone.syncAll();
+  phone.setLocal({ ...phone.getLocal(parent.id), lines: ['parent edited on phone'] });
+  await phone.syncAll();
+  laptop.deletePage(laptop.getLocal(parent.id));
+  const conflicted = await laptop.syncAll();
+  assert.equal(conflicted.conflicts.length, 1);
+  assert.equal(laptop.getLocal(child.id).parentId, parent.id,
+    'child stays put while delete-vs-edit is unresolved');
+  const resolved = await laptop.resolvePage({ ...laptop.getLocal(parent.id), deleted: true });
+  assert.equal(resolved.reparented, 1);
+  assert.equal(laptop.getLocal(child.id).parentId, grandparent.id,
+    'explicit deleted resolution then moves child to grandparent');
+
+  // Cascade is available only as the explicit deletePage choice.
+  laptop.setLocal({ ...laptop.getLocal(parent.id), deleted: false });
+  await laptop.syncAll();
+  laptop.setLocal({ ...laptop.getLocal(child.id), parentId: parent.id });
+  await laptop.syncAll();
+  const plan = laptop.deletePage(laptop.getLocal(parent.id), { cascade: true });
+  assert.deepEqual(plan.cascadeIds, [child.id]);
+  await laptop.syncAll();
+  assert.equal(laptop.getLocal(parent.id).deleted, true);
+  assert.equal(laptop.getLocal(child.id).deleted, true,
+    'explicit cascade deletes descendants; default never does');
 });
 
 test('tag definition ledger budgets: create, rename, assign, refresh, delete guard', async () => {

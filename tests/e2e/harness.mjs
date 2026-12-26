@@ -191,6 +191,26 @@ async function run() {
   await synced('delete-vs-edit restore resolution');
   check('page restored by explicit choice', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
 
+  // Delete-parent owner rule in the real UI: child moves to root
+  // (parent has no grandparent here), and restoring the parent does
+  // not silently move the child back.
+  setValue('page-select', parentId, 'change');
+  $('delete-page').click();
+  await waitFor('child reparented to root', () =>
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
+  await synced('delete parent page');
+  check('delete parent recorded', JSON.parse(simulator.readPath(`pages/${parentId}.json`)).deleted === true);
+  check('child moved to root, not cascade-deleted',
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null
+    && JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
+  $('delete-page').click();
+  await waitFor('parent restored', () =>
+    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).deleted === false);
+  await synced('restore parent page');
+  check('child stays at root after parent restore',
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
+  setValue('page-select', childId, 'change');
+
   // Delete then restore through the page button.
   $('delete-page').click(); await synced('delete page');
   check('delete recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === true);

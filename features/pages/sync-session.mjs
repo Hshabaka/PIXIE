@@ -11,7 +11,7 @@ import { createPage, normalizePage, pagePath, parsePage, serializePage } from '.
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { mergePages } from '../../core/merge.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
-import { analyzePageTree } from '../../core/page-tree.mjs';
+import { analyzePageTree, deleteParentPlan } from '../../core/page-tree.mjs';
 import { createTagSession } from '../tags/tag-session.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
 
@@ -573,7 +573,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     };
   }
 
-  async function pushPageInner(page) {
+  async function pushOnePageInner(page) {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     const timings = { layoutMs: 0, activeMs: 0, reviewMs: 0, writeMs: 0, finishMs: 0 };
@@ -682,6 +682,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       };
     }
     conflicts.delete(page.id);
+    pullHeldEntries.delete(page.id); // proven write supersedes held remote copy
     // The conditional write just proved the new cloud revision.
     // Record it in the Pull index so the next explicit Push of
     // this page (for example Restore right after Delete) reuses
@@ -713,6 +714,87 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       ownName,
       reviewReason,
     };
+  }
+
+  // Owner delete-parent rule: children are not moved while the
+  // delete is merely local or conflicted. Only after the parent
+  // delete is proven in the cloud do live direct children move to
+  // the nearest live ancestor (grandparent first) or root, each by
+  // its own conditional page write so a concurrent child edit
+  // merges and a concurrent child move conflicts visibly. Cascade
+  // happens only through deletePage(..., { cascade: true }).
+  async function reparentChildrenAfterDelete(finalPage) {
+    if (!finalPage?.deleted) return [];
+    const plan = deleteParentPlan(candidatePages(finalPage), finalPage.id);
+    const results = [];
+    let cursor = 0;
+    async function worker() {
+      while (cursor < plan.reparent.length) {
+        const move = plan.reparent[cursor++];
+        const child = engine.getLocal(move.pageId);
+        if (!child || child.deleted || child.parentId !== finalPage.id) continue;
+        if (conflicts.has(child.id) || heldIds.has(child.id)) {
+          results.push({
+            status: 'held', reason: 'child-conflict-held', page: child,
+            reparent: move,
+            conflicts: [{ line: -1, reason: 'child-conflict-held', pageId: child.id }],
+          });
+          continue;
+        }
+        const moved = { ...child, parentId: move.toParentId };
+        engine.setLocal(moved);
+        try {
+          const result = await pushOnePageInner(moved);
+          results.push({ ...result, reparent: move });
+        } catch (error) {
+          heldIds.add(child.id);
+          results.push({
+            status: 'failed', reason: 'child-reparent-failed', page: moved,
+            reparent: move, error,
+            warning: `Parent deleted, but moving child ${child.id} is pending: ${error.message}`,
+          });
+        }
+      }
+    }
+    await Promise.all(Array.from(
+      { length: Math.min(4, plan.reparent.length) }, worker,
+    ));
+    return results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id)
+      - plan.reparent.findIndex((move) => move.pageId === b.page.id));
+  }
+  function withRelatedResults(result, relatedResults, started, requestsBefore) {
+    if (!relatedResults.length) return { ...result, relatedResults };
+    const relatedConflict = relatedResults.find((item) => item.status === 'conflict');
+    const relatedHeld = relatedResults.find((item) =>
+      ['held', 'failed', 'pending-operation'].includes(item.status));
+    const warnings = relatedResults.map((item) => item.warning).filter(Boolean);
+    return {
+      ...result,
+      status: result.status === 'pending-operation' ? result.status
+        : relatedConflict ? 'conflict'
+        : relatedHeld ? 'held' : result.status,
+      conflicts: relatedConflict
+        ? [...(result.conflicts ?? []), ...(relatedConflict.conflicts ?? [])]
+        : result.conflicts,
+      warning: [result.warning, ...warnings].filter(Boolean).join('\n'),
+      relatedResults,
+      reparented: relatedResults.filter((item) =>
+        ['synced', 'merged'].includes(item.status)).length,
+      durationMs: Math.round(performance.now() - started),
+      requests: requestDelta(requestsBefore),
+      appliedOp,
+    };
+  }
+  async function pushPageInner(page) {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    const result = await pushOnePageInner(page);
+    if (!['synced', 'merged', 'already-deleted'].includes(result.status)
+        || !(result.page ?? page).deleted) {
+      return { ...result, relatedResults: [] };
+    }
+    const relatedResults = await reparentChildrenAfterDelete(result.page ?? page);
+    return withRelatedResults(result, relatedResults, started, requestsBefore);
   }
 
   async function pushDirty() {
@@ -769,7 +851,14 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
           const page = ready[cursor++];
           pending.delete(page.id);
           try {
-            resultsById.set(page.id, await pushPage(page));
+            const result = await pushPage(page);
+            resultsById.set(page.id, result);
+            for (const related of result.relatedResults ?? []) {
+              if (pending.has(related.page.id)) {
+                pending.delete(related.page.id);
+                resultsById.set(related.page.id, related);
+              }
+            }
           } catch (error) {
             errors.push(error);
             resultsById.set(page.id, { status: 'failed', page, error });
@@ -883,12 +972,18 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const pushMs = Math.round(performance.now() - pushStarted);
     const otherMs = Math.max(0, Math.round(performance.now() - started) - phase1Ms - pushMs);
     const totalMs = phase1Ms + pushMs + otherMs;
-    const conflictResults = pushes.filter((result) => result.status === 'conflict');
+    const relatedResults = pushes.flatMap((result) => result.relatedResults ?? [])
+      .filter((related) => !pushes.some((result) => result.page?.id === related.page.id));
+    const conflictResults = [
+      ...pushes.filter((result) => result.status === 'conflict'),
+      ...relatedResults.filter((result) => result.status === 'conflict'),
+    ];
     const pendingResults = pushes.filter((result) => result.status === 'pending-operation');
     return {
       pull: pullResult,
       pushes,
-      pushed: pushes.filter((result) => ['synced', 'merged'].includes(result.status)).length,
+      pushed: [...pushes, ...relatedResults]
+        .filter((result) => ['synced', 'merged'].includes(result.status)).length,
       pendingOperations: pendingOps.map((op) => ({ ...op })),
       pendingResults,
       conflicts: conflictResults,
@@ -958,6 +1053,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
     conflicts.delete(page.id);
     heldIds.delete(page.id);
+    pullHeldEntries.delete(page.id); // explicit final supersedes held remote copy
     const { appended, warning, pendingOperation } = await queueFinish(() => finish(remoteBefore, page, hadBaseBefore, {
       allocationOutcome,
       acknowledgeWatermark: conflict.conflicts?.some(
@@ -968,13 +1064,15 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       if (!pullIndex) pullIndex = new Map();
       pullIndex.set(page.id, result.rev);
     }
-    return {
+    const relatedResults = page.deleted
+      ? await reparentChildrenAfterDelete(page) : [];
+    return withRelatedResults({
       ...result,
       status: pendingOperation ? 'pending-operation' : result.status,
       page, appended, warning, pendingOperation,
       durationMs: Math.round(performance.now() - started),
       requests: requestDelta(requestsBefore), appliedOp,
-    };
+    }, relatedResults, started, requestsBefore);
   }
 
   async function refreshDevicesInner() {
@@ -1153,6 +1251,21 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       return page;
     },
     setLocal: (page) => engine.setLocal(normalizePage(page)),
+    // Explicit delete intent. Default: children move to the
+    // nearest live ancestor/root after the delete syncs. Cascade
+    // deletes live descendants locally only when explicitly chosen;
+    // each still syncs as its own numbered delete transition.
+    deletePage: (page, { cascade = false } = {}) => {
+      const plan = deleteParentPlan(candidatePages(page), page.id, { cascade });
+      engine.setLocal({ ...normalizePage(page), deleted: true });
+      for (const id of plan.cascadeIds) {
+        const descendant = engine.getLocal(id);
+        if (descendant && !descendant.deleted) {
+          engine.setLocal({ ...descendant, deleted: true });
+        }
+      }
+      return plan;
+    },
     getLocal: (id) => engine.getLocal(id),
     listLocal: () => engine.listLocal(),
     isDirty: (page) => engine.isDirty(page.id, page),

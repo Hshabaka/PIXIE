@@ -286,7 +286,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const children = page && localPages
       .filter((candidate) => !candidate.deleted && candidate.parentId === page.id);
     if (page?.deleted && children?.length) {
-      return `Deleted parent: ${children.length} child page(s) preserved at effective Root, not cascade-deleted.`;
+      return `Deleted parent: ${children.length} child page(s) will move to the nearest live ancestor or Root when the delete syncs; not cascade-deleted.`;
     }
     const tagHeld = page && session.tagHeldIssues()
       .filter((issue) => issue.pageIds.includes(page.id));
@@ -982,9 +982,11 @@ export function initApp({ store, isSignedIn, describe }) {
       // latest Diagnostics text the next sync overwrites.
       recordSyncHistory({
         trigger: 'manual',
-        outcome: result.status === 'pending-operation' ? 'held' : 'synced',
+        outcome: ['pending-operation', 'held'].includes(result.status) ? 'held'
+          : result.status === 'conflict' ? 'held' : 'synced',
         totalMs: result.durationMs,
-        pushed: ['conflict', 'pending-operation'].includes(result.status) ? 0 : 1, fetched: 0,
+        pushed: (['conflict', 'pending-operation', 'held'].includes(result.status) ? 0 : 1)
+          + (result.reparented ?? 0), fetched: 0,
         held: session.reviewState().held.length,
         conflicts: result.status === 'conflict' ? 1 : 0,
         ledger: summarizeLedger(result.requests?.ledger ?? []),
@@ -1079,7 +1081,8 @@ export function initApp({ store, isSignedIn, describe }) {
   el['delete-page'].addEventListener('click', () => {
     const page = currentEditedPage();
     if (!page) return;
-    session.setLocal({ ...page, deleted: !page.deleted });
+    if (page.deleted) session.setLocal({ ...page, deleted: false });
+    else session.deletePage(page); // default: children to grandparent/root, never cascade
     persist();
     render();
     if (isSignedIn()) void pushSelected();
@@ -1109,9 +1112,10 @@ export function initApp({ store, isSignedIn, describe }) {
       );
       recordSyncHistory({
         trigger: 'manual',
-        outcome: result.status === 'pending-operation' ? 'held' : 'synced',
+        outcome: ['pending-operation', 'held', 'conflict'].includes(result.status) ? 'held' : 'synced',
         totalMs: result.durationMs,
-        pushed: ['conflict', 'pending-operation'].includes(result.status) ? 0 : 1, fetched: 0,
+        pushed: (['conflict', 'pending-operation', 'held'].includes(result.status) ? 0 : 1)
+          + (result.reparented ?? 0), fetched: 0,
         held: session.reviewState().held.length,
         conflicts: result.status === 'conflict' ? 1 : 0,
         ledger: summarizeLedger(result.requests?.ledger ?? []),

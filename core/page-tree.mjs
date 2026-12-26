@@ -3,6 +3,10 @@
 // Orphans (missing/deleted parent) and cycles are explicit issues:
 // the page stays active and visible at effective root, its stored
 // link is preserved, and no child is cascade-deleted or revived.
+// The one planned rewrite is the owner's delete-parent rule: after
+// a parent delete succeeds, live direct children move to the
+// nearest live ancestor (grandparent first) or root. Cascade is a
+// separate explicit choice, never the default.
 import { normalizePage } from './page.mjs';
 
 function byId(pages) {
@@ -118,4 +122,36 @@ export function descendantIds(pagesInput, pageId) {
     }
   }
   return result;
+}
+
+
+export function deleteParentPlan(pagesInput, parentId, { cascade = false } = {}) {
+  const pages = byId(pagesInput);
+  const parent = pages.get(parentId);
+  if (!parent) return { targetParentId: null, reparent: [], cascadeIds: [] };
+  if (cascade) {
+    const cascadeIds = [...descendantIds([...pages.values()], parentId)]
+      .filter((id) => !pages.get(id)?.deleted)
+      .sort();
+    return { targetParentId: null, reparent: [], cascadeIds };
+  }
+  // Nearest live ancestor: grandparent first, skipping ancestors
+  // already deleted. A missing ancestor ends the known chain at
+  // root; a cycle/descendant target is never chosen.
+  const descendants = descendantIds([...pages.values()], parentId);
+  const seen = new Set([parentId]);
+  let targetParentId = null;
+  let cursor = parent.parentId;
+  while (cursor && !seen.has(cursor) && !descendants.has(cursor)) {
+    seen.add(cursor);
+    const ancestor = pages.get(cursor);
+    if (!ancestor) break;
+    if (!ancestor.deleted) { targetParentId = cursor; break; }
+    cursor = ancestor.parentId;
+  }
+  const reparent = [...pages.values()]
+    .filter((page) => !page.deleted && page.parentId === parentId)
+    .sort((a, b) => (a.order - b.order) || a.id.localeCompare(b.id))
+    .map((page) => ({ pageId: page.id, fromParentId: parentId, toParentId: targetParentId }));
+  return { targetParentId, reparent, cascadeIds: [] };
 }

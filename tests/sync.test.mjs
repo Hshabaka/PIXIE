@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPage, duplicatePage, parsePage, serializePage } from '../core/page.mjs';
-import { analyzePageTree, sortedSiblings } from '../core/page-tree.mjs';
+import { analyzePageTree, deleteParentPlan, sortedSiblings } from '../core/page-tree.mjs';
 import { mergeLines, mergePages } from '../core/merge.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
 import { cleanupEligible } from '../core/deletion-log.mjs';
@@ -258,4 +258,25 @@ test('page tree: cycle and orphan are explicit, children are not cascade-deleted
   assert.equal(child.deleted, false);
   assert.deepEqual(sortedSiblings([parent, child, missing], null).map((page) => page.id),
     ['missing-child', 'child'], 'orphans stay visible at effective root in deterministic order');
+});
+
+
+test('delete-parent plan: grandparent, then root; cascade only explicit', () => {
+  const grandparent = createPage({ id: 'grandparent' });
+  const parent = createPage({ id: 'parent', parentId: 'grandparent' });
+  const child = createPage({ id: 'child', parentId: 'parent' });
+  const grandchild = createPage({ id: 'grandchild', parentId: 'child' });
+  assert.deepEqual(deleteParentPlan([grandparent, parent, child, grandchild], 'parent'), {
+    targetParentId: 'grandparent',
+    reparent: [{ pageId: 'child', fromParentId: 'parent', toParentId: 'grandparent' }],
+    cascadeIds: [],
+  }, 'direct child moves to grandparent; grandchild stays under child');
+  assert.equal(deleteParentPlan(
+    [{ ...grandparent, deleted: true }, parent, child], 'parent',
+  ).targetParentId, null, 'deleted grandparent with no live ancestor means root');
+  assert.equal(deleteParentPlan([parent, child], 'parent').targetParentId, null,
+    'missing grandparent chain ends at root');
+  assert.deepEqual(deleteParentPlan(
+    [grandparent, parent, child, grandchild], 'parent', { cascade: true },
+  ).cascadeIds, ['child', 'grandchild'], 'cascade is an explicit plan, never default');
 });

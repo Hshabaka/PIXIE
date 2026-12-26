@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.6.20 — 2026-12-27
+
+- What: owner display/delete decisions recorded and foundation
+  behavior implemented. Primary view direction is an indented
+  tree-list with graph secondary; laptop multi-panel and mobile
+  single-column (shape details still deferred). Deleting a parent
+  no longer leaves live children as stored orphans by default:
+  after the parent delete syncs or an explicit deleted resolution
+  is proven, live direct children move by stored conditional writes
+  to the nearest live ancestor (grandparent first) or root.
+  Children do not move while the delete is local-only/conflicted;
+  concurrent child edits merge and concurrent child moves conflict
+  visibly. Cascade is available only through the explicit
+  deletePage cascade option for the later shape choice; restoring a
+  parent does not move children back.
+- Fix found by E2E: a held remote copy from an earlier conflict
+  could remain overlaid in relation candidate pages after successful
+  push/resolution, hiding a live child from reparent planning; the
+  proven write now clears that held copy.
+- Tests: delete-parent plan (grandparent/root/deleted-grandparent/
+  explicit cascade), root reparent with pushed count and other-device
+  Pull, grandparent reparent merging concurrent child edit,
+  delete-vs-edit conflict holding the move until explicit deleted
+  resolution, explicit cascade, and browser E2E delete-parent
+  child-to-root plus restore-stays-root at laptop/mobile/small-mobile.
+- Budget: unchanged ordinary paths; delete parent via syncAll adds
+  one conditional PUT per moved live direct child. Explicit Push may
+  also pay each child's fresh review read outside a Pull index.
+- Risks: live reparent measurement on owner devices is still
+  required; legacy/concurrent orphan states remain explicit until a
+  later delete push or explicit move repairs them.
+
 ## 0.6.19 — 2026-12-27
 
 - What: live Dropbox Mirror now created the organized folders and
