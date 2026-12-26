@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.4.0 — 2026-12-26
+
+- What: lifecycle proof over the proven two-device sync: stable
+  device identity with one presence card per device in `devices/`
+  recording applied delete/restore operation and last successful
+  sync; immutable numbered delete/restore operation files in
+  `trash/` allocated through a conditional sequence file; explicit
+  synthetic proof snapshots in `backups/`; cleanup that removes
+  operations and a deleted page marker only after every active
+  device applied them and a snapshot covers them; explicit
+  deactivate/reactivate for a dead or test device; and
+  returning-device cloud review before upload, including a visible
+  conflict instead of resurrecting a cleaned-up deleted page.
+  Provider contract gained conditional remove, implemented for the
+  memory store and OneDrive with delete read-back verification.
+- Why: create/pull, auto-merge, same-line conflict, and
+  delete-vs-edit are proven live; returning-device safety and
+  deletion-log cleanup are the next phase gate before any real UI.
+- Layer: Core lifecycle and sync engine, Data provider contract,
+  and the synthetic proof surface; scope recorded in DECISIONS.md.
+- User impact: new proof controls for Refresh devices, Create
+  proof snapshot, Clean up deletion log, and Deactivate/Reactivate
+  selected device. Synthetic proof page only; no real data UI.
+  Snapshot creation is explicit for proof, not weekly automation.
+- Tests/QA: `npm run verify`, including cleanup blocked by a
+  lagging device and by a missing snapshot, cleanup after all
+  active devices plus snapshot, deactivation unblocking without
+  silent reactivation, concurrent operation appends, returning
+  stale-device merge, no silent resurrection after cleanup, and
+  conditional OneDrive delete in the documented-behaviour fake.
+  Live returning-device and cleanup proof still requires the owner
+  on PC and mobile.
+
 ## 0.3.0 — 2026-12-26
 
 - What: two-device proof surface on the connection page: one

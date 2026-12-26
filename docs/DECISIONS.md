@@ -51,3 +51,22 @@ recheck at commit, so an edit landing during the short upload
 window is not proven impossible. The window is minimized and
 the read-back verifies our bytes; a two-device live test is
 required before real data depends on this.
+
+## 2026-12-26 — Lifecycle proof scope and cleanup semantics
+
+The returning-device and deletion-cleanup gate is one synthetic
+proof change across Core, Data, and the proof surface, because the
+scenario cannot be proven in one layer alone. Presence cards are
+`devices/<deviceId>.json`; delete/restore operations are immutable
+numbered files under `trash/`, allocated by a conditional sequence
+file so concurrent appends cannot reuse a number and cleanup cannot
+reset numbering. A proof snapshot is created explicitly under
+`backups/`; weekly automation is not claimed or built yet. Cleanup
+removes an operation, and the deleted page marker when its latest
+operation is that eligible delete, only after every active device
+applied it and a snapshot covers it. Deactivation is explicit: a
+deactivated device may pull/review, uploads stay blocked, normal
+sync never reactivates it, and rejoining requires explicit
+reactivation. A returning device reviews current cloud state before
+upload; a cleaned-up deleted page becomes a visible conflict, never
+a silent resurrection.

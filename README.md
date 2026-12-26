@@ -6,9 +6,10 @@ No server copy, no lock-in, designed to live for ten years.
 
 ## Status
 
-Connection phase. Sync core plus Microsoft sign-in and the
-OneDrive adapter, with a minimal connection-check surface.
-Synthetic data only; no app UI yet.
+Lifecycle proof phase. Sync core, Microsoft sign-in, OneDrive
+adapter, two-device proof, device presence, numbered delete/restore
+operations, explicit proof snapshots, deactivation, and guarded
+cleanup. Synthetic data only; no real-data app UI yet.
 See `SPEC.md` for the registry and `docs/DECISIONS.md` for the
 binding decisions.
 

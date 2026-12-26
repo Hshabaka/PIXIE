@@ -1,0 +1,159 @@
+// PIXIE tests: device presence, deletion-log cleanup, snapshots,
+// deactivation, and returning-device safety. Synthetic data only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createPage, pagePath, serializePage } from '../core/page.mjs';
+import { createLifecycle } from '../core/lifecycle.mjs';
+import { createSyncEngine } from '../core/sync-engine.mjs';
+import { createMemoryStore } from '../data/memory-store.mjs';
+
+const PHONE = 'device-phone';
+const LAPTOP = 'device-laptop';
+const OLD = 'device-old-test';
+
+function lifecycle(store) {
+  let tick = 0;
+  return createLifecycle({
+    store,
+    now: () => `2026-12-26T12:00:${String(tick++).padStart(2, '0')}.000Z`,
+  });
+}
+
+async function seedDeletedPage(store, life) {
+  const page = { ...createPage({ id: 'proof-page', lines: ['one'] }), deleted: true };
+  await store.write(pagePath(page.id), serializePage(page), null);
+  const op = await life.appendOperation({ type: 'delete', pageId: page.id, deviceId: PHONE });
+  return { page, op };
+}
+
+test('cleanup is blocked by a lagging active device and by a missing snapshot', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const { op } = await seedDeletedPage(store, life);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: 0 });
+
+  let result = await life.cleanup();
+  assert.equal(result.status, 'blocked');
+  assert.deepEqual(result.blockers.lagging.map((d) => d.deviceId), [LAPTOP]);
+  assert.equal(result.blockers.snapshotMissing, true);
+  assert.equal((await life.readOperations()).length, 1);
+
+  await life.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: op.seq });
+  result = await life.cleanup();
+  assert.equal(result.status, 'blocked');
+  assert.deepEqual(result.blockers.lagging, []);
+  assert.equal(result.blockers.snapshotMissing, true);
+  assert.equal((await life.readOperations()).length, 1);
+});
+
+test('cleanup runs after every active device applied the op and a snapshot exists', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const { page, op } = await seedDeletedPage(store, life);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: op.seq });
+  const snapshot = await life.createSnapshot({ deviceId: PHONE, page });
+  assert.equal(snapshot.snapshot.throughSeq, op.seq);
+  assert.match(snapshot.path, /^backups\/proof-snapshot-/);
+
+  const result = await life.cleanup();
+  assert.equal(result.status, 'cleaned');
+  assert.deepEqual(result.cleanedSeqs, [op.seq]);
+  assert.deepEqual(result.removedPageIds, ['proof-page']);
+  assert.deepEqual(await life.readOperations(), []);
+  assert.equal(await store.read(pagePath('proof-page')), null);
+
+  // Sequence numbers are never reused after cleanup.
+  const restore = await life.appendOperation({ type: 'restore', pageId: 'proof-page', deviceId: LAPTOP });
+  assert.equal(restore.seq, op.seq + 1);
+});
+
+test('deactivating a dead device unblocks cleanup without reactivating it on sync', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const { page, op } = await seedDeletedPage(store, life);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: OLD, name: 'Old test device', appliedOp: 0 });
+  await life.createSnapshot({ deviceId: PHONE, page });
+  assert.equal((await life.cleanup()).status, 'blocked');
+
+  const deactivated = await life.setDeviceActive(OLD, false);
+  assert.equal(deactivated.active, false);
+  const afterSync = await life.upsertPresence({ deviceId: OLD, name: 'Old test device', appliedOp: 0 });
+  assert.equal(afterSync.active, false);
+  assert.equal((await life.cleanup()).status, 'cleaned');
+});
+
+test('concurrent delete/restore appends get unique ordered sequences', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const [a, b] = await Promise.all([
+    life.appendOperation({ type: 'delete', pageId: 'proof-page', deviceId: PHONE }),
+    life.appendOperation({ type: 'restore', pageId: 'proof-page', deviceId: LAPTOP }),
+  ]);
+  assert.deepEqual([a.seq, b.seq].sort((x, y) => x - y), [1, 2]);
+  assert.deepEqual((await life.readOperations()).map((op) => op.seq), [1, 2]);
+});
+
+test('returning stale device reviews cloud first and cannot overwrite newer edits', async () => {
+  const store = createMemoryStore();
+  const phone = createSyncEngine({ store, deviceId: PHONE });
+  const laptop = createSyncEngine({ store, deviceId: LAPTOP });
+  const base = createPage({ id: 'proof-page', lines: ['one', 'two'] });
+  await phone.push(base);
+  await laptop.pull();
+
+  // Laptop goes away with an offline edit; phone moves the cloud on.
+  laptop.setLocal({ ...base, lines: ['one', 'two from laptop'] });
+  await phone.push({ ...base, lines: ['one from phone', 'two'] });
+
+  const held = await laptop.pull();
+  assert.deepEqual(held.held, ['proof-page']);
+  assert.equal(laptop.getLocal('proof-page').lines[1], 'two from laptop');
+
+  const result = await laptop.push(laptop.getLocal('proof-page'));
+  assert.equal(result.status, 'merged');
+  assert.equal(result.reviewed, true);
+  assert.deepEqual(result.page.lines, ['one from phone', 'two from laptop']);
+});
+
+test('returning stale device cannot silently resurrect a cleaned-up deleted page', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const phone = createSyncEngine({ store, deviceId: PHONE });
+  const returning = createSyncEngine({ store, deviceId: OLD });
+  const base = createPage({ id: 'proof-page', lines: ['one'] });
+  await phone.push(base);
+  await returning.pull();
+
+  // Returning device edits offline. Meanwhile the page is deleted,
+  // every active device applies it, a snapshot is taken, and both
+  // the log entry and deleted page marker are cleaned up.
+  returning.setLocal({ ...base, lines: ['offline edit'] });
+  const deleted = { ...base, deleted: true };
+  await phone.push(deleted);
+  const op = await life.appendOperation({ type: 'delete', pageId: base.id, deviceId: PHONE });
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: OLD, name: 'Old test device', appliedOp: 0 });
+  await life.setDeviceActive(OLD, false);
+  await life.createSnapshot({ deviceId: PHONE, page: deleted });
+  assert.equal((await life.cleanup()).status, 'cleaned');
+  assert.equal(await store.read(pagePath(base.id)), null);
+
+  const held = await returning.pull();
+  assert.deepEqual(held.held, ['proof-page']);
+  assert.deepEqual(held.absent, ['proof-page']);
+  assert.equal(returning.getLocal('proof-page').lines[0], 'offline edit');
+
+  const result = await returning.push(returning.getLocal('proof-page'));
+  assert.equal(result.status, 'conflict');
+  assert.equal(result.reason, 'remote-deleted');
+  assert.equal(result.remote, null);
+  assert.equal(await store.read(pagePath(base.id)), null);
+
+  // Only an explicit final choice may restore it.
+  const restored = await returning.resolveWith(returning.getLocal('proof-page'), null);
+  assert.equal(restored.status, 'synced');
+  assert.equal((await store.read(pagePath(base.id))).text.includes('offline edit'), true);
+});

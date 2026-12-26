@@ -178,6 +178,16 @@ function fakeGraph() {
       const item = items.get(match[1]);
       return item ? jsonResponse(200, view(item)) : error(404, 'itemNotFound', 'Item not found.');
     }
+    if (match && method === 'DELETE') {
+      const item = items.get(match[1]);
+      if (!item) return error(404, 'itemNotFound', 'Item not found.');
+      if (options.headers['If-Match'] !== item.eTag) {
+        return error(412, 'preconditionFailed', 'ETag does not match.');
+      }
+      items.delete(match[1]);
+      return { ok: true, status: 204, statusText: '', headers: { get: () => null },
+        json: async () => null, text: async () => '' };
+    }
     return error(404, 'notFound', `No fake route for ${method} ${path}`);
   };
   return { fetchFn, calls, items, root };
@@ -251,4 +261,17 @@ test('401 forces one refresh and 429 honours Retry-After', async () => {
   assert.deepEqual(await graph.request('/me/drive/special/approot'), { id: 'approot-id' });
   assert.equal(forced, 1);
   assert.deepEqual(sleeps, [2000]);
+});
+
+
+test('remove is conditional and verified absent afterwards', async () => {
+  const fake = fakeGraph();
+  const store = connectedStore(fake);
+  await store.ensureLayout();
+  const written = await store.write('trash/op-000001.json', '{"seq":1}\n', null);
+  await assert.rejects(store.remove('trash/op-000001.json', 'stale-etag'),
+    (error) => error.code === 'rev-mismatch');
+  assert.notEqual(await store.read('trash/op-000001.json'), null);
+  assert.deepEqual(await store.remove('trash/op-000001.json', written.rev), { removed: true });
+  assert.equal(await store.read('trash/op-000001.json'), null);
 });

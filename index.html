@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://login.microsoftonline.com https://graph.microsoft.com https:; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>PIXIE — Connect and two-device proof</title>
+<title>PIXIE — Connect, two-device, and lifecycle proof</title>
 <link rel="stylesheet" href="./theme/pixie-theme.css">
 </head>
 <body>
@@ -22,10 +22,10 @@
 
   <section aria-labelledby="proof-h">
     <h2 id="proof-h">Two-device proof (synthetic page)</h2>
-    <p>Same page on both devices. Scenarios: create here and pull there;
-       edit different lines offline on both, then push both (auto-merge);
-       edit the same line on both (visible conflict, both kept);
-       delete on one and edit on the other (visible conflict).</p>
+    <p>Same synthetic page on both devices. Scenarios: create/pull,
+       offline merge, visible conflicts, returning-device review,
+       device presence, numbered delete/restore operations, explicit
+       snapshot, deactivation, and guarded cleanup.</p>
     <label>Device name <input id="proof-device" type="text" placeholder="phone / laptop"></label>
     <label>Proof page text <textarea id="proof-text" rows="6"></textarea></label>
     <div class="actions">
@@ -37,6 +37,20 @@
       <button id="proof-reset" type="button">Reset local proof</button>
     </div>
     <p id="proof-status" role="status" aria-live="polite">Loading proof…</p>
+    <h3>Devices, snapshot, and cleanup proof</h3>
+    <p>Each device gets one stable presence card in devices/. Delete
+       and restore operations are numbered in trash/. Cleanup removes
+       an operation only after every active device applied it and a
+       snapshot in backups/ covers it.</p>
+    <label>Device list <select id="proof-device-list"></select></label>
+    <div class="actions">
+      <button id="proof-refresh-devices" type="button">Refresh devices</button>
+      <button id="proof-snapshot" type="button">Create proof snapshot</button>
+      <button id="proof-cleanup" type="button">Clean up deletion log</button>
+      <button id="proof-deactivate" type="button">Deactivate selected device</button>
+      <button id="proof-reactivate" type="button">Reactivate selected device</button>
+    </div>
+    <p id="proof-devices" role="status" aria-live="polite">Press Refresh devices after sign-in.</p>
   </section>
 </main>
 <script type="module" src="./ui/sign-in.mjs"></script>

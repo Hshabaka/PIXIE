@@ -217,5 +217,24 @@ export function createOneDriveStore({
     return { rev: saved.rev };
   }
 
-  return { ensureLayout, read, write, list };
+  async function remove(path, expectedRev) {
+    const { item } = await resolveItem(path);
+    if (!item || item.folder || item.eTag !== expectedRev) throw new RevMismatch(path);
+    try {
+      await graph.request(`/me/drive/items/${encodeURIComponent(item.id)}`, {
+        method: 'DELETE',
+        headers: { 'If-Match': expectedRev },
+      });
+    } catch (error) {
+      if (error.status === 412 || error.status === 409) throw new RevMismatch(path);
+      throw error;
+    }
+    const after = await read(path);
+    if (after) {
+      throw new OneDriveError('delete-unverified', `${path} still exists after delete. Not reported as cleaned.`);
+    }
+    return { removed: true };
+  }
+
+  return { ensureLayout, read, write, list, remove };
 }
