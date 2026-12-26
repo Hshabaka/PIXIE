@@ -52,7 +52,7 @@ test('history shows date, age, and build; retained older records stay labelled',
   const now = Date.parse('2026-12-26T14:36:26.000Z');
   const history = normalizeSyncHistory([
     {
-      at: '2026-12-26T14:36:26.000Z', appVersion: '0.6.1',
+      at: '2026-12-26T14:36:26.000Z', appVersion: '0.6.2',
       trigger: 'manual', outcome: 'synced', totalMs: 445,
       ledger: '1 req: pages-index GET 445ms/200',
     },
@@ -67,12 +67,33 @@ test('history shows date, age, and build; retained older records stay labelled',
     },
   ]);
   assert.match(formatSyncHistoryEntry(history[0], now),
-    /2026-12-26 \d{2}:\d{2}:\d{2} · just now · v0\.6\.1 · manual/);
+    /2026-12-26 \d{2}:\d{2}:\d{2} · just now · v0\.6\.2 · manual/);
   assert.match(formatSyncHistoryEntry(history[1], now),
     /22m ago · earlier build \(version not recorded\) · auto/);
   assert.equal(history[2].appVersion, null);
   const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /appVersion: APP_VERSION/);
+});
+
+test('tag refresh history is read-only, never a pushed page', () => {
+  const history = normalizeSyncHistory([{
+    at: '2026-12-26T14:38:00.000Z', appVersion: '0.6.2',
+    operation: 'tag-refresh', writes: 0, reads: 0,
+    trigger: 'tag', outcome: 'synced', totalMs: 522,
+    pushed: 1, fetched: 0, ledger: '1 req: tags-index GET 522ms/200',
+  }, {
+    at: '2026-12-26T14:39:00.000Z', appVersion: '0.6.2',
+    operation: 'tag-create', writes: 1, reads: 0,
+    trigger: 'tag', outcome: 'synced', totalMs: 2122,
+    ledger: '2 req: device-active-stat GET 1ms/200, tag-upload-session POST 1ms/200',
+  }]);
+  const refresh = formatSyncHistoryEntry(history[0], Date.parse('2026-12-26T14:38:30.000Z'));
+  assert.match(refresh, /tag-refresh · tag · synced · 522 ms · tag writes 0, tag reads 0/);
+  assert.doesNotMatch(refresh, /pushed/);
+  assert.match(formatSyncHistoryEntry(history[1], Date.parse('2026-12-26T14:39:30.000Z')),
+    /tag-create · tag · synced · 2122 ms · tag writes 1, tag reads 0/);
+  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /label === 'refresh'[\s\S]*writes: 0/);
 });
 
 test('page parse failures carry safe machine codes', () => {
