@@ -810,6 +810,33 @@ test('request audit: merge, same-line conflict, delete-vs-metadata budgets', asy
   assert.ok(resolutionLedger.every((entry) => entry.status >= 200 && entry.status < 300),
     'no stale-sequence 412 recovery in restore resolution');
   assert.equal(laptop.getLocal(page.id).deleted, false);
+
+  // Live v0.6.13 shape: resolving minutes later (outside the
+  // active window, item-id cache expired) paid a fifth request,
+  // page-resolve-index. The reviewed item id now travels with
+  // the conflict (and persisted state), so a cold-cache restore
+  // resolution is stat + page/sequence PUTs overlapped + op PUT.
+  await phone.syncAll();
+  laptop.setLocal({ ...laptop.getLocal(page.id), lines: ['cold-cache edit vs delete'] });
+  phone.setLocal({ ...phone.getLocal(page.id), deleted: true });
+  await phone.syncAll();
+  const coldConflict = await laptop.syncAll();
+  assert.equal(coldConflict.conflicts.length, 1);
+  const coldStore = connectedStore(fake, storage);
+  const coldLaptop = createSyncSession({
+    store: coldStore, deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  coldLaptop.importState(laptop.exportState());
+  const coldResolution = await coldLaptop.resolvePage(coldLaptop.getLocal(page.id));
+  assert.equal(coldResolution.status, 'synced');
+  assert.deepEqual(
+    coldStore.stats().graph.ledger.map((entry) => entry.reason).sort(),
+    [
+      'device-active-stat', 'operation-sequence-write-put',
+      'operation-write-put', 'page-write-put',
+    ],
+    'cold-cache restore resolution has no page-resolve-index',
+  );
 });
 
 test('request audit: snapshot and cleanup use parallel scoped reads and batch verify', async () => {
@@ -864,11 +891,64 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   assert.equal(cleaned.status, 'cleaned');
   assert.deepEqual(cleaned.removedPageIds, [page.id]);
   const cleanupLedger = phoneStore.stats().graph.ledger.slice(ledgerBefore);
-  assert.equal(cleanupLedger.length, 9);
+  assert.equal(cleanupLedger.length, 9, JSON.stringify(cleanupLedger.map((e)=>e.reason)));
   assert.deepEqual(cleanupLedger.map((entry) => entry.reason).sort(), [
     'backups-index', 'devices-index', 'operation-delete', 'page-content',
     'page-delete', 'pages-index', 'pages-index', 'trash-index', 'trash-index',
   ], 'revision caches skip unchanged contents; parallel deletes + batch verify');
+});
+
+test('request audit: cold session snapshot then cleanup index-only (live 21 + 12 shape)', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const seedStore = connectedStore(fake, storage);
+  await seedStore.ensureLayout();
+  const phone = createSyncSession({ store: seedStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  let page = phone.createLocalPage({ id: 'page-snap-audit', title: 'Snap', lines: ['one'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  // Eight delete/restore operations, both devices applied.
+  for (let i = 0; i < 8; i += 1) {
+    page = { ...page, deleted: i % 2 === 0 };
+    phone.setLocal(page);
+    await phone.syncAll();
+    await laptop.syncAll();
+  }
+  for (const through of [2, 4, 6, 8]) {
+    await seedStore.write(
+      `backups/proof-snapshot-through-${through}-20261226120000-device01.json`,
+      JSON.stringify({ schema: 1, kind: 'proof-snapshot', throughSeq: through }) + '\n', null,
+    );
+  }
+  // Cold session: no presence/operation/snapshot content caches.
+  const coldStore = connectedStore(fake, storage);
+  const cold = createSyncSession({ store: coldStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  let ledgerBefore = coldStore.stats().graph.ledger.length;
+  const snapshot = await cold.createSnapshot();
+  const snapshotLedger = coldStore.stats().graph.ledger.slice(ledgerBefore);
+  assert.equal(snapshot.snapshot.throughSeq, 8);
+  assert.deepEqual(snapshotLedger.map((entry) => entry.reason).sort(), [
+    'backups-index', 'devices-index',
+    'operation-sequence-content', 'presence-card-content',
+    'presence-card-content', 'presence-write-put', 'snapshot-content',
+    'snapshot-write-put', 'trash-index',
+  ], 'cold snapshot: indexes + sequence + cards + ack-advance write + write/readback, '
+    + 'no op/prior-snapshot bodies (layout cached; live cold layout adds approot+index)');
+
+  ledgerBefore = coldStore.stats().graph.ledger.length;
+  const cleaned = await cold.cleanup();
+  const cleanupLedger = coldStore.stats().graph.ledger.slice(ledgerBefore);
+  assert.equal(cleaned.status, 'cleaned');
+  assert.deepEqual(cleaned.cleanedSeqs, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(cleanupLedger.map((entry) => entry.reason).sort(), [
+    'devices-index', 'operation-delete', 'operation-delete',
+    'operation-delete', 'operation-delete', 'operation-delete',
+    'operation-delete', 'operation-delete', 'operation-delete',
+    'page-content', 'pages-index', 'trash-index', 'trash-index',
+  ], 'cleanup reuses verified coverage: no backups index, marker via pages, parallel deletes');
 });
 
 test('request audit: returning edit after permanent cleanup conflicts in 5, accepts in 2', async () => {

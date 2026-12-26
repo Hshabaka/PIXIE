@@ -16,6 +16,28 @@ export const SEQUENCE_PATH = 'trash/sequence.json';
 
 const OPERATION_PATH = /^trash\/op-(\d+)\.json$/;
 const SNAPSHOT_PATH = /^backups\/proof-snapshot-.*\.json$/;
+// Snapshot filenames carry their claimed coverage and creation
+// stamp (proof-snapshot-through-<seq>-<yyyymmddhhmmss>-<device>),
+// so a scoped backups/ index alone ranks prior snapshots. The
+// claim is only trusted for coverage after the highest-ranked
+// snapshot's content is read and verified (readSnapshots), or
+// when a new snapshot's own readback proves its throughSeq.
+const SNAPSHOT_INDEX_PATH = /^backups\/proof-snapshot-through-(\d+)(?:-(\d{14}))?(?:-.*)?\.json$/;
+
+export function snapshotIndexEntry({ path, rev = null }) {
+  const match = SNAPSHOT_INDEX_PATH.exec(path);
+  const stamp = match?.[2] ?? null;
+  const createdAt = stamp
+    ? `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}`
+      + `T${stamp.slice(8, 10)}:${stamp.slice(10, 12)}:${stamp.slice(12, 14)}.000Z`
+    : null;
+  return {
+    path,
+    rev,
+    throughSeq: match ? Number(match[1]) : null,
+    createdAt: createdAt && Number.isFinite(Date.parse(createdAt)) ? createdAt : null,
+  };
+}
 
 export function presencePath(deviceId) {
   if (!isDeviceId(deviceId)) throw new Error(`invalid device id: ${deviceId}`);
@@ -150,14 +172,16 @@ export function createLifecycle({
   async function readPresenceCards() {
     const entries = (await listEntries('devices/'))
       .filter((entry) => /^devices\/device-[A-Za-z0-9-]+\.json$/.test(entry.path));
-    const cards = (await mapBounded(entries, async ({ path, rev }) => {
+    const cards = (await mapBounded(entries, async ({ path, rev, id }) => {
       const deviceId = path.slice('devices/'.length, -'.json'.length);
       const cached = presenceCache.get(deviceId)?.path === path
         ? presenceCache.get(deviceId) : null;
-      if (cached && rev && cached.rev === rev) return cached;
+      if (cached && rev && cached.rev === rev) {
+        return id && cached.id !== id ? { ...cached, id } : cached;
+      }
       const entry = await readListed(path, 'presence-card', rev);
       if (!entry) return null;
-      const card = { ...assertRecordFilename('presence', path, parsePresence(entry.text)), path, rev: entry.rev };
+      const card = { ...assertRecordFilename('presence', path, parsePresence(entry.text)), path, rev: entry.rev, id: entry.id ?? id ?? null };
       presenceCache.set(card.deviceId, card);
       return card;
     })).filter(Boolean);
@@ -176,7 +200,11 @@ export function createLifecycle({
     if (fresh && presenceCache.has(deviceId) && store.stat) {
       const cached = presenceCache.get(deviceId);
       const stat = await store.stat(presencePath(deviceId));
-      if (stat && stat.rev === cached.rev) return cached;
+      if (stat && stat.rev === cached.rev) {
+        const card = stat.id && cached.id !== stat.id ? { ...cached, id: stat.id } : cached;
+        presenceCache.set(deviceId, card);
+        return card;
+      }
       if (!stat) presenceCache.delete(deviceId);
     }
     const path = presencePath(deviceId);
@@ -188,7 +216,7 @@ export function createLifecycle({
     const entry = fresh && presenceCache.has(deviceId) && store.readContent
       ? await store.readContent(path, { reason: 'presence-refresh' })
       : await store.read(path);
-    const card = entry ? { ...assertRecordFilename('presence', path, parsePresence(entry.text)), path, rev: entry.rev } : null;
+    const card = entry ? { ...assertRecordFilename('presence', path, parsePresence(entry.text)), path, rev: entry.rev, id: entry.id ?? presenceCache.get(deviceId)?.id ?? null } : null;
     if (card) presenceCache.set(deviceId, card); else presenceCache.delete(deviceId);
     return card;
   }
@@ -226,8 +254,10 @@ export function createLifecycle({
         return existing;
       }
       try {
-        const { rev } = await store.write(path, serializePresence(card), existing?.rev ?? null);
-        const saved = { ...card, path, rev };
+        const written = await store.write(path, serializePresence(card), existing?.rev ?? null, {
+          reason: 'presence-write-put', knownItemId: existing?.id ?? null,
+        });
+        const saved = { ...card, path, rev: written.rev, id: written.id ?? existing?.id ?? null };
         presenceCache.set(deviceId, saved);
         return saved;
       } catch (error) {
@@ -262,6 +292,15 @@ export function createLifecycle({
       .join('|');
     if (sequenceListed && watermarkCache?.fingerprint === fingerprint) {
       return watermarkCache.watermark;
+    }
+    if (sequenceListed && sequenceListed.rev && sequenceCache?.rev === sequenceListed.rev) {
+      // Persisted allocation point proves this exact sequence
+      // revision; after a reload its content need not be re-read
+      // merely because the in-memory fingerprint cache is cold.
+      watermark = Math.max(watermark, sequenceCache.nextSeq - 1);
+      sequenceCache = { ...sequenceCache, id: sequenceListed.id ?? sequenceCache.id ?? null };
+      watermarkCache = { fingerprint, watermark };
+      return watermark;
     }
     if (sequenceListed) {
       const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence');
@@ -339,8 +378,10 @@ export function createLifecycle({
         deactivatedAt: active ? null : at,
       };
       try {
-        const { rev } = await store.write(path, serializePresence(card), existing.rev);
-        const saved = { ...card, path, rev };
+        const written = await store.write(path, serializePresence(card), existing.rev, {
+          reason: 'presence-write-put', knownItemId: existing.id ?? null,
+        });
+        const saved = { ...card, path, rev: written.rev, id: written.id ?? existing.id ?? null };
         presenceCache.set(deviceId, saved);
         return saved;
       } catch (error) {
@@ -350,8 +391,8 @@ export function createLifecycle({
     throw new Error('device activation update kept conflicting');
   }
 
-  async function readOperations() {
-    const entries = await listEntries('trash/');
+  async function readOperations(prefetchedEntries = null) {
+    const entries = prefetchedEntries ?? await listEntries('trash/');
     const operationEntries = entries.filter((entry) => OPERATION_PATH.test(entry.path));
     const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
     const [operations, sequenceEntry] = await Promise.all([
@@ -366,7 +407,7 @@ export function createLifecycle({
         }
         operationCache.set(path, { rev: entry.rev, op });
         return { ...op, path, rev: entry.rev };
-      }),
+      }, 8),
       sequenceListed && sequenceListed.rev !== sequenceCache?.rev
         ? readListed(SEQUENCE_PATH, 'operation-sequence', sequenceListed.rev) : null,
     ]);
@@ -485,32 +526,147 @@ export function createLifecycle({
     throw new Error('delete/restore log append kept conflicting');
   }
 
-  async function readSnapshots() {
+  // Filename/revision index of prior snapshots: no content reads.
+  // throughSeq here is the filename claim, not yet proof.
+  async function readSnapshotIndex() {
     const entries = (await listEntries('backups/'))
-      .filter((entry) => SNAPSHOT_PATH.test(entry.path));
-    const snapshots = (await mapBounded(entries, async ({ path, rev }) => {
-      const cached = snapshotCache.get(path);
-      if (cached && rev && cached.rev === rev) return { path, rev, snapshot: cached.snapshot };
-      const entry = await readListed(path, 'snapshot', rev);
-      if (!entry) { snapshotCache.delete(path); return null; }
-      const snapshot = parseSnapshot(entry.text);
-      snapshotCache.set(path, { rev: entry.rev, snapshot });
-      return { path, rev: entry.rev, snapshot };
-    })).filter(Boolean);
-    pruneCache(snapshotCache, new Set(snapshots.map((entry) => entry.path)));
-    return snapshots.sort((a, b) => a.snapshot.throughSeq - b.snapshot.throughSeq);
+      .filter((entry) => SNAPSHOT_PATH.test(entry.path))
+      .map((entry) => snapshotIndexEntry(entry));
+    pruneCache(snapshotCache, new Set(entries.map((entry) => entry.path)));
+    return entries.sort((a, b) => (a.throughSeq ?? -1) - (b.throughSeq ?? -1)
+      || String(a.path).localeCompare(String(b.path)));
+  }
+
+  // Coverage proof without reading every snapshot body: rank by
+  // the filename claim, then read contents from the highest claim
+  // down only until one verifies at or above every remaining
+  // claim. Normally that is exactly one content read (zero when
+  // its revision is cached); a lying or malformed highest file
+  // falls through to the next candidate instead of inflating or
+  // blocking coverage. Unverified entries keep their filename
+  // claim marked indexed, for retention ranking only; the last
+  // entry's throughSeq is always content-verified, which is the
+  // value cleanup and the watermark rely on.
+  async function readSnapshots() {
+    const index = await readSnapshotIndex();
+    const byPath = new Map(index.map((entry) => [entry.path, {
+      path: entry.path,
+      rev: entry.rev,
+      snapshot: {
+        kind: 'proof-snapshot',
+        throughSeq: entry.throughSeq ?? 0,
+        createdAt: entry.createdAt,
+        indexed: true,
+      },
+    }]));
+    const claim = (entry) => entry.throughSeq ?? Number.MAX_SAFE_INTEGER;
+    const candidates = [...index].sort((a, b) =>
+      claim(b) - claim(a) || String(b.path).localeCompare(String(a.path)));
+    let verifiedThrough = -1;
+    for (const candidate of candidates) {
+      if (candidate.throughSeq !== null && candidate.throughSeq <= verifiedThrough) break;
+      const cached = snapshotCache.get(candidate.path);
+      let snapshot = cached && candidate.rev && cached.rev === candidate.rev
+        ? cached.snapshot : null;
+      let rev = candidate.rev;
+      if (!snapshot) {
+        const entry = await readListed(candidate.path, 'snapshot', candidate.rev);
+        if (!entry) { byPath.delete(candidate.path); continue; }
+        rev = entry.rev;
+        try {
+          snapshot = parseSnapshot(entry.text);
+        } catch {
+          // A malformed snapshot proves no coverage; it must not
+          // block cleanup or hide a valid covering snapshot.
+          byPath.set(candidate.path, {
+            path: candidate.path, rev,
+            snapshot: { kind: 'proof-snapshot', throughSeq: 0, createdAt: candidate.createdAt, indexed: true, malformed: true },
+          });
+          continue;
+        }
+        snapshotCache.set(candidate.path, { rev, snapshot });
+      }
+      byPath.set(candidate.path, { path: candidate.path, rev, snapshot, verified: true });
+      verifiedThrough = Math.max(verifiedThrough, snapshot.throughSeq);
+    }
+    return [...byPath.values()]
+      .sort((a, b) => a.snapshot.throughSeq - b.snapshot.throughSeq
+        || String(a.path).localeCompare(String(b.path)));
+  }
+
+  // Operation filename/revision index plus the sequence watermark.
+  // Operation bodies are never read here: seq comes from the
+  // filename, and the sequence content is read only when its
+  // listed revision differs from the cached allocation point.
+  async function readOperationIndex() {
+    const entries = await listEntries('trash/');
+    const operations = entries
+      .map((entry) => {
+        const match = OPERATION_PATH.exec(entry.path);
+        return match ? { seq: Number(match[1]), path: entry.path, rev: entry.rev ?? null } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.seq - b.seq);
+    const sequenceListed = entries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
+    let watermark = operations.at(-1)?.seq ?? 0;
+    if (sequenceListed && sequenceListed.rev !== sequenceCache?.rev) {
+      const sequenceEntry = await readListed(SEQUENCE_PATH, 'operation-sequence', sequenceListed.rev);
+      if (!sequenceEntry) throw new Error('operation sequence vanished while reading index');
+      const raw = JSON.parse(sequenceEntry.text);
+      if (raw.schema !== undefined && !RECORD_SCHEMAS.sequence.readable.includes(raw.schema)
+          || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+      watermark = Math.max(watermark, raw.nextSeq - 1);
+      sequenceCache = {
+        id: sequenceEntry.id ?? sequenceListed.id ?? null,
+        nextSeq: Math.max(raw.nextSeq, watermark + 1),
+        rev: sequenceEntry.rev,
+      };
+    } else if (sequenceCache) {
+      watermark = Math.max(watermark, sequenceCache.nextSeq - 1);
+    }
+    return { operations, watermark, sequenceListed: Boolean(sequenceListed), entries };
   }
 
   async function createSnapshot({ deviceId, page = null, operations = null, presenceCards = null }) {
     presencePath(deviceId);
-    const ops = operations ?? await readOperations();
-    const cards = presenceCards ?? await readPresenceCards();
-    // Supplied operations came from a lifecycle read that also
-    // seeded the sequence cache. A snapshot covering only what was
-    // reviewed is safe; re-reading trash/sequence here is redundant.
-    // Without supplied operations, readOperations seeded the cache.
+    // Reviewed-state path: supplied operations/cards came from a
+    // lifecycle read that also seeded the sequence cache, and are
+    // embedded in full. Fast path (nothing supplied): three
+    // scoped indexes in parallel — trash/ operation filenames +
+    // sequence revision, backups/ snapshot filenames, devices/
+    // cards (content only for uncached/changed revisions). No
+    // operation or prior-snapshot body is read; the embedded
+    // operation index (seq/path/rev) plus this snapshot's own
+    // cloud readback is the coverage proof.
+    let ops = operations;
+    let cards = presenceCards;
+    let operationIndex = null;
+    let priorSnapshots = null;
+    let indexWatermark = 0;
+    if (!ops || !cards) {
+      const [opIndex, snapshotIndex, readCards] = await Promise.all([
+        ops ? null : readOperationIndex(),
+        ops ? null : readSnapshotIndex(),
+        cards ? null : readPresenceCards(),
+      ]);
+      if (opIndex) {
+        operationIndex = opIndex.operations;
+        priorSnapshots = snapshotIndex;
+        indexWatermark = opIndex.watermark;
+        if (!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length) {
+          // No sequence and no log left: prior coverage is the
+          // only watermark source, so verify the highest claim's
+          // content once instead of trusting its filename or
+          // regressing coverage to zero.
+          const verified = await readSnapshots();
+          indexWatermark = verified.at(-1)?.snapshot.throughSeq ?? 0;
+        }
+      }
+      cards ??= readCards;
+    }
     const throughSeq = Math.max(
-      ops.at(-1)?.seq ?? 0,
+      ops?.at(-1)?.seq ?? 0,
+      indexWatermark,
       sequenceCache ? sequenceCache.nextSeq - 1 : 0,
     );
     const createdAt = now();
@@ -522,8 +678,16 @@ export function createLifecycle({
       createdBy: deviceId,
       throughSeq,
       page,
-      operations: ops.map(({ path, rev, ...op }) => op),
-      presenceCards: cards.map(({ path, rev, ...card }) => card),
+      operations: ops
+        ? ops.map(({ path, rev, ...op }) => op)
+        : operationIndex,
+      ...(ops ? {} : {
+        operationIndex: true,
+        priorSnapshots: priorSnapshots.map(({ path, rev, throughSeq: claimed }) => (
+          { path, rev, throughSeq: claimed }
+        )),
+      }),
+      presenceCards: cards.map(({ path, rev, id, ...card }) => card),
     };
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const suffix = attempt ? `-${attempt + 1}` : '';
@@ -541,7 +705,14 @@ export function createLifecycle({
           throw new Error(`snapshot readback verification failed: ${path}`);
         }
         snapshotCache.set(path, { rev: readback.rev ?? rev, snapshot: stored });
-        return { path, rev: readback.rev ?? rev, snapshot: stored, verified: true };
+        return {
+          path, rev: readback.rev ?? rev, snapshot: stored, verified: true,
+          // Index state reviewed for this snapshot, so a following
+          // cleanup can reuse verified coverage instead of paying
+          // another backups/ index + snapshot content read.
+          operationIndex, priorSnapshots, presenceCards: cards,
+          watermark: throughSeq,
+        };
       } catch (error) {
         if (!isRevMismatch(error) || attempt === 4) throw error;
       }
@@ -567,13 +738,28 @@ export function createLifecycle({
     };
   }
 
-  async function cleanup() {
-    const [operations, presenceCards, snapshots] = await Promise.all([
-      readOperations(),
+  // knownSnapshotSeq is coverage this session already proved by
+  // content readback (its own snapshot creation) or by a verified
+  // readSnapshots. Coverage is monotonic and snapshot files are
+  // immutable, so reusing it only ever understates a newer
+  // snapshot taken elsewhere; cards and operations are still
+  // read fresh in parallel, so lagging-device and eligibility
+  // guards are never stale. It saves the backups/ index and the
+  // highest-snapshot content read on the common
+  // snapshot-then-cleanup path.
+  async function cleanup({ knownSnapshotSeq = null } = {}) {
+    // Eligibility and blockers need only operation seqs (filename
+    // index), fresh presence cards, and verified snapshot
+    // coverage — all in parallel, no operation bodies. A blocked
+    // or empty cleanup therefore pays indexes only.
+    const [opIndex, presenceCards, snapshots] = await Promise.all([
+      readOperationIndex(),
       readPresenceCards(),
-      readSnapshots(),
+      knownSnapshotSeq === null ? readSnapshots() : null,
     ]);
-    const snapshotSeq = snapshots.at(-1)?.snapshot.throughSeq ?? 0;
+    const operations = opIndex.operations;
+    const snapshotSeq = knownSnapshotSeq
+      ?? snapshots.at(-1)?.snapshot.throughSeq ?? 0;
     const latestSeq = operations.at(-1)?.seq ?? 0;
     const active = presenceCards.filter((card) => card.active !== false);
     const lagging = active
@@ -600,43 +786,79 @@ export function createLifecycle({
         removedPageIds: [], blockers,
       };
     }
-
     const eligibleSeqs = new Set(eligible.map((op) => op.seq));
-    // Remove a deleted page marker only when its latest operation is
-    // an eligible delete. A later restore, eligible or not, keeps it.
-    const latestByPage = new Map();
-    for (const op of operations) latestByPage.set(op.pageId, op);
-    const markerOps = [...latestByPage.values()]
-      .filter((op) => op.type === 'delete' && eligibleSeqs.has(op.seq));
-    const pageEntries = markerOps.length ? await listEntries('pages/') : [];
-    const pageRevByPath = new Map(pageEntries.map((entry) => [entry.path, entry.rev]));
-    const markers = (await mapBounded(markerOps, async (op) => {
-      const path = pagePath(op.pageId);
-      if (!pageRevByPath.has(path)) return null;
-      const rev = pageRevByPath.get(path);
-      const cached = markerCache.get(path);
-      if (cached && rev && cached.rev === rev) {
-        return cached.deleted ? { op, path, rev } : null;
-      }
-      const entry = await readListed(path, 'page', rev);
-      if (!entry) { markerCache.delete(path); return null; }
-      const deleted = parsePage(entry.text).deleted;
-      markerCache.set(path, { rev: entry.rev, deleted });
-      return deleted ? { op, path, rev: entry.rev } : null;
-    })).filter(Boolean);
+
+    // Marker removal: a deleted page file goes only when its
+    // latest operation is an eligible delete; a later restore,
+    // eligible or not, keeps it. Two ways to prove that, chosen
+    // by request cost:
+    // - Every operation eligible: any cloud page still marked
+    //   deleted has an eligible delete as its latest transition
+    //   (a later restore would have made it live), so a pages/
+    //   index plus page contents for uncached revisions proves
+    //   markers without reading operation bodies.
+    // - Partial eligibility: latest-per-page needs operation
+    //   bodies (revision-cached, parallel), then only candidate
+    //   marker pages are read.
+    let markers = [];
+    const uncachedOps = operations.filter((op) => {
+      const cached = operationCache.get(op.path);
+      return !(cached && op.rev && cached.rev === op.rev);
+    }).length;
+    let pageEntries = null;
+    if (eligible.length === operations.length && uncachedOps > 0) {
+      pageEntries = await listEntries('pages/');
+    }
+    if (pageEntries && pageEntries.length <= uncachedOps) {
+      markers = (await mapBounded(pageEntries, async ({ path, rev }) => {
+        const cached = markerCache.get(path);
+        if (cached && rev && cached.rev === rev) {
+          return cached.deleted ? { path, rev, pageId: cached.pageId } : null;
+        }
+        const entry = await readListed(path, 'page', rev);
+        if (!entry) { markerCache.delete(path); return null; }
+        const page = parsePage(entry.text);
+        markerCache.set(path, { rev: entry.rev, deleted: page.deleted, pageId: page.id });
+        return page.deleted && pagePath(page.id) === path
+          ? { path, rev: entry.rev, pageId: page.id } : null;
+      }, 8)).filter(Boolean);
+    } else {
+      const fullOps = await readOperations(opIndex.entries);
+      const latestByPage = new Map();
+      for (const op of fullOps) latestByPage.set(op.pageId, op);
+      const markerOps = [...latestByPage.values()]
+        .filter((op) => op.type === 'delete' && eligibleSeqs.has(op.seq));
+      pageEntries ??= markerOps.length ? await listEntries('pages/') : [];
+      const pageRevByPath = new Map(pageEntries.map((entry) => [entry.path, entry.rev]));
+      markers = (await mapBounded(markerOps, async (op) => {
+        const path = pagePath(op.pageId);
+        if (!pageRevByPath.has(path)) return null;
+        const rev = pageRevByPath.get(path);
+        const cached = markerCache.get(path);
+        if (cached && rev && cached.rev === rev) {
+          return cached.deleted ? { path, rev, pageId: op.pageId } : null;
+        }
+        const entry = await readListed(path, 'page', rev);
+        if (!entry) { markerCache.delete(path); return null; }
+        const deleted = parsePage(entry.text).deleted;
+        markerCache.set(path, { rev: entry.rev, deleted, pageId: op.pageId });
+        return deleted ? { path, rev: entry.rev, pageId: op.pageId } : null;
+      }, 8)).filter(Boolean);
+    }
     const removals = [
-      ...markers.map((marker) => ({ path: marker.path, rev: marker.rev, pageId: marker.op.pageId })),
+      ...markers.map((marker) => ({ path: marker.path, rev: marker.rev, pageId: marker.pageId })),
       ...eligible.map((op) => ({ path: op.path, rev: op.rev, pageId: null })),
     ];
-    // Conditional deletes run in parallel. Absence is then verified
-    // once with scoped pages/trash indexes instead of one verify
-    // request per removed file; nothing is reported cleaned while
-    // a removed path is still listed.
+    // Conditional deletes run in parallel (bounded at 8: the live
+    // 8-operation cleanup took two delete rounds at 4). Absence
+    // is then verified once with scoped pages/trash indexes
+    // instead of one verify request per removed file; nothing is
+    // reported cleaned while a removed path is still listed.
     await mapBounded(removals, async (removal) => {
       await store.remove(removal.path, removal.rev, { verify: false });
       operationCache.delete(removal.path);
       markerCache.delete(removal.path);
-    });
+    }, 8);
     const [remainingPages, remainingTrash] = await Promise.all([
       markers.length ? listEntries('pages/') : [],
       listEntries('trash/'),
@@ -650,7 +872,7 @@ export function createLifecycle({
       throw new Error(`cleanup delete unverified: ${unverified.map((r) => r.path).join(', ')}`);
     }
     pruneCache(markerCache, new Set());
-    const removedPageIds = markers.map((marker) => marker.op.pageId);
+    const removedPageIds = markers.map((marker) => marker.pageId);
     const remainingSeqs = operations.filter((op) => !eligibleSeqs.has(op.seq)).map((op) => op.seq);
     return {
       status: remainingSeqs.length ? 'partial' : 'cleaned',
@@ -699,6 +921,8 @@ export function createLifecycle({
     appendAllocatedOperation,
     appendOperation,
     warmSequenceCache,
+    readOperationIndex,
+    readSnapshotIndex,
     readSnapshots,
     previewSnapshotRetention,
     createSnapshot,

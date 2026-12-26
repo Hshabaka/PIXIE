@@ -361,14 +361,33 @@ test('net-zero delete+restore advances on deferred check in later clean sync', a
     deferred: true, checked: true, watermark: 4, advanced: true,
   });
   assert.deepEqual(store.calls, [
-    'pages-index', 'trash-index', 'operation-sequence-content', 'presence-write-put',
-  ], 'one deferred check merged into the later sync, presence written once');
+    'trash-index', 'pages-index', 'operation-sequence-content', 'presence-write-put',
+  ], 'deferred check overlaps Pull index, presence written once');
 
   store.calls.length = 0;
   const warm = await phone.syncAll();
   assert.equal(warm.appliedOp, 4);
   assert.deepEqual(store.calls, ['pages-index'],
     'debt consumed: no-change syncs return to exactly 1 request');
+});
+
+test('reloaded deferred ack reuses persisted sequence revision and presence id', async () => {
+  const { store, phone } = await netZeroSetup();
+  await phone.syncAll(); // record debt
+  await phone.syncAll(); // ack to 4; sequence + presence id/rev persisted
+  const state = phone.exportState();
+  assert.ok(state.ownCard.id, 'presence item id persists with its revision');
+  assert.ok(state.sequence.rev, 'sequence revision persists');
+  state.deferredWatermarkCheck = true;
+  const reloaded = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  reloaded.importState(state);
+  store.calls.length = 0;
+  const checked = await reloaded.syncAll();
+  assert.equal(checked.appliedOp, 4);
+  assert.deepEqual(store.calls, ['trash-index', 'pages-index'],
+    'sequence content skipped on exact persisted revision; no ack write when already applied');
 });
 
 test('devices refresh acknowledges from already-read operations, write only on advance', async () => {

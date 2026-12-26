@@ -26,10 +26,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let conflicts = new Map();
   let heldIds = new Set();
   let pullIndex = null; // pageId -> rev from the latest scoped Pull index
+  let pullItemIds = new Map(); // pageId -> reviewed item id (conditional PUT guard is rev)
   let pullHeldEntries = new Map(); // exact remote entries Pull already fetched
   let ownCard = null; // persisted own presence card (rev seeds fresh stat)
   let activeCheckedAt = 0; // fresh active check validity window start
   let deferredWatermarkCheck = false; // clean fetched Pull owes one later check
+  let verifiedSnapshotSeq = null; // coverage proved by content readback this session
   let locallyAuthoredUnknownTagIds = new Set();
   let presenceEnsurePromise = null; // one first-registration, never a race
   let activeCheckPromise = null; // parallel pushes share one fresh stat
@@ -423,7 +425,28 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       timings.pendingMs = Math.round(performance.now() - phase);
     }
 
-    const result = await engine.pull();
+    // Start the sequence-cache refresh as soon as Pull proves a
+    // delete/restore/absent signal, overlapping trash/sequence
+    // reads with the remaining page fetches instead of paying
+    // them serially after Pull (live detection was 3590ms/5).
+    // This is read-only accounting; acknowledgement still waits
+    // for the clean/held decision below.
+    let watermarkPromise = null;
+    const startWatermark = () => {
+      watermarkPromise ??= lifecycle.readOperationWatermark().then(
+        (watermark) => ({ watermark }),
+        (error) => ({ error }),
+      );
+    };
+    // A pre-existing deferred debt is known before Pull starts:
+    // overlap its read-only trash/sequence check with the pages
+    // index instead of paying it serially after Pull (live manual
+    // ack was 3895ms/5, watermark phase 2752ms serial). The
+    // presence acknowledgement still waits for the clean decision.
+    if (deferredWatermarkCheck) startWatermark();
+    const result = await engine.pull({
+      onOperationSignal: startWatermark,
+    });
     timings.indexMs = result.timings?.indexMs ?? 0;
     timings.fetchMs = result.timings?.fetchMs ?? 0;
 
@@ -454,7 +477,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       phase = performance.now();
       try {
         const beforeAppliedOp = appliedOp;
-        const watermark = await lifecycle.readOperationWatermark();
+        const settled = watermarkPromise ? await watermarkPromise : null;
+        if (settled?.error) throw settled.error;
+        const watermark = settled?.watermark ?? await lifecycle.readOperationWatermark();
         await syncPresence({
           knownWatermark: watermark,
           knownExisting: ownCard ?? undefined,
@@ -477,7 +502,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     } else if (lifecycleNeeded) {
       phase = performance.now();
       try {
-        const watermark = await lifecycle.readOperationWatermark();
+        const settled = watermarkPromise ? await watermarkPromise : null;
+        if (settled?.error) throw settled.error;
+        const watermark = settled?.watermark ?? await lifecycle.readOperationWatermark();
         deferredWatermarkCheck = true;
         watermarkCheck = {
           deferred: true, checked: true, watermark,
@@ -507,6 +534,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
 
     heldIds = new Set(result.held);
     pullIndex = new Map((result.index ?? []).map((entry) => [entry.id, entry.rev]));
+    pullItemIds = new Map((result.index ?? []).map((entry) => [entry.id, entry.itemId ?? null]));
     pullHeldEntries = new Map(Object.entries(result.heldEntries ?? {}));
     return {
       ...result,
@@ -591,7 +619,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     let reviewedEntry;
     let reviewReason;
     if (pullIndex && basePage && pullIndex.get(page.id) === baseRev) {
-      reviewedEntry = { text: serializePage(basePage), rev: baseRev };
+      reviewedEntry = { text: serializePage(basePage), rev: baseRev, id: pullItemIds.get(page.id) ?? null };
       reviewReason = 'pull-index-reused';
     } else if (pullIndex && !basePage && !engine.isAbsent(page.id) && !pullIndex.has(page.id)) {
       reviewedEntry = null;
@@ -603,7 +631,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // redundant; the conditional merged PUT still guards a writer
       // landing after Pull and falls back to fresh review on 412.
       const held = pullHeldEntries.get(page.id);
-      reviewedEntry = { text: serializePage(held.page), rev: held.rev };
+      reviewedEntry = { text: serializePage(held.page), rev: held.rev, id: held.id ?? pullItemIds.get(page.id) ?? null };
       reviewReason = 'pull-held-entry-reused';
     } else {
       reviewReason = 'fresh-review-read';
@@ -804,6 +832,12 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const phase1Ms = Math.round(performance.now() - started);
     const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs - tagRefreshMs);
     const pushStarted = performance.now();
+    // Read-only watermark check overlaps the pushes; the ack
+    // write still waits until pushes leave the device clean.
+    const postPushWatermarkPromise = deferredBeforeSync && deferredWatermarkCheck
+      ? lifecycle.readOperationWatermark().then(
+        (watermark) => ({ watermark }), (error) => ({ error }),
+      ) : null;
     const pushes = await pushDirty();
     // A deferred watermark debt must not starve behind a stream of
     // fetched/dirty syncs: once this sync's pushes leave the device
@@ -815,7 +849,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         && !pushes.some((result) => ['conflict', 'held', 'pending-operation'].includes(result.status))) {
       try {
         const beforeAppliedOp = appliedOp;
-        const watermark = await lifecycle.readOperationWatermark();
+        const settled = await postPushWatermarkPromise;
+        if (settled?.error) throw settled.error;
+        const watermark = settled.watermark;
         await syncPresence({ knownWatermark: watermark, knownExisting: ownCard ?? undefined });
         deferredWatermarkCheck = false;
         postPushWatermark = { checked: true, watermark, advanced: appliedOp > beforeAppliedOp };
@@ -881,14 +917,16 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // Conflict detection already reviewed the exact remote
       // revision (or reviewed absence). The conditional resolve
       // PUT guards any later writer, so re-reading is redundant.
-      conflict.remote ? { page: conflict.remote, rev: conflict.remoteRev } : null,
+      conflict.remote ? { page: conflict.remote, rev: conflict.remoteRev, id: conflict.remoteId ?? pullItemIds.get(page.id) ?? null } : null,
     ]);
     const hadBaseBefore = Boolean(engine.basePage(page.id));
     const predicted = conflict.remoteRev === null && page.deleted
       ? null : predictedTransition(page, remoteBefore, hadBaseBefore);
     const { result, allocationOutcome } = await writeWithAllocation(
       predicted,
-      () => engine.resolveWith(page, conflict.remoteRev),
+      () => engine.resolveWith(page, conflict.remoteRev, {
+        knownItemId: conflict.remoteId ?? pullItemIds.get(page.id) ?? null,
+      }),
     );
     if (result.status === 'conflict') {
       conflicts.set(page.id, result);
@@ -927,6 +965,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     ]);
     let own = cards.find((card) => card.deviceId === deviceId) ?? null;
     if (own) rememberCard(own);
+    // readSnapshots content-verifies its highest entry, so this
+    // coverage can be reused by a following cleanup.
+    if (snapshots.length) {
+      verifiedSnapshotSeq = Math.max(
+        verifiedSnapshotSeq ?? 0, snapshots.at(-1).snapshot.throughSeq ?? 0,
+      );
+    }
     const requestedName = deviceName();
     const nameMismatch = own && requestedName && requestedName !== 'Unnamed device'
       && own.name !== requestedName;
@@ -989,11 +1034,40 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     try {
-      const devices = await refreshDevicesInner();
-      const result = await lifecycle.createSnapshot({
-        deviceId, page: null,
-        operations: devices.operations, presenceCards: devices.cards,
-      });
+      // Fast path: no full devices refresh. Lifecycle reads the
+      // trash/backups/devices indexes in parallel and embeds the
+      // operation index; prior snapshot and operation bodies are
+      // not read (live v0.6.13 paid 21 Graph requests doing so).
+      await store.ensureLayout();
+      const result = await lifecycle.createSnapshot({ deviceId, page: null });
+      verifiedSnapshotSeq = Math.max(
+        verifiedSnapshotSeq ?? 0, result.snapshot.throughSeq ?? 0,
+      );
+      const cards = result.presenceCards ?? [];
+      let own = cards.find((card) => card.deviceId === deviceId) ?? null;
+      if (own) rememberCard(own);
+      // Preserve the old refresh side effect: a clean current
+      // device acknowledges the snapshot watermark, writing its
+      // card only when appliedOp actually advances. Dirty/held/
+      // conflict work never acknowledges.
+      const watermark = result.watermark ?? result.snapshot.throughSeq ?? 0;
+      if (cleanForAcknowledgement()
+          && (!own || watermark > (own.appliedOp ?? 0)
+            || appliedOp > (own.appliedOp ?? 0))) {
+        own = await syncPresence({ knownWatermark: watermark, knownExisting: own });
+        const index = cards.findIndex((card) => card.deviceId === deviceId);
+        if (index >= 0) cards[index] = own; else cards.push(own);
+        deferredWatermarkCheck = false;
+      }
+      const devices = {
+        cards,
+        operations: result.operationIndex ?? [],
+        snapshots: (result.priorSnapshots ?? []).map((entry) => ({
+          path: entry.path, rev: entry.rev,
+          snapshot: { throughSeq: entry.throughSeq ?? 0, indexed: true },
+        })),
+        appliedOp, ownActive, ownName,
+      };
       return {
         ...result, devices,
         durationMs: Math.round(performance.now() - started),
@@ -1021,7 +1095,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     try {
-      const result = await lifecycle.cleanup();
+      const result = await lifecycle.cleanup({
+        knownSnapshotSeq: verifiedSnapshotSeq,
+      });
       return {
         ...result,
         durationMs: Math.round(performance.now() - started),

@@ -1175,7 +1175,7 @@ export function initApp({ store, isSignedIn, describe }) {
     el['device-list'].value = cards.some((card) => card.deviceId === previous) ? previous : deviceId;
     el['devices-status'].textContent = [
       ...cards.map((card) => `${card.name}${card.deviceId === deviceId ? ' (this device)' : ''}: ${card.active ? 'active' : 'deactivated'}, applied op ${card.appliedOp}, last sync ${card.lastSyncAt ?? 'not recorded'}`),
-      `Delete/restore log: ${result.operations.length ? result.operations.map((op) => `#${op.seq} ${op.type}`).join(', ') : 'empty'}`,
+      `Delete/restore log: ${result.operations.length ? result.operations.map((op) => `#${op.seq}${op.type ? ` ${op.type}` : ''}`).join(', ') : 'empty'}`,
       `Latest snapshot: ${result.snapshots.length ? `through operation ${result.snapshots.at(-1).snapshot.throughSeq}` : 'none'}`,
     ].join('\n');
     if (!settings.deviceName && result.ownName) {

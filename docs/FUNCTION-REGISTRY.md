@@ -70,6 +70,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
+| `snapshotIndexEntry` | yes | { path, rev = null } | { |
 | `presencePath` | yes | deviceId | `devices/${deviceId}.json` |
 | `operationPath` | yes | seq | `trash/op-${String(seq).padStart(6, '0')}.json` |
 | `jsonText` | internal | value | JSON.stringify(value, null, 2) + '\n' |
@@ -82,21 +83,31 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `createLifecycle` | yes | { store, now = ( | results |
 | `(!store?.read || !store?.write || !store?.list || !store?.remove)` | yes | none | results |
 | `(cursor < items.length)` | yes | none | results |
+| `(cached && rev && cached.rev === rev)` | yes | none | id && cached.id !== id ? { ...cached, id } : cached |
+| `(stat && stat.rev === cached.rev)` | yes | none | card |
 | `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | existing |
 | `(const entry of trashEntries)` | yes | none | watermarkCache.watermark |
 | `(sequenceListed && watermarkCache?.fingerprint === fingerprint)` | yes | none | watermarkCache.watermark |
+| `(sequenceListed && sequenceListed.rev && sequenceCache?.rev === sequenceListed.rev)` | yes | none | watermark |
 | `(sequenceListed)` | yes | none | watermark |
 | `(sequenceEntry)` | yes | none | sorted |
 | `(const entry of entries)` | yes | none | { ...sequenceCache } |
 | `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | { seq, sequence: { ...sequenceCache } } |
-| `(!entry)` | yes | none | null |
+| `(const candidate of candidates)` | yes | none | [...byPath.values()] |
+| `(!snapshot)` | yes | none | [...byPath.values()] |
+| `(!entry)` | yes | none | [...byPath.values()] |
+| `(sequenceListed && sequenceListed.rev !== sequenceCache?.rev)` | yes | none | { operations, watermark, sequenceListed: Boolean(sequenceListed), entries } |
+| `(!ops || !cards)` | yes | none | { |
+| `(opIndex)` | yes | none | { |
+| `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | { |
 | `(!stored || stored.throughSeq !== throughSeq
-          || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { path, rev: readback.rev ?? rev, snapshot: stored, verified: true } |
+          || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
 | `(!operations.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
 | `(!eligible.length)` | yes | none | { |
-| `(cached && rev && cached.rev === rev)` | yes | none | cached.deleted ? { op, path, rev } : null |
+| `(eligible.length === operations.length && uncachedOps > 0)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
+| `(pageEntries && pageEntries.length <= uncachedOps)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
 | `(unverified.length)` | yes | none | { |
-| `SEQUENCE_PATH` | yes | none | `devices/${deviceId}.json` |
+| `SEQUENCE_PATH` | yes | none | { |
 
 ## `core/merge.mjs`
 
@@ -414,6 +425,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev)` | yes | none | verifiedWrite( |
 | `(expectedRev === null && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | createSmallPut(path, text, bytes, parentId, segments.at(-1), reason) |
 | `(item && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | verifiedWrite( |
+| `(error.status === 404 && options.knownItemId)` | yes | none | verifiedWrite( |
 | `(resumable)` | yes | none | an upload session.') |
 | `(!resumable)` | yes | none | an upload session.') |
 | `(current.eTag !== expectedRev)` | yes | none | verifiedWrite( |
@@ -590,7 +602,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!ready.length)` | yes | none | results |
 | `(cursor < ready.length)` | yes | none | results |
 | `(errors.length)` | yes | none | results |
-| `(activePromise)` | yes | none | { |
+| `(activePromise)` | yes | none | exported value |
+| `(snapshots.length)` | yes | none | { |
 
 ## `features/pages/sync-status.mjs`
 
@@ -706,6 +719,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(attempts === 1)` | yes | none | new Promise((resolve, reject) => { |
 | `(calls === 1)` | yes | none | new Promise((_, reject) => { |
 | `(options.method === 'PUT')` | yes | none | jsonResponse(200, { id: 'item-1', eTag: 'etag-2' }) |
+| `(let i = 0; i < 8; i += 1)` | yes | none | exported value |
+| `(const through of [2, 4, 6, 8])` | yes | none | exported value |
 | `(const edit of [
     { title: 'Renamed child' },
     { icon: 'star', color: 'green' },
@@ -806,6 +821,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `lifecycle` | internal | store | createLifecycle({ |
 | `seedDeletedPage` | internal | store, life | { page, op } |
+| `(let seq = 3; seq <= 10; seq += 1)` | yes | none | base.read(path, options) |
+| `(const through of [2, 4, 6, 8, 10])` | yes | none | base.read(path, options) |
 
 ## `tests/security.test.mjs`
 

@@ -51,7 +51,7 @@ export function createSyncEngine({ store, deviceId }) {
     return pages;
   }
 
-  async function pull() {
+  async function pull({ onOperationSignal = null } = {}) {
     // Scoped delta pull: only the known pages/ index is listed, with
     // revisions. Unchanged pages are not fetched. There is never a
     // search or scan of the whole drive or whole app folder here.
@@ -107,9 +107,9 @@ export function createSyncEngine({ store, deviceId }) {
         remoteIds.add(remote.id);
         const baseBefore = base.get(remote.id)?.page;
         if (remote.deleted && !baseBefore?.deleted) {
-          operationSignals.push({ type: 'delete', pageId: remote.id });
+          operationSignals.push({ type: 'delete', pageId: remote.id }); onOperationSignal?.();
         } else if (!remote.deleted && (baseBefore?.deleted || absent.has(remote.id))) {
-          operationSignals.push({ type: 'restore', pageId: remote.id });
+          operationSignals.push({ type: 'restore', pageId: remote.id }); onOperationSignal?.();
         }
         if (!isDirty(remote.id)) {
           local.set(remote.id, remote);
@@ -120,7 +120,7 @@ export function createSyncEngine({ store, deviceId }) {
           // Never overwrite an unsynced local edit on pull. The push
           // path reviews, merges, or surfaces the conflict instead.
           held.push(remote.id);
-          heldEntries[remote.id] = { page: remote, rev: entry.rev };
+          heldEntries[remote.id] = { page: remote, rev: entry.rev, id: entry.id ?? item.id ?? null };
         }
       }
     }
@@ -145,7 +145,7 @@ export function createSyncEngine({ store, deviceId }) {
         if (!held.includes(id)) held.push(id);
         if (!absent.has(id)) {
           newlyAbsent.push(id);
-          operationSignals.push({ type: 'absent', pageId: id });
+          operationSignals.push({ type: 'absent', pageId: id }); onOperationSignal?.();
         }
         absentNow.push(id);
         continue;
@@ -156,7 +156,7 @@ export function createSyncEngine({ store, deviceId }) {
       if (!absent.has(id)) {
         pulled.push(id);
         newlyAbsent.push(id);
-        operationSignals.push({ type: 'absent', pageId: id });
+        operationSignals.push({ type: 'absent', pageId: id }); onOperationSignal?.();
       }
       absent.add(id);
       absentNow.push(id);
@@ -180,13 +180,14 @@ export function createSyncEngine({ store, deviceId }) {
       index: entries.map((item) => ({
         id: recordIdFromPath('page', item.path),
         rev: item.rev ?? null,
+        itemId: item.id ?? null,
       })),
       metrics: { listed: entries.length, fetched, unchanged, changed: changed.length },
       timings: { indexMs, fetchMs: Math.round(performance.now() - fetchStarted) },
     };
   }
 
-  function conflict(page, remote, remoteRev, reason) {
+  function conflict(page, remote, remoteRev, reason, remoteId = null) {
     return {
       status: 'conflict',
       reviewed: true,
@@ -195,6 +196,7 @@ export function createSyncEngine({ store, deviceId }) {
       local: page,
       remote,
       remoteRev,
+      remoteId,
     };
   }
 
@@ -222,7 +224,7 @@ export function createSyncEngine({ store, deviceId }) {
             absent.add(page.id);
             return { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null };
           }
-          return conflict(page, null, null, 'remote-deleted');
+          return conflict(page, null, null, 'remote-deleted', null);
         }
         try {
           const { rev } = await store.write(path, serializedPage(page), null);
@@ -268,7 +270,7 @@ export function createSyncEngine({ store, deviceId }) {
       if (!merged.ok) {
         return {
           status: 'conflict', reviewed: true, conflicts: merged.conflicts,
-          local: page, remote, remoteRev: entry.rev,
+          local: page, remote, remoteRev: entry.rev, remoteId: entry.id ?? null,
         };
       }
       try {
@@ -299,7 +301,7 @@ export function createSyncEngine({ store, deviceId }) {
     for (const id of state?.absent ?? []) absent.add(id);
   }
 
-  async function resolveWith(pageInput, remoteRev) {
+  async function resolveWith(pageInput, remoteRev, { knownItemId = null } = {}) {
     const page = normalizePage(pageInput);
     local.set(page.id, page);
     if (remoteRev === null && page.deleted) {
@@ -308,14 +310,14 @@ export function createSyncEngine({ store, deviceId }) {
       return { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null };
     }
     try {
-      const { rev } = await store.write(pagePath(page.id), serializedPage(page), remoteRev);
+      const { rev } = await store.write(pagePath(page.id), serializedPage(page), remoteRev, { knownItemId });
       base.set(page.id, { page, rev });
       absent.delete(page.id);
       return { status: 'synced', reviewed: true, rev };
     } catch (error) {
       if (error.code !== 'rev-mismatch') throw error;
       const entry = await store.read(pagePath(page.id));
-      if (!entry) return conflict(page, null, null, 'remote-deleted');
+      if (!entry) return conflict(page, null, null, 'remote-deleted', null);
       const remote = assertRecordFilename('page', pagePath(page.id), parsePage(entry.text));
       // The explicit final choice may have landed while its
       // response was lost. Identical bytes are success, not a
@@ -329,7 +331,7 @@ export function createSyncEngine({ store, deviceId }) {
           page: remote, remoteBefore: { page: remote, rev: entry.rev },
         };
       }
-      return conflict(page, remote, entry.rev, 'changed-during-resolution');
+      return conflict(page, remote, entry.rev, 'changed-during-resolution', entry.id ?? null);
     }
   }
 
