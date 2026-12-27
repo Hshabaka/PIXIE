@@ -19,6 +19,7 @@ let updateReloading = false;
 function setUpdateStatus(text) {
   S.updateStatus = text;
   ctx.setText(el['update-status'], text);
+  ctx.setText(el['advanced-update-status'], text);
 }
 function reloadForUpdate() {
   if (updateReloading) return;
@@ -80,6 +81,7 @@ async function checkForAppUpdate() {
   }
 }
 el['update-app'].addEventListener('click', () => { void checkForAppUpdate(); });
+el['advanced-update']?.addEventListener('click', () => { void checkForAppUpdate(); });
 if ('serviceWorker' in navigator) {
   let hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {

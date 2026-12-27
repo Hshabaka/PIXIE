@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.44 — 2026-12-27
+
+- Settings rebuilt as seven approved tabs on laptop and mobile:
+  Account (Microsoft/OneDrive/Dropbox), Device, Tags, Deleted
+  pages, Sync & backup, Automation, and Advanced. Daily controls
+  stay explicit; automatic protection (account gate, device
+  acknowledgement, session renewal, merge/conflict/deletion
+  guards) shows status only. Diagnostics, Recent syncs, manual
+  maintenance, sync delay, and update check live in the single
+  removable Advanced tab. Legacy saved sections map forward
+  (OneDrive/Dropbox to Account, Diagnostics to Advanced).
+- Modular from the start: Settings actions split by tab
+  responsibility (device/deleted/automation/advanced) over one
+  shared action runner, Tags rendering split from tab rendering,
+  tab icons in the single icon registry, group/toggle/automatic
+  styles as Theme tokens/classes only. Sync behavior and budgets
+  unchanged.
+
 ## 0.6.43 — 2026-12-27
 
 - Full division/registry audit. Function registry generator fixed:

@@ -41,61 +41,32 @@ export function normalizeSettings(raw = {}) {
   };
 }
 
+export const SETTINGS_SECTION_IDS = Object.freeze([
+  'account', 'device', 'tags', 'deleted', 'sync', 'automation', 'advanced',
+]);
+const LEGACY_SECTIONS = Object.freeze({
+  onedrive: 'account', dropbox: 'account', diagnostics: 'advanced',
+});
+export function normalizeSettingsSection(id) {
+  const mapped = LEGACY_SECTIONS[id] ?? id;
+  return SETTINGS_SECTION_IDS.includes(mapped) ? mapped : 'account';
+}
 export function settingsSections(state = {}) {
   return [
-    {
-      id: 'account',
-      title: 'Account',
-      summary: state.microsoftSignedIn ? 'Microsoft signed in' : 'Microsoft not signed in',
-    },
-    {
-      id: 'device',
-      title: 'Device',
-      summary: `${state.deviceName || 'Unnamed device'} · ${state.deviceActive === false ? 'deactivated' : 'active'} · applied op ${state.appliedOp ?? 0}`,
-    },
-    {
-      id: 'onedrive',
-      title: 'OneDrive',
-      summary: state.microsoftSignedIn
-        ? 'Single sync reference · app folder only · scoped delta sync'
-        : 'Connect Microsoft to reach the app folder',
-    },
-    {
-      id: 'dropbox',
-      title: 'Dropbox backup',
-      summary: !state.dropboxConfigured
-        ? 'Setup required · one-way mirror only'
-        : state.dropboxSignedIn ? 'Connected · one-way mirror only' : 'Not connected · one-way mirror only',
-    },
-    {
-      id: 'tags',
-      title: 'Tags',
-      summary: state.tagSummary || 'Tag definitions refresh on demand only',
-    },
-    {
-      id: 'deleted',
-      title: 'Deleted pages',
-      summary: state.deletedSummary || 'Restore or finally delete deleted pages',
-    },
-    {
-      id: 'sync',
-      title: 'Sync',
-      summary: state.autoSync
-        ? `Auto sync on · ${state.syncDebounceSeconds ?? 2}s after edit`
-        : 'Auto sync off · manual Sync now',
-    },
-    {
-      id: 'automation',
-      title: 'Automation',
-      summary: state.automationSummary || (state.weeklySnapshot === false
-        ? 'Weekly snapshot off'
-        : 'Friday 09:00 snapshot · guarded cleanup · retention'),
-    },
-    {
-      id: 'diagnostics',
-      title: 'Diagnostics',
-      summary: state.lastSyncSummary || 'No sync measured yet',
-    },
+    { id: 'account', icon: 'user', title: 'Account',
+      summary: state.microsoftSignedIn ? 'Microsoft and OneDrive connected' : 'Microsoft not signed in' },
+    { id: 'device', icon: 'device', title: 'Device',
+      summary: `${state.deviceName || 'Unnamed device'} · ${state.deviceActive === false ? 'deactivated' : 'active'} · applied op ${state.appliedOp ?? 0}` },
+    { id: 'tags', icon: 'tag', title: 'Tags',
+      summary: state.tagSummary || 'Tag definitions refresh automatically when referenced' },
+    { id: 'deleted', icon: 'delete', title: 'Deleted pages',
+      summary: state.deletedSummary || 'Restore or finally delete deleted pages' },
+    { id: 'sync', icon: 'sync', title: 'Sync & backup',
+      summary: state.autoSync ? 'Auto sync on · Dropbox mirror after sync' : 'Auto sync off · manual Sync now' },
+    { id: 'automation', icon: 'automation', title: 'Automation',
+      summary: state.automationSummary || (state.weeklySnapshot === false ? 'Weekly snapshot off' : 'Friday 09:00 snapshot · guarded cleanup · retention') },
+    { id: 'advanced', icon: 'advanced', title: 'Advanced',
+      summary: state.lastSyncSummary || 'Diagnostics and test tools' },
   ];
 }
 

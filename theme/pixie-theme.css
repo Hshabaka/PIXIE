@@ -25,6 +25,8 @@
   --pixie-home-max: 920px;
   --pixie-page-pad: 28px;
   --pixie-settings-rail: 248px;
+  --pixie-settings-group-pad: 18px;
+  --pixie-settings-tab-icon: 20px;
   --pixie-settings-gap: 28px;
   --pixie-touch-target: 44px;
   --pixie-space-1: 6px;
@@ -241,10 +243,32 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   border-color: var(--pixie-accent); background: var(--pixie-surface-raised);
 }
 .settings-tab strong, .settings-tab span { overflow-wrap: anywhere; }
-.settings-tab span { color: var(--pixie-muted); font-size: .92em; }
+.settings-tab-heading { display: flex; align-items: center; gap: var(--pixie-space-2); }
+.settings-tab-icon {
+  width: var(--pixie-settings-tab-icon); height: var(--pixie-settings-tab-icon);
+  flex: none; fill: none; stroke: currentColor;
+  stroke-width: var(--pixie-icon-stroke); stroke-linecap: round; stroke-linejoin: round;
+}
+.settings-tab[aria-selected="true"] .settings-tab-icon { color: var(--pixie-accent); }
+.settings-tab-summary { color: var(--pixie-muted); font-size: .92em; }
 .settings-content { min-width: 0; }
 .settings-panel { max-width: 760px; }
 .settings-panel[hidden] { display: none; }
+.settings-group {
+  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
+  background: var(--pixie-surface); padding: var(--pixie-settings-group-pad);
+  margin: var(--pixie-space-3) 0;
+}
+.settings-group h4 { margin: 0 0 var(--pixie-space-2); }
+.settings-toggle {
+  display: flex; align-items: center; gap: var(--pixie-space-2);
+  min-height: var(--pixie-touch-target); font-weight: 600;
+}
+.settings-toggle input { width: auto; }
+.settings-automatic, .settings-advanced-note {
+  border-inline-start: 3px solid var(--pixie-accent);
+  padding-inline-start: var(--pixie-space-3); color: var(--pixie-muted);
+}
 #status, #devices-status, #dropbox-status, #diagnostics, #account-status,
 #connection-status, #snapshot-status, #sync-pill, .conflict-panel p,
 .tag-held-item p, .connection-line {
@@ -274,7 +298,9 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .settings-heading { align-items: center; }
   .settings-tabs { top: 12px; padding-inline-end: 10px; }
   .settings-tab { padding: 11px 10px; }
-  .settings-tab span { display: none; }
+  .settings-tab-summary { display: none; }
+  .settings-tab-heading { flex-direction: column; align-items: flex-start; gap: var(--pixie-space-1); }
+  .settings-group { padding: var(--pixie-space-3); }
   .settings-panel .actions button { flex: 1 1 100%; }
 }
 

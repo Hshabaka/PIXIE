@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.43",
-    "appVersion": "0.6.43",
-    "serviceWorkerCache": "pixie-shell-v0.6.43",
-    "expectedCache": "pixie-shell-v0.6.43"
+    "package": "0.6.44",
+    "appVersion": "0.6.44",
+    "serviceWorkerCache": "pixie-shell-v0.6.44",
+    "expectedCache": "pixie-shell-v0.6.44"
   },
   "registry": {
     "specRows": [
@@ -87,6 +87,11 @@
       "ui/app/home-render.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/settings-actions.mjs",
+      "ui/app/settings-tags-render.mjs",
+      "ui/app/settings-device-actions.mjs",
+      "ui/app/settings-deleted-actions.mjs",
+      "ui/app/settings-automation-actions.mjs",
+      "ui/app/settings-advanced-actions.mjs",
       "ui/app/tag-actions.mjs",
       "ui/app/settings-events.mjs",
       "ui/app/quarantine.mjs",
@@ -250,8 +255,13 @@
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
       "ui/app/settings-actions.mjs",
+      "ui/app/settings-advanced-actions.mjs",
+      "ui/app/settings-automation-actions.mjs",
+      "ui/app/settings-deleted-actions.mjs",
+      "ui/app/settings-device-actions.mjs",
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
+      "ui/app/settings-tags-render.mjs",
       "ui/app/status.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/sync/events.mjs",
@@ -274,10 +284,10 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 147,
-      "functionRegistryFiles": 146,
-      "namedFunctionsMethodsValues": 1095,
-      "specRows": 131,
+      "repositoryFiles": 152,
+      "functionRegistryFiles": 151,
+      "namedFunctionsMethodsValues": 1102,
+      "specRows": 136,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -407,8 +417,13 @@
     "ui/app/persistence.mjs": "ui",
     "ui/app/quarantine.mjs": "ui",
     "ui/app/settings-actions.mjs": "ui",
+    "ui/app/settings-advanced-actions.mjs": "ui",
+    "ui/app/settings-automation-actions.mjs": "ui",
+    "ui/app/settings-deleted-actions.mjs": "ui",
+    "ui/app/settings-device-actions.mjs": "ui",
     "ui/app/settings-events.mjs": "ui",
     "ui/app/settings-render.mjs": "ui",
+    "ui/app/settings-tags-render.mjs": "ui",
     "ui/app/status.mjs": "ui",
     "ui/app/sync-operations.mjs": "ui",
     "ui/app/sync/events.mjs": "ui",
@@ -876,8 +891,13 @@
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
       "ui/app/settings-actions.mjs",
+      "ui/app/settings-advanced-actions.mjs",
+      "ui/app/settings-automation-actions.mjs",
+      "ui/app/settings-deleted-actions.mjs",
+      "ui/app/settings-device-actions.mjs",
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
+      "ui/app/settings-tags-render.mjs",
       "ui/app/status.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/tag-actions.mjs",
@@ -899,19 +919,27 @@
     ],
     "ui/app/quarantine.mjs": [],
     "ui/app/settings-actions.mjs": [
-      "features/pages/deleted-pages-model.mjs",
-      "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
-      "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs"
     ],
+    "ui/app/settings-advanced-actions.mjs": [],
+    "ui/app/settings-automation-actions.mjs": [
+      "features/settings/automation-controller.mjs"
+    ],
+    "ui/app/settings-deleted-actions.mjs": [
+      "features/pages/deleted-pages-model.mjs",
+      "features/pages/page-library.mjs"
+    ],
+    "ui/app/settings-device-actions.mjs": [],
     "ui/app/settings-events.mjs": [
       "features/settings/settings-model.mjs"
     ],
     "ui/app/settings-render.mjs": [
       "features/pages/deleted-pages-model.mjs",
-      "features/settings/settings-model.mjs"
+      "features/settings/settings-model.mjs",
+      "ui/icons.mjs"
     ],
+    "ui/app/settings-tags-render.mjs": [],
     "ui/app/status.mjs": [
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -993,6 +1021,11 @@
       "./ui/app/sync/run.mjs",
       "./ui/app/sync/events.mjs",
       "./ui/app/settings-actions.mjs",
+      "./ui/app/settings-device-actions.mjs",
+      "./ui/app/settings-deleted-actions.mjs",
+      "./ui/app/settings-automation-actions.mjs",
+      "./ui/app/settings-advanced-actions.mjs",
+      "./ui/app/settings-tags-render.mjs",
       "./ui/app/tag-actions.mjs",
       "./ui/app/settings-events.mjs",
       "./ui/app/quarantine.mjs",
@@ -1161,8 +1194,13 @@
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
       "ui/app/settings-actions.mjs",
+      "ui/app/settings-advanced-actions.mjs",
+      "ui/app/settings-automation-actions.mjs",
+      "ui/app/settings-deleted-actions.mjs",
+      "ui/app/settings-device-actions.mjs",
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
+      "ui/app/settings-tags-render.mjs",
       "ui/app/status.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/sync/events.mjs",
@@ -1212,7 +1250,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.43",
+      "name": "pixie-shell-v0.6.44",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

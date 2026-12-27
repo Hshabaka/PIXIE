@@ -77,7 +77,7 @@ async function run() {
   $('user-menu-button').click();
   check('user menu opens', !$('user-menu').hidden && $('menu-app-version').textContent.includes(APP_VERSION));
   $('open-settings').click();
-  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 9);
+  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
     tab.click();
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
@@ -263,7 +263,7 @@ async function run() {
   $('user-menu-button').click();
   check('settings reachable during conflict', !$('user-menu').hidden);
   $('open-settings').click();
-  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 9);
+  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
   $('close-settings').click();
   $('conflict-mine').focus();
   $('conflict-mine').click();
@@ -347,7 +347,7 @@ async function run() {
   await synced('delete parent for final delete');
   await remote.syncAll();
   $('user-menu-button').click(); $('open-settings').click();
-  document.querySelector('#settings-tab-onedrive').click();
+  document.querySelector('#settings-tab-advanced').click();
   $('snapshot').click();
   await waitFor('snapshot before final delete', () =>
     /covers operations through/.test($('snapshot-status').textContent), 12000);
@@ -370,7 +370,7 @@ async function run() {
   setValue('device-name', 'E2E Browser');
   $('refresh-devices').click();
   await waitFor('devices refreshed', () => $('devices-status').textContent.includes('applied op'));
-  document.querySelector('#settings-tab-onedrive').click();
+  document.querySelector('#settings-tab-advanced').click();
   $('snapshot').click();
   await waitFor('snapshot visible result', () => /snapshot/i.test($('snapshot-status').textContent)
     && !/running/i.test($('snapshot-status').textContent), 12000);
@@ -423,9 +423,10 @@ async function run() {
   // Mirror now copies the reference into the app-folder simulator,
   // and a warm second run copies nothing. OneDrive stays Synced.
   $('user-menu-button').click(); $('open-settings').click();
-  document.querySelector('#settings-tab-dropbox').click();
+  document.querySelector('#settings-tab-account').click();
   check('dropbox connected explicit', /connected|mirror updated/i.test($('dropbox-status').textContent),
     $('dropbox-status').textContent + ' paths=' + dropboxSimulator.listPaths().join(','));
+  document.querySelector('#settings-tab-sync').click();
   $('dropbox-mirror').click();
   await waitFor('dropbox mirror updated',
     () => $('dropbox-status').textContent.includes('mirror updated')
@@ -446,7 +447,7 @@ async function run() {
     && /mirror (updated|failed)/.test($('dropbox-status').textContent)
     && !$('dropbox-status').textContent.includes('running'), 12000);
   check('dropbox warm mirror copies nothing', /mirror updated: 0 copied/.test($('dropbox-status').textContent), $('dropbox-status').textContent + ' paths=' + dropboxSimulator.listPaths().join(','));
-  document.querySelector('#settings-tab-diagnostics').click();
+  document.querySelector('#settings-tab-advanced').click();
   check('diagnostics final ledger', $('diagnostics').textContent.includes('Ledger'));
 
   // Accessibility/responsive assertions at this viewport.
