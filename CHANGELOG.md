@@ -19,12 +19,17 @@
   the page date, so the page's own date control is not shown at all;
   a page with no date field keeps its date control in the edit panel.
   One copy of a row: while a page is open its lines live in the page
-  view and Home's outline holds nothing.
+  view and Home's outline holds nothing. The header's chevron opens
+  the Fields panel and closes it again; the panel sits under the chips
+  row on a phone and in the right rail on a desktop, heads with the tag
+  and its field count, and lists each field as a read row that opens
+  its own control.
 - Tests/QA: `npm run verify` green; unit tests cover the date rule and
   the value map; the E2E suite opens a page, checks the title sits in
   the head with no form, opens and closes the editor with the pencil,
   fills the tag's date and link fields and reads both back from the
-  page file, and checks the card opens inline above the page meta.
+  page file, checks the panel opens under the chips row and above the
+  page text, and opens a field row into its own control.
 - Evidence level: local.
 
 ## 0.6.59 — 2026-12-28
