@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.6.54 — 2026-12-27
+
+- What: division only, no behaviour change. `data/onedrive/write.mjs`
+  writeOnce (211 lines) is now the decision path, with each branch it
+  can take in its own named function: writeWarmSequence,
+  resolveWriteTarget, putSmallEdit, putResumableUpload. Why: the
+  independent review of 0.6.52 named it among four functions over 200
+  lines, against the repository's own one-responsibility rule. Layer:
+  Data. User impact: none; same requests, same guards, same bytes.
+  Tests/QA: full verify green (237 unit tests unchanged), three-size
+  E2E green, contracts and function registry regenerated.
+  Evidence level: local. The other three functions named by the review
+  (core/lifecycle/cleanup.mjs cleanup, features/pages/sync/push.mjs
+  pushOnePageInner, features/pages/sync/pull.mjs pullInner) carry
+  overlapped request ordering that the request-budget tests measure;
+  they are left for their own change rather than mixed into this one.
+
+## 0.6.53 — 2026-12-27
+
+- What: the browser E2E now runs in CI after `npm run verify` on
+  Node 22; keyboard focus is restored after a render disables the
+  focused control, so Sync now no longer drops focus to the page;
+  the Home focused editor stays inside a 390px viewport at 200%
+  root font. Why: an independent review of 0.6.52 found the E2E red
+  on current Chrome (the focus check ended on `<body>`), the E2E
+  absent from CI, and a mobile 200% text overflow that the
+  three-size run never reached because it stopped at the first
+  failing size. Layer: UI/Theme/.github/docs (owner-ordered
+  multi-layer fix, recorded in DECISIONS). User impact: keyboard
+  and screen-reader users keep their place after Sync now; a phone
+  at large text size no longer scrolls sideways; a red browser
+  suite can no longer sit on `main` unnoticed. Tests/QA: the
+  existing three-size E2E is green (97 checks per size) and wired
+  into CI; full verify green. Evidence level: local browser plus CI
+  configuration; one live confirmation remaining after publish.
+
 ## 0.6.52 — 2026-12-27
 
 - What: sibling-sweep corrections: CSP allows the same-origin
