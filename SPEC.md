@@ -118,11 +118,11 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `ui/outline/connector.mjs` | Parent-child connector component: straight vertical line, quarter-circle elbow, straight horizontal into dot; geometry from Theme tokens only | Component | Home outline rows | Connector shape |
 | `ui/outline/edit-bar.mjs` | Selected-row edit bar: outdent/indent/move/delete/tag/up/down icon buttons in order, move-target and tag-toggle panels under the centered bar, disabled state from the features action state, visuals from Theme tokens only | Component | Home outline | Row editing |
 | `ui/outline/home-outline.mjs` | Home outline list and selected-row edit bar rendering, signature-stable | Component | Home | Outline display |
-| `ui/outline/outline-row.mjs` | One outline row composing connector/dot/two-line title/right-side tag-date-reminder-repeat metadata/arrow/selection circle; text tap opens focused page | Component | Home outline | Row interaction |
+| `ui/outline/outline-row.mjs` | One outline row composing connector/dot/title line with its tag chips/date and clock line under it/arrow/selection circle; text tap opens focused page | Component | Home outline | Row interaction |
 | `ui/outline/row-arrow.mjs` | Arrow beside selection circle for rows with children; one component plus Theme tokens to move/recolor/replace | Component | Home outline rows | Child indicator |
 | `ui/outline/row-dot.mjs` | Row dot component colored only by the model tag-color token mapped in Theme; root/child sizes are Theme tokens | Component | Home outline rows | Dot color |
 | `ui/outline/row-meta.mjs` | Row metadata: the tag chips that ride on the title line, and the formatted date with its date/reminder/repeat status icons (active green, inactive faint in Theme) | Component | Home outline rows | Row chips and status |
-| `ui/outline/row-tag.mjs` | Tag pill in right-side row metadata, colored only by the model tag-color token mapped in Theme | Component | Home outline rows | Tag pill |
+| `ui/outline/row-tag.mjs` | Tag chip on a row's title line, colored only by the model tag-color token mapped in Theme | Component | Home outline rows | Tag chip |
 | `ui/outline/selection-circle.mjs` | Hollow selection circle right of each row; selects for settings/actions without opening page; icon slot for one-component change | Component | Home outline rows | Row selection |
 | `ui/page/page-view.mjs` | The read view of the focused page: the meta line with tag chips and date, the page text, and the lines under it | Programmatic | Focused page | What the open page shows |
 | `ui/page/page-children.mjs` | The lines under the focused page, drawn with the same row component Home uses | Programmatic | Focused page | The children of the open page |
