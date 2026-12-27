@@ -786,7 +786,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/account/account-binding.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, ui/app.mjs
+- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, ui/app.mjs, ui/app/home-render.mjs, ui/app/persistence.mjs, ui/app/quarantine.mjs, ui/app/settings-actions.mjs, ui/app/settings-events.mjs, ui/app/settings-render.mjs, ui/app/status.mjs, ui/app/sync-operations.mjs, ui/app/tag-actions.mjs, ui/app/update.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -816,7 +816,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/local-state/local-state.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/local-state.test.mjs, ui/app.mjs
+- Hands to: tests/local-state.test.mjs, ui/app.mjs, ui/app/update.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -851,7 +851,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/conflict-summary.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/app.test.mjs, ui/app.mjs
+- Hands to: tests/app.test.mjs, ui/app/home-render.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -871,7 +871,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/deleted-pages-model.mjs`
 
 - Listens to: ./page-library.mjs
-- Hands to: tests/app.test.mjs, ui/app.mjs
+- Hands to: tests/app.test.mjs, ui/app/home-render.mjs, ui/app/settings-actions.mjs, ui/app/settings-render.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -905,7 +905,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/outline-actions.mjs`
 
 - Listens to: ../../core/page-tree.mjs, ./page-library.mjs, ./outline-model.mjs
-- Hands to: tests/outline.test.mjs, ui/app.mjs
+- Hands to: tests/outline.test.mjs, ui/app/home-render.mjs, ui/app/sync-operations.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -928,7 +928,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/outline-model.mjs`
 
 - Listens to: ../../core/page-tree.mjs, ./page-library.mjs
-- Hands to: features/pages/outline-actions.mjs, tests/outline.test.mjs, ui/app.mjs
+- Hands to: features/pages/outline-actions.mjs, tests/outline.test.mjs, ui/app/home-render.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -945,7 +945,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/page-library.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: features/pages/deleted-pages-model.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app.mjs
+- Hands to: features/pages/deleted-pages-model.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app/home-render.mjs, ui/app/settings-actions.mjs, ui/app/status.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -958,7 +958,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/sync-history.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/app.test.mjs, tests/failure-evidence.test.mjs, tests/security.test.mjs, tests/tags.test.mjs, ui/app.mjs
+- Hands to: tests/app.test.mjs, tests/failure-evidence.test.mjs, tests/security.test.mjs, tests/tags.test.mjs, ui/app/persistence.mjs, ui/app/settings-actions.mjs, ui/app/status.mjs, ui/app/sync-operations.mjs, ui/app/tag-actions.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1095,7 +1095,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/sync-status.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/app.test.mjs, ui/app.mjs
+- Hands to: tests/app.test.mjs, ui/app/status.mjs, ui/app/sync-operations.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1117,7 +1117,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/settings/automation-controller.mjs`
 
 - Listens to: ./settings-model.mjs
-- Hands to: tests/app.test.mjs, ui/app.mjs
+- Hands to: tests/app.test.mjs, ui/app/settings-actions.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1130,7 +1130,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/settings/settings-model.mjs`
 
 - Listens to: ../../core/schema-registry.mjs
-- Hands to: features/settings/automation-controller.mjs, tests/app.test.mjs, tests/app.test.mjs, ui/app.mjs
+- Hands to: features/settings/automation-controller.mjs, tests/app.test.mjs, tests/app.test.mjs, ui/app.mjs, ui/app/persistence.mjs, ui/app/settings-actions.mjs, ui/app/settings-events.mjs, ui/app/settings-render.mjs, ui/app/sync-operations.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1230,11 +1230,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/app.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ./simulator/dropbox-simulator.mjs, ../features/pages/page-library.mjs, ../app/registry.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../core/lifecycle.mjs, ../core/lifecycle.mjs, node:fs/promises, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, \.\.\/(core\|data)\//, `${file} must not import core/data`); } const pages = read(, \.\.\/tags\//, , ../features/pages/deleted-pages-model.mjs, event:abort
+- Listens to: node:test, node:assert/strict, node:fs, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ./simulator/dropbox-simulator.mjs, ../features/pages/page-library.mjs, ../app/registry.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../core/lifecycle.mjs, ../core/lifecycle.mjs, node:fs/promises, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, \.\.\/(core\|data)\//, `${file} must not import core/data`); } const pages = read(, \.\.\/tags\//, , ../features/pages/deleted-pages-model.mjs, event:abort
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
+| `readUiApp` | internal | none | parts.join('\n').replaceAll('ctx.', '').replaceAll('S.', '') |
 | `memoryStorage` | internal | none | { |
 | `jsonResponse` | internal | status, payload | { |
 | `fetchFn` | internal | none | jsonResponse(200, { |
@@ -1315,11 +1316,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/failure-evidence.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/lifecycle.mjs, ../data/memory-store.mjs, ../app/registry.mjs, ../features/pages/sync-history.mjs
+- Listens to: node:test, node:assert/strict, node:fs, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/lifecycle.mjs, ../data/memory-store.mjs, ../app/registry.mjs, ../features/pages/sync-history.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
+| `readUiApp` | internal | none | parts.join('\n').replaceAll('ctx.', '').replaceAll('S.', '') |
 | `ledgerStore` | internal | none | `${folder}-index` |
 | `netZeroSetup` | internal | none | { store, laptop, phone, page } |
 | `reasonFor` | internal | kind, path | `${folder}-index` |
@@ -1674,21 +1676,143 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/deleted-pages-model.mjs, ./settings/deleted-pages.mjs, ./icons.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:input, event:change, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Listens to: ../features/settings/settings-model.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, ./icons.mjs, ./app/persistence.mjs, ./app/status.mjs, ./app/settings-render.mjs, ./app/home-render.mjs, ./app/sync-operations.mjs, ./app/settings-actions.mjs, ./app/tag-actions.mjs, ./app/settings-events.mjs, ./app/quarantine.mjs, ./app/update.mjs
 - Hands to: app/sign-in.mjs, tests/e2e/harness.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `stableDeviceId` | internal | none | saved.id |
 | `initApp` | yes | { store: storeArg, isSignedIn, describe, auth: authArg = null, deps } = {} | { refresh() {} } |
+| `(!deps?.createSession || !deps?.guardedOperation || !deps?.accountBinding)` | yes | none | object { refresh() { } |
+
+## `ui/app/home-render.mjs`
+
+- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/outline-model.mjs, ../../features/pages/outline-actions.mjs, ../outline/home-outline.mjs, ../../features/pages/deleted-pages-model.mjs, ../settings/deleted-pages.mjs, ../../features/pages/conflict-summary.mjs, ../../features/account/account-binding.mjs
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installHomeRender` | yes | ctx | exported value |
+| `render` | internal | none | side effect / none |
+| `currentEditedPage` | internal | none | ctx.selectedPage() |
+| `fallback` | internal | version | ctx.selectedPage() |
+| `(S.focusedPageId)` | yes | none | exported value |
+| `(S.outlineSelectedId)` | yes | none | exported value |
+| `(editingPage)` | yes | none | exported value |
+| `(conflict && !S.conflictWasVisible)` | yes | none | exported value |
+| `(conflict)` | yes | none | exported value |
+| `(focusTargetId)` | yes | none | ctx.selectedPage() |
+
+## `ui/app/persistence.mjs`
+
+- Listens to: ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installPersistence` | yes | ctx | { |
 | `persistSoon` | internal | none | { |
 | `collectState` | internal | none | { |
 | `applyState` | internal | saved, { preserveDirtyPages = false } = {} | false |
 | `persist` | internal | none | false |
 | `restore` | internal | none | guardedOperation.run(action, { ...options, providers }) |
 | `guardedOperationRun` | internal | action, options, providers = ['microsoft'] | guardedOperation.run(action, { ...options, providers }) |
-| `renderAccountQuarantine` | internal | none | selectedId ? session.getLocal(selectedId) : null |
-| `selectedPage` | internal | none | selectedId ? session.getLocal(selectedId) : null |
+| `renderAccountQuarantine` | internal | none | side effect / none |
+| `(S.restoreFailed)` | yes | none | false |
+| `(!result.ok)` | yes | none | false |
+| `(result.merged)` | yes | none | true |
+| `(quarantines.length > 1)` | yes | none | exported value |
+
+## `ui/app/quarantine.mjs`
+
+- Listens to: ../../features/account/account-binding.mjs, event:click, event:beforeinstallprompt, event:online, event:offline
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installQuarantine` | yes | ctx | exported value |
+| `resolveQuarantine` | internal | choice, captured | side effect / none |
+| `requestQuarantineResolution` | internal | choice | side effect / none |
+| `run` | internal | none | side effect / none |
+| `(!current || current.seenId !== captured.seenId)` | yes | none | exported value |
+| `(choice === 'return')` | yes | none | exported value |
+| `(captured.provider === 'dropbox')` | yes | none | exported value |
+| `(captured.provider === 'dropbox')` | yes | none | exported value |
+| `(!reloading)` | yes | none | exported value |
+| `(S.syncing || S.mirrorRunning)` | yes | none | exported value |
+| `(error)` | yes | none | exported value |
+
+## `ui/app/settings-actions.mjs`
+
+- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/deleted-pages-model.mjs, ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/settings/automation-controller.mjs, ../../features/account/account-binding.mjs, event:click, event:change
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSettingsActions` | yes | ctx | option |
+| `renderDevices` | internal | result | option |
+| `refreshDevices` | internal | none | renderDevices(await session.refreshDevices()) |
+| `settingsAction` | internal | label, action | null |
+| `lifecycleAction` | internal | label, operation, action, describeResult, counts, options = {} | null |
+| `restoreDeletedPage` | internal | pageId | { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: |
+| `finalDeletePage` | internal | pageId | { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: |
+| `describeAutomation` | internal | result | `${snapshotText} ${cleanupText} ${retentionText}` |
+| `setSelectedActive` | internal | active | side effect / none |
+| `setStatus` | internal | text | null |
+| `runAutomation` | internal | options | side effect / none |
+| `scheduleAutomationTimer` | internal | none | side effect / none |
+| `(!S.settings.deviceName && result.ownName)` | yes | none | result |
+| `(S.syncing || S.quarantineResolving)` | yes | none | null |
+| `(S.syncing || S.quarantineResolving)` | yes | none | null |
+| `(const id of result.removedPageIds)` | yes | none | result |
+| `(const id of result.removedPageIds)` | yes | none | result |
+| `(S.lastDevices)` | yes | none | result |
+| `(const id of outcome.cleanup?.removedPageIds ?? [])` | yes | none | outcome |
+
+## `ui/app/settings-events.mjs`
+
+- Listens to: ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs, event:input, event:change, event:click
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSettingsEvents` | yes | ctx | exported value |
+| `(!S.settings.autoSync)` | yes | none | exported value |
+
+## `ui/app/settings-render.mjs`
+
+- Listens to: ../../features/pages/deleted-pages-model.mjs, ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs, event:click, event:keydown
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSettingsRender` | yes | ctx | 'Weekly snapshot off' |
+| `automationSummary` | internal | none | 'Weekly snapshot off' |
+| `automationStatusText` | internal | none | S.automationLiveStatus |
+| `renderSettings` | internal | none | count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages' |
+| `dateInputValue` | internal | value | typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) |
+| `reminderInputValue` | internal | value | '' |
+| `renderTagsPanel` | internal | none | option |
+| `pad` | internal | part | `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` + |
+| `(tabsSignature !== S.settingsTabsSignature
+    || el['settings-list'].childElementCount !== sections.length)` | yes | none | button |
+| `(selectSignature !== S.tagSelectSignature)` | yes | none | option |
+| `(S.filledTagId !== S.selectedTagId)` | yes | none | item |
+| `(heldSignature !== S.tagHeldSignature)` | yes | none | item |
+| `(const [action, label] of [
+        ['restore', 'Restore tag'], ['unassign', 'Unassign from pages'],
+      ])` | yes | none | item |
+| `(conflict)` | yes | none | exported value |
+
+## `ui/app/status.mjs`
+
+- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/sync-status.mjs, ../../features/pages/sync-history.mjs, ../../features/account/account-binding.mjs
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installStatus` | yes | ctx | S.selectedId ? session.getLocal(S.selectedId) : null |
+| `selectedPage` | internal | none | S.selectedId ? session.getLocal(S.selectedId) : null |
 | `currentStatus` | internal | none | deriveSyncStatus({ |
 | `setText` | internal | element, text | null |
 | `setValue` | internal | element, value | null |
@@ -1701,127 +1825,94 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `pageState` | internal | page, localPages = session.listLocal( | 'Create a test page or Sync now to pull existing pages.' |
 | `formatLedger` | internal | entries = [] | entries.map((entry, index) => |
 | `failureDiagnostics` | internal | label, error, started | `${label} failed after ${duration} ms` + |
-| `clearRetryTimers` | internal | none | 'Weekly snapshot off' |
-| `scheduleRetry` | internal | error, retryAction = null, { allowRetry = true } = {} | 'Weekly snapshot off' |
-| `renderViewChrome` | internal | status = session.status( | 'Weekly snapshot off' |
-| `automationSummary` | internal | none | 'Weekly snapshot off' |
-| `automationStatusText` | internal | none | automationLiveStatus |
-| `renderSettings` | internal | none | count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages' |
-| `dateInputValue` | internal | value | typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) |
-| `reminderInputValue` | internal | value | '' |
-| `renderTagsPanel` | internal | none | option |
-| `render` | internal | none | side effect / none |
-| `currentEditedPage` | internal | none | selectedPage() |
-| `scheduleAutoSync` | internal | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `saveLocal` | internal | { schedule = true } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `applyOutlineAction` | internal | pageId, action, argument | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `scheduleSave` | internal | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `mirrorInBackground` | internal | { explicit = false } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `syncNow` | internal | { trigger = 'manual' } = {} | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
-| `pushSelected` | internal | pageOverride = null | side effect / none |
-| `resolve` | internal | page | option |
-| `renderDevices` | internal | result | option |
-| `refreshDevices` | internal | none | renderDevices(await session.refreshDevices()) |
-| `settingsAction` | internal | label, action | null |
-| `lifecycleAction` | internal | label, operation, action, describeResult, counts, options = {} | null |
-| `restoreDeletedPage` | internal | pageId | { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: |
-| `finalDeletePage` | internal | pageId | { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: |
-| `describeAutomation` | internal | result | `${snapshotText} ${cleanupText} ${retentionText}` |
-| `setSelectedActive` | internal | active | null |
-| `tagAction` | internal | label, budget, action, describeResult, counts = ( | null |
-| `duplicateTagName` | internal | name, exceptId = null | session.listTags().some((tag) => !tag.deleted && tag.id !== exceptId |
-| `resolveQuarantine` | internal | choice, captured | side effect / none |
-| `requestQuarantineResolution` | internal | choice | side effect / none |
-| `setUpdateStatus` | internal | text | registration.update() |
-| `reloadForUpdate` | internal | none | registration.update() |
-| `checkForAppUpdate` | internal | none | registration.update() |
-| `applyExternalState` | internal | none | { refresh: render, syncNow } |
+| `clearRetryTimers` | internal | none | side effect / none |
+| `scheduleRetry` | internal | error, retryAction = null, { allowRetry = true } = {} | side effect / none |
+| `renderViewChrome` | internal | status = session.status( | side effect / none |
 | `item` | internal | id | deriveSyncStatus({ |
-| `pad` | internal | part | `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` + |
-| `fallback` | internal | version | selectedPage() |
-| `result` | internal | await guardedOperationRun(( | side effect / none |
-| `result` | internal | await guardedOperationRun(( | option |
-| `setStatus` | internal | text | null |
-| `runAutomation` | internal | options | null |
-| `scheduleAutomationTimer` | internal | none | null |
-| `run` | internal | none | side effect / none |
-| `activate` | internal | none | registration.update() |
-| `(!deps?.createSession || !deps?.guardedOperation || !deps?.accountBinding)` | yes | none | object { refresh() { } |
-| `(restoreFailed)` | yes | none | false |
-| `(!result.ok)` | yes | none | false |
-| `(result.merged)` | yes | none | true |
-| `(quarantines.length > 1)` | yes | none | selectedId ? session.getLocal(selectedId) : null |
-| `(queuedQuarantineResolution)` | yes | none | item |
-| `(queuedExplicitOperations.length)` | yes | none | item |
-| `(queuedResolvePage)` | yes | none | item |
-| `(queuedSyncTrigger)` | yes | none | item |
+| `(S.queuedQuarantineResolution)` | yes | none | item |
+| `(S.queuedExplicitOperations.length)` | yes | none | item |
+| `(S.queuedResolvePage)` | yes | none | item |
+| `(S.queuedSyncTrigger)` | yes | none | item |
 | `(issue?.type === 'parent-cycle')` | yes | none | 'Parent cycle detected. Stored links are preserved |
 | `(issue?.type === 'missing-parent' || issue?.type === 'deleted-parent')` | yes | none | 'Parent is missing or deleted. This page is preserved at effective Root |
 | `(page?.deleted && children?.length)` | yes | none | `Deleted parent: ${children.length} child page(s) will move to the nearest live ancestor o |
 | `(tagHeld?.length)` | yes | none | 'A tag assigned to this page was deleted on another device. The assignment is preserved an |
 | `(unknownTags?.length)` | yes | none | 'This page references a tag definition not loaded yet. Sync now refreshes tags once for th |
-| `(!navigator.onLine)` | yes | none | 'Weekly snapshot off' |
-| `(!allowRetry || !settings.autoSync || !retryable || retryAttempt >= RETRY_DELAYS_SECONDS.length)` | yes | none | 'Weekly snapshot off' |
-| `(tabsSignature !== settingsTabsSignature
-      || el['settings-list'].childElementCount !== sections.length)` | yes | none | button |
-| `(selectSignature !== tagSelectSignature)` | yes | none | option |
-| `(filledTagId !== selectedTagId)` | yes | none | item |
-| `(heldSignature !== tagHeldSignature)` | yes | none | item |
-| `(const [action, label] of [
-          ['restore', 'Restore tag'], ['unassign', 'Unassign from pages'],
-        ])` | yes | none | item |
-| `(conflict)` | yes | none | exported value |
-| `(focusedPageId)` | yes | none | exported value |
-| `(outlineSelectedId)` | yes | none | exported value |
-| `(editingPage)` | yes | none | exported value |
-| `(conflict && !conflictWasVisible)` | yes | none | exported value |
-| `(conflict)` | yes | none | exported value |
-| `(focusTargetId)` | yes | none | selectedPage() |
-| `(!navigator.onLine)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `(action === 'move' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `(action === 'tag' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `(!plan)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `(plan.delete)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `(quarantineResolving)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
-| `(mirrorRunning)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `(!navigator.onLine)` | yes | none | exported value |
+| `(!allowRetry || !S.settings.autoSync || !retryable || S.retryAttempt >= RETRY_DELAYS_SECONDS.length)` | yes | none | exported value |
+
+## `ui/app/sync-operations.mjs`
+
+- Listens to: ../../features/pages/outline-actions.mjs, ../../features/pages/sync-status.mjs, ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs, event:click, event:focusout, event:keydown, event:input, event:change
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSyncOperations` | yes | ctx | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `scheduleAutoSync` | internal | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `saveLocal` | internal | { schedule = true } = {} | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `applyOutlineAction` | internal | pageId, action, argument | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `scheduleSave` | internal | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `mirrorInBackground` | internal | { explicit = false } = {} | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `syncNow` | internal | { trigger = 'manual' } = {} | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
+| `pushSelected` | internal | pageOverride = null | side effect / none |
+| `resolve` | internal | page | side effect / none |
+| `result` | internal | await ctx.guardedOperationRun(( | side effect / none |
+| `result` | internal | await ctx.guardedOperationRun(( | side effect / none |
+| `(!navigator.onLine)` | yes | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `(action === 'move' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `(action === 'tag' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `(!plan)` | yes | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `(plan.delete)` | yes | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `(S.quarantineResolving)` | yes | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
+| `(S.mirrorRunning)` | yes | none | createMirror({ source: store, target: dropboxStore, state: S.mirrorState }).run() |
 | `(error?.state)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
-| `(quarantineResolving)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
-| `(syncing)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
+| `(S.quarantineResolving)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
+| `(S.syncing)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(!navigator.onLine)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(locked.status === 'coalesced')` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(tagResult?.warning)` | yes | none | exported value |
-| `(syncing || quarantineResolving)` | yes | none | exported value |
-| `(!settings.deviceName && result.ownName)` | yes | none | exported value |
-| `(syncing || quarantineResolving)` | yes | none | option |
-| `(conflict?.reason === 'tag-deleted')` | yes | none | option |
-| `(!settings.deviceName && result.ownName)` | yes | none | result |
-| `(syncing || quarantineResolving)` | yes | none | null |
-| `(syncing || quarantineResolving)` | yes | none | null |
-| `(const id of result.removedPageIds)` | yes | none | result |
-| `(const id of result.removedPageIds)` | yes | none | result |
-| `(lastDevices)` | yes | none | result |
-| `(const id of outcome.cleanup?.removedPageIds ?? [])` | yes | none | outcome |
-| `(syncing || quarantineResolving)` | yes | none | null |
+| `(S.syncing || S.quarantineResolving)` | yes | none | exported value |
+| `(!S.settings.deviceName && result.ownName)` | yes | none | exported value |
+| `(S.syncing || S.quarantineResolving)` | yes | none | exported value |
+| `(conflict?.reason === 'tag-deleted')` | yes | none | exported value |
+
+## `ui/app/tag-actions.mjs`
+
+- Listens to: ../../features/pages/sync-history.mjs, ../../features/account/account-binding.mjs, event:change, event:click, event:input
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installTagActions` | yes | ctx | null |
+| `tagAction` | internal | label, budget, action, describeResult, counts = ( | null |
+| `duplicateTagName` | internal | name, exceptId = null | session.listTags().some((tag) => !tag.deleted && tag.id !== exceptId |
+| `(S.syncing || S.quarantineResolving)` | yes | none | null |
 | `(result.status === 'created')` | yes | none | `Tag "${result.tag.name}" created with stable id ${result.tag.id}. Assign it from Home che |
 | `(result.status === 'blocked')` | yes | none | `Delete blocked: this tag is still assigned to ${result.count} page(s). ` + |
 | `(result.status === 'partial')` | yes | none | `Unassign hit a page conflict |
 | `(tagHeldAction === 'restore')` | yes | none | exported value |
-| `(!settings.autoSync)` | yes | none | exported value |
-| `(!current || current.seenId !== captured.seenId)` | yes | none | exported value |
-| `(choice === 'return')` | yes | none | exported value |
-| `(captured.provider === 'dropbox')` | yes | none | exported value |
-| `(captured.provider === 'dropbox')` | yes | none | exported value |
-| `(!reloading)` | yes | none | exported value |
-| `(syncing || mirrorRunning)` | yes | none | exported value |
-| `(error)` | yes | none | exported value |
+
+## `ui/app/update.mjs`
+
+- Listens to: ../../features/account/account-binding.mjs, ../../features/local-state/local-state.mjs, event:statechange, event:click, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installUpdate` | yes | ctx | registration.update() |
+| `setUpdateStatus` | internal | text | registration.update() |
+| `reloadForUpdate` | internal | none | registration.update() |
+| `checkForAppUpdate` | internal | none | registration.update() |
+| `applyExternalState` | internal | none | side effect / none |
+| `activate` | internal | none | registration.update() |
 | `(worker)` | yes | none | registration.update() |
 | `(response.ok)` | yes | none | registration.update() |
 | `(serverVersion && serverVersion !== APP_VERSION)` | yes | none | registration.update() |
-| `('serviceWorker' in navigator)` | yes | none | registration.update() |
 | `(worker.state === 'installed' && navigator.serviceWorker.controller)` | yes | none | registration.update() |
-| `(syncing || mirrorRunning || quarantineResolving)` | yes | none | { refresh: render, syncNow } |
-| `(event.key === ACCOUNT_BINDING_KEY)` | yes | none | { refresh: render, syncNow } |
-| `(!event.newValue)` | yes | none | { refresh: render, syncNow } |
+| `(S.syncing || S.mirrorRunning || S.quarantineResolving)` | yes | none | exported value |
+| `(event.key === ACCOUNT_BINDING_KEY)` | yes | none | exported value |
+| `(!event.newValue)` | yes | none | exported value |
 
 ## `ui/icons.mjs`
 
@@ -1862,7 +1953,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `ui/outline/home-outline.mjs`
 
 - Listens to: ./outline-row.mjs, ./edit-bar.mjs
-- Hands to: ui/app.mjs
+- Hands to: ui/app/home-render.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1933,7 +2024,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `ui/settings/deleted-pages.mjs`
 
 - Listens to: event:click
-- Hands to: ui/app.mjs
+- Hands to: ui/app/home-render.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
