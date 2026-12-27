@@ -3,7 +3,7 @@
 // every value here, so the mapping that keeps a row date and its
 // date field together lives in one place (core/page-values.mjs) and
 // the UI never reaches into core itself.
-import { applyFieldValue, pageFieldGroups } from '../../core/page-values.mjs';
+import { applyFieldValue, pageDrivingDate, pageFieldGroups } from '../../core/page-values.mjs';
 
 export function pageFieldGroupsFor(page, tags) {
   if (!page) return [];
@@ -15,6 +15,12 @@ export function pageFieldGroupsFor(page, tags) {
 // second sync path and no extra request.
 export function withFieldValue(page, tags, input) {
   return applyFieldValue(page, tags, input);
+}
+
+// True when a tag's date field owns the page date, so the page's own
+// date control must stay out of the way: one writer per date.
+export function tagOwnsPageDate(page, tags) {
+  return Boolean(pageDrivingDate(page, tags));
 }
 
 export function fieldValueCount(page) {
