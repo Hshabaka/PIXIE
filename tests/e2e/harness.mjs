@@ -113,6 +113,7 @@ async function run() {
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).order === 2);
   $('focused-back').click();
   check('child parent stored', JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId);
+  $('focused-back').click();
 
   // Tag create, assign, rename, delete guard.
   $('user-menu-button').click(); $('open-settings').click();
@@ -170,18 +171,24 @@ async function run() {
   check('tag detail lists the field type',
     /Date/.test(document.querySelector('.tag-field-chip-type')?.textContent ?? ''));
   document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
-  await waitFor('fields button appears', () => !$('open-fields').hidden);
+  await waitFor('fields toggle appears', () => !$('page-fields').hidden);
   check('clean page shows the title in the head, not a form',
     $('focused-page-title').textContent.length > 0 && $('focused-editor').hidden);
   $('page-edit').click();
   check('the pencil opens the edit panel', !$('focused-editor').hidden);
   $('page-edit').click();
   check('the pencil closes the edit panel', $('focused-editor').hidden);
-  $('open-fields').click();
+  $('page-fields').click();
   check('fields card opens', !$('fields-drawer').hidden
-    && $('open-fields').getAttribute('aria-expanded') === 'true');
-  check('fields card sits inline above the page meta',
-    $('fields-drawer').nextElementSibling === $('page-meta'));
+    && $('page-fields').getAttribute('aria-expanded') === 'true');
+  check('fields card sits below the chips and above the page text',
+    $('fields-drawer').previousElementSibling === $('page-meta')
+    && $('fields-drawer').nextElementSibling === $('page-body'));
+  check('fields panel heads with the tag and its field count',
+    /2 fields/.test($('fields-drawer-body').querySelector('.field-group-count')?.textContent ?? ''));
+  check('fields are read rows, not a form',
+    document.querySelectorAll('.field-row-toggle').length === 2
+    && [...document.querySelectorAll('.field-editor')].every((editor) => editor.hidden));
   check('viewport is a real device width', [1366, 390, 360].includes(innerWidth), String(innerWidth));
   {
     const view = getComputedStyle($('home-view')).display;
@@ -192,13 +199,17 @@ async function run() {
         cardBox.left > metaBox.left && metaBox.width > 400 && cardBox.top < metaBox.top + 200,
         `${view} card=${Math.round(cardBox.left)} meta=${Math.round(metaBox.left)} w=${Math.round(metaBox.width)}`);
     } else {
-      check('phone keeps the page full width with the card above it',
-        view !== 'grid' && metaBox.width > 300 && cardBox.top < metaBox.top,
+      check('phone keeps the page full width with the card under the chips',
+        view !== 'grid' && metaBox.width > 300 && cardBox.top > metaBox.top,
         `${view} w=${Math.round(metaBox.width)} card=${Math.round(cardBox.top)} meta=${Math.round(metaBox.top)}`);
     }
   }
-  const fieldDate = $('fields-drawer-body').querySelector('input[type="date"]');
-  check('card shows the tag date field', fieldDate);
+  const rowFor = (name) => [...document.querySelectorAll('.field-row')]
+    .find((row) => row.querySelector('.field-label')?.textContent === name);
+  check('card shows the tag date field', Boolean(rowFor('Due')));
+  rowFor('Due').querySelector('.field-row-toggle').click();
+  const fieldDate = rowFor('Due').querySelector('input[type="date"]');
+  check('the date row opens its own control', Boolean(fieldDate));
   fieldDate.value = '2026-12-15';
   fieldDate.dispatchEvent(new Event('change', { bubbles: true }));
   await sleep(250);
@@ -210,8 +221,9 @@ async function run() {
     Object.keys(valuedPage.values[tagRow.dataset.tagId] ?? {}).length === 1);
   check('the date field drives the row date', valuedPage.date === '2026-12-15');
   check('the tag date field hides the page date control', $('page-date-group').hidden);
-  const fieldLink = $('fields-drawer-body').querySelector('input[type="url"]');
-  check('card shows the tag link field', fieldLink);
+  rowFor('Link').querySelector('.field-row-toggle').click();
+  const fieldLink = rowFor('Link').querySelector('input[type="url"]');
+  check('the link row opens its own control', Boolean(fieldLink));
   fieldLink.value = 'aurora.pixie.app';
   fieldLink.dispatchEvent(new Event('change', { bubbles: true }));
   await sleep(250);
@@ -222,7 +234,7 @@ async function run() {
     Object.values(JSON.parse(simulator.readPath(`pages/${childId}.json`)).values[tagRow.dataset.tagId]).includes('aurora.pixie.app'));
   $('close-fields').click();
   check('fields card closes', $('fields-drawer').hidden
-    && $('open-fields').getAttribute('aria-expanded') === 'false');
+    && $('page-fields').getAttribute('aria-expanded') === 'false');
   $('focused-back').click();
   // Outline design: elbow connector parts, tag-colored dot,
   // hollow selection circle, arrow, text opens focused page.
