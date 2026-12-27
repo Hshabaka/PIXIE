@@ -23,6 +23,7 @@ const SHELL = [
   './ui/icons.mjs', './ui/tags/tags-screen.mjs', './ui/tags/tag-detail.mjs',
   './ui/tags/tag-field-editor.mjs', './ui/tags/tag-visuals.mjs', './ui/tags/field-types.mjs',
   './ui/page/fields-drawer.mjs',
+  './ui/page/field-row.mjs',
   './ui/page/page-view.mjs',
   './ui/page/page-children.mjs',
   './ui/app/page-view-actions.mjs', './ui/page/field-controls.mjs', './ui/outline/row-tag.mjs', './ui/outline/row-meta.mjs', './ui/outline/edit-bar.mjs',
