@@ -3,7 +3,6 @@
 // injected deps) and S (the one mutable UI state object). UI imports
 // Features and ui components only.
 
-import { ACCOUNT_BINDING_KEY } from '../../features/account/account-binding.mjs';
 import { parseLocalStateEnvelope } from '../../features/local-state/local-state.mjs';
 
 

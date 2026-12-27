@@ -6,13 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMicrosoftAuth, MICROSOFT_CONFIG } from '../data/microsoft-auth.mjs';
-import { createGraphClient, GraphError } from '../data/graph-client.mjs';
-import { createOneDriveStore, ONEDRIVE_FOLDERS, quickXorHash } from '../data/onedrive-store.mjs';
-import { createSyncSession } from '../app/registry.mjs';
-import { createLifecycle } from '../core/lifecycle.mjs';
-import { createGraphSimulator } from './simulator/graph-simulator.mjs';
+import { createGraphClient } from '../data/graph-client.mjs';
 
-import { connectedStore, jsonResponse, lifecycleFor, memoryStorage } from './helpers.mjs';
+import { jsonResponse, memoryStorage } from './helpers.mjs';
 
 test('sign-in accepts extra granted scopes and renews silently', async () => {
   let tokenCalls = 0;

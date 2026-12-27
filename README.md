@@ -36,3 +36,6 @@ the same change, no silent skips.
 - `docs/` — architecture, decisions, QA/QC, standards.
 - `tests/` — synthetic-data tests, run by `npm test`.
 - `tools/check.mjs` — the publish gate.
+
+Every change also follows the mandatory mitigation plan in
+`docs/MITIGATION-PLAN.md`, including its unknown-case protocol.

@@ -265,3 +265,15 @@ connector color, elbow radius, tag palette, selection icon, and
 row arrow are each one Theme token or one `ui/outline/`
 component, so any of them changes in seconds without touching
 sync, features, or sibling components.
+
+
+## 2026-12-27 — Mandatory mitigation plan for every AI
+
+Owner ordered a full mitigation plan after stacked Settings
+styling, static status claims, and scattered responsibilities
+passed green gates. `docs/MITIGATION-PLAN.md` (M01-M17 plus the
+unknown-case protocol) is binding on Jarvis, any other AI, and
+every maintainer. Guards must be seeded to prove they fail;
+waivers require code, reason, expiry, and product approval;
+data loss, silent overwrite/resurrection, secret exposure, and
+scope widening cannot be waived.

@@ -5,8 +5,7 @@
 // Pull sibling failure must not abandon clean page reads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 // UI wiring now lives in ui/app.mjs (composition) plus one module
 // per responsibility in ui/app/; text contracts read all of it.
 function readUiApp() {

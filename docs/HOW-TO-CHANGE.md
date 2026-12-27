@@ -33,3 +33,7 @@ The exact procedure for any change, however small.
     the same change.
 11. **Branch and pull request.** CI `test-and-check` must pass.
     Merge requires explicit product approval.
+
+0. **Mitigation plan first.** Read `docs/MITIGATION-PLAN.md`.
+   Classify the case (M01-M17); unknown cases follow its
+   unknown-case protocol before any code is touched.

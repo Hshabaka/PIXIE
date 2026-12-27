@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.46",
-    "appVersion": "0.6.46",
-    "serviceWorkerCache": "pixie-shell-v0.6.46",
-    "expectedCache": "pixie-shell-v0.6.46"
+    "package": "0.6.47",
+    "appVersion": "0.6.47",
+    "serviceWorkerCache": "pixie-shell-v0.6.47",
+    "expectedCache": "pixie-shell-v0.6.47"
   },
   "registry": {
     "specRows": [
@@ -113,6 +113,8 @@
       "tests/tags.test.mjs",
       "tools/spec-registry.mjs",
       "tools/contracts.mjs",
+      "tools/mitigation-gate.mjs",
+      "tests/mitigation-gate.test.mjs",
       "tools/e2e.mjs",
       "tests/simulator/graph-simulator.mjs",
       "tests/simulator/dropbox-simulator.mjs",
@@ -235,6 +237,7 @@
       "tests/helpers.mjs",
       "tests/lifecycle.test.mjs",
       "tests/local-state.test.mjs",
+      "tests/mitigation-gate.test.mjs",
       "tests/onedrive.test.mjs",
       "tests/outline.test.mjs",
       "tests/request-audit.test.mjs",
@@ -249,6 +252,7 @@
       "tools/check.mjs",
       "tools/contracts.mjs",
       "tools/e2e.mjs",
+      "tools/mitigation-gate.mjs",
       "tools/spec-registry.mjs",
       "ui/app.mjs",
       "ui/app/home-render.mjs",
@@ -284,16 +288,17 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 152,
-      "functionRegistryFiles": 151,
-      "namedFunctionsMethodsValues": 1101,
-      "specRows": 136,
+      "repositoryFiles": 156,
+      "functionRegistryFiles": 155,
+      "namedFunctionsMethodsValues": 1113,
+      "specRows": 138,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
   "layers": {
     ".github/pull_request_template.md": "shell",
     ".github/workflows/ci.yml": "shell",
+    "AGENTS.md": "shell",
     "CHANGELOG.md": "shell",
     "CONTRIBUTING.md": "shell",
     "README.md": "shell",
@@ -348,6 +353,7 @@
     "docs/DECISIONS.md": "shell",
     "docs/FUNCTION-REGISTRY.md": "shell",
     "docs/HOW-TO-CHANGE.md": "shell",
+    "docs/MITIGATION-PLAN.md": "shell",
     "docs/ONEDRIVE-LAYOUT.md": "shell",
     "docs/QA-QC.md": "shell",
     "docs/STANDARDS.md": "shell",
@@ -397,6 +403,7 @@
     "tests/helpers.mjs": "tests",
     "tests/lifecycle.test.mjs": "tests",
     "tests/local-state.test.mjs": "tests",
+    "tests/mitigation-gate.test.mjs": "tests",
     "tests/onedrive.test.mjs": "tests",
     "tests/outline.test.mjs": "tests",
     "tests/request-audit.test.mjs": "tests",
@@ -411,6 +418,7 @@
     "tools/check.mjs": "tools",
     "tools/contracts.mjs": "tools",
     "tools/e2e.mjs": "tools",
+    "tools/mitigation-gate.mjs": "tools",
     "tools/spec-registry.mjs": "tools",
     "ui/app.mjs": "ui",
     "ui/app/home-render.mjs": "ui",
@@ -709,11 +717,8 @@
       "core/lifecycle.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle.mjs",
-      "core/mirror.mjs",
       "core/page.mjs",
       "core/sync-engine.mjs",
-      "data/dropbox-auth.mjs",
-      "data/dropbox-store.mjs",
       "data/memory-store.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
@@ -724,17 +729,12 @@
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/settings/settings-model.mjs",
-      "tests/helpers.mjs",
-      "tests/simulator/dropbox-simulator.mjs"
+      "tests/helpers.mjs"
     ],
     "tests/connect.test.mjs": [
-      "app/registry.mjs",
-      "core/lifecycle.mjs",
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
-      "data/onedrive-store.mjs",
-      "tests/helpers.mjs",
-      "tests/simulator/graph-simulator.mjs"
+      "tests/helpers.mjs"
     ],
     "tests/contracts.test.mjs": [
       "core/deletion-log.mjs",
@@ -751,19 +751,11 @@
       "tools/spec-registry.mjs"
     ],
     "tests/dropbox.test.mjs": [
-      "app/registry.mjs",
-      "core/lifecycle.mjs",
       "core/mirror.mjs",
       "core/page.mjs",
-      "core/sync-engine.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
       "data/memory-store.mjs",
-      "features/pages/conflict-summary.mjs",
-      "features/pages/operation-lock.mjs",
-      "features/pages/page-library.mjs",
-      "features/pages/sync-history.mjs",
-      "features/pages/sync-status.mjs",
       "tests/helpers.mjs",
       "tests/simulator/dropbox-simulator.mjs"
     ],
@@ -807,11 +799,14 @@
     "tests/local-state.test.mjs": [
       "features/local-state/local-state.mjs"
     ],
+    "tests/mitigation-gate.test.mjs": [
+      "tools/mitigation-gate.mjs",
+      "tools/spec-registry.mjs"
+    ],
     "tests/onedrive.test.mjs": [
       "app/registry.mjs",
       "core/lifecycle.mjs",
       "data/graph-client.mjs",
-      "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
       "tests/helpers.mjs",
       "tests/simulator/graph-simulator.mjs"
@@ -824,8 +819,6 @@
       "app/registry.mjs",
       "core/lifecycle.mjs",
       "data/graph-client.mjs",
-      "data/microsoft-auth.mjs",
-      "data/onedrive-store.mjs",
       "tests/helpers.mjs",
       "tests/simulator/graph-simulator.mjs"
     ],
@@ -873,6 +866,7 @@
     ],
     "tools/check.mjs": [
       "tools/contracts.mjs",
+      "tools/mitigation-gate.mjs",
       "tools/spec-registry.mjs"
     ],
     "tools/contracts.mjs": [
@@ -882,6 +876,7 @@
       "tools/spec-registry.mjs"
     ],
     "tools/e2e.mjs": [],
+    "tools/mitigation-gate.mjs": [],
     "tools/spec-registry.mjs": [],
     "ui/app.mjs": [
       "features/account/account-binding.mjs",
@@ -968,7 +963,6 @@
       "features/pages/sync-history.mjs"
     ],
     "ui/app/update.mjs": [
-      "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs"
     ],
     "ui/icons.mjs": [],
@@ -1249,7 +1243,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.46",
+      "name": "pixie-shell-v0.6.47",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

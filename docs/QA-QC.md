@@ -198,3 +198,7 @@ offline stop/resume, conflict both directions, account switch,
 resync (410), scoped delta only, delete never resurrected,
 Friday automation/retention, and account quarantine. Then synthetic nodes on a real account, then user data.
 Tokens never in repo/data/HTML. Tests + check, changelog entry.
+
+`docs/MITIGATION-PLAN.md` is part of this gate: taxonomy,
+unknown-case protocol, seeded guards, sibling sweep, evidence
+level, and waiver expiry all block publish when violated.

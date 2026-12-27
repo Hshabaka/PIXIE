@@ -17,3 +17,8 @@
 - [ ] What this replaces is removed in this change
 
 ## Line-by-line review findings
+- [ ] Mitigation classification (M01-M17) named; unknown case
+      follows `docs/MITIGATION-PLAN.md` protocol
+- [ ] Existing responsibility/literal/selector/state searched
+- [ ] Sibling sweep done; seeded guard added for any new failure
+- [ ] Evidence level stated: simulation / local / live

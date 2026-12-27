@@ -5,9 +5,7 @@
 // honours the provider contract, not its own assumptions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMicrosoftAuth, MICROSOFT_CONFIG } from '../data/microsoft-auth.mjs';
-import { createGraphClient, GraphError } from '../data/graph-client.mjs';
-import { createOneDriveStore, ONEDRIVE_FOLDERS, quickXorHash } from '../data/onedrive-store.mjs';
+import { createGraphClient } from '../data/graph-client.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import { createGraphSimulator } from './simulator/graph-simulator.mjs';
