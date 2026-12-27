@@ -20,6 +20,9 @@
     <div class="header-actions">
       <button disabled id="install" type="button" hidden>Install</button>
       <button disabled id="sync-now" class="primary" type="button">Sync now</button>
+      <button disabled id="open-tags" class="icon-button" type="button" aria-label="Tags">
+        <span id="open-tags-icon" aria-hidden="true"></span>
+      </button>
       <div class="user-menu-wrap">
         <button disabled id="user-menu-button" class="icon-button" type="button" aria-label="User and connection status" aria-expanded="false" aria-controls="user-menu">
           <span id="user-icon-slot" aria-hidden="true"></span>
@@ -85,6 +88,17 @@
         <button disabled id="conflict-accept-delete" type="button" hidden>Accept permanent deletion</button>
       </div>
     </section>
+  </section>
+
+  <section id="tags-view" class="tags-view" aria-labelledby="tags-screen-h" hidden>
+    <div class="tags-heading">
+      <button disabled id="close-tags" type="button">Back</button>
+      <h2 id="tags-screen-h">Tags</h2>
+      <button disabled id="tags-new" class="primary" type="button">New tag</button>
+    </div>
+    <p id="tags-screen-status" class="notification" role="status" aria-live="polite"></p>
+    <ul id="tags-list" class="tags-list" aria-label="Tag definitions"></ul>
+    <div id="tag-detail" class="tag-detail"></div>
   </section>
 
   <section id="settings-view" class="settings-view" aria-labelledby="settings-h" hidden>
