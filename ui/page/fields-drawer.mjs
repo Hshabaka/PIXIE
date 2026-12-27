@@ -11,8 +11,11 @@ function groupBlock(group, onValue) {
   block.dataset.tagId = group.tagId;
   const head = document.createElement('p');
   head.className = 'field-group-title';
-  head.dataset.tagColor = group.colorToken ?? 'neutral';
-  head.textContent = `# ${group.tagName}`;
+  const chip = document.createElement('span');
+  chip.className = 'field-group-chip';
+  chip.dataset.tagColor = group.colorToken ?? 'neutral';
+  chip.textContent = `# ${group.tagName}`;
+  head.append(chip);
   const count = document.createElement('span');
   count.className = 'field-group-count';
   count.textContent = `${group.fields.length} ${group.fields.length === 1 ? 'field' : 'fields'}`;
