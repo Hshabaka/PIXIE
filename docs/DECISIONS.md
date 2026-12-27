@@ -510,6 +510,41 @@ stays in Settings > Tags; the Tags screen edits name, task flag and
 fields. Evidence level: local. Not merged and not published until
 the product owner approves.
 
+## 2026-12-28 — Page field values live in the page file (0.6.59)
+
+Values decided in 0.6.58 are built here. A value is stored at
+`values[tagId][fieldId]` inside the page record, so filling a field
+is the same one conditional page write as a word edit: no second
+sync path, no new request kind, and a conflict on a value is the
+same page conflict the user already knows. Shape is validated in
+core/field-value.mjs; whether a value matches its field definition
+is decided in core/page-values.mjs, which also owns the one mapping
+the outline depends on (first date field of the first assigned tag
+that defines one drives the row date; first checkbox of a task tag
+drives done). The page record moves to schema 4, migrate-on-read.
+Deferred on purpose: the Fields card sits under the page title at
+every width in this change; the approved clean page header and the
+desktop right-rail placement follow in the next change, so the page
+keeps its labelled form for now. Evidence level: local.
+
+## 2026-12-28 — The page is clean and the fields sit beside it (0.6.60)
+
+The approved clean page is built here. The page header carries the
+back control, the title, the pencil and the fields control; the text
+reads as text; the lines under the page use the same row component as
+Home. The labelled form is out of the read view and appears only in
+edit mode, so the save path, the conflict path and the request budget
+are the ones that already existed. The Fields card opens inline under
+the title on a phone and becomes the right rail on a wide screen;
+`#home-outline` is hidden while a page is open and the page view owns
+the lines, so a row is never rendered twice. One writer per date: when
+a tag supplies a date field, `pageDrivingDate` says so and the page
+does not render its own date control; the date field's write already
+sets `page.date` in core/page-values.mjs. Deferred on purpose: the
+left outliner tree on desktop, which belongs to the graph change, and
+the add-a-line control, which needs the create-child action from that
+same change. Evidence level: local.
+
 ## 2026-12-28 — The PR gate deepens its own checkout
 
 The enforced gate reads a pull request's own work with a three-dot

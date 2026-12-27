@@ -53,10 +53,23 @@
 
   <section id="home-view" class="home-view" aria-labelledby="home-h">
     <h2 id="home-h">Home</h2>
-    <div id="focused-page-bar" class="focused-page-bar" hidden>
-      <button disabled id="focused-back" type="button">All pages</button>
-      <p id="focused-page-title" role="status"></p>
+    <div id="focused-page-bar" class="page-head" hidden>
+      <button disabled id="focused-back" class="page-head-back" type="button" aria-label="All pages"></button>
+      <h2 id="focused-page-title" class="page-head-title"></h2>
+      <button disabled id="page-fields" class="page-head-icon" type="button" aria-label="Tag fields" aria-expanded="false"></button>
+      <button disabled id="page-edit" class="page-head-edit" type="button" aria-label="Edit page"></button>
     </div>
+    <p id="page-meta" class="page-meta" hidden></p>
+    <section id="fields-drawer" class="fields-drawer" aria-label="Tag fields" hidden>
+      <div class="fields-drawer-head">
+        <button disabled id="close-fields" class="fields-chevron" type="button" aria-label="Collapse tag fields"></button>
+      </div>
+      <div id="fields-drawer-body" class="fields-drawer-body"></div>
+      <p class="fields-note">Fields come from the tag definition. Change it once and every page with that tag shows the same fields.</p>
+      <p id="fields-status" class="notification" role="status" aria-live="polite"></p>
+    </section>
+    <p id="page-body" class="page-body" hidden></p>
+    <div id="page-children" class="page-children" aria-label="Lines under this page" hidden></div>
     <section id="focused-editor" class="focused-editor" aria-label="Focused page editor" hidden>
       <div class="editor-fields">
         <label>Title
@@ -66,7 +79,7 @@
           <input id="page-text" type="text" placeholder="Page text" autocomplete="off">
         </label>
       </div>
-      <div class="editor-fields" role="group" aria-label="Page date and reminder">
+      <div id="page-date-group" class="editor-fields" role="group" aria-label="Page date and reminder">
         <label>Date
           <input id="page-date" type="date">
         </label>

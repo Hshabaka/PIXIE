@@ -1,7 +1,7 @@
-// PIXIE ui/outline: right-side row metadata component.
-// Tag pills plus date text and date/reminder/repeat status
-// icons stay beside the arrow and selection circle. Active
-// states are green in Theme; inactive states stay faint.
+// PIXIE ui/outline: row metadata component.
+// Tag chips ride the title line; the date text and the
+// date/reminder/repeat status icons sit on the line below it.
+// Active states are green in Theme; inactive states stay faint.
 import { createRowTag } from './row-tag.mjs';
 import { createIcon } from '../icons.mjs';
 
@@ -27,10 +27,11 @@ function dateLabel(row) {
   return `${date}, ${time}`;
 }
 
-export function createRowMeta(row) {
+// The status block: date, its icons and the done mark. The tags ride
+// on the title line instead, so a row reads title, tag, date.
+export function createRowStatus(row) {
   const meta = document.createElement('span');
   meta.className = 'outline-row-meta';
-  meta.append(...(row.tags ?? []).map(createRowTag));
   const label = dateLabel(row);
   if (label) {
     const date = document.createElement('span');
@@ -54,5 +55,15 @@ export function createRowMeta(row) {
     done.textContent = 'Done';
     meta.append(done);
   }
+  return meta;
+}
+
+export function createRowTags(row) {
+  return (row.tags ?? []).map(createRowTag);
+}
+
+export function createRowMeta(row) {
+  const meta = createRowStatus(row);
+  meta.prepend(...createRowTags(row));
   return meta;
 }

@@ -6,6 +6,8 @@ import { pageTitle, partitionVisiblePages } from '../../features/pages/page-libr
 import { buildOutlineRows } from '../../features/pages/outline-model.mjs';
 import { buildOutlineActionState } from '../../features/pages/outline-actions.mjs';
 import { renderHomeOutline } from '../outline/home-outline.mjs';
+import { renderPageView } from '../page/page-view.mjs';
+import { tagOwnsPageDate } from '../../features/pages/field-values.mjs';
 
 import { summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
 
@@ -34,7 +36,8 @@ function render() {
     S.focusedPageId = null;
   }
   el['focused-page-bar'].hidden = !S.focusedPageId;
-  el['focused-editor'].hidden = !S.focusedPageId;
+  el['focused-editor'].hidden = !(S.focusedPageId && S.pageEditing);
+  if (!S.focusedPageId) S.pageEditing = false;
   if (S.focusedPageId) S.selectedId = S.focusedPageId;
   if (S.focusedPageId) {
     const focused = localPages.find((candidate) => candidate.id === S.focusedPageId);
@@ -45,8 +48,13 @@ function render() {
     S.outlineSelectedId = null;
     S.outlinePanel = null;
   }
-  renderHomeOutline(el['home-outline'],
-    buildOutlineRows(localPages, session.listTags(), { focusId: S.focusedPageId }), {
+  const outlineRows = buildOutlineRows(localPages, session.listTags(), { focusId: S.focusedPageId });
+  // One copy of a row: while a page is open its lines live in the page
+  // view, so Home's outline holds nothing and cannot disagree with it.
+  if (S.focusedPageId) {
+    el['home-outline'].replaceChildren();
+    el['home-outline'].dataset.signature = '';
+  } else renderHomeOutline(el['home-outline'], outlineRows, {
       selectedId: S.outlineSelectedId,
       focusedId: S.focusedPageId,
       actionState: S.outlineSelectedId
@@ -82,6 +90,31 @@ function render() {
   }
   el['page-date'].disabled = !editingPage;
   el['page-reminder'].disabled = !editingPage;
+  // One writer per date: a tag's date field owns the page date, so the
+  // page's own date control steps aside instead of disagreeing with it.
+  el['page-date-group'].hidden = Boolean(editingPage && tagOwnsPageDate(editingPage, session.listTags()));
+  el['home-outline'].hidden = Boolean(S.focusedPageId);
+  el['home-h'].hidden = Boolean(S.focusedPageId);
+  el['home-view'].dataset.fieldsOpen = String(Boolean(S.fieldsOpen && S.focusedPageId));
+  el['page-meta'].hidden = !S.focusedPageId;
+  el['page-children'].hidden = !S.focusedPageId;
+  if (S.focusedPageId && editingPage) {
+    renderPageView({ meta: el['page-meta'], body: el['page-body'], children: el['page-children'] }, {
+      page: editingPage,
+      row: outlineRows[0],
+      rows: outlineRows.slice(1),
+      onOpen: (id) => {
+        S.selectedId = id;
+        S.focusedPageId = id;
+        S.pageEditing = false;
+        render();
+      },
+    });
+  } else {
+    el['page-body'].hidden = true;
+    el['page-children'].replaceChildren();
+    el['page-children'].dataset.signature = '';
+  }
   const status = ctx.currentStatus();
   ctx.setText(el['page-state'], ctx.pageState(page, localPages, status));
   // The pill is the one status live region; the per-second
@@ -153,6 +186,7 @@ function render() {
   ctx.renderSyncHistory();
   ctx.renderSettings();
   ctx.renderTagsPanel();
+  ctx.renderFieldsDrawer();
   const focusedControl = focusedId ? document.getElementById(focusedId) : null;
   if (focusedControl?.disabled) {
     // Still in the DOM and just disabled: focus is about to move to

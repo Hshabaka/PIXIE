@@ -127,8 +127,8 @@ test('mergeLines uses diff hunks, so insertions do not shift later edits', () =>
 });
 
 test('schema registry owns versions and stable-id filenames', async () => {
-  assert.equal(RECORD_SCHEMAS.page.current, 3);
-  assert.deepEqual(RECORD_SCHEMAS.page.readable, [1, 2, 3]);
+  assert.equal(RECORD_SCHEMAS.page.current, 4);
+  assert.deepEqual(RECORD_SCHEMAS.page.readable, [1, 2, 3, 4]);
   assert.equal(recordIdFromPath('page', 'pages/page-1.json'), 'page-1');
   assert.equal(recordIdFromPath('page', 'pages/bad/id.json'), null);
   assert.throws(() => createPage({ id: '../escape' }), /malformed page id/);
@@ -194,7 +194,7 @@ test('page metadata: schema 1 parses, tags merge as a set, date conflicts visibl
   }));
   assert.deepEqual(legacy.tags, []);
   assert.equal(legacy.date, null);
-  assert.equal(JSON.parse(serializePage(legacy)).schema, 3);
+  assert.equal(JSON.parse(serializePage(legacy)).schema, 4);
   assert.equal(legacy.parentId, null);
   assert.equal(legacy.icon, null);
 

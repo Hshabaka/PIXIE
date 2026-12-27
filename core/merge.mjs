@@ -194,12 +194,47 @@ function mergeSet(base, local, remote) {
   return [...new Set([...kept, ...additions])];
 }
 
+// Field values merge one value at a time: a value edited on one side
+// against an untouched base takes that side, and two different values
+// for the same field conflict visibly instead of one winning.
+function mergeValue(tagId, fieldId, base, local, remote, conflicts) {
+  if (local === remote) return local;
+  if (local === base) return remote;
+  if (remote === base) return local;
+  conflicts.push({
+    line: -1, reason: 'field-value-conflict', tagId, fieldId, base, local, remote,
+  });
+  return local;
+}
+
+function mergeValues(base, local, remote) {
+  const conflicts = [];
+  const merged = {};
+  const tagIds = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
+  for (const tagId of tagIds) {
+    const fromBase = base[tagId] ?? {};
+    const left = local[tagId] ?? {};
+    const right = remote[tagId] ?? {};
+    const group = {};
+    const fieldIds = new Set([
+      ...Object.keys(fromBase), ...Object.keys(left), ...Object.keys(right),
+    ]);
+    for (const fieldId of fieldIds) {
+      const value = mergeValue(tagId, fieldId,
+        fromBase[fieldId] ?? null, left[fieldId] ?? null, right[fieldId] ?? null, conflicts);
+      if (value !== null && value !== undefined) group[fieldId] = value;
+    }
+    if (Object.keys(group).length) merged[tagId] = group;
+  }
+  return { conflicts, values: merged };
+}
+
 function pageContentChanged(editor, base) {
   const fields = (page) => ({
     title: page.title, lines: page.lines, tags: page.tags, date: page.date,
     icon: page.icon, color: page.color, parentId: page.parentId, order: page.order,
     tabId: page.tabId, links: page.links, taskDone: page.taskDone,
-    reminderAt: page.reminderAt, repeat: page.repeat,
+    reminderAt: page.reminderAt, repeat: page.repeat, values: page.values,
   });
   return JSON.stringify(fields(editor)) !== JSON.stringify(fields(base));
 }
@@ -239,6 +274,8 @@ export function mergePages(baseInput, localInput, remoteInput) {
   const taskDone = mergeScalar('task-done', base.taskDone, local.taskDone, remote.taskDone, conflicts);
   const reminderAt = mergeScalar('reminder', base.reminderAt, local.reminderAt, remote.reminderAt, conflicts);
   const repeat = mergeScalar('repeat', base.repeat, local.repeat, remote.repeat, conflicts);
+  const fieldValues = mergeValues(base.values, local.values, remote.values);
+  conflicts.push(...fieldValues.conflicts);
   if (conflicts.length) return { ok: false, conflicts, local, remote };
   return {
     ok: true,
@@ -259,6 +296,7 @@ export function mergePages(baseInput, localInput, remoteInput) {
       reminderAt,
       repeat,
       tags: mergeSet(base.tags, local.tags, remote.tags),
+      values: fieldValues.values,
       lines: result.lines,
     },
   };

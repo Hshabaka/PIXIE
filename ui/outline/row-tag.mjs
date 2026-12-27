@@ -1,4 +1,4 @@
-// PIXIE ui/outline: tag pill beside a row title.
+// PIXIE ui/outline: tag chip on a row's title line.
 // Color comes only from the model tag-color token mapped in
 // Theme, the same token that colors the row dot.
 export function createRowTag(tag) {

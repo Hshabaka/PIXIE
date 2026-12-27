@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.6.60 — 2026-12-28
+
+- What: The page is clean. Its title sits in the page header with the
+  back, edit and fields controls, its text reads as text, and the lines
+  under it are drawn with the same rows Home uses. The labelled
+  Title/Text/Date/Time form is gone from the page; the pencil opens it
+  in place for editing, and the same save path reads the same inputs,
+  so a page edit is still the one edit it always was. The Fields card
+  opens inline under the title from the header control on a phone and
+  pushes the page down, and on a wide screen it takes the right rail
+  beside the page. Why: the product direction asks for a clean page
+  with the tag fields beside it rather than a form with fields bolted
+  on. Layer: Core, Features, UI, Theme, docs. User impact: opening a
+  page shows what the page holds, editing is one tap away, and the tag
+  fields are visible beside the page instead of inside a form. One
+  rule for the date: when a tag defines a date field that field owns
+  the page date, so the page's own date control is not shown at all;
+  a page with no date field keeps its date control in the edit panel.
+  One copy of a row: while a page is open its lines live in the page
+  view and Home's outline holds nothing. The header's chevron opens
+  the Fields panel and closes it again; the panel sits under the chips
+  row on a phone and in the right rail on a desktop, heads with the tag
+  and its field count, and lists each field as a read row that opens
+  its own control.
+- Tests/QA: `npm run verify` green; unit tests cover the date rule and
+  the value map; the E2E suite opens a page, checks the title sits in
+  the head with no form, opens and closes the editor with the pencil,
+  fills the tag's date and link fields and reads both back from the
+  page file, checks the panel opens under the chips row and above the
+  page text, and opens a field row into its own control.
+- Evidence level: local.
+
+## 0.6.59 — 2026-12-28
+
+- What: Page fields are real now. A page stores the values of the
+  typed fields its tags define, in `values[tagId][fieldId]` inside the
+  same page file, and a Fields card on the focused page lists the
+  fields of every tag assigned to it with the control each type needs
+  (text, number, date, options, checkbox, link, URL, file, OneDrive
+  link, Dropbox link). Writing a value is an ordinary local page edit
+  and then the same save the title and text use, so there is no second
+  sync path and no new request kind. One rule owns the mapping the
+  outline already depends on: the first date field of the first
+  assigned tag that defines one drives the page date, and the first
+  checkbox of the first assigned tag marked as a task drives task
+  done. Why: the product direction asks for dynamic tags whose inputs
+  are filled on every page carrying the tag; 0.6.58 defined the
+  fields, this change fills them. Layer: Core, Features, UI, Theme,
+  docs. User impact: a page with a tagged field shows those inputs in
+  one card, a value survives reload and sync, a date field moves the
+  row's date, and a task tag's checkbox marks the page done. Two
+  limits, stated plainly: the card sits under the page title on every
+  width for now, with the desktop right-rail placement and the clean
+  page header still to come; and file, OneDrive and Dropbox fields
+  store a reference the user types, with upload and the in-app viewer
+  staying with the cloud-files work. Schema note: the page record
+  moves to schema 4 and migrates on read, so a schema 1-3 page loads
+  with no values. Rollback note: once a 0.6.59 device uploads, the
+  fence floor is 0.6.59, so a device rolled back to an older build
+  cannot upload and can only Pull; a schema 4 page is not readable by
+  a build older than this one, so those pages read as unsupported
+  there until it updates again. Tests/QA: new
+  `tests/field-values.test.mjs` covers a schema 3 page reading with no
+  values and writing schema 4, value round-trip, an empty or cleared
+  value never being stored, the date and task mapping including
+  reopening a task, a refused non-option value, a value for an
+  unassigned tag or unknown field being refused, a visible
+  `field-value-conflict` in the page merge, and the groups the card
+  renders skipping a deleted tag. Seeded guard, stated honestly: with
+  the value merge removed from `core/merge.mjs` the conflict test
+  fails, and with the date mapping removed from
+  `core/page-values.mjs` the mapping test fails; both were checked in
+  this tree. Full `npm run verify` is green, the three-size browser
+  E2E is green, and the function registry and contracts are
+  regenerated in this change. Evidence level: local.
+
 ## 0.6.58 — 2026-12-28
 
 - What: A tag definition now carries typed fields. Beside its name,
