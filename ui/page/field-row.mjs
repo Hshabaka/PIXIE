@@ -44,11 +44,10 @@ export function createFieldRow(group, field, onValue) {
   toggle.setAttribute('aria-label', `${field.name}: ${fieldValueText(field, field.value)}`);
   const label = document.createElement('span');
   label.className = 'field-label';
-  label.dataset.tagColor = group.colorToken ?? 'neutral';
+  row.dataset.tagColor = group.colorToken ?? 'neutral';
   label.textContent = field.name;
-  const value = valueLine(field, field.value);
-  value.append(createIcon('chevron', { className: 'field-chevron' }));
-  toggle.append(label, value);
+  toggle.append(label, valueLine(field, field.value),
+    createIcon('chevron', { className: 'field-chevron' }));
   const editor = document.createElement('div');
   editor.className = 'field-editor';
   editor.hidden = true;
