@@ -95,9 +95,6 @@ export function sortedSiblings(pagesInput, parentId = null) {
     .sort((a, b) => (a.order - b.order) || a.id.localeCompare(b.id));
 }
 
-export function childrenOf(pages, parentId) {
-  return sortedSiblings(pages, parentId);
-}
 
 export function descendantIds(pagesInput, pageId) {
   const pages = byId(pagesInput);

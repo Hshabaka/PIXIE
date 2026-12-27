@@ -292,3 +292,14 @@ unseen) and require branches to be up to date before merging.
 Browser E2E inside CI additionally needs the workflow file
 updated by the owner (Node 22 plus an E2E step), because the
 connector cannot write workflow files.
+
+
+## 2026-12-27 — QA/QC audit gate strengthening
+
+The line-by-line audit found gate claims exceeding gate checks
+(waiver validation, PR classification/approval defaults, strict
+version shape, stale E2E-in-CI wording). The gate is strengthened,
+never weakened, in the same change that fixes the product defects
+it missed. Browser E2E remains local evidence until the owner
+uploads the workflow step; no document may claim it runs in CI
+before that.

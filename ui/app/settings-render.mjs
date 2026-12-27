@@ -107,7 +107,7 @@ function renderSettings() {
     microsoftQuarantined ? 'Quarantined' : signedIn ? 'Connected' : 'Not signed in');
   setPill('onedrive-pill', signedIn && !microsoftQuarantined,
     microsoftQuarantined ? 'Paused' : signedIn ? 'Ready' : 'Sign in first');
-  setPill('device-pill', status.ownActive, status.ownActive ? 'Active' : 'Deactivated');
+  setPill('device-pill', status.presenceKnown && status.ownActive, !status.presenceKnown ? 'Checking' : status.ownActive ? 'Active' : 'Deactivated');
   setPill('dropbox-pill', dropboxAuth.isSignedIn(),
     !dropboxAuth.configured ? 'Not configured' : dropboxAuth.isSignedIn() ? 'Connected' : 'Ready');
   for (const id of ['auto-sync', 'mirror-after-sync', 'weekly-snapshot',

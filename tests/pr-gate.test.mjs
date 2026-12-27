@@ -29,6 +29,7 @@ test('clean PR passes the enforced QA/QC gate', () => {
   assert.deepEqual(run(), []);
   assert.equal(versionGreater('0.6.49', '0.6.48'), true);
   assert.equal(versionGreater('0.6.48', '0.6.48'), false);
+  assert.equal(versionGreater('0.6.49.1', '0.6.48'), false);
 });
 test('empty or unchecked PR body fails', () => {
   assert.ok(run({ body: '' }).length >= 4);

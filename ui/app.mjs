@@ -161,7 +161,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     el, store, auth, dropboxAuth, dropboxStore, accountBinding,
     guardedOperation, normalizeMirrorState, createMirror, APP_VERSION,
     deviceId, localState, RETRY_DELAYS_SECONDS, isSignedIn, describe,
-    deps, APP_KEY, ACCOUNT_BINDING_KEY, state: S, session: null,
+    deps, APP_KEY, DEVICE_KEY, ACCOUNT_BINDING_KEY, state: S, session: null,
   };
   ctx.session = deps.createSession({
     deviceId,

@@ -26,6 +26,7 @@ export function renderDeletedPages(container, rows, {
     const restore = document.createElement('button');
     restore.type = 'button';
     restore.textContent = 'Restore';
+    restore.setAttribute('aria-label', `Restore ${row.title}`);
     restore.dataset.deletedAction = 'restore';
     restore.dataset.pageId = row.id;
     restore.disabled = busy;
@@ -33,6 +34,7 @@ export function renderDeletedPages(container, rows, {
     const finalDelete = document.createElement('button');
     finalDelete.type = 'button';
     finalDelete.textContent = 'Delete permanently';
+    finalDelete.setAttribute('aria-label', `Delete ${row.title} permanently`);
     finalDelete.dataset.deletedAction = 'final-delete';
     finalDelete.dataset.pageId = row.id;
     finalDelete.disabled = busy || !signedIn;

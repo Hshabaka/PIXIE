@@ -6,14 +6,14 @@ No server copy, no lock-in, designed to live for ten years.
 
 ## Status
 
-Foundation phase. The live-proven sync core carries multi-page
+Design phase on the live-proven sync foundation. The sync core carries multi-page
 sync, relations, tags, deletion lifecycle, Friday snapshot with
 guarded automatic cleanup and retention (latest 4 weekly, then
 monthly for 6 months), a live one-way Dropbox backup mirror, and
 account-binding quarantine. OneDrive remains the only reference.
-Hosting stays on free GitHub Pages. Shape comes next after the
-foundation review (indented outliner primary, relationship graph
-secondary, later); Android and generated local HTML come last,
+Hosting stays on free GitHub Pages. The indented outliner and
+Settings are the current shape; relationship graph is secondary
+and later. Android and generated local HTML come last,
 after the app itself.
 See `SPEC.md` for the registry and `docs/DECISIONS.md` for the
 binding decisions.
@@ -29,9 +29,9 @@ the same change, no silent skips.
 
 - `core/` — model and single-source rules. Never imports UI.
 - `app/` — composition root: constructs providers/features and injects facades.
-- `features/` — isolated feature folders plus the central registry.
-- `ui/` — test surface and settings rendering/actions; no provider access.
-- `theme/` — functional tokens; visual design comes later.
+- `features/` — isolated feature folders.
+- `ui/` — Home outline and Settings rendering/actions; no provider access.
+- `theme/` — the single visual token source.
 - `data/` — provider contract and stores. Files are the truth.
 - `docs/` — architecture, decisions, QA/QC, standards.
 - `tests/` — synthetic-data tests, run by `npm test`.

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.50 — 2026-12-27
+
+- Line-by-line QA/QC audit fixes. What: account-quarantine
+  continue-with-new no longer crashes on an undefined device key
+  after partial erase; sync/device status no longer claims
+  Synced/Active before sign-in and presence proof; initial HTML
+  claims Checking only; cyclic Theme token fixed; Settings inputs
+  meet the 44px touch target; switch and deleted-page accessible
+  names completed; dead exports removed; waiver and PR-gate
+  validation strengthened; stale README/SPEC claims corrected.
+  Why: the audit found false state and a destructive crash path
+  behind green gates. Layer: UI/Features/Theme/tools/docs.
+  User impact: honest status and a working explicit account
+  switch; sync behaviour and request budgets unchanged.
+  Tests/QA: regression assertions for signed-out status, strict
+  version and waiver seeds; full verify and browser E2E evidence
+  recorded in the PR. Evidence level: simulation/local browser,
+  one live confirmation remaining.
+
 ## 0.6.49 — 2026-12-27
 
 - Enforced QA/QC gate on every merge: the required CI check now

@@ -383,9 +383,13 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     for (const match of text.matchAll(/mitigation-waiver:\s*([^\n]+)/g)) {
       const waiver = match[1];
       const expiry = /expiry=(\d{4}-\d{2}-\d{2})/.exec(waiver)?.[1];
-      if (!/code=M\d{2}/.test(waiver) || !/reason=\S+/.test(waiver) || !expiry) {
-        add('M15', file, 'waiver must carry code=, reason=, and expiry=YYYY-MM-DD');
-      } else if (new Date(`${expiry}T23:59:59Z`) < now) {
+      const code = /code=(M\d{2})/.exec(waiver)?.[1];
+      const expiryDate = expiry ? new Date(`${expiry}T23:59:59Z`) : null;
+      if (!code || !/^M(0[1-9]|1[0-7])$/.test(code) || ['M06', 'M08'].includes(code)
+        || !/reason=\S+/.test(waiver) || !expiry || Number.isNaN(expiryDate.getTime())
+        || expiryDate.toISOString().slice(0, 10) !== expiry) {
+        add('M15', file, 'waiver must carry a waivable M01-M17 code (never M06/M08), reason=, and a real expiry=YYYY-MM-DD');
+      } else if (expiryDate < now) {
         add('M15', file, `expired mitigation waiver: ${waiver.trim()}`);
       }
     }

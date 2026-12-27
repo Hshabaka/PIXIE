@@ -8,11 +8,13 @@ const ENFORCEMENT = /^tools\/(check|mitigation-gate|pr-gate|spec-registry|contra
 const SOURCE = /\.(mjs|js|css|html)$/;
 
 function versionParts(version) {
-  return String(version ?? '').split('.').map((part) => Number(part) || 0);
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version ?? ''));
+  return match ? match.slice(1).map(Number) : null;
 }
 export function versionGreater(head, base) {
   const a = versionParts(head);
   const b = versionParts(base);
+  if (!a || !b) return false;
   for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
     if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
   }
@@ -33,7 +35,7 @@ export function analyzePr({ body = '', changed = [], baseVersion = '', headVersi
       problems.push(`PR body: impact field "${label}" is empty`);
     }
   }
-  if (!/\bM(?:0[1-9]|1[0-7])\b/.test(text)) {
+  if (!/^[-*]?\s*Mitigation:\s*M(?:0[1-9]|1[0-7])\b/im.test(text)) {
     problems.push('PR body: mitigation classification M01-M17 is missing');
   }
   if (!/^[-*]?\s*Evidence:\s*(simulation|local|live)\b/im.test(text)) {
@@ -74,7 +76,7 @@ export function analyzePr({ body = '', changed = [], baseVersion = '', headVersi
     }
     const realProduction = production.filter((entry) => entry.path !== 'app/app-version.mjs'
       && entry.path !== 'service-worker.js');
-    if (realProduction.length && !/^[-*]?\s*Gate change approved:\s*\S.{2,}/im.test(text)) {
+    if (realProduction.length && !/^[-*]?\s*Gate change approved:\s*(?!N\/A\b)\S.{2,}/im.test(text)) {
       problems.push('enforcement and production code in one PR without "Gate change approved:" record');
     }
   }
