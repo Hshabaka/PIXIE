@@ -8,6 +8,7 @@ import { createMicrosoftAuth } from '../data/microsoft-auth.mjs';
 import { createGraphClient } from '../data/graph-client.mjs';
 import { createOneDriveStore } from '../data/onedrive-store.mjs';
 import { initApp } from './app.mjs';
+import { createAccountBinding } from '../features/account-binding.mjs';
 // Meta CSP cannot set frame-ancestors on this host; refuse to
 // initialize inside a frame so clicks cannot be overlaid.
 if (window.top !== window.self) {
@@ -32,7 +33,8 @@ function describe(error) {
   return `${error?.code ?? 'error'} — ${error?.message ?? String(error)}`;
 }
 
-const app = initApp({ store, isSignedIn: () => auth.isSignedIn(), describe });
+const accountBinding = createAccountBinding();
+const app = initApp({ store, isSignedIn: () => auth.isSignedIn(), describe, auth });
 
 // Proactive session warm-up. Renewal is due five minutes before
 // expiry; timers can be throttled while hidden/idle, so return,
@@ -88,6 +90,14 @@ function render(message) {
 async function run(label, action) {
   render(`${label}…`);
   try {
+    // Connect/Verify write to the app folder too: same account
+    // gate as sync, before any cloud write.
+    const accountId = await auth.verifyAccountId();
+    if (accountBinding.observe('microsoft', accountId).status === 'quarantined') {
+      app.refresh();
+      throw Object.assign(new Error(
+        'A different Microsoft account is signed in. Local state is quarantined; choose in the banner above before connecting.'), { code: 'account-quarantined' });
+    }
     render(await action());
   } catch (error) {
     render(`${label} failed.\n${describe(error)}`);

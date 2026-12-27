@@ -47,13 +47,13 @@ async function run() {
   const dropboxSimulator = createDropboxSimulator();
   localStorage.setItem('pixie.dropbox.tokens.v1', JSON.stringify({
     accessToken: 'simulator-token', refreshToken: 'simulator-refresh',
-    expiresAt: Date.now() + 3_600_000, scope: '',
+    expiresAt: Date.now() + 3_600_000, scope: '', accountId: 'dbid:sim',
   }));
   const realFetch = window.fetch.bind(window);
   window.fetch = (url, options) => (String(url).includes('dropboxapi.com')
     ? dropboxSimulator.fetchFn(url, options)
     : realFetch(url, options));
-  const auth = { getAccessToken: async () => 'simulator-token' };
+  const auth = { getAccessToken: async () => 'simulator-token', accountId: () => 'sim:u1', verifyAccountId: async () => 'sim:u1', signOut: () => {} };
   const makeStore = () => createOneDriveStore({
     graph: createGraphClient({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} }),
     fetchFn: simulator.fetchFn,
@@ -63,7 +63,7 @@ async function run() {
   const store = makeStore();
   await store.ensureLayout();
   const remote = createSyncSession({ store: makeStore(), deviceId: 'device-remote', deviceName: () => 'Remote' });
-  const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}` });
+  const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth });
   check('boot renders home', !$('home-view').hidden && $('sync-pill').textContent.length > 0);
   await synced('startup sync settles');
 
@@ -333,6 +333,17 @@ async function run() {
   check('focus retained on sync button', document.activeElement?.id === 'sync-now',
     document.activeElement?.id || document.activeElement?.tagName);
   check('recent history capped', $('sync-history').children.length <= 5);
+  // Account quarantine banner: a different Dropbox account pauses
+  // the mirror and offers explicit choices; returning lifts it.
+  localStorage.setItem('pixie.account-binding.v1', JSON.stringify({
+    microsoft: 'sim:u1', dropbox: 'dbid:sim',
+    quarantine: { provider: 'dropbox', boundId: 'dbid:sim', seenId: 'dbid:other', at: new Date().toISOString() },
+  }));
+  window.dispatchEvent(new StorageEvent('storage', { key: 'pixie.account-binding.v1' }));
+  check('account quarantine banner visible', !$('account-quarantine').hidden
+    && $('account-quarantine-note').textContent.includes('different Dropbox account'));
+  $('account-return-previous').click();
+  check('return to previous account lifts quarantine', $('account-quarantine').hidden);
   app.refresh();
   return { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() };
 }

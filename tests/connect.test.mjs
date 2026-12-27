@@ -47,6 +47,7 @@ test('sign-in accepts extra granted scopes and renews silently', async () => {
         expires_in: 3600,
         // Microsoft returns previously granted scopes too.
         scope: 'openid profile User.Read Files.ReadWrite.AppFolder offline_access',
+        id_token: `h.${Buffer.from(JSON.stringify({ oid: 'u1', tid: 't1' })).toString('base64url')}.s`,
       });
     },
   });

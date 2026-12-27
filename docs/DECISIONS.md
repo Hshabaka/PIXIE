@@ -194,15 +194,8 @@ Mitigations already in place: PKCE + state, scope deny-list for
 broad file/mail grants, Dropbox scope subset and folder allowlist,
 no DOM XSS sinks, script-src 'self', redirect query scrubbing.
 
-Account binding is the related open item: PIXIE does not yet store
-which Microsoft/Dropbox account local state belongs to, so signing
-into a different account on the same browser profile could sync
-local pages into that account's app folder. Sign-out now clears
-tokens, the cached OneDrive layout, and Dropbox mirror state, and
-a persisted tombstone stops in-flight renewals resurrecting a
-session, but binding local state to an account id (Microsoft
-oid/tid, Dropbox account_id) with a wipe-or-quarantine choice on
-mismatch needs the owner's product decision before it is built.
+Account binding was the related open item; it is now decided and
+built (see below).
 
 ## 2026-12-27 — Weekly automation and snapshot retention
 
@@ -218,3 +211,27 @@ keeps the latest four weekly snapshots, then one per calendar
 month for six months. The newest snapshot covering an incomplete
 deletion is never deleted. Settings > Automation exposes the
 three toggles, schedule/status, and Run automation now.
+
+## 2026-12-27 — Stay on GitHub Pages; account binding quarantine
+
+Owner decision: stay on free GitHub Pages, no custom domain. The
+shared-origin trust boundary above stands; cloud data lives in
+OneDrive, so clearing browser site data only removes local
+session/state, which re-downloads on sign-in.
+
+Account binding: device-local state binds to the Microsoft
+account identity (tid:oid from the id_token) and the Dropbox
+account_id. Signing into a different account on the same browser
+profile quarantines the old local state: sync, automation, and
+the Dropbox mirror pause, nothing uploads into the new account
+and nothing is erased, until the user explicitly chooses
+continue-with-new-account (old local state erased, new account
+loaded; for Dropbox only mirror state resets) or
+return-to-previous-account (new session signed out, old local
+state kept). No automatic wipe. Sessions stored before binding
+verify identity once (Microsoft refresh id_token, Dropbox
+get_current_account) before any sync or mirror; identity-less
+sign-in fails closed. Any Microsoft account may use the hosted
+app with its own OneDrive app folder; the app registration stays
+the owner's, and deleting it would stop sign-in for everyone
+while their cloud files remain theirs.

@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.32",
-    "appVersion": "0.6.32",
-    "serviceWorkerCache": "pixie-shell-v0.6.32",
-    "expectedCache": "pixie-shell-v0.6.32"
+    "package": "0.6.33",
+    "appVersion": "0.6.33",
+    "serviceWorkerCache": "pixie-shell-v0.6.33",
+    "expectedCache": "pixie-shell-v0.6.33"
   },
   "registry": {
     "specRows": [
@@ -26,6 +26,7 @@
       "data/onedrive-store.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
+      "features/account-binding.mjs",
       "features/app-version.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-session.mjs",
@@ -58,6 +59,7 @@
       "tests/e2e/harness.mjs",
       "tests/simulator.test.mjs",
       "tests/contracts.test.mjs",
+      "tests/account-binding.test.mjs",
       "tests/security.test.mjs",
       "tests/fuzz.test.mjs",
       "tests/stress.test.mjs",
@@ -83,6 +85,7 @@
       "data/onedrive-store.mjs",
       "data/provider-contract.mjs",
       "dropbox-redirect.html",
+      "features/account-binding.mjs",
       "features/app-version.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
@@ -95,6 +98,7 @@
       "index.html",
       "manifest.webmanifest",
       "service-worker.js",
+      "tests/account-binding.test.mjs",
       "tests/app.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
@@ -155,6 +159,7 @@
     "docs/STANDARDS.md": "shell",
     "docs/contracts.json": "shell",
     "dropbox-redirect.html": "shell",
+    "features/account-binding.mjs": "features",
     "features/app-version.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/operation-lock.mjs": "features",
@@ -168,6 +173,7 @@
     "manifest.webmanifest": "shell",
     "package.json": "shell",
     "service-worker.js": "shell",
+    "tests/account-binding.test.mjs": "tests",
     "tests/app.test.mjs": "tests",
     "tests/connect.test.mjs": "tests",
     "tests/contracts.test.mjs": "tests",
@@ -231,6 +237,7 @@
       "data/provider-contract.mjs"
     ],
     "data/provider-contract.mjs": [],
+    "features/account-binding.mjs": [],
     "features/app-version.mjs": [],
     "features/pages/conflict-summary.mjs": [],
     "features/pages/operation-lock.mjs": [],
@@ -254,6 +261,11 @@
       "core/tag.mjs"
     ],
     "service-worker.js": [],
+    "tests/account-binding.test.mjs": [
+      "data/dropbox-auth.mjs",
+      "data/microsoft-auth.mjs",
+      "features/account-binding.mjs"
+    ],
     "tests/app.test.mjs": [
       "core/lifecycle.mjs",
       "core/mirror.mjs",
@@ -381,6 +393,7 @@
       "core/page-tree.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
+      "features/account-binding.mjs",
       "features/app-version.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
@@ -400,6 +413,7 @@
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
+      "features/account-binding.mjs",
       "ui/app.mjs"
     ]
   },
@@ -416,6 +430,7 @@
       "./ui/app.mjs",
       "./ui/redirect.mjs",
       "./ui/dropbox-redirect.mjs",
+      "./features/account-binding.mjs",
       "./features/app-version.mjs",
       "./features/pages/page-library.mjs",
       "./features/pages/sync-session.mjs",
@@ -460,6 +475,7 @@
       "data/onedrive-store.mjs",
       "data/provider-contract.mjs",
       "dropbox-redirect.html",
+      "features/account-binding.mjs",
       "features/app-version.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
@@ -505,7 +521,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.32",
+      "name": "pixie-shell-v0.6.33",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
