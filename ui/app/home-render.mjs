@@ -153,6 +153,7 @@ function render() {
   ctx.renderSyncHistory();
   ctx.renderSettings();
   ctx.renderTagsPanel();
+  ctx.renderFieldsDrawer();
   const focusedControl = focusedId ? document.getElementById(focusedId) : null;
   if (focusedControl?.disabled) {
     // Still in the DOM and just disabled: focus is about to move to
