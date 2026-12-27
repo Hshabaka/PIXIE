@@ -324,3 +324,13 @@ before that.
   `npm run e2e` after verify): the connector workflow write was
   attempted and returned 403, so CI enforcement is not claimed
   until the owner lands that exact change.
+
+## 2026-12-27 — QA/QC sibling corrections gate record (0.6.52)
+
+Owner ordered publishing the sibling-sweep corrections. The
+M05 gate is strengthened, never weakened: static buttons must
+start disabled until live render derives their state, proved by
+a seeded guard. Upload sessions are narrowed to personal
+OneDrive hosts with redirects refused, and legacy stored
+icon/color tokens are preserved on read/merge while new writes
+must be registered.
