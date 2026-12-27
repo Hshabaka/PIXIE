@@ -360,12 +360,16 @@ change claims on his behalf.
   The fence is one small `fence.json` in the app folder holding the
   newest version that has written; a build below it is blocked with
   an update instruction, keeps its dirty edits, and can still Pull.
+- **What it covers:** every data upload (page push, tag definitions,
+  delete/restore operations, snapshots). Presence and watermark
+  writes are not fenced, and a session that already proved itself
+  keeps writing if the floor rises while it is open; the next reload
+  picks the new floor up. Both limits are stated in the CHANGELOG and
+  the pull request rather than glossed over.
 - **What it does not do:** it cannot stop a build that predates it,
-  because such a build never reads the record. That is stated in the
-  CHANGELOG and in the pull request rather than glossed over. A
-  stronger variant, writing a page schema the old build cannot
-  parse, is a data-format change and is left for a separate
-  decision.
+  because such a build never reads the record. A stronger variant,
+  writing a page schema the old build cannot parse, is a data-format
+  change and is left for a separate decision.
 - **Request cost:** the fence costs two Graph requests (resolve plus
   content) on the first upload of a session and one create-only
   write the first time a device syncs after this ships; later
@@ -373,10 +377,11 @@ change claims on his behalf.
   cannot change without a reload. The budget tests were updated to
   those exact numbers rather than relaxed: no bound was widened and
   no assertion was removed.
-- **Evidence:** `tests/version-fence.test.mjs` fails against the
-  previous code (no fence record is written and an old build
-  uploads) and passes here; full verify and the three-size E2E are
-  green.
+- **Evidence:** the new test file cannot import against the previous
+  tree, so the seeded guard was proved inside this tree: with the
+  fence check bypassed, four of its seven tests fail (including the
+  blocked build uploading), and with the check in place all seven
+  pass. Full verify and the three-size E2E are green.
 
 ## 2026-12-27 — E2E runner startup budget (0.6.54)
 
