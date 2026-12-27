@@ -22,8 +22,18 @@ export function installVersionGuard(ctx) {
     return { fence: parseFence(entry.text), rev: entry.rev ?? null };
   }
 
+  function blockedError(action) {
+    return new Error(`This build (${ctx.appVersion}) is older than the version your cloud requires (${S.fenceFloor}), so ${action} is blocked. Update PIXIE on this device, then sync again. Your local edits are preserved.`);
+  }
+
   async function requireCurrentVersion(action) {
-    if (S.fenceVerified) return;
+    // The verdict covers the whole session: a blocked build stays
+    // blocked on every later upload, not only the first one, and an
+    // allowed build does not pay for the read again.
+    if (S.fenceVerified) {
+      if (S.fenceAllowed) return;
+      throw blockedError(action);
+    }
     if (!S.fenceCheckPromise) {
       S.fenceCheckPromise = (async () => {
         // Create or raise, then decide again: a concurrent device
@@ -39,7 +49,8 @@ export function installVersionGuard(ctx) {
           if (decision === 'blocked') {
             S.fenceVerified = true;
             S.fenceAllowed = false;
-            throw new Error(`This build (${ctx.appVersion}) is older than the version your cloud requires (${fence.minAppVersion}), so ${action} is blocked. Update PIXIE on this device, then sync again. Your local edits are preserved.`);
+            S.fenceFloor = fence.minAppVersion;
+            throw blockedError(action);
           }
           if (decision === 'current') {
             S.fenceVerified = true;
