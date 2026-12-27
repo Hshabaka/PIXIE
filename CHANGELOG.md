@@ -23,8 +23,9 @@
   Tests/QA: targeted cluster tests, seeded gate tests, full
   verify, and browser E2E at three sizes recorded in the PR.
   Evidence level: simulation/local browser; one live confirmation
-  remaining. E2E runs in CI (Node 22); if the workflow write is
-  blocked, that exact owner step is declared in the PR.
+  remaining. E2E-in-CI is blocked for the connector (workflow
+  write returns 403); the exact owner workflow step is declared
+  in the PR and CI enforcement is not claimed until it lands.
 
 ## 0.6.50 — 2026-12-27
 

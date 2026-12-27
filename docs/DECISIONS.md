@@ -320,6 +320,7 @@ before that.
 - Enforcement strengthened: M08/M12/M13/M14 tripwires, canonical
   QA/QC PR clauses, structured M15 unknown-case fields, waiver
   DECISIONS references, changelog template, SPEC row quality.
-  E2E-in-CI is the workflow change to Node 22 plus `npm run e2e`;
-  if the connector cannot write workflow files, that exact owner
-  step is declared and CI enforcement is not claimed until it lands.
+  E2E-in-CI requires the owner workflow change (Node 22 plus
+  `npm run e2e` after verify): the connector workflow write was
+  attempted and returned 403, so CI enforcement is not claimed
+  until the owner lands that exact change.
