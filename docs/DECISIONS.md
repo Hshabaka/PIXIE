@@ -335,16 +335,6 @@ OneDrive hosts with redirects refused, and legacy stored
 icon/color tokens are preserved on read/merge while new writes
 must be registered.
 
-## 2026-12-27 — Write division, and the version bump as the only gate touch (0.6.54)
-
-Division only, no behaviour change: `writeOnce` keeps the decision path
-and each branch it can take moves into its own named function. The one
-enforcement-chain file this change touches is `package.json`, through
-the mandatory version bump to 0.6.54; the gate itself is unchanged.
-`Gate change:` and `Gate change approved:` on the pull request record
-that, and approval is the owner's to give at merge, not something this
-change claims on his behalf.
-
 ## 2026-12-27 — Browser E2E in CI, and the two defects it exposed (0.6.53)
 
 Owner ordered fixing PIXIE under the written QA/QC rules (Telegram
