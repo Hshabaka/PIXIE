@@ -10,7 +10,7 @@
 // factory, the account binding/gate, the guarded operation
 // runner, and the app version are injected by the composition
 // root (app/registry) through deps.
-import { newPageId, pageTitle, partitionVisiblePages } from '../features/pages/page-library.mjs';
+import { pageTitle, partitionVisiblePages } from '../features/pages/page-library.mjs';
 import { buildOutlineRows } from '../features/pages/outline-model.mjs';
 import {
   buildOutlineActionState, planOutlineAction,
@@ -54,7 +54,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   const auth = authArg ?? deps.auth ?? null;
   const {
     dropboxAuth, dropboxStore, accountBinding, guardedOperation,
-    descendantIds, normalizeMirrorState, createMirror,
+    normalizeMirrorState, createMirror,
   } = deps;
   const APP_VERSION = deps.appVersion;
   const ids = [
@@ -63,13 +63,13 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
     'close-settings', 'home-outline', 'focused-page-bar', 'focused-back',
-    'focused-page-title', 'page-select', 'page-title', 'page-text', 'page-icon', 'page-parent', 'page-order',
-    'page-date', 'page-reminder', 'page-tags', 'page-tags-note',
+    'focused-page-title', 'focused-editor', 'page-title', 'page-text',
+    'page-date', 'page-reminder',
     'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
     'tag-create', 'tag-save', 'tag-delete', 'tag-unassign-delete',
     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
     'tag-conflict-mine', 'tag-conflict-cloud',
-    'new-page', 'save-local', 'push-page', 'delete-page', 'page-state',
+    'page-state',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
     'settings-list', 'account-status', 'device-name', 'device-list',
@@ -82,7 +82,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'account-continue-new', 'account-return-previous',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
-  if (!el['page-select']) return { refresh() {} };
+  if (!el['home-outline']) return { refresh() {} };
 
   const deviceId = stableDeviceId();
   let settings = normalizeSettings();
@@ -104,11 +104,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   let selectedTagId = null;
   let filledTagId = undefined;
   let blockedTagId = null;
-  let tagAssignSignature = '';
   let tagHeldSignature = '';
   let tagSelectSignature = '';
-  let pageSelectSignature = '';
-  let parentSelectSignature = '';
   let settingsTabsSignature = '';
   let syncHistorySignature = '';
   let lastDevices = null;
@@ -619,47 +616,6 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
       `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
-  // Compact assign checkboxes for the selected page. Only active
-  // definitions are assignable; an assignment to a deleted or
-  // not-yet-loaded definition is preserved exactly as stored and
-  // named in the note, never silently dropped by an edit.
-  function renderTagAssign(page) {
-    const active = session.listTags().filter((tag) => !tag.deleted);
-    const signature = JSON.stringify([
-      page?.id ?? null,
-      active.map((tag) => [tag.id, tag.name, tag.icon]),
-    ]);
-    if (signature === tagAssignSignature) {
-      for (const box of el['page-tags'].querySelectorAll('input[data-tag-id]')) {
-        box.checked = Boolean(page?.tags.includes(box.dataset.tagId));
-        box.disabled = !page || page.deleted;
-      }
-    } else {
-      tagAssignSignature = signature;
-      el['page-tags'].replaceChildren(...(active.length
-        ? active.map((tag) => {
-          const label = document.createElement('label');
-          const box = document.createElement('input');
-          box.type = 'checkbox';
-          box.id = `page-tag-${tag.id}`;
-          box.dataset.tagId = tag.id;
-          box.checked = Boolean(page?.tags.includes(tag.id));
-          box.disabled = !page || page.deleted;
-          label.append(box, document.createTextNode(
-            `${tag.icon ? `${tag.icon} ` : ''}${tag.name}`,
-          ));
-          return label;
-        })
-        : [Object.assign(document.createElement('span'), {
-          textContent: 'No tag definitions loaded.',
-        })]));
-    }
-    const preserved = (page?.tags ?? [])
-      .filter((id) => !active.some((tag) => tag.id === id));
-    setText(el['page-tags-note'], preserved.length
-      ? `Preserved assignment(s) to deleted/unknown tag(s): ${preserved.join(', ')}. Resolve in Settings > Tags; editing this page will not drop them.`
-      : active.length ? '' : 'Create or refresh tags in Settings > Tags.');
-  }
   function renderTagsPanel() {
     const list = session.listTags();
     if (selectedTagId && !list.some((tag) => tag.id === selectedTagId)) {
@@ -741,28 +697,14 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     const pages = partitionVisiblePages(localPages).all;
     if (selectedId && !pages.some((page) => page.id === selectedId)) selectedId = pages[0]?.id ?? null;
     if (!selectedId && pages.length) selectedId = pages[0].id;
-    const pageOptions = pages.map((page) => [
-      page.id,
-      `${page.deleted ? '[deleted] ' : ''}${pageTitle(page)}${session.isDirty(page) ? ' · local' : ''}`,
-    ]);
-    const nextPageSelectSignature = JSON.stringify(pageOptions);
-    if (nextPageSelectSignature !== pageSelectSignature) {
-      pageSelectSignature = nextPageSelectSignature;
-      el['page-select'].replaceChildren(...pageOptions.map(([id, label]) => {
-        const option = document.createElement('option');
-        option.value = id;
-        option.textContent = label;
-        return option;
-      }));
-    }
-    setValue(el['page-select'], selectedId ?? '');
-    el['page-select'].disabled = !pages.length;
     const page = selectedPage();
     if (focusedPageId && !localPages.some(
       (candidate) => candidate.id === focusedPageId && !candidate.deleted)) {
       focusedPageId = null;
     }
     el['focused-page-bar'].hidden = !focusedPageId;
+    el['focused-editor'].hidden = !focusedPageId;
+    if (focusedPageId) selectedId = focusedPageId;
     if (focusedPageId) {
       const focused = localPages.find((candidate) => candidate.id === focusedPageId);
       setText(el['focused-page-title'], focused ? pageTitle(focused) : '');
@@ -798,52 +740,17 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
           }
         },
       });
-    const descendants = page ? descendantIds(localPages, page.id) : new Set();
-    const parentOptions = [
-      { id: '', title: 'Root (no parent)' },
-      ...pages.filter((candidate) => !candidate.deleted && candidate.id !== page?.id
-        && !descendants.has(candidate.id)),
-    ];
-    const parentLabels = parentOptions.map((candidate) => [
-      candidate.id, candidate.id ? pageTitle(candidate) : candidate.title,
-    ]);
-    const nextParentSelectSignature = JSON.stringify(parentLabels);
-    if (nextParentSelectSignature !== parentSelectSignature) {
-      parentSelectSignature = nextParentSelectSignature;
-      el['page-parent'].replaceChildren(...parentLabels.map(([id, label]) => {
-        const option = document.createElement('option');
-        option.value = id;
-        option.textContent = label;
-        return option;
-      }));
+    const editingPage = focusedPageId
+      ? localPages.find((candidate) => candidate.id === focusedPageId) ?? null
+      : null;
+    if (editingPage) {
+      if (document.activeElement !== el['page-title']) setValue(el['page-title'], editingPage.title ?? '');
+      if (document.activeElement !== el['page-text']) setValue(el['page-text'], editingPage.lines.join(' '));
+      if (document.activeElement !== el['page-date']) setValue(el['page-date'], dateInputValue(editingPage.date));
+      if (document.activeElement !== el['page-reminder']) setValue(el['page-reminder'], reminderInputValue(editingPage.reminderAt));
     }
-    if (page) {
-      if (document.activeElement !== el['page-title']) setValue(el['page-title'], page.title ?? '');
-      if (document.activeElement !== el['page-text']) setValue(el['page-text'], page.lines.join(' '));
-      if (document.activeElement !== el['page-icon']) setValue(el['page-icon'], page.icon ?? '');
-      if (document.activeElement !== el['page-parent']) {
-        setValue(el['page-parent'], parentOptions.some((candidate) => candidate.id === (page.parentId ?? ''))
-          ? (page.parentId ?? '') : '');
-      }
-      if (document.activeElement !== el['page-order']) setValue(el['page-order'], String(page.order ?? 0));
-      if (document.activeElement !== el['page-date']) setValue(el['page-date'], dateInputValue(page.date));
-      if (document.activeElement !== el['page-reminder']) setValue(el['page-reminder'], reminderInputValue(page.reminderAt));
-      el['delete-page'].textContent = page.deleted ? 'Restore page' : 'Delete page';
-    } else {
-      if (document.activeElement !== el['page-title']) setValue(el['page-title'], '');
-      if (document.activeElement !== el['page-text']) setValue(el['page-text'], '');
-      if (document.activeElement !== el['page-icon']) setValue(el['page-icon'], '');
-      setValue(el['page-parent'], '');
-      if (document.activeElement !== el['page-order']) setValue(el['page-order'], '0');
-      if (document.activeElement !== el['page-date']) setValue(el['page-date'], '');
-      if (document.activeElement !== el['page-reminder']) setValue(el['page-reminder'], '');
-    }
-    renderTagAssign(page);
-    el['page-date'].disabled = !page;
-    el['page-reminder'].disabled = !page;
-    el['page-icon'].disabled = !page;
-    el['page-parent'].disabled = !page || page.deleted;
-    el['page-order'].disabled = !page;
+    el['page-date'].disabled = !editingPage;
+    el['page-reminder'].disabled = !editingPage;
     const status = currentStatus();
     setText(el['page-state'], pageState(page, localPages, status));
     // The pill is the one status live region; the per-second
@@ -869,9 +776,9 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
         .includes(conflict.reason);
       const tagConflict = conflict.reason === 'tag-deleted';
       el['conflict-note'].textContent = tagConflict
-        ? 'This edit newly assigns a tag that was deleted. Nothing was uploaded and the assignment is preserved locally; restore the tag in Settings > Tags, or unassign it here and sync.'
+        ? 'This edit newly assigns a tag that was deleted. Nothing was uploaded and the assignment is preserved locally; restore the tag in Settings > Tags, or unassign it from the row edit bar and sync.'
         : relationConflict
-        ? 'This move would create a parent cycle or point to a missing/deleted parent. Nothing was uploaded; choose Root or another parent, then Sync now.'
+        ? 'This move would create a parent cycle or point to a missing/deleted parent. Nothing was uploaded; use the row edit bar move action, then Sync now.'
         : conflict.remote
           ? 'The cloud changed while you edited. Both versions are preserved.'
           : 'This page was permanently removed from OneDrive. Nothing was uploaded or resurrected.';
@@ -912,8 +819,6 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     const microsoftQuarantined = Boolean(accountBinding.quarantineFor('microsoft'));
     const anyQuarantined = accountBinding.quarantines().length > 0;
     el['sync-now'].disabled = !signedIn || syncing || microsoftQuarantined || quarantineResolving;
-    el['push-page'].disabled = !signedIn || !page || syncing || microsoftQuarantined;
-    el['delete-page'].disabled = !page || syncing;
     el['refresh-devices'].disabled = !signedIn || syncing || microsoftQuarantined;
     el.snapshot.disabled = !signedIn || syncing || microsoftQuarantined;
     el.cleanup.disabled = !signedIn || syncing || microsoftQuarantined;
@@ -945,32 +850,22 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   }
 
   function currentEditedPage() {
-    const page = selectedPage();
+    if (!focusedPageId) return selectedPage();
+    const page = session.getLocal(focusedPageId);
     if (!page) return null;
-    const activeIds = new Set(session.listTags()
-      .filter((tag) => !tag.deleted).map((tag) => tag.id));
-    const checked = [...el['page-tags'].querySelectorAll('input[data-tag-id]')]
-      .filter((box) => box.checked).map((box) => box.dataset.tagId);
-    // Assignments to deleted/unknown definitions are preserved
-    // until an explicit restore/unassign choice; an ordinary
-    // edit never drops them silently.
-    const preserved = page.tags.filter((id) => !activeIds.has(id));
     return {
       ...page,
       title: el['page-title'].value,
       lines: el['page-text'].value ? [el['page-text'].value] : [''],
-      icon: el['page-icon'].value.trim() || null,
-      parentId: el['page-parent'].value || null,
-      order: Number(el['page-order'].value || 0),
-      // Untouched date/reminder inputs keep the stored value
-      // exactly; only an actual input change rewrites them.
+      // Icon/parent/order/tags change only through the row edit
+      // bar or are preserved exactly; focused editor owns
+      // title/text/date/reminder only.
       date: el['page-date'].value === dateInputValue(page.date)
         ? page.date : (el['page-date'].value || null),
       reminderAt: el['page-reminder'].value === reminderInputValue(page.reminderAt)
         ? page.reminderAt
         : (el['page-reminder'].value
           ? new Date(el['page-reminder'].value).toISOString() : null),
-      tags: [...new Set([...preserved, ...checked])],
     };
   }
   function scheduleAutoSync() {
@@ -1319,38 +1214,11 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     el['user-menu-button'].focus();
   });
 
-  el['page-select'].addEventListener('change', () => {
-    selectedId = el['page-select'].value || null;
-    persist();
-    render();
-  });
-  el['new-page'].addEventListener('click', () => {
-    const page = session.createLocalPage({ id: newPageId(), title: '', lines: [''] });
-    selectedId = page.id;
-    persist();
-    render();
-    el['page-title'].focus();
-  });
   el['page-title'].addEventListener('input', scheduleSave);
   el['page-text'].addEventListener('input', scheduleSave);
-  el['page-icon'].addEventListener('input', scheduleSave);
-  el['page-parent'].addEventListener('change', scheduleSave);
-  el['page-order'].addEventListener('input', scheduleSave);
   el['page-date'].addEventListener('change', scheduleSave);
   el['page-reminder'].addEventListener('change', scheduleSave);
-  el['page-tags'].addEventListener('change', scheduleSave);
-  el['save-local'].addEventListener('click', () => saveLocal({ schedule: false }));
-  el['push-page'].addEventListener('click', () => { void pushSelected(); });
   el['sync-now'].addEventListener('click', () => { void syncNow(); });
-  el['delete-page'].addEventListener('click', () => {
-    const page = currentEditedPage();
-    if (!page) return;
-    if (page.deleted) session.setLocal({ ...page, deleted: false });
-    else session.deletePage(page); // default: children to grandparent/root, never cascade
-    persist();
-    render();
-    if (isSignedIn()) void pushSelected();
-  });
 
   async function resolve(page) {
     if (!page) return;
@@ -1422,7 +1290,6 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
       return;
     }
     if (conflict && ['parent-cycle', 'missing-parent', 'deleted-parent'].includes(conflict.reason)) {
-      el['page-parent'].value = '';
       session.setLocal({ ...page, parentId: null });
       persist();
       void syncNow();

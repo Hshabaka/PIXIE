@@ -1403,6 +1403,9 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `page` | internal | id, extra = {} | side effect / none |
 | `(const file of ['connector', 'row-dot', 'row-tag', 'selection-circle', 'row-arrow',
       'outline-row', 'edit-bar', 'home-outline'])` | yes | none | exported value |
+| `(const gone of ['id="new-page"', 'id="save-local"', 'id="push-page"',
+      'id="delete-page"', 'id="page-select"', 'id="page-icon"',
+      'id="page-parent"', 'id="page-order"', 'id="page-tags"'])` | yes | none | exported value |
 
 ## `tests/security.test.mjs`
 
@@ -1653,7 +1656,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:input, event:change, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
 - Hands to: app/sign-in.mjs, tests/e2e/harness.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1688,10 +1691,9 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `renderSettings` | internal | none | list.length |
 | `dateInputValue` | internal | value | typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) |
 | `reminderInputValue` | internal | value | '' |
-| `renderTagAssign` | internal | page | label |
 | `renderTagsPanel` | internal | none | option |
-| `render` | internal | none | option |
-| `currentEditedPage` | internal | none | null |
+| `render` | internal | none | side effect / none |
+| `currentEditedPage` | internal | none | selectedPage() |
 | `scheduleAutoSync` | internal | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `saveLocal` | internal | { schedule = true } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `applyOutlineAction` | internal | pageId, action, argument | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
@@ -1699,7 +1701,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `mirrorInBackground` | internal | { explicit = false } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `syncNow` | internal | { trigger = 'manual' } = {} | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `pushSelected` | internal | pageOverride = null | side effect / none |
-| `resolve` | internal | page | side effect / none |
+| `resolve` | internal | page | option |
 | `renderDevices` | internal | result | option |
 | `refreshDevices` | internal | none | renderDevices(await session.refreshDevices()) |
 | `settingsAction` | internal | label, action | null |
@@ -1716,7 +1718,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `applyExternalState` | internal | none | { refresh: render, syncNow } |
 | `item` | internal | id | deriveSyncStatus({ |
 | `pad` | internal | part | `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` + |
-| `fallback` | internal | version | null |
+| `fallback` | internal | version | selectedPage() |
 | `result` | internal | await guardedOperationRun(( | side effect / none |
 | `result` | internal | await guardedOperationRun(( | option |
 | `setStatus` | internal | text | null |
@@ -1742,23 +1744,19 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!allowRetry || !settings.autoSync || !retryable || retryAttempt >= RETRY_DELAYS_SECONDS.length)` | yes | none | 'Weekly snapshot off' |
 | `(tabsSignature !== settingsTabsSignature
       || el['settings-list'].childElementCount !== sections.length)` | yes | none | button |
-| `(signature === tagAssignSignature)` | yes | none | label |
 | `(selectSignature !== tagSelectSignature)` | yes | none | option |
 | `(filledTagId !== selectedTagId)` | yes | none | item |
 | `(heldSignature !== tagHeldSignature)` | yes | none | item |
 | `(const [action, label] of [
           ['restore', 'Restore tag'], ['unassign', 'Unassign from pages'],
         ])` | yes | none | item |
-| `(conflict)` | yes | none | option |
-| `(nextPageSelectSignature !== pageSelectSignature)` | yes | none | option |
-| `(focusedPageId)` | yes | none | option |
-| `(outlineSelectedId)` | yes | none | option |
-| `(nextParentSelectSignature !== parentSelectSignature)` | yes | none | option |
-| `(page)` | yes | none | exported value |
-| `(document.activeElement !== el['page-parent'])` | yes | none | exported value |
+| `(conflict)` | yes | none | exported value |
+| `(focusedPageId)` | yes | none | exported value |
+| `(outlineSelectedId)` | yes | none | exported value |
+| `(editingPage)` | yes | none | exported value |
 | `(conflict && !conflictWasVisible)` | yes | none | exported value |
 | `(conflict)` | yes | none | exported value |
-| `(focusTargetId)` | yes | none | null |
+| `(focusTargetId)` | yes | none | selectedPage() |
 | `(!navigator.onLine)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `(action === 'move' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `(action === 'tag' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
