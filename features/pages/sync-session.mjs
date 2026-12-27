@@ -1474,6 +1474,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       held: [...heldIds],
       ownCard,
       presenceCards: lifecycle.exportPresenceCards?.() ?? [],
+      snapshotState: lifecycle.exportSnapshotState?.() ?? null,
       operations: lifecycle.exportOperations?.() ?? [],
       sequence: lifecycle.exportSequence?.() ?? null,
       deferredWatermarkCheck: acknowledgementDebt(),
@@ -1494,6 +1495,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       ownCardVerified = false;
       if (ownCard) lifecycle.seedPresence?.(ownCard);
       lifecycle.seedPresenceCards?.(state?.presenceCards);
+      lifecycle.seedSnapshotState?.(state?.snapshotState);
       lifecycle.seedOperations?.(state?.operations);
       lifecycle.seedSequence?.(state?.sequence);
       deferredWatermarkCheck = state?.deferredWatermarkCheck === true
