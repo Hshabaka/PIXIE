@@ -1,7 +1,7 @@
-// PIXIE ui/outline: right-side row metadata component.
-// Tag pills plus date text and date/reminder/repeat status
-// icons stay beside the arrow and selection circle. Active
-// states are green in Theme; inactive states stay faint.
+// PIXIE ui/outline: row metadata component.
+// Tag chips ride the title line; the date text and the
+// date/reminder/repeat status icons sit on the line below it.
+// Active states are green in Theme; inactive states stay faint.
 import { createRowTag } from './row-tag.mjs';
 import { createIcon } from '../icons.mjs';
 
