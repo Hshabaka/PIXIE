@@ -2765,7 +2765,7 @@ and the return expressions literally found in its body.
 
 ## `ui/outline/row-meta.mjs`
 
-- Purpose: Right-side row metadata beside arrow/selection: tag pills, formatted date, and date/reminder/repeat status icons (active green, inactive faint in Theme)
+- Purpose: Row metadata: the tag chips that ride on the title line, and the formatted date with its date/reminder/repeat status icons (active green, inactive faint in Theme)
 - Listens to: ./row-tag.mjs, ../icons.mjs
 - Hands to: ui/outline/outline-row.mjs, ui/page/page-view.mjs
 
@@ -2814,7 +2814,7 @@ and the return expressions literally found in its body.
 
 ## `ui/page/field-row.mjs`
 
-- Purpose: One field in the Fields panel: a read row with the label, the value and the icon its type deserves, which opens into the control on tap and closes on change or blur
+- Purpose: One field in the Fields panel: a read row with the tag-coloured label, the value in its own column and a chevron, which opens that field's own control on tap and closes on change or blur
 - Listens to: ../icons.mjs, ./field-controls.mjs, event:change, event:blur, event:click
 - Hands to: ui/page/fields-drawer.mjs
 
