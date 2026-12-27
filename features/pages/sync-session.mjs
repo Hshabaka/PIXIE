@@ -43,6 +43,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let ownCardVerified = false; // persisted card rev trusted only after fresh check/write this session
   let presenceRefreshPromise = null;
   let ownAppendAckDebt = false; // own append in this sync earns background ack
+  let tagRefreshPromise = null; // unknown-tag display refresh off page-sync path
+  let queuedTagRefreshIds = new Set();
+  let tagRefreshWarningState = '';
+  let lastTagRefresh = null;
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -305,6 +309,43 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       }
     })().finally(() => { ackPromise = null; });
     return ackPromise;
+  }
+  // Live mobile remote tag/date Pull paid 3358ms/4 Graph because
+  // tags-index + tag content ran serially after the page fetch.
+  // The assignment itself is already in the fetched page file, so
+  // only the definition label is missing. Refresh it in the
+  // background: page sync returns at the ordinary remote-edit
+  // budget (pages-index + page content), the unknown id stays
+  // visible/preserved meanwhile, failure keeps pendingUnknown for
+  // the next sync, and the UI persists/re-renders on settle.
+  function scheduleBackgroundTagRefresh(referencedIds) {
+    const pending = tagSession.noteUnknown(referencedIds);
+    if (!pending.length) return null;
+    for (const id of pending) queuedTagRefreshIds.add(id);
+    if (tagRefreshPromise) return tagRefreshPromise;
+    tagRefreshPromise = (async () => {
+      // Start after the scheduling sync returns/takes its ledger
+      // snapshot, so background requests are never attributed to
+      // the page Pull they follow.
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      let result = null;
+      while (queuedTagRefreshIds.size) {
+        const batch = [...queuedTagRefreshIds];
+        queuedTagRefreshIds.clear();
+        try {
+          result = await tagSession.refreshForUnknown(batch);
+          lastTagRefresh = result;
+          tagRefreshWarningState = '';
+        } catch (error) {
+          tagRefreshWarningState =
+            `Tag definitions could not refresh: ${error.message}`;
+          result = { failed: true, warning: tagRefreshWarningState };
+          break; // pendingUnknown stays for the next sync; no retry loop
+        }
+      }
+      return result;
+    })().finally(() => { tagRefreshPromise = null; });
+    return tagRefreshPromise;
   }
   async function readOwnPresence() {
     const card = rememberCard(await lifecycle.readPresence(deviceId, { fresh: true }), true);
@@ -1090,41 +1131,25 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       const activeError = await activePromise;
       if (activeError instanceof Error) throw activeError;
     }
-    // Tag definitions are not part of normal sync. Only a page
-    // referencing a tag id this device has never seen earns one
-    // scoped tags refresh (tags-index + changed definitions);
-    // known definitions and proved-absent ids cost nothing, so
-    // warm no-change sync stays exactly one pages-index request.
-    // A refresh failure never fails the page sync that already
-    // landed: it is named in the result and retried next sync.
-    let tagRefresh = null;
-    let tagRefreshWarning = '';
-    const tagStarted = performance.now();
-    try {
-      // Ids referenced by synced base pages (including pages
-      // fetched earlier and unchanged in this Pull, and held
-      // remote revisions) trigger one refresh. This repairs a
-      // definition missed or failed on first sight without
-      // waiting for another page change. An unknown id this
-      // device authored locally is excluded, even after its page
-      // becomes a synced base page; it stays visible until an
-      // explicit refresh. Proved-absent and known ids cost zero.
-      rememberLocallyAuthoredUnknownTags();
-      const syncedReferencedIds = [
-        ...engine.listBase(),
-        ...Object.values(pullResult.heldEntries ?? {}).map((entry) => entry.page),
-      ].filter((page) => page && !page.deleted)
-        .flatMap((page) => page.tags)
-        .filter((id) => !locallyAuthoredUnknownTagIds.has(id));
-      tagRefresh = await tagSession.refreshForUnknown(syncedReferencedIds);
-    } catch (error) {
-      tagRefreshWarning = `Tag definitions could not refresh: ${error.message}`;
-    }
+    // Tag definitions are display data, not part of the page
+    // Pull critical path. Ids referenced by synced base pages
+    // (including unchanged pages and held remote revisions) earn
+    // one background scoped refresh after this sync returns;
+    // this also repairs a definition missed/failed on first
+    // sight. Locally authored unknown ids are excluded, known
+    // and proved-absent ids cost zero, and the assignment stays
+    // preserved/visible on the page while the label refreshes.
+    rememberLocallyAuthoredUnknownTags();
+    const syncedReferencedTagIds = [
+      ...engine.listBase(),
+      ...Object.values(pullResult.heldEntries ?? {}).map((entry) => entry.page),
+    ].filter((page) => page && !page.deleted)
+      .flatMap((page) => page.tags)
+      .filter((id) => !locallyAuthoredUnknownTagIds.has(id));
     // Phase 1 ends when both the Pull index and the overlapped
     // fresh active guard finish. The guard wait beyond Pull is
     // named activeWaitMs, never unexplained other time.
-    const tagRefreshMs = tagRefresh || tagRefreshWarning
-      ? Math.round(performance.now() - tagStarted) : 0;
+    const tagRefreshMs = 0;
     const phase1Ms = Math.round(performance.now() - started);
     const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs - tagRefreshMs);
     const pushStarted = performance.now();
@@ -1143,6 +1168,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       scheduleBackgroundAck();
       postPushWatermark = { checked: false, scheduled: true };
     }
+    const tagRefreshScheduled =
+      scheduleBackgroundTagRefresh(syncedReferencedTagIds) !== null;
     const pushMs = Math.round(performance.now() - pushStarted);
     const otherMs = Math.max(0, Math.round(performance.now() - started) - phase1Ms - pushMs);
     const totalMs = phase1Ms + pushMs + otherMs;
@@ -1176,8 +1203,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       requests: requestDelta(requestsBefore),
       appliedOp,
       ownName,
-      tagRefresh,
-      tagRefreshWarning,
+      tagRefresh: null,
+      tagRefreshScheduled,
+      tagRefreshWarning: '',
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
       postPushWatermark,
@@ -1507,10 +1535,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       );
       tagSession.importState(state?.tags);
     },
-    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), deferredWatermarkCheck: acknowledgementDebt(), ackPending: ackPromise !== null, tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), deferredWatermarkCheck: acknowledgementDebt(), ackPending: ackPromise !== null, tagRefreshPending: tagRefreshPromise !== null, tagRefreshWarning: tagRefreshWarningState, lastTagRefresh, tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
     // Settles when a scheduled background acknowledgement lands
     // (or immediately when none is in flight). The UI persists
     // and re-renders on settle; tests await it for the ack proof.
     whenAcknowledged: () => ackPromise ?? Promise.resolve(null),
+    // Settles when a scheduled background unknown-tag refresh
+    // lands/fails; UI persists/re-renders, tests await the proof.
+    whenTagsRefreshed: () => tagRefreshPromise ?? Promise.resolve(lastTagRefresh),
   };
 }

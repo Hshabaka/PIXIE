@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.28 — 2026-12-27
+
+- Live evidence: laptop tag assignment and date edits each paid
+  the ordinary 3 Graph requests (1692ms and 1075ms); mobile
+  remote tag/date Pull then paid 3358ms/4 Graph because
+  tags-index and tag content ran serially after the page fetch.
+- Fix: an unknown tag definition is display data only; the
+  assignment is already preserved in the fetched page. Its
+  scoped refresh now runs in the background after page sync
+  returns, so remote tag/date Pull is pages-index + page
+  content (2 Graph). The unknown id stays visible meanwhile,
+  background/explicit refreshes are serialized, a definition
+  written during refresh is never overwritten by stale reads,
+  failure is named and pendingUnknown retries on the next sync,
+  and the UI persists/re-renders when the label lands.
+- Tests: registered-device remote tag Pull exactly 2 with
+  assignment preserved before background label arrival,
+  background failure/retry and proved-absent budgets, plus full
+  suite and browser E2E.
+
 ## 0.6.27 — 2026-12-27
 
 - Live evidence: mobile acknowledgement repaired to applied op

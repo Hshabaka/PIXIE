@@ -598,6 +598,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | presenceRefreshPromise |
 | `(const id of page.tags ?? [])` | yes | none | [...pages.values()] |
 | `(const id of [...locallyAuthoredUnknownTagIds])` | yes | none | [...pages.values()] |
+| `(queuedTagRefreshIds.size)` | yes | none | result |
 | `(!presenceEnsurePromise)` | yes | none | syncPresence({ |
 | `(!card)` | yes | none | syncPresence({ |
 | `(requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName)` | yes | none | syncPresence({ knownExisting: card }) |
@@ -674,7 +675,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `createTagSession` | yes | { store, listPages = ( | object { ...result, durationMs: Math.round(performance.now() - started), requests: requestDelta(before), } |
 | `(const item of index)` | yes | none | entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev } : nul |
 | `(!id)` | yes | none | entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev } : nul |
-| `(const id of referencedIds ?? [])` | yes | none | null |
+| `(const item of fetched)` | yes | none | { |
+| `(const id of referencedIds ?? [])` | yes | none | [...pendingUnknown] |
 | `(const id of [...pendingUnknown])` | yes | none | { |
 | `(!remote)` | yes | none | { status: 'conflict', reason: 'tag-definition-removed', tag: proposed } |
 | `(!merged.ok)` | yes | none | { |
@@ -1090,6 +1092,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(error?.state)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(syncing)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(locked.status === 'coalesced')` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
+| `(tagResult?.warning)` | yes | none | exported value |
 | `(!settings.deviceName && result.ownName)` | yes | none | exported value |
 | `(conflict?.reason === 'tag-deleted')` | yes | none | option |
 | `(const id of result.removedPageIds)` | yes | none | result |

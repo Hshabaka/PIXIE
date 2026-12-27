@@ -1286,9 +1286,13 @@ test('tag definition ledger budgets: create, rename, assign, refresh, delete gua
   const phone = createSyncSession({
     store: connectedStore(fake, storage), deviceId: 'device-phone', deviceName: () => 'Phone',
   });
-  await phone.syncAll(); // page arrives referencing an unknown tag id
+  const firstSight = await phone.syncAll();
+  assert.equal(ledgerReasons(firstSight).some((reason) => reason.startsWith('tag')), false,
+    'definition refresh is background, never serial in the page Pull ledger');
+  assert.equal(firstSight.tagRefreshScheduled, true);
+  await phone.whenTagsRefreshed();
   assert.equal(phone.tags.get('tag-work').name, 'Job',
-    'unknown referenced id triggered one scoped tags refresh');
+    'unknown referenced id triggered one scoped background tags refresh');
   const phoneWarm = await phone.syncAll();
   assert.deepEqual(ledgerReasons(phoneWarm), ['pages-index']);
   const phoneRefresh = await phone.tags.refresh();
