@@ -91,126 +91,151 @@
     <div class="settings-heading">
       <div>
         <h2 id="settings-h">Settings</h2>
-        <p>User, login, connections, sync, and diagnostics. <span id="settings-app-version"></span></p>
+        <p>Daily controls first. Automatic protection shows its status only. <span id="settings-app-version"></span></p>
       </div>
       <button id="close-settings" type="button">Back to Home</button>
     </div>
     <div class="settings-shell">
       <nav id="settings-list" class="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical"></nav>
-      <div class="settings-content">
+      <div id="settings-content" class="settings-content">
         <section class="settings-panel" id="settings-panel-account" data-settings-panel="account" role="tabpanel" tabindex="0" aria-labelledby="account-h">
           <h3 id="account-h">Account</h3>
-          <p id="account-status" role="status" aria-live="polite">Checking Microsoft session…</p>
-          <div class="actions">
-            <button id="sign-in" class="primary" type="button">Sign in with Microsoft</button>
-            <button id="sign-out" type="button">Sign out</button>
+          <div class="settings-group">
+            <h4>Microsoft and OneDrive</h4>
+            <p id="account-status" role="status" aria-live="polite">Checking Microsoft session…</p>
+            <p>OneDrive is the single sync reference. PIXIE reaches only its app folder and syncs changed pages from the known index; it never searches all OneDrive.</p>
+            <div class="actions">
+              <button id="sign-in" class="primary" type="button">Sign in with Microsoft</button>
+              <button id="sign-out" type="button">Sign out</button>
+            </div>
+            <p id="connection-status" role="status" aria-live="polite"></p>
           </div>
+          <div class="settings-group">
+            <h4>Dropbox backup</h4>
+            <p>One-way live backup mirror only. Dropbox never decides sync, conflicts, or deletions.</p>
+            <div class="actions">
+              <button id="dropbox-connect" type="button">Connect Dropbox</button>
+              <button id="dropbox-sign-out" type="button">Disconnect Dropbox</button>
+            </div>
+            <p id="dropbox-account-status" role="status" aria-live="polite">Checking Dropbox setup…</p>
+          </div>
+          <p class="settings-automatic">Account protection is automatic: a different Microsoft or Dropbox account pauses sync and mirror until you choose what to do. Nothing uploads to the wrong account.</p>
         </section>
 
         <section class="settings-panel" id="settings-panel-device" data-settings-panel="device" role="tabpanel" tabindex="0" aria-labelledby="device-h" hidden>
           <h3 id="device-h">Device</h3>
-          <label>Device name <input id="device-name" type="text" placeholder="Phone / Laptop" autocomplete="off"></label>
-          <label>Device list <select id="device-list"></select></label>
-          <div class="actions">
-            <button id="refresh-devices" type="button">Refresh devices</button>
-            <button id="deactivate" type="button">Deactivate selected</button>
-            <button id="reactivate" type="button">Reactivate selected</button>
+          <div class="settings-group">
+            <label>Device name <input id="device-name" type="text" placeholder="Phone / Laptop" autocomplete="off"></label>
+            <label>Your devices <select id="device-list"></select></label>
+            <div class="actions">
+              <button id="refresh-devices" type="button">Refresh devices</button>
+              <button id="deactivate" type="button">Deactivate selected</button>
+              <button id="reactivate" type="button">Reactivate selected</button>
+            </div>
+            <p id="devices-status" role="status" aria-live="polite">Refresh after sign-in to review presence cards.</p>
           </div>
-          <p id="devices-status" role="status" aria-live="polite">Refresh after sign-in to review presence cards.</p>
-        </section>
-
-        <section class="settings-panel" id="settings-panel-onedrive" data-settings-panel="onedrive" role="tabpanel" tabindex="0" aria-labelledby="onedrive-h" hidden>
-          <h3 id="onedrive-h">OneDrive</h3>
-          <p>Single sync reference. App folder only. Normal sync uses the known pages index and fetches changed pages only; it never searches all OneDrive or scans the whole app folder on every update.</p>
-          <div class="actions">
-            <button id="connect" type="button">Check app folder</button>
-            <button id="verify" type="button">Verify write</button>
-            <button id="snapshot" type="button">Create snapshot</button>
-            <button id="cleanup" type="button">Clean up deletion log</button>
-          </div>
-          <p id="connection-status" role="status" aria-live="polite"></p>
-          <p id="snapshot-status" role="status" aria-live="polite">Latest snapshot coverage appears here after Create snapshot or Refresh devices.</p>
-        </section>
-
-        <section class="settings-panel" id="settings-panel-dropbox" data-settings-panel="dropbox" role="tabpanel" tabindex="0" aria-labelledby="dropbox-h" hidden>
-          <h3 id="dropbox-h">Dropbox backup</h3>
-          <p>One-way live backup mirror only. Dropbox never decides sync, conflicts, or deletions.</p>
-          <label><input id="mirror-after-sync" type="checkbox"> Mirror after OneDrive sync</label>
-          <div class="actions">
-            <button id="dropbox-connect" type="button">Connect Dropbox</button>
-            <button id="dropbox-mirror" type="button">Mirror now</button>
-            <button id="dropbox-sign-out" type="button">Disconnect Dropbox</button>
-          </div>
-          <p id="dropbox-status" role="status" aria-live="polite">Checking Dropbox setup…</p>
+          <p class="settings-automatic">Device acknowledgement is automatic after clean sync. Deactivate only a device you no longer use, so it cannot block guarded cleanup.</p>
         </section>
 
         <section class="settings-panel" id="settings-panel-tags" data-settings-panel="tags" role="tabpanel" tabindex="0" aria-labelledby="tags-h" hidden>
           <h3 id="tags-h">Tags</h3>
-          <p>Tag definitions live in the organized tags folder, one file per stable tag id. Pages store only tag ids, so renaming a tag never rewrites pages. Definitions refresh only when you ask here, or when a synced page references a tag this device has never seen; normal sync never lists the tags folder. Definition changes are explicit conditional writes and need sign-in; assigning a tag from a row edit bar saves locally first and syncs as an ordinary page edit. Deleting a tag that is still assigned is blocked with its count; unassign-all is a separate explicit choice. A deleted tag that a page still references stays held, preserved, until you restore the tag or unassign it.</p>
-          <label>Tag list <select id="tag-select"></select></label>
-          <div class="editor-fields editor-fields-tag" role="group" aria-label="Tag definition">
-            <label>Name <input id="tag-name" type="text" placeholder="Tag name" autocomplete="off" aria-describedby="tags-status"></label>
-            <label>Icon <input id="tag-icon" type="text" placeholder="Icon name or symbol" autocomplete="off"></label>
-            <label>Color <input id="tag-color" type="text" placeholder="Color token" autocomplete="off"></label>
-          </div>
-          <div class="actions">
-            <button id="tag-refresh" type="button">Refresh tags</button>
-            <button id="tag-create" class="primary" type="button">Create tag</button>
-            <button id="tag-save" type="button">Save tag edit</button>
-            <button id="tag-delete" type="button">Delete tag</button>
-            <button id="tag-unassign-delete" type="button" hidden>Unassign all, then delete</button>
-          </div>
-          <p id="tags-status" role="status" aria-live="polite">Refresh tags after sign-in to load definitions.</p>
-          <div id="tag-held" class="tag-held"></div>
-          <div id="tag-conflict" class="tag-held" hidden>
-            <p id="tag-conflict-note" role="status" aria-live="polite"></p>
+          <div class="settings-group">
+            <p>Renaming a tag never rewrites pages. New definitions arrive automatically when a synced page references them; refresh here only when you want them now.</p>
+            <label>Tag list <select id="tag-select"></select></label>
+            <div class="editor-fields editor-fields-tag" role="group" aria-label="Tag definition">
+              <label>Name <input id="tag-name" type="text" placeholder="Tag name" autocomplete="off" aria-describedby="tags-status"></label>
+              <label>Icon <input id="tag-icon" type="text" placeholder="Icon name or symbol" autocomplete="off"></label>
+              <label>Color <input id="tag-color" type="text" placeholder="Color token" autocomplete="off"></label>
+            </div>
             <div class="actions">
-              <button id="tag-conflict-mine" class="primary" type="button">Use my tag edit</button>
-              <button id="tag-conflict-cloud" type="button">Use cloud tag</button>
+              <button id="tag-refresh" type="button">Refresh tags</button>
+              <button id="tag-create" class="primary" type="button">Create tag</button>
+              <button id="tag-save" type="button">Save tag edit</button>
+              <button id="tag-delete" type="button">Delete tag</button>
+              <button id="tag-unassign-delete" type="button" hidden>Unassign all, then delete</button>
+            </div>
+            <p id="tags-status" role="status" aria-live="polite">Refresh tags after sign-in to load definitions.</p>
+            <div id="tag-held" class="tag-held"></div>
+            <div id="tag-conflict" class="tag-held" hidden>
+              <p id="tag-conflict-note" role="status" aria-live="polite"></p>
+              <div class="actions">
+                <button id="tag-conflict-mine" class="primary" type="button">Use my tag edit</button>
+                <button id="tag-conflict-cloud" type="button">Use cloud tag</button>
+              </div>
             </div>
           </div>
         </section>
 
         <section class="settings-panel" id="settings-panel-deleted" data-settings-panel="deleted" role="tabpanel" tabindex="0" aria-labelledby="deleted-h" hidden>
           <h3 id="deleted-h">Deleted pages</h3>
-          <p>Deleted pages land here. Restore brings a page back as an explicit restore operation. Delete permanently runs the guarded cleanup: a page is finally removed only after every active device applied its deletion and a snapshot covers it; if a guard blocks it, the reason is shown and the page stays restorable.</p>
+          <p>Deleted pages land here. Restore is an explicit restore operation. Delete permanently runs the guarded cleanup: final removal only after every active device applied the deletion and a snapshot covers it.</p>
           <div id="deleted-list" class="deleted-list"></div>
           <p id="deleted-status" role="status" aria-live="polite">Deleted pages on this device appear here.</p>
         </section>
 
         <section class="settings-panel" id="settings-panel-sync" data-settings-panel="sync" role="tabpanel" tabindex="0" aria-labelledby="sync-h" hidden>
-          <h3 id="sync-h">Sync</h3>
-          <label><input id="auto-sync" type="checkbox"> Auto sync (startup, after edit, and online)</label>
-          <label>Auto-sync delay
-            <select id="sync-debounce">
-              <option value="1">1 second</option>
-              <option value="2">2 seconds</option>
-              <option value="5">5 seconds</option>
-              <option value="15">15 seconds</option>
-              <option value="30">30 seconds</option>
-            </select>
-          </label>
-          <p>Local save is immediate. Default delay is 2 seconds; the old persisted 30-second default migrates to 2 unless you explicitly choose a delay here. Failed syncs retry automatically with backoff and resume when the network returns. Cloud review, conditional writes, three-way merge, visible conflicts, and deletion guards stay unchanged.</p>
+          <h3 id="sync-h">Sync &amp; backup</h3>
+          <div class="settings-group">
+            <label class="settings-toggle"><input id="auto-sync" type="checkbox"> Auto sync</label>
+            <p>Sync on open, shortly after an edit, and when the network returns. Local save is immediate. Turning this off leaves manual Sync now.</p>
+          </div>
+          <div class="settings-group">
+            <label class="settings-toggle"><input id="mirror-after-sync" type="checkbox"> Dropbox mirror after sync</label>
+            <p>Unchanged files are skipped and a partial mirror resumes. OneDrive remains the only sync reference.</p>
+            <div class="actions"><button id="dropbox-mirror" type="button">Mirror now</button></div>
+            <p id="dropbox-status" role="status" aria-live="polite"></p>
+          </div>
+          <p id="sync-protection-status" class="settings-automatic" role="status" aria-live="polite">Session renewal, conditional writes, three-way merge, visible conflicts, and deletion guards are automatic.</p>
         </section>
 
         <section class="settings-panel" id="settings-panel-automation" data-settings-panel="automation" role="tabpanel" tabindex="0" aria-labelledby="automation-h" hidden>
           <h3 id="automation-h">Automation</h3>
-          <p>Weekly snapshot runs Friday 09:00 local time. If the app is closed then, it catches up on the next open. Cleanup after the snapshot stays guarded: it removes a deletion only after every active device applied it and a snapshot covers it. Retention keeps the latest 4 weekly snapshots, then one per month for 6 months, and never removes the snapshot covering an incomplete deletion.</p>
-          <label><input id="weekly-snapshot" type="checkbox"> Weekly snapshot (Friday 09:00, catch up on open)</label>
-          <label><input id="cleanup-after-snapshot" type="checkbox"> Clean up deletion log after snapshot (guarded)</label>
-          <label><input id="snapshot-retention" type="checkbox"> Snapshot retention (latest 4 weekly, then monthly for 6 months)</label>
-          <div class="actions">
-            <button id="automation-run" type="button">Run automation now</button>
+          <div class="settings-group">
+            <label class="settings-toggle"><input id="weekly-snapshot" type="checkbox"> Weekly snapshot</label>
+            <p>Friday 09:00 local time. If the app is closed then, it catches up on the next open.</p>
+            <label class="settings-toggle"><input id="cleanup-after-snapshot" type="checkbox"> Guarded cleanup after snapshot</label>
+            <p>Removes a deletion only after every active device applied it and a snapshot covers it.</p>
+            <label class="settings-toggle"><input id="snapshot-retention" type="checkbox"> Snapshot retention</label>
+            <p>Keeps the latest 4 weekly snapshots, then one per month for 6 months, never the snapshot covering an incomplete deletion.</p>
+            <div class="actions"><button id="automation-run" type="button">Run automation now</button></div>
+            <p id="automation-status" role="status" aria-live="polite">Automation status appears here.</p>
           </div>
-          <p id="automation-status" role="status" aria-live="polite">Automation status appears here.</p>
         </section>
 
-        <section class="settings-panel" id="settings-panel-diagnostics" data-settings-panel="diagnostics" role="tabpanel" tabindex="0" aria-labelledby="diagnostics-h" hidden>
-          <h3 id="diagnostics-h">Diagnostics</h3>
-          <p id="diagnostics">No sync measured yet on this device.</p>
-          <h4>Recent syncs (last 5)</h4>
-          <p>Newest first, with date, age, and app version. Retained records from an earlier build stay visible and are labelled; operations that build never recorded are not reconstructed.</p>
-          <ol id="sync-history"></ol>
+        <section class="settings-panel" id="settings-panel-advanced" data-settings-panel="advanced" role="tabpanel" tabindex="0" aria-labelledby="advanced-h" hidden>
+          <h3 id="advanced-h">Advanced</h3>
+          <p class="settings-advanced-note">Diagnostics and test tools. This whole tab can be removed when the app is complete.</p>
+          <div class="settings-group">
+            <h4>Diagnostics</h4>
+            <p id="diagnostics">No sync measured yet on this device.</p>
+            <h4>Recent syncs (last 5)</h4>
+            <p>Newest first, with date, age, and app version. Retained records from an earlier build stay visible and are labelled.</p>
+            <ol id="sync-history"></ol>
+          </div>
+          <div class="settings-group">
+            <h4>Manual maintenance</h4>
+            <div class="actions">
+              <button id="connect" type="button">Check app folder</button>
+              <button id="verify" type="button">Verify write</button>
+              <button id="snapshot" type="button">Create snapshot</button>
+              <button id="cleanup" type="button">Clean up deletion log</button>
+            </div>
+            <p id="snapshot-status" role="status" aria-live="polite">Latest snapshot coverage appears here after Create snapshot or Refresh devices.</p>
+          </div>
+          <div class="settings-group">
+            <h4>Test controls</h4>
+            <label>Auto-sync delay
+              <select id="sync-debounce">
+                <option value="1">1 second</option>
+                <option value="2">2 seconds</option>
+                <option value="5">5 seconds</option>
+                <option value="15">15 seconds</option>
+                <option value="30">30 seconds</option>
+              </select>
+            </label>
+            <div class="actions"><button id="advanced-update" type="button">Check for updates</button></div>
+            <p id="advanced-update-status" role="status" aria-live="polite"></p>
+          </div>
         </section>
       </div>
     </div>

@@ -188,7 +188,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.43');
+  assert.equal(pkg.version, '0.6.44');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -236,7 +236,7 @@ test('settings foundation is one normalized persisted model', async () => {
   assert.equal(weeklySnapshotSchedule(fridayBefore).dueAt.getDate(), 25);
   assert.deepEqual(
     settingsSections({ microsoftSignedIn: true, deviceName: 'Phone', appliedOp: 2 }).map((section) => section.id),
-    ['account', 'device', 'onedrive', 'dropbox', 'tags', 'deleted', 'sync', 'automation', 'diagnostics'],
+    ['account', 'device', 'tags', 'deleted', 'sync', 'automation', 'advanced'],
   );
 });
 
@@ -803,7 +803,7 @@ test('snapshot and cleanup report visibly in their own panel with ledger history
     Promise.resolve(readUiApp()),
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
   ]);
-  assert.match(index, /id="snapshot-status"/, 'OneDrive panel owns a visible snapshot/cleanup status line');
+  assert.match(index, /id="snapshot-status"/, 'Advanced panel owns a visible snapshot/cleanup status line');
   assert.match(app, /Snapshot queued|queued: it will run/);
   assert.match(app, /running…/, 'explicit running state');
   assert.match(app, /read back from OneDrive/, 'success names cloud readback and coverage');

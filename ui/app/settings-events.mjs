@@ -9,7 +9,7 @@ import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 
 
 export function installSettingsEvents(ctx) {
-  const { el, dropboxAuth } = ctx;
+  const { el } = ctx;
   const S = ctx.state;
 el['device-name'].addEventListener('input', () => {
   S.settings = normalizeSettings({ ...S.settings, deviceName: el['device-name'].value });
@@ -64,10 +64,5 @@ el['automation-run'].addEventListener('click', () => {
   void ctx.runAutomation({ force: true, trigger: 'manual' });
 });
 
-el['dropbox-status'].textContent = dropboxAuth.configured
-  ? dropboxAuth.isSignedIn()
-    ? 'Dropbox mirror connected. It runs in the background after OneDrive sync.'
-    : 'Dropbox mirror is ready to connect.'
-  : 'Dropbox mirror code is prepared, but setup is not finished: register a scoped App-folder Dropbox app, add redirect https://hshabaka.github.io/PIXIE/dropbox-redirect.html, enable files.metadata.read, files.metadata.write, files.content.read, and files.content.write, then provide the public app key. No app secret is needed.';
   Object.assign(ctx, {  });
 }

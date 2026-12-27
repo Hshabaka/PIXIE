@@ -25,9 +25,14 @@ import { createIcon } from './icons.mjs';
 import { installPersistence } from './app/persistence.mjs';
 import { installStatus } from './app/status.mjs';
 import { installSettingsRender } from './app/settings-render.mjs';
+import { installSettingsTagsRender } from './app/settings-tags-render.mjs';
 import { installHomeRender } from './app/home-render.mjs';
 import { installSyncOperations } from './app/sync-operations.mjs';
 import { installSettingsActions } from './app/settings-actions.mjs';
+import { installSettingsDeviceActions } from './app/settings-device-actions.mjs';
+import { installSettingsDeletedActions } from './app/settings-deleted-actions.mjs';
+import { installSettingsAutomationActions } from './app/settings-automation-actions.mjs';
+import { installSettingsAdvancedActions } from './app/settings-advanced-actions.mjs';
 import { installTagActions } from './app/tag-actions.mjs';
 import { installSettingsEvents } from './app/settings-events.mjs';
 import { installQuarantine } from './app/quarantine.mjs';
@@ -75,10 +80,11 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'settings-list', 'account-status', 'device-name', 'device-list',
     'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
     'snapshot', 'cleanup', 'snapshot-status', 'mirror-after-sync', 'dropbox-connect',
-    'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status',
+    'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status', 'dropbox-account-status',
     'auto-sync', 'sync-debounce', 'weekly-snapshot', 'cleanup-after-snapshot',
     'snapshot-retention', 'automation-run', 'automation-status',
-    'deleted-list', 'deleted-status',
+    'deleted-list', 'deleted-status', 'sync-protection-status',
+    'advanced-update', 'advanced-update-status',
     'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
     'account-continue-new', 'account-return-previous',
   ];
@@ -165,9 +171,14 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installPersistence(ctx);
   installStatus(ctx);
   installSettingsRender(ctx);
+  installSettingsTagsRender(ctx);
   installHomeRender(ctx);
   installSyncOperations(ctx);
   installSettingsActions(ctx);
+  installSettingsDeviceActions(ctx);
+  installSettingsDeletedActions(ctx);
+  installSettingsAutomationActions(ctx);
+  installSettingsAdvancedActions(ctx);
   installTagActions(ctx);
   installSettingsEvents(ctx);
   installQuarantine(ctx);

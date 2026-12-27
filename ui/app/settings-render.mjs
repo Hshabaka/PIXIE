@@ -5,7 +5,8 @@
 
 import { deletedPageRows } from '../../features/pages/deleted-pages-model.mjs';
 
-import { automationDue, settingsSections, weeklySnapshotSchedule } from '../../features/settings/settings-model.mjs';
+import { automationDue, normalizeSettingsSection, settingsSections, weeklySnapshotSchedule } from '../../features/settings/settings-model.mjs';
+import { createIcon } from '../icons.mjs';
 
 
 
@@ -61,7 +62,7 @@ function renderSettings() {
         : 'No definitions loaded · refresh on demand only';
     })(),
   });
-  if (!sections.some((section) => section.id === S.activeSection)) S.activeSection = 'account';
+  S.activeSection = normalizeSettingsSection(S.activeSection);
   const tabsSignature = JSON.stringify([S.activeSection, sections]);
   if (tabsSignature !== S.settingsTabsSignature
     || el['settings-list'].childElementCount !== sections.length) {
@@ -75,11 +76,16 @@ function renderSettings() {
     button.setAttribute('aria-selected', String(section.id === S.activeSection));
     button.setAttribute('aria-controls', `settings-panel-${section.id}`);
     button.tabIndex = section.id === S.activeSection ? 0 : -1;
+    const heading = document.createElement('span');
+    heading.className = 'settings-tab-heading';
+    heading.append(createIcon(section.icon, { className: 'settings-tab-icon' }));
     const title = document.createElement('strong');
     title.textContent = section.title;
+    heading.append(title);
     const summary = document.createElement('span');
+    summary.className = 'settings-tab-summary';
     summary.textContent = section.summary;
-    button.append(title, summary);
+    button.append(heading, summary);
     button.addEventListener('click', () => {
       S.activeSection = section.id;
       ctx.persistSoon();
@@ -112,6 +118,14 @@ function renderSettings() {
   el['cleanup-after-snapshot'].checked = S.settings.cleanupAfterSnapshot;
   el['snapshot-retention'].checked = S.settings.snapshotRetention;
   ctx.setText(el['automation-status'], automationStatusText());
+  ctx.setText(el['dropbox-account-status'], !dropboxAuth.configured
+    ? 'Dropbox mirror setup is not finished on this build.'
+    : dropboxAuth.isSignedIn()
+      ? 'Dropbox mirror connected. It runs in the background after OneDrive sync.'
+      : 'Dropbox mirror is ready to connect.');
+  ctx.setText(el['sync-protection-status'],
+    'Automatic: session renewal, conditional writes, three-way merge, visible conflicts, device acknowledgement, and deletion guards. '
+    + (isSignedIn() ? 'Microsoft session is active on this device.' : 'Sign in to activate cloud sync.'));
 }
 
 function dateInputValue(value) {
@@ -126,76 +140,5 @@ function reminderInputValue(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
-function renderTagsPanel() {
-  const list = session.listTags();
-  if (S.selectedTagId && !list.some((tag) => tag.id === S.selectedTagId)) {
-    S.selectedTagId = list[0]?.id ?? null;
-  }
-  if (!S.selectedTagId && list.length) S.selectedTagId = list[0].id;
-  const selectSignature = JSON.stringify(list.map((tag) =>
-    [tag.id, tag.name, tag.icon, tag.deleted, tag.assignedCount]));
-  if (selectSignature !== S.tagSelectSignature) {
-    S.tagSelectSignature = selectSignature;
-    el['tag-select'].replaceChildren(...list.map((tag) => {
-      const option = document.createElement('option');
-      option.value = tag.id;
-      option.textContent = `${tag.deleted ? '[deleted] ' : ''}${tag.icon ? `${tag.icon} ` : ''}${tag.name} · assigned ${tag.assignedCount}`;
-      return option;
-    }));
-  }
-  ctx.setValue(el['tag-select'], S.selectedTagId ?? '');
-  el['tag-select'].disabled = !list.length;
-  const selected = list.find((tag) => tag.id === S.selectedTagId) ?? null;
-  if (S.filledTagId !== S.selectedTagId) {
-    S.filledTagId = S.selectedTagId;
-    ctx.setValue(el['tag-name'], selected?.name ?? '');
-    ctx.setValue(el['tag-icon'], selected?.icon ?? '');
-    ctx.setValue(el['tag-color'], selected?.color ?? '');
-  }
-  const signedIn = isSignedIn() && !accountBinding.quarantineFor('microsoft');
-  el['tag-refresh'].disabled = !signedIn || S.syncing;
-  el['tag-create'].disabled = !signedIn || S.syncing;
-  el['tag-save'].disabled = !signedIn || S.syncing || !selected;
-  el['tag-delete'].disabled = !signedIn || S.syncing || !selected || selected.deleted;
-  el['tag-unassign-delete'].hidden = S.blockedTagId !== S.selectedTagId;
-  el['tag-unassign-delete'].disabled = !signedIn || S.syncing;
-  const held = session.tagHeldIssues();
-  const heldSignature = JSON.stringify(held);
-  if (heldSignature !== S.tagHeldSignature) {
-    S.tagHeldSignature = heldSignature;
-    el['tag-held'].replaceChildren(...held.map((issue) => {
-      const tag = session.tags.get(issue.tagId);
-      const item = document.createElement('div');
-      item.className = 'tag-held-item';
-      const text = document.createElement('p');
-      text.textContent = `Held: tag "${tag?.name ?? issue.tagId}" was deleted but is still assigned to ${issue.pageIds.length} page(s). The assignment is preserved. Choose one:`;
-      const actions = document.createElement('div');
-      actions.className = 'actions';
-      for (const [action, label] of [
-        ['restore', 'Restore tag'], ['unassign', 'Unassign from pages'],
-      ]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.tagHeldAction = action;
-        button.dataset.tagId = issue.tagId;
-        button.textContent = label;
-        actions.append(button);
-      }
-      item.append(text, actions);
-      return item;
-    }));
-  }
-  const conflict = session.tags.conflicts()[0] ?? null;
-  el['tag-conflict'].hidden = !conflict;
-  if (conflict) {
-    el['tag-conflict-note'].textContent =
-      `Tag conflict (${conflict.conflicts.map((item) => item.reason).join(', ')}): ` +
-      `your edit "${conflict.local.name}" versus cloud "${conflict.remote.name}". ` +
-      'Nothing was overwritten; choose the final definition.';
-  }
-  el['tag-conflict-mine'].disabled = !signedIn || S.syncing || !conflict;
-  el['tag-conflict-cloud'].disabled = !signedIn || S.syncing || !conflict;
-}
-
-  Object.assign(ctx, { automationStatusText, automationSummary, dateInputValue, reminderInputValue, renderSettings, renderTagsPanel });
+  Object.assign(ctx, { automationStatusText, automationSummary, dateInputValue, reminderInputValue, renderSettings });
 }
