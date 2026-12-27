@@ -526,3 +526,21 @@ Deferred on purpose: the Fields card sits under the page title at
 every width in this change; the approved clean page header and the
 desktop right-rail placement follow in the next change, so the page
 keeps its labelled form for now. Evidence level: local.
+
+## 2026-12-28 — The page is clean and the fields sit beside it (0.6.60)
+
+The approved clean page is built here. The page header carries the
+back control, the title, the pencil and the fields control; the text
+reads as text; the lines under the page use the same row component as
+Home. The labelled form is out of the read view and appears only in
+edit mode, so the save path, the conflict path and the request budget
+are the ones that already existed. The Fields card opens inline under
+the title on a phone and becomes the right rail on a wide screen;
+`#home-outline` is hidden while a page is open and the page view owns
+the lines, so a row is never rendered twice. One writer per date: when
+a tag supplies a date field, `pageDrivingDate` says so and the page
+does not render its own date control; the date field's write already
+sets `page.date` in core/page-values.mjs. Deferred on purpose: the
+left outliner tree on desktop, which belongs to the graph change, and
+the add-a-line control, which needs the create-child action from that
+same change. Evidence level: local.
