@@ -10,8 +10,8 @@ export function installPageViewActions(ctx) {
   const S = ctx.state;
   el['focused-back'].replaceChildren(createIcon('back', { label: 'All pages' }));
   el['page-edit'].replaceChildren(createIcon('edit', { label: 'Edit page' }));
-  el['page-fields'].replaceChildren(createIcon('down', { label: 'Tag fields' }));
-  el['close-fields'].replaceChildren(createIcon('down', { label: 'Collapse tag fields' }));
+  el['page-fields'].replaceChildren(createIcon('chevron', { label: 'Tag fields' }));
+  el['close-fields'].replaceChildren(createIcon('chevron', { label: 'Collapse tag fields' }));
 function startEdit() {
     S.pageEditing = true;
     ctx.render();
