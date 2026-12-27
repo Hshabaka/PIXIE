@@ -118,6 +118,7 @@ export function initApp({ store, isSignedIn, describe }) {
 
   let lastPersistedText = null;
   let persistQueued = false;
+  let persistFailed = false;
   function persistSoon() {
     // Coalesce bursts (sync completion + history + settings) into
     // one serialization/write. Explicit persist() stays synchronous
@@ -151,9 +152,16 @@ export function initApp({ store, isSignedIn, describe }) {
       syncHistory,
       mirrorState,
     });
-    if (text === lastPersistedText) return;
-    localStorage.setItem(APP_KEY, text);
-    lastPersistedText = text;
+    if (text === lastPersistedText) { persistFailed = false; return; }
+    try {
+      localStorage.setItem(APP_KEY, text);
+      lastPersistedText = text;
+      persistFailed = false;
+    } catch {
+      // Quota/private-mode failure must not throw through save or
+      // sync completion; in-memory state stays and status warns.
+      persistFailed = true;
+    }
   }
   function restore() {
     let saved;
@@ -191,6 +199,7 @@ export function initApp({ store, isSignedIn, describe }) {
       pendingOps: (review.pendingOps ?? []).map((op) => item(op.pageId)),
       selectedId,
       selectedDeleted: Boolean(page?.deleted),
+      persistFailed,
       activity: syncActivity?.kind === 'retrying'
         ? { ...syncActivity, retryInSeconds: Math.max(1, (retryAt - Date.now()) / 1000) }
         : syncActivity,

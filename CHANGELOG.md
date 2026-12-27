@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.30 — 2026-12-27
+
+- Foundation audit fixes (live checks deferred): an edit saved
+  during a push is preserved dirty against the pre-push base and
+  merges on the next sync instead of being overwritten; queued
+  dirty pages re-read local state at worker start.
+- Cleanup removes a deleted marker only when its latest eligible
+  operation is a delete for that exact page; partial cleanup
+  retains delete operations whose markers still exist, and an
+  empty log never sweeps markers without proof. Snapshot and
+  cleanup require a fresh active-device check.
+- Opposite pending delete/restore operations append in queue
+  order instead of stranding acknowledgement/cleanup; a failed
+  Pull owes a watermark check.
+- Persisted state deduplicates clean pages, import is atomic,
+  and local-storage failure surfaces as a visible status instead
+  of throwing through save/sync.
+- Tag list computes assignment analysis once, tag refresh reads
+  are bounded to four, and held/pending unassign results no
+  longer count as unassigned.
+- Auth fails closed: initial exchange without scope is refused,
+  Microsoft scopes are allowlisted, token payloads are validated,
+  pending sign-in from the future expires, Dropbox token requests
+  time out, and the app refuses to run inside a frame.
+- Tests: edit-during-push, export dedupe/atomic import, marker
+  proof, and scope fail-closed regressions; full suite and E2E.
+
 ## 0.6.29 — 2026-12-27
 
 - Live evidence: mobile ordinary tag/date Pull paid 2233ms/4

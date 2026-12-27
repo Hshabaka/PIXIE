@@ -967,7 +967,8 @@ test('request audit: cold session snapshot then cleanup index-only (live 21 + 12
   assert.deepEqual(snapshotLedger.map((entry) => entry.reason).sort(), [
     'backups-index', 'devices-index',
     'operation-sequence-content', 'presence-card-content',
-    'presence-card-content', 'presence-write-put', 'snapshot-content',
+    'presence-read-content', 'presence-resolve-index',
+    'presence-write-put', 'snapshot-content',
     'snapshot-write-put', 'trash-index',
   ], 'cold snapshot: indexes + sequence + cards + ack-advance write + write/readback, '
     + 'no op/prior-snapshot bodies (layout cached; live cold layout adds approot+index)');
@@ -978,11 +979,15 @@ test('request audit: cold session snapshot then cleanup index-only (live 21 + 12
   assert.equal(cleaned.status, 'cleaned');
   assert.deepEqual(cleaned.cleanedSeqs, [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(cleanupLedger.map((entry) => entry.reason).sort(), [
-    'devices-index', 'operation-delete', 'operation-delete',
+    'device-active-stat', 'devices-index',
+    'operation-content', 'operation-content', 'operation-content',
+    'operation-content', 'operation-content', 'operation-content',
+    'operation-content', 'operation-content',
+    'operation-delete', 'operation-delete',
     'operation-delete', 'operation-delete', 'operation-delete',
     'operation-delete', 'operation-delete', 'operation-delete',
     'page-content', 'pages-index', 'trash-index', 'trash-index',
-  ], 'cleanup reuses verified coverage: no backups index, marker via pages, parallel deletes');
+  ], 'cleanup reuses verified coverage; marker proof reads eligible op bodies');
 });
 
 test('request audit: returning edit after permanent cleanup conflicts in 5, accepts in 2', async () => {

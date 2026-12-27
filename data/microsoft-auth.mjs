@@ -74,11 +74,21 @@ export function createMicrosoftAuth({
   // sign-in does not break, but a token carrying broad file/mail
   // access must never be stored: it would widen the blast radius
   // of any token leak far beyond the PIXIE app folder.
-  const DANGEROUS_SCOPES = /^(Files\.(Read|ReadWrite)\.All|Files\.(Read|ReadWrite)$|Mail\.|Sites\.|User\.ReadWrite|Directory\.)/;
-  function assertRequiredScope(scopeText) {
-    if (!scopeText) return; // Microsoft may omit scope; Graph enforces access.
+  const ALLOWED_SCOPES = new Set([
+    'openid', 'profile', 'email', 'offline_access', 'User.Read',
+    'Files.ReadWrite.AppFolder',
+  ]);
+  function assertRequiredScope(scopeText, { initial = false } = {}) {
+    if (!scopeText) {
+      // Refresh may omit scope (previously validated scope is
+      // kept); an initial exchange without scope fails closed.
+      if (initial) {
+        throw new AuthError('missing-scope', 'Sign-in did not return its granted scope.');
+      }
+      return;
+    }
     const granted = new Set(scopeText.split(/\s+/).map((s) => s.split('/').pop()));
-    const dangerous = [...granted].find((scope) => DANGEROUS_SCOPES.test(scope));
+    const dangerous = [...granted].find((scope) => !ALLOWED_SCOPES.has(scope));
     if (dangerous) {
       throw new AuthError('excess-scope',
         `Sign-in granted broader access than PIXIE allows (${dangerous}). Revoke PIXIE consent and sign in again.`);
@@ -111,15 +121,21 @@ export function createMicrosoftAuth({
       }
       throw new AuthError('network', `Could not reach Microsoft sign-in: ${error.message}`);
     }
-    clearTimeout(timer);
     const payload = await response.json().catch(() => ({}));
+    clearTimeout(timer);
     if (!response.ok || !payload.access_token) {
       const code = payload.error ?? `http-${response.status}`;
       const detail = String(payload.error_description ?? 'Microsoft did not return an access token.').slice(0, 300);
       if (code === 'invalid_grant') clearTokens();
       throw new AuthError(code, detail);
     }
-    assertRequiredScope(payload.scope);
+    assertRequiredScope(payload.scope, { initial: body.grant_type === 'authorization_code' });
+    if (typeof payload.access_token !== 'string' || !payload.access_token
+        || (payload.token_type && String(payload.token_type).toLowerCase() !== 'bearer')
+        || !Number.isFinite(Number(payload.expires_in ?? 3600))
+        || Number(payload.expires_in ?? 3600) <= 0) {
+      throw new AuthError('malformed-token', 'Microsoft returned a malformed token response.');
+    }
     const previous = readTokens();
     const tokens = {
       accessToken: payload.access_token,
@@ -170,7 +186,8 @@ export function createMicrosoftAuth({
     // and URL error text is never echoed. Every terminal outcome
     // burns the pending attempt; stale attempts expire.
     if (!pending || pending.state !== state
-      || !Number.isFinite(pending.createdAt) || now() - pending.createdAt > 600_000) {
+      || !Number.isFinite(pending.createdAt) || now() - pending.createdAt > 600_000
+      || pending.createdAt - now() > 60_000) {
       pendingStorage.removeItem(PENDING_KEY);
       throw new AuthError('state-mismatch', 'Sign-in state did not match. Start sign-in again from PIXIE.');
     }

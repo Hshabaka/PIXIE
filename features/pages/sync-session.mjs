@@ -417,10 +417,18 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         // appending its operation is redundant. Older pending
         // operations still verify current cloud state first.
         const known = knownFinalPage?.id === pending.pageId;
-        const remote = known ? { page: knownFinalPage } : await cloudPage(pending.pageId);
-        const matches = pending.type === 'delete'
+        // Only the last pending op per page can match current
+        // cloud state; an earlier opposite op (delete then
+        // restore) was already proven when it transitioned and
+        // must append in queue order, or it strands forever and
+        // blocks acknowledgement/cleanup.
+        const laterForPage = queue.slice(index + 1)
+          .some((op) => op.pageId === pending.pageId);
+        const remote = known ? { page: knownFinalPage }
+          : laterForPage ? null : await cloudPage(pending.pageId);
+        const matches = laterForPage || (pending.type === 'delete'
           ? !remote || remote.page.deleted
-          : remote && !remote.page.deleted;
+          : remote && !remote.page.deleted);
         if (!matches) { pendingOps.push(pending); continue; }
         const op = await lifecycle.appendOperation({
           type: pending.type, pageId: pending.pageId, deviceId,
@@ -502,7 +510,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     allocationOutcome = null,
   } = {}) {
     const type = transitionType(remoteBefore, finalPage, hadBaseBefore);
-    if (type && !pendingOps.some((op) => op.pageId === finalPage.id && op.type === type)) {
+    if (type && !(pendingOps.at(-1)?.pageId === finalPage.id && pendingOps.at(-1)?.type === type)) {
       pendingOps.push({ type, pageId: finalPage.id });
     }
     let appended = [];
@@ -523,8 +531,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         }
         appliedOp = Math.max(appliedOp, op.seq);
         appended.push(op);
-        pendingOps = pendingOps.filter((pending) =>
-          !(pending.pageId === finalPage.id && pending.type === type));
+        const queuedAt = pendingOps.findIndex((pending) =>
+          pending.pageId === finalPage.id && pending.type === type);
+        if (queuedAt >= 0) pendingOps.splice(queuedAt, 1);
       } catch (error) {
         warning = `Page transition saved, but the delete/restore operation record is pending and will retry: ${error.message}`;
         skip = { type, pageId: finalPage.id };
@@ -603,14 +612,25 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // background ack after sync returns. Lifecycle signals still
     // start immediately and overlap page fetches. Cleanup stays
     // guarded by the presence card until that ack lands.
-    const result = await engine.pull({
-      onOperationSignal: startWatermark,
-      onNoFetch: () => {
-        if (acknowledgementDebt() && !dirtyPageIds().length && !ackPromise) {
-          startWatermark();
-        }
-      },
-    });
+    let result;
+    try {
+      result = await engine.pull({
+        onOperationSignal: startWatermark,
+        onNoFetch: () => {
+          if (acknowledgementDebt() && !dirtyPageIds().length && !ackPromise) {
+            startWatermark();
+          }
+        },
+      });
+    } catch (error) {
+      // Sibling pages may already have applied a lifecycle
+      // transition before the failure; owe a watermark check so
+      // acknowledgement cannot strand at the old appliedOp.
+      deferredWatermarkCheck = true;
+      sequenceRefreshNeeded = true;
+      pullIndexComplete = false;
+      throw error;
+    }
     timings.indexMs = result.timings?.indexMs ?? 0;
     timings.fetchMs = result.timings?.fetchMs ?? 0;
 
@@ -746,7 +766,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     };
   }
 
-  async function pushOnePageInner(page) {
+  async function pushOnePageInner(page, restartDepth = 0) {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     const timings = { layoutMs: 0, activeMs: 0, reviewMs: 0, writeMs: 0, finishMs: 0 };
@@ -892,6 +912,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         ? reviewFromIndex()
         : reviewedEntry)),
     ]);
+    const newerLocal = engine.getLocal(page.id);
+    if (restartDepth < 3 && newerLocal
+        && serializePage(newerLocal) !== serializePage(page)) {
+      // Edit saved during guard/review: push the newer copy
+      // through the same guards instead of the stale snapshot.
+      return pushOnePageInner(newerLocal, restartDepth + 1);
+    }
     const hadBaseBefore = Boolean(basePage);
     const remoteBeforePredicted = remoteEntry
       ? { page: parsePage(remoteEntry.text), rev: remoteEntry.rev } : null;
@@ -1078,7 +1105,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       let cursor = 0;
       async function worker() {
         while (cursor < ready.length) {
-          const page = ready[cursor++];
+          const captured = ready[cursor++];
+          const page = engine.getLocal(captured.id) ?? captured;
           pending.delete(page.id);
           try {
             const result = await pushPage(page);
@@ -1363,6 +1391,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // operation index; prior snapshot and operation bodies are
       // not read (live v0.6.13 paid 21 Graph requests doing so).
       await store.ensureLayout();
+      await requireActive('Create snapshot', { force: true });
       const result = await lifecycle.createSnapshot({ deviceId, page: null });
       verifiedSnapshotSeq = Math.max(
         verifiedSnapshotSeq ?? 0, result.snapshot.throughSeq ?? 0,
@@ -1419,6 +1448,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     try {
+      await requireActive('Clean up deletion log', { force: true });
       const result = await lifecycle.cleanup({
         knownSnapshotSeq: verifiedSnapshotSeq,
         // Exact synced base revisions prove deleted flags, so

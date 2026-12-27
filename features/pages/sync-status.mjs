@@ -36,6 +36,7 @@ export function deriveSyncStatus({
   selectedId = null,
   selectedDeleted = false,
   activity = null,
+  persistFailed = false,
 } = {}) {
   const named = (items) => items.map((item) => item.title || item.id).join(', ');
   const pendingNote = dirty.length
@@ -68,6 +69,13 @@ export function deriveSyncStatus({
       kind: 'failed',
       pill: 'Sync failed — saved on this device',
       notice: `Sync failed.${pendingNote} Press Sync now to retry.`,
+    };
+  }
+  if (persistFailed) {
+    return {
+      kind: 'persist-failed',
+      pill: 'Local save failed',
+      notice: `This device could not save local state (storage full or unavailable). Keep PIXIE open and sync before closing.${pendingNote}`,
     };
   }
   if (conflicts.length) {

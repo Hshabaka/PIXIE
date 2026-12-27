@@ -18,6 +18,8 @@ export function createSyncEngine({ store, deviceId }) {
   const base = new Map();
   const local = new Map();
   const absent = new Set();
+  const localVersions = new Map();
+  const bumpLocal = (id) => localVersions.set(id, (localVersions.get(id) ?? 0) + 1);
   // Page objects are replaced, never mutated in place, by every
   // engine/session write path. Cache each object's exact serialized
   // form once so dirty scans over a large library are comparisons,
@@ -134,7 +136,7 @@ export function createSyncEngine({ store, deviceId }) {
           operationSignals.push({ type: 'restore', pageId: remote.id }); onOperationSignal?.();
         }
         if (!isDirty(remote.id)) {
-          local.set(remote.id, remote);
+          local.set(remote.id, remote); bumpLocal(remote.id);
           base.set(remote.id, { page: remote, rev: entry.rev, id: entry.id ?? item.id ?? null });
           absent.delete(remote.id);
           pulled.push(remote.id);
@@ -173,7 +175,7 @@ export function createSyncEngine({ store, deviceId }) {
         continue;
       }
       const mine = local.get(id) ?? base.get(id)?.page;
-      if (mine) local.set(id, { ...mine, deleted: true });
+      if (mine) { local.set(id, { ...mine, deleted: true }); bumpLocal(id); }
       base.delete(id);
       if (!absent.has(id)) {
         pulled.push(id);
@@ -225,6 +227,18 @@ export function createSyncEngine({ store, deviceId }) {
   async function push(pageInput, { reviewedEntry = undefined } = {}) {
     const page = normalizePage(pageInput);
     local.set(page.id, page);
+    const startVersion = localVersions.get(page.id) ?? 0;
+    const originalBase = base.get(page.id) ?? null;
+    const originalAbsent = absent.has(page.id);
+    const finish = (result) => {
+      if ((localVersions.get(page.id) ?? 0) === startVersion) return result;
+      // Edit landed during the write: keep it dirty against the
+      // pre-push base so the next sync three-way merges it with
+      // the cloud state this push just proved. Never overwrite it.
+      if (originalBase) base.set(page.id, originalBase); else base.delete(page.id);
+      if (originalAbsent) absent.add(page.id); else absent.delete(page.id);
+      return { ...result, localChangedDuringPush: true };
+    };
     const path = pagePath(page.id);
 
     // Review first, upload second. If another writer lands between
@@ -249,15 +263,15 @@ export function createSyncEngine({ store, deviceId }) {
           if (page.deleted && !isDirty(page.id, page)) {
             base.delete(page.id);
             absent.add(page.id);
-            return { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null };
+            return finish({ status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null });
           }
-          return conflict(page, null, null, 'remote-deleted', null);
+          return finish(conflict(page, null, null, 'remote-deleted', null));
         }
         try {
           const { rev, id } = await store.write(path, serializedPage(page), null);
           base.set(page.id, { page, rev, id: id ?? null });
           absent.delete(page.id);
-          return { status: 'synced', reviewed: true, rev, id: id ?? null, remoteBefore: null };
+          return finish({ status: 'synced', reviewed: true, rev, id: id ?? null, remoteBefore: null });
         } catch (error) {
           if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
           continue;
@@ -272,12 +286,12 @@ export function createSyncEngine({ store, deviceId }) {
       // Adopt that revision instead of manufacturing a conflict
       // or writing the same page again.
       if (serializedPage(remote) === serializedPage(page)) {
-        local.set(page.id, remote);
+        if ((localVersions.get(page.id) ?? 0) === startVersion) local.set(page.id, remote);
         base.set(page.id, { page: remote, rev: entry.rev, id: entry.id ?? known?.id ?? null });
-        return {
+        return finish({
           status: 'synced', reviewed: true, rev: entry.rev, id: entry.id ?? known?.id ?? null,
           page: remote, remoteBefore: { page: remote, rev: entry.rev },
-        };
+        });
       }
       if (known?.rev === entry.rev) {
         try {
@@ -285,7 +299,7 @@ export function createSyncEngine({ store, deviceId }) {
             knownItemId: entry.id ?? known?.id ?? null,
           });
           base.set(page.id, { page, rev, id: id ?? entry.id ?? known?.id ?? null });
-          return { status: 'synced', reviewed: true, rev, id: id ?? entry.id ?? known?.id ?? null, remoteBefore: { page: remote, rev: entry.rev } };
+          return finish({ status: 'synced', reviewed: true, rev, id: id ?? entry.id ?? known?.id ?? null, remoteBefore: { page: remote, rev: entry.rev } });
         } catch (error) {
           if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
           continue;
@@ -297,18 +311,18 @@ export function createSyncEngine({ store, deviceId }) {
       const ancestor = known?.page ?? { ...page, title: '', lines: [], tags: [], date: null, icon: null, color: null, parentId: null, order: 0, tabId: null, links: [], taskDone: false, reminderAt: null, repeat: null, deleted: false };
       const merged = mergePages(ancestor, page, remote);
       if (!merged.ok) {
-        return {
+        return finish({
           status: 'conflict', reviewed: true, conflicts: merged.conflicts,
           local: page, remote, remoteRev: entry.rev, remoteId: entry.id ?? null,
-        };
+        });
       }
       try {
         const { rev, id } = await store.write(path, serializePage(merged.page), entry.rev, {
           knownItemId: entry.id ?? known?.id ?? null,
         });
-        local.set(page.id, merged.page);
+        if ((localVersions.get(page.id) ?? 0) === startVersion) local.set(page.id, merged.page);
         base.set(page.id, { page: merged.page, rev, id: id ?? entry.id ?? known?.id ?? null });
-        return { status: 'merged', reviewed: true, rev, id: id ?? entry.id ?? known?.id ?? null, page: merged.page, remoteBefore: { page: remote, rev: entry.rev } };
+        return finish({ status: 'merged', reviewed: true, rev, id: id ?? entry.id ?? known?.id ?? null, page: merged.page, remoteBefore: { page: remote, rev: entry.rev } });
       } catch (error) {
         if (error.code !== 'rev-mismatch' || attempt === 3) throw error;
       }
@@ -321,50 +335,74 @@ export function createSyncEngine({ store, deviceId }) {
   function exportState() {
     return {
       base: [...base.entries()].map(([id, entry]) => [id, { page: entry.page, rev: entry.rev, id: entry.id ?? null }]),
-      local: [...local.entries()],
+      // Clean pages share the base object; store a marker instead
+      // of a second full copy so a large library fits local storage.
+      local: [...local.entries()].map(([id, page]) => [id,
+        base.get(id)?.page === page ? { sameAsBase: true } : page]),
       absent: [...absent],
     };
   }
   function importState(state) {
-    base.clear(); local.clear(); absent.clear();
-    for (const [id, entry] of state?.base ?? []) base.set(id, { page: normalizePage(entry.page), rev: entry.rev, id: typeof entry.id === 'string' ? entry.id : null });
-    for (const [id, page] of state?.local ?? []) local.set(id, normalizePage(page));
-    for (const id of state?.absent ?? []) absent.add(id);
+    // Validate into temp maps first: a malformed blob must not
+    // leave a half-imported session that the next persist cements.
+    const nextBase = new Map(); const nextLocal = new Map(); const nextAbsent = new Set();
+    for (const [id, entry] of state?.base ?? []) nextBase.set(id, { page: normalizePage(entry.page), rev: entry.rev, id: typeof entry.id === 'string' ? entry.id : null });
+    for (const [id, page] of state?.local ?? []) {
+      if (page?.sameAsBase === true) {
+        const known = nextBase.get(id);
+        if (!known) throw new Error(`local page ${id} references missing base`);
+        nextLocal.set(id, known.page);
+      } else nextLocal.set(id, normalizePage(page));
+    }
+    for (const id of state?.absent ?? []) nextAbsent.add(id);
+    base.clear(); local.clear(); absent.clear(); localVersions.clear();
+    for (const [id, entry] of nextBase) base.set(id, entry);
+    for (const [id, page] of nextLocal) local.set(id, page);
+    for (const id of nextAbsent) absent.add(id);
   }
 
   async function resolveWith(pageInput, remoteRev, { knownItemId = null } = {}) {
     const page = normalizePage(pageInput);
     local.set(page.id, page);
+    const startVersion = localVersions.get(page.id) ?? 0;
+    const originalBase = base.get(page.id) ?? null;
+    const originalAbsent = absent.has(page.id);
+    const finish = (result) => {
+      if ((localVersions.get(page.id) ?? 0) === startVersion) return result;
+      if (originalBase) base.set(page.id, originalBase); else base.delete(page.id);
+      if (originalAbsent) absent.add(page.id); else absent.delete(page.id);
+      return { ...result, localChangedDuringPush: true };
+    };
     if (remoteRev === null && page.deleted) {
       base.delete(page.id);
       absent.add(page.id);
-      return { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null };
+      return finish({ status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null });
     }
     try {
       const { rev, id } = await store.write(pagePath(page.id), serializedPage(page), remoteRev, { knownItemId });
       base.set(page.id, { page, rev, id: id ?? knownItemId ?? null });
       absent.delete(page.id);
-      return { status: 'synced', reviewed: true, rev, id: id ?? knownItemId ?? null };
+      return finish({ status: 'synced', reviewed: true, rev, id: id ?? knownItemId ?? null });
     } catch (error) {
       if (error.code !== 'rev-mismatch') throw error;
       const entry = store.readContent
         ? await store.readContent(pagePath(page.id), { reason: 'page-review', knownItemId })
         : await store.read(pagePath(page.id));
-      if (!entry) return conflict(page, null, null, 'remote-deleted', null);
+      if (!entry) return finish(conflict(page, null, null, 'remote-deleted', null));
       const remote = assertRecordFilename('page', pagePath(page.id), parsePage(entry.text));
       // The explicit final choice may have landed while its
       // response was lost. Identical bytes are success, not a
       // manufactured second conflict.
       if (serializedPage(remote) === serializedPage(page)) {
-        local.set(page.id, remote);
+        if ((localVersions.get(page.id) ?? 0) === startVersion) local.set(page.id, remote);
         base.set(page.id, { page: remote, rev: entry.rev, id: entry.id ?? knownItemId ?? null });
         absent.delete(page.id);
-        return {
+        return finish({
           status: 'synced', reviewed: true, rev: entry.rev, id: entry.id ?? knownItemId ?? null,
           page: remote, remoteBefore: { page: remote, rev: entry.rev },
-        };
+        });
       }
-      return conflict(page, remote, entry.rev, 'changed-during-resolution', entry.id ?? null);
+      return finish(conflict(page, remote, entry.rev, 'changed-during-resolution', entry.id ?? null));
     }
   }
 
@@ -373,13 +411,13 @@ export function createSyncEngine({ store, deviceId }) {
     getLocal: (id) => local.get(id) ?? null,
     listLocal: () => [...local.values()],
     listBase: () => [...base.values()].map((entry) => entry.page),
-    setLocal: (page) => local.set(page.id, normalizePage(page)),
+    setLocal: (page) => { const normalized = normalizePage(page); local.set(normalized.id, normalized); bumpLocal(normalized.id); },
     baseRev: (id) => base.get(id)?.rev ?? null,
     baseItemId: (id) => base.get(id)?.id ?? null,
     basePage: (id) => base.get(id)?.page ?? null,
     isAbsent: (id) => absent.has(id),
     markAbsent: (page) => {
-      local.set(page.id, { ...page, deleted: true });
+      local.set(page.id, { ...page, deleted: true }); bumpLocal(page.id);
       base.delete(page.id);
       absent.add(page.id);
     },

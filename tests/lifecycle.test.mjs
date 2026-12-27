@@ -446,3 +446,19 @@ test('pull signals likely restore from the index before fetching page content', 
   assert.ok(events.indexOf('signal') < events.indexOf(`read:${pagePath(deleted.id)}`),
     'watermark check can overlap the restore page fetch');
 });
+
+test('cleanup never sweeps a deleted marker without its eligible delete op', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const { page, op } = await seedDeletedPage(store, life);
+  // Second marker whose delete operation append is still pending
+  // on another device: no numbered op exists for it yet.
+  const pending = { ...createPage({ id: 'pending-page', lines: ['x'] }), deleted: true };
+  await store.write(pagePath(pending.id), serializePage(pending), null);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: op.seq });
+  await life.createSnapshot({ deviceId: PHONE, page });
+  const result = await life.cleanup();
+  assert.deepEqual(result.removedPageIds, ['proof-page']);
+  assert.notEqual(await store.read(pagePath('pending-page')), null);
+});
