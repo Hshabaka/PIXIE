@@ -361,14 +361,30 @@ test('net-zero delete+restore advances on deferred check in later clean sync', a
     deferred: true, checked: true, watermark: 4, advanced: true,
   });
   assert.deepEqual(store.calls, [
-    'trash-index', 'pages-index', 'operation-sequence-content', 'presence-write-put',
-  ], 'deferred check overlaps Pull index, presence written once');
+    'pages-index', 'trash-index', 'operation-sequence-content', 'presence-write-put',
+  ], 'no-fetch deferred check starts after index proves no ordinary fetch');
 
   store.calls.length = 0;
   const warm = await phone.syncAll();
   assert.equal(warm.appliedOp, 4);
   assert.deepEqual(store.calls, ['pages-index'],
     'debt consumed: no-change syncs return to exactly 1 request');
+});
+
+test('ordinary fetched Pull with ack debt stays 2 requests, ack backgrounds', async () => {
+  const { store, laptop, phone, page } = await netZeroSetup();
+  await phone.syncAll(); // fetched net-zero page records ack debt
+  laptop.setLocal({ ...laptop.getLocal(page.id), lines: ['one', 'ordinary'] });
+  await laptop.syncAll();
+  store.calls.length = 0;
+  const fetched = await phone.syncAll();
+  assert.deepEqual(store.calls, ['pages-index', 'page-read-content'],
+    'pre-existing ack debt adds no device/trash tax to ordinary Pull');
+  assert.equal(fetched.postPushWatermark.scheduled, true);
+  assert.equal(fetched.appliedOp, 2, 'presence card unchanged until background ack');
+  const ack = await phone.whenAcknowledged();
+  assert.equal(ack.checked, true);
+  assert.equal(phone.status().appliedOp, 4);
 });
 
 test('reloaded deferred ack reuses persisted sequence revision and presence id', async () => {

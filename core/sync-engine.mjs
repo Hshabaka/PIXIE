@@ -54,7 +54,7 @@ export function createSyncEngine({ store, deviceId }) {
     return pages;
   }
 
-  async function pull({ onOperationSignal = null } = {}) {
+  async function pull({ onOperationSignal = null, onNoFetch = null } = {}) {
     // Scoped delta pull: only the known pages/ index is listed, with
     // revisions. Unchanged pages are not fetched. There is never a
     // search or scan of the whole drive or whole app folder here.
@@ -108,6 +108,8 @@ export function createSyncEngine({ store, deviceId }) {
     }) || [...base.keys(), ...absent].some((id) => !remoteIds.has(id))) {
       onOperationSignal?.();
     }
+
+    if (!changed.length) onNoFetch?.();
 
     // Independent changed pages are read with bounded parallelism.
     // All workers settle before a failure is thrown: an early
