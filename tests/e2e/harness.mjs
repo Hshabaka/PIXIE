@@ -97,7 +97,10 @@ async function run() {
   check('diagnostics ledger recorded', $('diagnostics').textContent.includes('Graph requests'));
   check('history recorded', $('sync-history').children.length > 0);
   document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-text`).click();
-  check('focused editor opens inside page', !$('focused-editor').hidden
+  check('clean page opens with the title in the head, no form',
+    $('focused-editor').hidden && $('focused-page-title').textContent === 'E2E Parent');
+  $('page-edit').click();
+  check('pencil opens the editor with the page values', !$('focused-editor').hidden
     && $('page-title').value === 'E2E Parent' && $('page-date').value === '2026-12-27');
   setValue('page-text', 'first line edited');
   await sleep(350);
@@ -123,6 +126,11 @@ async function run() {
       `${createdTag.icon}/${createdTag.color}`);
   }
   $('close-settings').click();
+  {
+    const dbg = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
+    check('outline rows back after settings, in Home only',
+      Boolean(dbg && dbg.querySelector('.outline-select')) && !$('page-children').contains(dbg));
+  }
   document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
   document.querySelector('.outline-edit-button[data-outline-action="tag"]').click();
   const assignToggle = document.querySelector('.outline-tag-toggle');
@@ -149,15 +157,31 @@ async function run() {
   await waitFor('tag field added', () => document.querySelectorAll('.tag-field-chip').length === 1);
   check('definition keeps the added field',
     JSON.parse(simulator.readPath(`tags/${tagRow.dataset.tagId}.json`)).fields[0].name === 'Due');
+  const addName2 = document.querySelector('.tag-add-name');
+  const addType2 = document.querySelector('.tag-add-type');
+  addName2.value = 'Link';
+  addType2.value = 'url';
+  document.querySelector('.tag-add-submit').click();
+  await waitFor('second field added', () => document.querySelectorAll('.tag-field-chip').length === 2);
+  check('definition keeps both fields',
+    JSON.parse(simulator.readPath(`tags/${tagRow.dataset.tagId}.json`)).fields.length === 2);
   $('close-tags').click();
   check('tags screen closes back to home', $('tags-view').hidden && !$('home-view').hidden);
   check('tag detail lists the field type',
     /Date/.test(document.querySelector('.tag-field-chip-type')?.textContent ?? ''));
   document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
   await waitFor('fields button appears', () => !$('open-fields').hidden);
+  check('clean page shows the title in the head, not a form',
+    $('focused-page-title').textContent.length > 0 && $('focused-editor').hidden);
+  $('page-edit').click();
+  check('the pencil opens the edit panel', !$('focused-editor').hidden);
+  $('page-edit').click();
+  check('the pencil closes the edit panel', $('focused-editor').hidden);
   $('open-fields').click();
   check('fields card opens', !$('fields-drawer').hidden
     && $('open-fields').getAttribute('aria-expanded') === 'true');
+  check('fields card sits inline above the page meta',
+    $('fields-drawer').nextElementSibling === $('page-meta'));
   const fieldDate = $('fields-drawer-body').querySelector('input[type="date"]');
   check('card shows the tag date field', fieldDate);
   fieldDate.value = '2026-12-15';
@@ -170,6 +194,17 @@ async function run() {
   check('field value stored in the page file',
     Object.keys(valuedPage.values[tagRow.dataset.tagId] ?? {}).length === 1);
   check('the date field drives the row date', valuedPage.date === '2026-12-15');
+  check('the tag date field hides the page date control', $('page-date-group').hidden);
+  const fieldLink = $('fields-drawer-body').querySelector('input[type="url"]');
+  check('card shows the tag link field', fieldLink);
+  fieldLink.value = 'aurora.pixie.app';
+  fieldLink.dispatchEvent(new Event('change', { bubbles: true }));
+  await sleep(250);
+  $('sync-now').click();
+  await waitFor('link value uploaded',
+    () => Object.values(JSON.parse(simulator.readPath(`pages/${childId}.json`)).values?.[tagRow.dataset.tagId] ?? {}).includes('aurora.pixie.app'));
+  check('link value stored in the page file',
+    Object.values(JSON.parse(simulator.readPath(`pages/${childId}.json`)).values[tagRow.dataset.tagId]).includes('aurora.pixie.app'));
   $('close-fields').click();
   check('fields card closes', $('fields-drawer').hidden
     && $('open-fields').getAttribute('aria-expanded') === 'false');
@@ -281,6 +316,7 @@ async function run() {
   $('auto-sync').dispatchEvent(new Event('change', { bubbles: true }));
   $('close-settings').click();
   document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
+  $('page-edit').click();
   setValue('page-title', 'E2E Child Local');
   await sleep(350);
   window.dispatchEvent(new Event('online'));
@@ -294,6 +330,7 @@ async function run() {
   const remoteChild = remote.getLocal(childId);
   remote.setLocal({ ...remoteChild, icon: 'heart' });
   await remote.syncAll();
+  if ($('focused-editor').hidden) $('page-edit').click();
   setValue('page-title', 'Merged Title'); await sleep(350);
   $('sync-now').click(); await synced('different-field merge');
   check('merge keeps both fields', $('page-title').value === 'Merged Title' && JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon === 'heart');
@@ -302,6 +339,7 @@ async function run() {
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), title: 'Remote Title' });
   await remote.syncAll();
+  if ($('focused-editor').hidden) $('page-edit').click();
   setValue('page-title', 'Local Title'); await sleep(350);
   $('sync-now').click();
   await waitFor('conflict panel', () => !$('conflict-panel').hidden);
