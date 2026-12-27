@@ -256,7 +256,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(remote.deleted && !baseBefore?.deleted)` | yes | none | { |
 | `(let attempt = 0; attempt < 4; attempt += 1)` | yes | none | { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null } |
 | `(!entry)` | yes | none | { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null } |
-| `(known?.rev === entry.rev)` | yes | none | { status: 'synced', reviewed: true, rev, remoteBefore: { page: remote, rev: entry.rev } } |
+| `(known?.rev === entry.rev)` | yes | none | { status: 'synced', reviewed: true, rev, id: id ?? entry.id ?? known?.id ?? null, remoteBe |
 | `(!merged.ok)` | yes | none | { |
 | `(remoteRev === null && page.deleted)` | yes | none | { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null } |
 
@@ -612,6 +612,10 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!watermarkCheck.checked && clean && result.pulled?.length && appliedOp > 0)` | yes | none | { |
 | `(relationBlock.length)` | yes | none | { |
 | `(deletedTagIds.length)` | yes | none | { |
+| `(!store.listEntries)` | yes | none | store.readContent |
+| `(const entry of entries)` | yes | none | null |
+| `(!entry)` | yes | none | null |
+| `(basePage && entry.rev && entry.rev === baseRev)` | yes | none | { text: serializePage(basePage), rev: baseRev, id: entry.id ?? baseItemId } |
 | `(result.status === 'conflict')` | yes | none | { |
 | `(result.rev)` | yes | none | { |
 | `(cursor < plan.reparent.length)` | yes | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |

@@ -1122,6 +1122,76 @@ test('delete parent: child to grandparent, conflict holds move, cascade explicit
     'explicit cascade deletes descendants; default never does');
 });
 
+test('explicit parent delete after reload: one index legacy, known ids then 5 Graph', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const first = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  const parent = first.createLocalPage({ id: 'page-explicit-parent', title: 'Parent' });
+  const child = first.createLocalPage({
+    id: 'page-explicit-child', title: 'Child', parentId: parent.id,
+  });
+  const warm = first.createLocalPage({ id: 'page-explicit-warm', title: 'Warm' });
+  await first.syncAll();
+  // Warm the delete/restore sequence so this measures the live
+  // shape (sequence id/rev already persisted), not first delete.
+  first.deletePage(first.getLocal(warm.id));
+  await first.syncAll();
+  first.setLocal({ ...first.getLocal(warm.id), deleted: false });
+  await first.syncAll();
+
+  // Legacy persisted state from before base item ids: explicit
+  // Push pays one scoped pages-index overlapped with the active
+  // stat, proving parent+child revisions and seeding both ids.
+  // Live v0.6.21 paid resolve+content twice (5678ms/9 Graph).
+  const legacy = structuredClone(first.exportState());
+  legacy.engine.base = legacy.engine.base.map(([id, entry]) => [id, { ...entry, id: null }]);
+  const reloaded = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  reloaded.importState(legacy);
+  reloaded.deletePage(reloaded.getLocal(parent.id));
+  const deleted = await reloaded.pushPage(reloaded.getLocal(parent.id));
+  assert.equal(deleted.status, 'synced');
+  assert.equal(deleted.reviewReason, 'pages-index-reused');
+  assert.equal(deleted.reparented, 1);
+  assert.equal(reloaded.getLocal(child.id).parentId, null, 'child correctly at root');
+  assert.equal(deleted.requests.graphRequests, 6);
+  assert.deepEqual(ledgerReasons(deleted).sort(), [
+    'device-active-stat', 'operation-sequence-write-put',
+    'operation-write-put', 'page-write-put', 'page-write-put',
+    'pages-index',
+  ]);
+
+  // Restore parent, put child back, reload with persisted ids:
+  // no index/review at all, conditional PUTs are the guard.
+  reloaded.setLocal({ ...reloaded.getLocal(parent.id), deleted: false });
+  await reloaded.pushPage(reloaded.getLocal(parent.id));
+  reloaded.setLocal({ ...reloaded.getLocal(child.id), parentId: parent.id });
+  await reloaded.syncAll();
+  const saved = reloaded.exportState();
+  assert.ok(saved.engine.base.find(([id]) => id === parent.id)[1].id,
+    'parent item id persisted with exact base revision');
+  assert.ok(saved.engine.base.find(([id]) => id === child.id)[1].id,
+    'child item id persisted with exact base revision');
+  const again = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop', deviceName: () => 'Home PC',
+  });
+  again.importState(saved);
+  again.deletePage(again.getLocal(parent.id));
+  const deletedAgain = await again.pushPage(again.getLocal(parent.id));
+  assert.equal(deletedAgain.status, 'synced');
+  assert.equal(deletedAgain.reviewReason, 'known-base-reused');
+  assert.equal(deletedAgain.reparented, 1);
+  assert.equal(again.getLocal(child.id).parentId, null);
+  assert.equal(deletedAgain.requests.graphRequests, 5);
+  assert.deepEqual(ledgerReasons(deletedAgain).sort(), [
+    'device-active-stat', 'operation-sequence-write-put',
+    'operation-write-put', 'page-write-put', 'page-write-put',
+  ]);
+});
+
 test('tag definition ledger budgets: create, rename, assign, refresh, delete guard', async () => {
   const fake = fakeGraph();
   const storage = memoryStorage();
