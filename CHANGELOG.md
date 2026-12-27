@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.24 — 2026-12-27
+
+- Live evidence on v0.6.23: ordinary laptop edit with deferred
+  ack debt paid 2576ms/6 Graph (device stat, trash-index, pages
+  index, trash-index again, page PUT, presence PUT); mobile
+  Pull 2979ms/5 and delete 2123ms/4 with no 412 confirmed the
+  sequence-refresh fix.
+- Fix: ack debt no longer taxes the ordinary edit sync. A Pull
+  with a dirty edit pending does not read trash/ (it cannot
+  acknowledge), and after pushes leave the device clean the
+  acknowledgement finishes in the background (one trash-index,
+  sequence content only if its revision moved, presence write
+  only if appliedOp advances). The edit sync returns at the
+  ordinary 3-request budget. Cleanliness is re-checked
+  immediately before the presence write; a new edit, held,
+  conflict, or pending operation skips the ack and keeps the
+  debt, failure keeps the debt, and cleanup stays guarded until
+  the ack lands. A later clean Pull awaits an in-flight ack
+  instead of reading trash/ a second time. Diagnostics names
+  the background acknowledgement; state persists on settle.
+- Tests: ordinary-edit-with-debt 3-request budget with exactly
+  one background trash-index + presence write, skip-on-new-edit
+  with debt kept, plus full suite and browser E2E.
+
 ## 0.6.23 — 2026-12-27
 
 - Live delete-vs-edit evidence on v0.6.22: detection 3236ms/5

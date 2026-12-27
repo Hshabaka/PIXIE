@@ -597,6 +597,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | [...pages.values()] |
 | `(const id of page.tags ?? [])` | yes | none | [...pages.values()] |
 | `(const id of [...locallyAuthoredUnknownTagIds])` | yes | none | [...pages.values()] |
+| `(!deferredWatermarkCheck)` | yes | none | { checked: true, watermark, advanced: false } |
 | `(!presenceEnsurePromise)` | yes | none | syncPresence({ |
 | `(!card)` | yes | none | syncPresence({ |
 | `(requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName)` | yes | none | syncPresence({ knownExisting: card }) |
@@ -609,7 +610,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(type && allocationOutcome?.status === 'fulfilled')` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
 | `(!warning)` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
 | `(pendingOps.length)` | yes | none | exported value |
-| `(!watermarkCheck.checked && clean && result.pulled?.length && appliedOp > 0)` | yes | none | { |
+| `(clean && ackPromise && !lifecycleNeeded)` | yes | none | { |
 | `(relationBlock.length)` | yes | none | { |
 | `(deletedTagIds.length)` | yes | none | { |
 | `(!store.listEntries)` | yes | none | store.readContent |
@@ -625,7 +626,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(cursor < ready.length)` | yes | none | results |
 | `(const related of result.relatedResults ?? [])` | yes | none | results |
 | `(errors.length)` | yes | none | results |
-| `(activePromise)` | yes | none | exported value |
+| `(activePromise)` | yes | none | { |
 | `(snapshots.length)` | yes | none | { |
 | `(const id of plan.cascadeIds)` | yes | none | plan |
 | `(descendant && !descendant.deleted)` | yes | none | plan |

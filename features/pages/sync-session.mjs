@@ -39,6 +39,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let activeCheckPromise = null; // parallel pushes share one fresh stat
   let finishQueue = Promise.resolve(); // operation-record appends never race
   let presenceIdentityPromise = null; // own-card item id resolve overlapped with watermark
+  let ackPromise = null; // background deferred-watermark acknowledgement
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -222,6 +223,55 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         deviceId, name: deviceName(), appliedOp, lastSyncAt, fresh, knownExisting,
       });
     return rememberCard(card);
+  }
+  // Deferred-watermark acknowledgement off the ordinary-edit
+  // critical path. Live ordinary edit with ack debt paid
+  // 2576ms/6 Graph: trash-index read in Pull, the same trash-index
+  // again post-push, then a serial presence write. The debt is
+  // accounting only and cleanup stays guarded until the ack
+  // lands, so it can finish in the background: the edit sync
+  // itself returns at the ordinary 3-request budget (active stat,
+  // pages index, page PUT). Safety is unchanged: cleanliness is
+  // re-checked immediately before the presence write, a new edit
+  // or held/conflict/pending work skips the ack and keeps the
+  // debt, failure keeps the debt for the next clean sync, and an
+  // app close before it lands simply repays the persisted debt
+  // later. One ack at a time; a later clean Pull awaits the
+  // in-flight ack instead of reading trash/ a second time.
+  function scheduleBackgroundAck() {
+    if (ackPromise || !deferredWatermarkCheck) return ackPromise;
+    ackPromise = (async () => {
+      // Start after the scheduling sync has returned and taken
+      // its ledger snapshot, so background requests are never
+      // attributed to the ordinary edit sync they follow.
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      try {
+        if (!cleanForAcknowledgement()) return { checked: false, skipped: true };
+        startPresenceIdentity();
+        const watermark = await lifecycle.readOperationWatermark();
+        if (!deferredWatermarkCheck) {
+          return { checked: true, watermark, advanced: false };
+        }
+        if (!cleanForAcknowledgement()) {
+          return { checked: false, skipped: true, watermark };
+        }
+        const beforeAppliedOp = appliedOp;
+        if (presenceIdentityPromise) await presenceIdentityPromise;
+        if (!cleanForAcknowledgement()) {
+          return { checked: false, skipped: true, watermark };
+        }
+        await syncPresence({
+          knownWatermark: watermark,
+          knownExisting: ownCard ?? undefined,
+        });
+        deferredWatermarkCheck = false;
+        sequenceRefreshNeeded = false;
+        return { checked: true, watermark, advanced: appliedOp > beforeAppliedOp };
+      } catch (error) {
+        return { checked: false, failed: true, warning: error.message };
+      }
+    })().finally(() => { ackPromise = null; });
+    return ackPromise;
   }
   async function readOwnPresence() {
     return rememberCard(await lifecycle.readPresence(deviceId, { fresh: true }));
@@ -471,7 +521,13 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // index instead of paying it serially after Pull (live manual
     // ack was 3895ms/5, watermark phase 2752ms serial). The
     // presence acknowledgement still waits for the clean decision.
-    if (deferredWatermarkCheck) startWatermark();
+    // With a dirty edit pending this Pull cannot acknowledge, so
+    // reading trash/ here would only tax the ordinary edit sync;
+    // the background ack after the push reads it instead. An
+    // in-flight background ack is likewise never duplicated.
+    if (deferredWatermarkCheck && !dirtyPageIds().length && !ackPromise) {
+      startWatermark();
+    }
     const result = await engine.pull({
       onOperationSignal: startWatermark,
     });
@@ -501,7 +557,21 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     let watermarkCheck = {
       deferred: deferredBefore, checked: false, watermark: null, advanced: false,
     };
-    if (clean && (lifecycleNeeded || deferredBefore)) {
+    if (clean && ackPromise && !lifecycleNeeded) {
+      // A background ack from the previous edit sync is already
+      // paying this debt; await it rather than reading trash/
+      // again. If it skipped or failed, the debt remains and the
+      // inline path below retries it in this clean Pull.
+      const ack = await ackPromise;
+      if (!deferredWatermarkCheck) {
+        watermarkCheck = {
+          deferred: true, checked: true, background: true,
+          watermark: ack?.watermark ?? appliedOp,
+          advanced: ack?.advanced ?? false,
+        };
+      }
+    }
+    if (clean && (lifecycleNeeded || deferredBefore) && !watermarkCheck.checked) {
       phase = performance.now();
       try {
         const beforeAppliedOp = appliedOp;
@@ -558,7 +628,11 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       await syncPresence();
       timings.presenceMs = Math.round(performance.now() - phase);
     }
-    if (!watermarkCheck.checked && clean && result.pulled?.length && appliedOp > 0) {
+    // A background ack proved a watermark read before this Pull,
+    // so a page fetched here can still hide a newer net-zero pair
+    // and owes a fresh deferred check.
+    if ((!watermarkCheck.checked || watermarkCheck.background)
+        && clean && result.pulled?.length && appliedOp > 0) {
       deferredWatermarkCheck = true;
       sequenceRefreshNeeded = true;
       watermarkCheck = { ...watermarkCheck, deferred: true };
@@ -1011,35 +1085,20 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const phase1Ms = Math.round(performance.now() - started);
     const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs - tagRefreshMs);
     const pushStarted = performance.now();
-    // Read-only watermark check overlaps the pushes; the ack
-    // write still waits until pushes leave the device clean.
-    if (deferredBeforeSync && deferredWatermarkCheck) startPresenceIdentity();
-    const postPushWatermarkPromise = deferredBeforeSync && deferredWatermarkCheck
-      ? lifecycle.readOperationWatermark().then(
-        (watermark) => ({ watermark }), (error) => ({ error }),
-      ) : null;
     const pushes = await pushDirty();
     // A deferred watermark debt must not starve behind a stream of
-    // fetched/dirty syncs: once this sync's pushes leave the device
-    // clean, acknowledge it in this same sync. Ordinary first
-    // remote-edit Pull still sets the debt without paying lifecycle
-    // reads; only the bounded follow-up pays them.
+    // fetched/dirty syncs, but it also must not tax the ordinary
+    // edit sync: once this sync's pushes leave the device clean,
+    // the acknowledgement finishes in the background (one
+    // trash-index, sequence content only if its revision moved,
+    // presence write only if appliedOp advances). The edit sync
+    // returns at its ordinary budget; cleanup remains guarded
+    // until the ack actually lands.
     let postPushWatermark = null;
     if (deferredBeforeSync && deferredWatermarkCheck && cleanForAcknowledgement()
         && !pushes.some((result) => ['conflict', 'held', 'pending-operation'].includes(result.status))) {
-      try {
-        const beforeAppliedOp = appliedOp;
-        const settled = await postPushWatermarkPromise;
-        if (settled?.error) throw settled.error;
-        const watermark = settled.watermark;
-        sequenceRefreshNeeded = false;
-        if (presenceIdentityPromise) await presenceIdentityPromise;
-        await syncPresence({ knownWatermark: watermark, knownExisting: ownCard ?? undefined });
-        deferredWatermarkCheck = false;
-        postPushWatermark = { checked: true, watermark, advanced: appliedOp > beforeAppliedOp };
-      } catch (error) {
-        postPushWatermark = { checked: false, failed: true, warning: error.message };
-      }
+      scheduleBackgroundAck();
+      postPushWatermark = { checked: false, scheduled: true };
     }
     const pushMs = Math.round(performance.now() - pushStarted);
     const otherMs = Math.max(0, Math.round(performance.now() - started) - phase1Ms - pushMs);
@@ -1401,6 +1460,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       );
       tagSession.importState(state?.tags);
     },
-    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), deferredWatermarkCheck, tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), deferredWatermarkCheck, ackPending: ackPromise !== null, tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
+    // Settles when a scheduled background acknowledgement lands
+    // (or immediately when none is in flight). The UI persists
+    // and re-renders on settle; tests await it for the ack proof.
+    whenAcknowledged: () => ackPromise ?? Promise.resolve(null),
   };
 }
