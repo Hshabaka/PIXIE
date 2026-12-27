@@ -23,9 +23,11 @@
 - What: the browser E2E runner now gives Chrome up to 60 seconds to
   write `DevToolsActivePort` instead of a fixed five, and stops the
   moment the browser process exits, reporting "browser exited: <code>".
-  Why: the 0.6.53 CI step went red on two consecutive runs because a
-  cold runner needed longer than five seconds to expose CDP, so the
-  suite never started and the change under review was never at fault.
+  Why: on pull request #68 the browser E2E step failed twice at
+  `npm run e2e` (run 52153966117, both attempts) with "Chrome did not
+  expose CDP", before any check ran, because a cold runner needed
+  longer than the fixed five seconds. The earlier red runs on pull
+  request #66 failed at `npm run verify`, not at this step.
   Layer: tools/docs. User impact: none at runtime; the required check
   stops flipping red for a reason unrelated to the change. Tests/QA:
   new `tests/e2e-boot.test.mjs` proves the runner stops and says so
