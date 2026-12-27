@@ -676,7 +676,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/tags/tag-session.mjs`
 
 - Listens to: ../../core/tag.mjs, ../../core/schema-registry.mjs
-- Hands to: features/pages/sync-session.mjs
+- Hands to: features/pages/sync-session.mjs, tests/tags.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -687,11 +687,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(const item of fetched)` | yes | none | { |
 | `(const id of referencedIds ?? [])` | yes | none | [...pendingUnknown] |
 | `(const id of [...pendingUnknown])` | yes | none | { |
+| `(prepared?.absent)` | yes | none | { status: 'conflict', reason: 'tag-definition-removed', tag: proposed } |
 | `(!remote)` | yes | none | { status: 'conflict', reason: 'tag-definition-removed', tag: proposed } |
 | `(!merged.ok)` | yes | none | { |
 | `(!entry)` | yes | none | entry |
-| `(!pushPage || !pullPages)` | yes | none | { unassigned, conflictPageId: page.id, pageIds } |
-| `(const page of current)` | yes | none | { unassigned, conflictPageId: page.id, pageIds } |
+| `(!pushPage || !pullPages)` | yes | none | { |
+| `(cursor < current.length)` | yes | none | { |
+| `(conflictAt >= 0)` | yes | none | { |
 | `(plan.action === 'already-deleted')` | yes | none | { status: 'already-deleted', tag: entry.tag, held: analysis().held } |
 | `(plan.action === 'blocked')` | yes | none | { |
 | `(plan.action === 'unassign-all-then-delete')` | yes | none | { |
@@ -974,7 +976,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/tags.test.mjs`
 
-- Listens to: node:test, node:assert/strict, ../core/tag.mjs, ../core/merge.mjs, ../core/page.mjs, ../data/memory-store.mjs, ../features/pages/sync-session.mjs, ../features/pages/sync-history.mjs
+- Listens to: node:test, node:assert/strict, ../core/tag.mjs, ../core/merge.mjs, ../core/page.mjs, ../data/memory-store.mjs, ../features/pages/sync-session.mjs, ../features/tags/tag-session.mjs, ../features/pages/sync-history.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
@@ -1112,7 +1114,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(lastDevices)` | yes | none | result |
 | `(result.status === 'created')` | yes | none | `Tag "${result.tag.name}" created with stable id ${result.tag.id}. Assign it from Home che |
 | `(result.status === 'blocked')` | yes | none | `Delete blocked: this tag is still assigned to ${result.count} page(s). ` + |
-| `(result.status === 'partial')` | yes | none | `Unassign stopped at a page conflict after ${result.unassigned.length} page(s). The tag de |
+| `(result.status === 'partial')` | yes | none | `Unassign hit a page conflict |
 | `(tagHeldAction === 'restore')` | yes | none | exported value |
 | `(!settings.autoSync)` | yes | none | exported value |
 | `(error)` | yes | none | exported value |

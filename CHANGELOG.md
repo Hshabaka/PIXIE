@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.31 — 2026-12-27
+
+- Live evidence: explicit unassign-all then delete paid
+  3960ms/6 Graph serially (pages-index, changed-page fetch,
+  device-active-stat, page PUT, tag-resolve-index, tombstone PUT).
+- Fix: the deactivation guard overlaps Pull (no page write starts
+  until it passes), assigned pages unassign with bounded
+  parallelism (4), and the tag definition item id persists with
+  its revision so the tombstone PUT needs no resolve listing
+  after reload. A legacy entry without an id resolves it
+  overlapped with Pull. The changed-page fetch remains only when
+  the cloud page actually moved; conditional writes, delete
+  guard, and conflict preservation are unchanged.
+- Tests: guard/Pull overlap, bounded-parallel unassign,
+  deactivated guard writes nothing, reload budget without
+  resolve, legacy resolve overlapped before the page write;
+  full suite and browser E2E.
+
 ## 0.6.30 — 2026-12-27
 
 - Foundation audit fixes (live checks deferred): an edit saved

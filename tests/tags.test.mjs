@@ -13,6 +13,7 @@ import { mergePages } from '../core/merge.mjs';
 import { createPage } from '../core/page.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
 import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createTagSession } from '../features/tags/tag-session.mjs';
 import {
   appendSyncHistory, formatSyncHistoryEntry,
 } from '../features/pages/sync-history.mjs';
@@ -446,4 +447,66 @@ test('proved-absent synced base tag is remembered; local unsynced tag is exclude
   const after = await phone.syncAll();
   assert.deepEqual(after.requests.ledger.map((entry) => entry.reason), ['pages-index']);
   assert.deepEqual(after.tagUnknownIds.sort(), ['tag-ghost', 'tag-mine']);
+});
+
+test('unassign-all overlaps guard with Pull and unassigns pages in parallel', async () => {
+  const events = [];
+  const writes = [];
+  let activePushes = 0;
+  let maxPushes = 0;
+  const pages = Array.from({ length: 6 }, (_, at) =>
+    createPage({ id: `page-${at}`, tags: ['tag-work'] }));
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const session = createTagSession({
+    store: {
+      ensureLayout: async () => {},
+      stat: async () => { throw new Error('persisted item id must skip resolve'); },
+      write: async (path, text, rev, options) => {
+        writes.push({ path, rev, options });
+        return { rev: 'rev-2', id: 'item-tag' };
+      },
+    },
+    listPages: () => pages,
+    pullPages: async () => { events.push('pull-start'); await delay(20); events.push('pull-end'); },
+    requireActive: async () => { events.push('active-start'); await delay(20); events.push('active-end'); },
+    pushPage: async (page) => {
+      activePushes += 1; maxPushes = Math.max(maxPushes, activePushes);
+      await delay(10); activePushes -= 1;
+      return { status: 'synced', page };
+    },
+  });
+  session.importState({
+    entries: [{ tag: createTag({ id: 'tag-work', name: 'Work' }), rev: 'rev-1', id: 'item-tag' }],
+  });
+  const result = await session.deleteTag('tag-work', { unassignAll: true });
+  assert.equal(result.status, 'synced');
+  assert.equal(result.unassigned.length, 6);
+  assert.ok(events.indexOf('active-start') < events.indexOf('pull-end'),
+    'active guard overlaps Pull instead of following it serially');
+  assert.ok(maxPushes > 1 && maxPushes <= 4,
+    `page unassigns are bounded-parallel (saw ${maxPushes})`);
+  assert.equal(writes[0].options.knownItemId, 'item-tag',
+    'tombstone PUT reuses persisted item id, no resolve listing');
+});
+
+test('unassign-all writes nothing when the overlapped guard rejects', async () => {
+  let pushes = 0;
+  let writes = 0;
+  const session = createTagSession({
+    store: {
+      ensureLayout: async () => {},
+      write: async () => { writes += 1; return { rev: 'rev-2', id: 'item-tag' }; },
+    },
+    listPages: () => [createPage({ id: 'page-1', tags: ['tag-work'] })],
+    pullPages: async () => {},
+    requireActive: async () => { throw new Error('deactivated'); },
+    pushPage: async () => { pushes += 1; return { status: 'synced' }; },
+  });
+  session.importState({
+    entries: [{ tag: createTag({ id: 'tag-work', name: 'Work' }), rev: 'rev-1', id: 'item-tag' }],
+  });
+  await assert.rejects(
+    session.deleteTag('tag-work', { unassignAll: true }), /deactivated/);
+  assert.equal(pushes, 0, 'no page write before the guard passes');
+  assert.equal(writes, 0, 'tag definition is not deleted');
 });

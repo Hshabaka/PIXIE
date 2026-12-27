@@ -1546,3 +1546,52 @@ test('ack Pull after reload refreshes stale own card overlapped, no 412 recovery
   assert.ok(edited.requests.ledger.every((entry) => entry.status < 300));
   assert.equal(edited.requests.ledger.some((entry) => entry.reason === 'presence-refresh-content'), false);
 });
+
+test('unassign-all after reload: guard overlaps Pull, persisted tag id skips resolve', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const laptop = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop',
+    deviceName: () => 'Laptop',
+  });
+  const page = laptop.createLocalPage({ id: 'page-1', title: 'Plan', lines: ['one'] });
+  await laptop.syncAll();
+  await laptop.tags.createTag({ id: 'tag-work', name: 'Work' });
+  laptop.setLocal({ ...laptop.getLocal(page.id), tags: ['tag-work'] });
+  await laptop.syncAll();
+
+  // Reload: fresh store/session, persisted state only. Outside the
+  // active window, so the guard stat is paid -- overlapped with
+  // Pull -- and the tombstone reuses the persisted tag item id.
+  const reloaded = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop',
+    deviceName: () => 'Laptop',
+  });
+  reloaded.importState(JSON.parse(JSON.stringify(laptop.exportState())));
+  const result = await reloaded.tags.deleteTag('tag-work', { unassignAll: true });
+  assert.equal(result.status, 'synced');
+  assert.deepEqual(ledgerReasons(result).sort(),
+    ['device-active-stat', 'page-write-put', 'pages-index', 'tag-write-put'],
+    'live 6-request shape drops tag-resolve-index; changed-page fetch only when cloud moved');
+  assert.equal(ledgerReasons(result).some((r) => r.includes('resolve')), false);
+
+  // Legacy state without the persisted item id resolves it once,
+  // overlapped with Pull (before the page write), never serially
+  // between page write and tombstone.
+  await reloaded.tags.createTag({ id: 'tag-home', name: 'Home' });
+  reloaded.setLocal({ ...reloaded.getLocal(page.id), tags: ['tag-home'] });
+  await reloaded.syncAll();
+  const legacyState = JSON.parse(JSON.stringify(reloaded.exportState()));
+  for (const entry of legacyState.tags.entries) delete entry.id;
+  const legacy = createSyncSession({
+    store: connectedStore(fake, storage), deviceId: 'device-laptop',
+    deviceName: () => 'Laptop',
+  });
+  legacy.importState(legacyState);
+  const legacyResult = await legacy.tags.deleteTag('tag-home', { unassignAll: true });
+  assert.equal(legacyResult.status, 'synced');
+  const reasons = ledgerReasons(legacyResult);
+  assert.ok(reasons.indexOf('tag-stat') >= 0
+    && reasons.indexOf('tag-stat') < reasons.indexOf('page-write-put'),
+  `legacy tag resolve overlaps Pull: ${reasons.join(', ')}`);
+});

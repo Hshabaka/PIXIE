@@ -1546,11 +1546,11 @@ export function initApp({ store, isSignedIn, describe }) {
     if (!globalThis.confirm('Unassign this tag from every page, then delete the definition? Each page is an ordinary conditional page write.')) return;
     void tagAction(
       'unassign-all delete',
-      'Pull + 1 conditional page PUT per assigned page + tombstone PUT',
+      'Pull with active guard overlapped + bounded-parallel page PUTs + tombstone PUT (no resolve after reload)',
       () => session.tags.deleteTag(selectedTagId, { unassignAll: true }),
       (result) => {
         if (result.status === 'partial') {
-          return `Unassign stopped at a page conflict after ${result.unassigned.length} page(s). The tag definition was not deleted.`;
+          return `Unassign hit a page conflict; ${result.unassigned.length} page(s) unassigned. The tag definition was not deleted.`;
         }
         blockedTagId = null;
         return `Tag unassigned from ${result.unassigned?.length ?? 0} page(s), then deleted.`;
