@@ -13,9 +13,11 @@
 // Division: this file only builds the element map, the one
 // mutable UI state object (S), the session, and the shared ctx,
 // then installs one module per responsibility from ui/app/:
-// persistence, status, settings-render, home-render,
-// sync-operations, settings-actions, tag-actions,
-// settings-events, quarantine, update. Each module registers
+// persistence, status, settings-render, settings-tags-render,
+// home-render, sync-operations, settings-actions,
+// settings-device/deleted/automation/advanced-actions,
+// tag-actions, settings-events, quarantine, update. Each
+// module registers
 // its functions on ctx; cross-module calls go through ctx, so
 // changing one responsibility touches one file.
 import { normalizeSettings } from '../features/settings/settings-model.mjs';
@@ -77,7 +79,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'page-state',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
-    'settings-list', 'account-status', 'device-name', 'device-list',
+    'settings-list', 'account-status', 'account-pill', 'onedrive-pill',
+    'device-pill', 'dropbox-pill', 'device-name', 'device-list',
     'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
     'snapshot', 'cleanup', 'snapshot-status', 'mirror-after-sync', 'dropbox-connect',
     'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status', 'dropbox-account-status',

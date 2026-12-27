@@ -186,3 +186,31 @@ test('design division: icons single-sourced, panels styled, tokens decoupled', (
   assert.equal((theme.match(/--tag-color: var\(--pixie-tag-/g) ?? []).length, 8,
     'tag color mapped once per token for dot/pill/toggle');
 });
+
+test('settings division: one theme section, derived pills, owned controls', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  const theme = read('theme/pixie-theme.css');
+  assert.equal((theme.match(/^\.settings-tab \{/gm) ?? []).length, 1,
+    'Settings tab styled once, no appended override block');
+  assert.equal((theme.match(/--pixie-settings-rail:/g) ?? []).length, 2,
+    'rail token once plus its mobile value');
+  assert.doesNotMatch(theme, /settings-group|settings-toggle|settings-automatic/,
+    'dead pre-parity Settings classes removed');
+  const index = read('index.html');
+  for (const id of ['account-pill', 'onedrive-pill', 'device-pill', 'dropbox-pill']) {
+    assert.match(index, new RegExp(`id="${id}" class="settings-status">● Checking`));
+  }
+  assert.doesNotMatch(index, /settings-status" data-tone="ok">● (Connected|Ready|Active)/,
+    'status pills derive from live state, never hardcoded ok');
+  const render = read('ui/app/settings-render.mjs');
+  assert.match(render, /renderDeletedPages\(el\['deleted-list'\]/);
+  assert.match(render, /previousElementSibling[\s\S]*?'On' : 'Off'/);
+  assert.doesNotMatch(render, /automationSummary|deletedSummary|tagSummary/,
+    'no descriptive summaries computed then discarded');
+  const home = read('ui/app/home-render.mjs');
+  assert.doesNotMatch(home, /renderDeletedPages|deletedPageRows|el\.snapshot\.disabled|el\['dropbox-connect'\]\.disabled/,
+    'Home render does not own Settings controls or Deleted list');
+  assert.doesNotMatch(read('features/settings/settings-model.mjs'),
+    /settingsSections\(state|void state/,
+    'section registry takes no fake state input');
+});

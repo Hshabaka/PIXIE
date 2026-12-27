@@ -51,8 +51,7 @@ export function normalizeSettingsSection(id) {
   const mapped = LEGACY_SECTIONS[id] ?? id;
   return SETTINGS_SECTION_IDS.includes(mapped) ? mapped : 'account';
 }
-export function settingsSections(state = {}) {
-  void state;
+export function settingsSections() {
   return [
     { id: 'account', icon: 'user', title: 'Account', summary: 'Daily' },
     { id: 'device', icon: 'device', title: 'Device', summary: 'Daily' },

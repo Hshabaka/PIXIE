@@ -63,7 +63,22 @@ shapes live once in `ui/icons.mjs`; connector/dot/selection/
 arrow/meta visuals are single Theme tokens. the top-right
 user icon shows OneDrive/Dropbox connection state and opens
 Settings; Settings keeps tabs on the left and selected content on
-the right. Laptop uses a wide layout, mobile a compact touch
+the right. Settings parts stay in their places: section registry
+and persisted model in `features/settings/`, tab/status/control/
+Deleted rendering in `ui/app/settings-render.mjs` (Tags panel in
+`settings-tags-render.mjs`, Deleted list component in
+`ui/settings/deleted-pages.mjs`), per-tab actions in
+`ui/app/settings-*-actions.mjs` over the shared action runner,
+input wiring in `settings-events.mjs`, tab icons in
+`ui/icons.mjs`, and all Settings visuals in the one Settings
+section of Theme. Status pills and switch labels derive from live
+state at render; they are never hardcoded in `index.html`.
+Advanced is one removable tab: removing it means its panel in
+`index.html`, `settings-advanced-actions.mjs`, the Advanced
+section row, and its named shared-service hooks (manual
+snapshot/cleanup, app-folder/write checks in `app/sign-in.mjs`,
+update check in `ui/app/update.mjs`, diagnostics/history in
+`ui/app/status.mjs`, sync-delay input in `settings-events.mjs`). Laptop uses a wide layout, mobile a compact touch
 layout, with Theme-owned breakpoints and no per-device logic fork.
 
 ## Storage direction

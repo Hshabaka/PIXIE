@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.45",
-    "appVersion": "0.6.45",
-    "serviceWorkerCache": "pixie-shell-v0.6.45",
-    "expectedCache": "pixie-shell-v0.6.45"
+    "package": "0.6.46",
+    "appVersion": "0.6.46",
+    "serviceWorkerCache": "pixie-shell-v0.6.46",
+    "expectedCache": "pixie-shell-v0.6.46"
   },
   "registry": {
     "specRows": [
@@ -286,7 +286,7 @@
     "audit": {
       "repositoryFiles": 152,
       "functionRegistryFiles": 151,
-      "namedFunctionsMethodsValues": 1102,
+      "namedFunctionsMethodsValues": 1101,
       "specRows": 136,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -906,12 +906,10 @@
     ],
     "ui/app/home-render.mjs": [
       "features/pages/conflict-summary.mjs",
-      "features/pages/deleted-pages-model.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
-      "ui/outline/home-outline.mjs",
-      "ui/settings/deleted-pages.mjs"
+      "ui/outline/home-outline.mjs"
     ],
     "ui/app/persistence.mjs": [
       "features/pages/sync-history.mjs",
@@ -937,7 +935,8 @@
     "ui/app/settings-render.mjs": [
       "features/pages/deleted-pages-model.mjs",
       "features/settings/settings-model.mjs",
-      "ui/icons.mjs"
+      "ui/icons.mjs",
+      "ui/settings/deleted-pages.mjs"
     ],
     "ui/app/settings-tags-render.mjs": [],
     "ui/app/status.mjs": [
@@ -1250,7 +1249,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.45",
+      "name": "pixie-shell-v0.6.46",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

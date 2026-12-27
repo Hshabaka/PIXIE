@@ -1,12 +1,12 @@
-// PIXIE ui/app/settings-render: Settings tabs/content and Tags panel rendering.
+// PIXIE ui/app/settings-render: Settings tabs, derived status pills/switch labels, control state, and Deleted list rendering.
 // Installed by ui/app.mjs with the shared ctx (elements, session,
 // injected deps) and S (the one mutable UI state object). UI imports
 // Features and ui components only.
 
 import { deletedPageRows } from '../../features/pages/deleted-pages-model.mjs';
-
-import { automationDue, normalizeSettingsSection, settingsSections, weeklySnapshotSchedule } from '../../features/settings/settings-model.mjs';
+import { automationDue, normalizeSettingsSection, settingsSections } from '../../features/settings/settings-model.mjs';
 import { createIcon } from '../icons.mjs';
+import { renderDeletedPages } from '../settings/deleted-pages.mjs';
 
 
 
@@ -14,11 +14,6 @@ import { createIcon } from '../icons.mjs';
 export function installSettingsRender(ctx) {
   const { el, session, dropboxAuth, accountBinding, isSignedIn } = ctx;
   const S = ctx.state;
-function automationSummary() {
-  if (!S.settings.weeklySnapshot) return 'Weekly snapshot off';
-  const { nextAt } = weeklySnapshotSchedule();
-  return `Friday 09:00 snapshot · next ${nextAt.toLocaleString()}`;
-}
 function automationStatusText() {
   if (S.automationLiveStatus) return S.automationLiveStatus;
   const { due, dueAt, nextAt } = automationDue({
@@ -35,32 +30,9 @@ function automationStatusText() {
     : '';
   return `${schedule}${last} Cleanup stays guarded by every active device plus snapshot coverage; retention keeps latest 4 weekly, then monthly for 6 months, never the snapshot covering an incomplete deletion.`;
 }
-
 function renderSettings() {
   const status = session.status();
-  const sections = settingsSections({
-    microsoftSignedIn: isSignedIn(),
-    deviceName: S.settings.deviceName || status.ownName,
-    deviceActive: status.ownActive,
-    appliedOp: status.appliedOp,
-    dropboxConfigured: dropboxAuth.configured,
-    dropboxSignedIn: dropboxAuth.isSignedIn(),
-    autoSync: S.settings.autoSync,
-    syncDebounceSeconds: S.settings.syncDebounceSeconds,
-    weeklySnapshot: S.settings.weeklySnapshot,
-    automationSummary: automationSummary(),
-    deletedSummary: (() => {
-      const count = deletedPageRows(session.listLocal(), session.absentIds()).length;
-      return count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages';
-    })(),
-    tagSummary: (() => {
-      const list = session.listTags();
-      const held = session.tagHeldIssues().length;
-      return list.length
-        ? `${list.filter((tag) => !tag.deleted).length} active tag(s)${held ? ` · ${held} held assignment(s)` : ''} · refresh on demand`
-        : 'No definitions loaded · refresh on demand only';
-    })(),
-  });
+  const sections = settingsSections();
   S.activeSection = normalizeSettingsSection(S.activeSection);
   const tabsSignature = JSON.stringify([S.activeSection, sections]);
   if (tabsSignature !== S.settingsTabsSignature
@@ -125,6 +97,45 @@ function renderSettings() {
   ctx.setText(el['sync-protection-status'],
     'Automatic: session renewal, conditional writes, three-way merge, visible conflicts, device acknowledgement, and deletion guards. '
     + (isSignedIn() ? 'Microsoft session is active on this device.' : 'Sign in to activate cloud sync.'));
+  const signedIn = isSignedIn();
+  const microsoftQuarantined = Boolean(accountBinding.quarantineFor('microsoft'));
+  const setPill = (id, ok, text) => {
+    ctx.setText(el[id], `● ${text}`);
+    if (ok) el[id].dataset.tone = 'ok'; else delete el[id].dataset.tone;
+  };
+  setPill('account-pill', signedIn && !microsoftQuarantined,
+    microsoftQuarantined ? 'Quarantined' : signedIn ? 'Connected' : 'Not signed in');
+  setPill('onedrive-pill', signedIn && !microsoftQuarantined,
+    microsoftQuarantined ? 'Paused' : signedIn ? 'Ready' : 'Sign in first');
+  setPill('device-pill', status.ownActive, status.ownActive ? 'Active' : 'Deactivated');
+  setPill('dropbox-pill', dropboxAuth.isSignedIn(),
+    !dropboxAuth.configured ? 'Not configured' : dropboxAuth.isSignedIn() ? 'Connected' : 'Ready');
+  for (const id of ['auto-sync', 'mirror-after-sync', 'weekly-snapshot',
+    'cleanup-after-snapshot', 'snapshot-retention']) {
+    const label = el[id].previousElementSibling;
+    if (label) ctx.setText(label, el[id].checked ? 'On' : 'Off');
+  }
+  // Settings owns its controls' disabled state and Deleted list;
+  // Home render only orchestrates the shared render pass.
+  el['refresh-devices'].disabled = !signedIn || S.syncing || microsoftQuarantined;
+  el.snapshot.disabled = !signedIn || S.syncing || microsoftQuarantined;
+  el.cleanup.disabled = !signedIn || S.syncing || microsoftQuarantined;
+  el['automation-run'].disabled = !signedIn || S.syncing || microsoftQuarantined || S.quarantineResolving;
+  const selectedCard = S.cards.find((card) => card.deviceId === el['device-list'].value);
+  el['device-list'].disabled = !signedIn || !S.cards.length;
+  el.deactivate.disabled = !signedIn || !selectedCard?.active;
+  el.reactivate.disabled = !signedIn || !selectedCard || selectedCard.active;
+  el['dropbox-connect'].disabled = !dropboxAuth.configured || dropboxAuth.isSignedIn();
+  el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || S.mirrorRunning
+    || accountBinding.quarantines().length > 0 || S.quarantineResolving;
+  el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
+  renderDeletedPages(el['deleted-list'],
+    deletedPageRows(session.listLocal(), session.absentIds()), {
+      busy: S.syncing || S.quarantineResolving,
+      signedIn: signedIn && !microsoftQuarantined,
+      onRestore: ctx.restoreDeletedPage,
+      onFinalDelete: ctx.finalDeletePage,
+    });
 }
 
 function dateInputValue(value) {
@@ -139,5 +150,5 @@ function reminderInputValue(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
-  Object.assign(ctx, { automationStatusText, automationSummary, dateInputValue, reminderInputValue, renderSettings });
+  Object.assign(ctx, { automationStatusText, dateInputValue, reminderInputValue, renderSettings });
 }
