@@ -3,6 +3,7 @@
 // accompanying test/changelog/version, registry movement, and
 // anti-tamper rules for the enforcement chain itself. A
 // forgetful AI cannot merge past a red required check.
+import { execFileSync } from 'node:child_process';
 const PRODUCTION = /^(app|core|data|features|ui|theme|assets)\/|^index\.html$|^service-worker\.js$|^manifest\.webmanifest$|^(auth|dropbox)-redirect\.html$/;
 const ENFORCEMENT = /^tools\/(check|mitigation-gate|pr-gate|spec-registry|contracts)\.mjs$|^\.github\/|^package\.json$|^docs\/(MITIGATION-PLAN|QA-QC)\.md$|^AGENTS\.md$/;
 const SOURCE = /\.(mjs|js|css|html)$/;
@@ -97,4 +98,27 @@ export function analyzePr({ body = '', changed = [], baseVersion = '', headVersi
     }
   }
   return problems;
+}
+
+// The required check runs on a depth-1 checkout, and a shallow graft
+// hides the merge base: a branch far enough ahead of its base then
+// reads as unrelated history and the gate cannot verify the pull
+// request at all. Deepen the clone when it is shallow, then fetch
+// both refs whole, so the three-dot diff is the pull request's own
+// work and nothing else. `git` is injectable so a test can prove the
+// deepen happens without a network or a repository.
+export function prGateChanged({ root, baseRef, headRef, git = execFileSync }) {
+  const run = (args) => git('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  if (run(['rev-parse', '--is-shallow-repository']).trim() === 'true') {
+    run(['fetch', '--no-tags', '--unshallow', 'origin']);
+  }
+  run(['fetch', '--no-tags', 'origin',
+    `${baseRef}:refs/prgate/base`, `${headRef}:refs/prgate/head`]);
+  const diff = run(['diff', '--name-status', 'refs/prgate/base...refs/prgate/head']);
+  const changed = diff.trim().split('\n').filter(Boolean).map((line) => {
+    const [status, ...rest] = line.split('\t');
+    return { status: status[0], path: rest[rest.length - 1] };
+  });
+  const basePkg = JSON.parse(run(['show', 'refs/prgate/base:package.json']));
+  return { changed, baseVersion: basePkg.version };
 }

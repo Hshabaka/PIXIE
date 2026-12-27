@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { buildFunctionRegistry, functionsIn, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { buildContracts, contractsText } from './contracts.mjs';
 import { analyzeMitigation } from './mitigation-gate.mjs';
-import { analyzePr, QA_QC_LABELS } from './pr-gate.mjs';
-import { execFileSync } from 'node:child_process';
+import { analyzePr, prGateChanged, QA_QC_LABELS } from './pr-gate.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const problems = [];
@@ -369,22 +368,14 @@ for (const file of sources.filter((f) => f.startsWith('tests/'))) {
 if (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_EVENT_PATH) {
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    const baseRef = event.pull_request.base.ref;
-    const headRef = event.pull_request.head.ref;
-    execFileSync('git', ['fetch', '--no-tags', '--depth=50', 'origin',
-      `${baseRef}:refs/prgate/base`, `${headRef}:refs/prgate/head`],
-    { cwd: root, stdio: 'pipe' });
-    const diff = execFileSync('git', ['diff', '--name-status',
-      'refs/prgate/base...refs/prgate/head'], { cwd: root, encoding: 'utf8' });
-    const changed = diff.trim().split('\n').filter(Boolean).map((line) => {
-      const [status, ...rest] = line.split('\t');
-      return { status: status[0], path: rest[rest.length - 1] };
+    const { changed, baseVersion } = prGateChanged({
+      root,
+      baseRef: event.pull_request.base.ref,
+      headRef: event.pull_request.head.ref,
     });
-    const basePkg = JSON.parse(execFileSync('git', ['show', 'refs/prgate/base:package.json'],
-      { cwd: root, encoding: 'utf8' }));
     problems.push(...analyzePr({
       body: event.pull_request.body ?? '', changed,
-      baseVersion: basePkg.version, headVersion: pkg.version,
+      baseVersion, headVersion: pkg.version,
     }).map((problem) => `PR gate: ${problem}`));
   } catch (error) {
     problems.push(`PR gate could not verify this pull request: ${error.stderr?.toString().slice(-500) || error.message}`);
