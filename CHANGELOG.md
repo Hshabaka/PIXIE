@@ -9,8 +9,9 @@
   independent review of 0.6.52 named it among four functions over 200
   lines, against the repository's own one-responsibility rule. Layer:
   Data. User impact: none; same requests, same guards, same bytes.
-  Tests/QA: full verify green (237 unit tests unchanged), three-size
-  E2E green, contracts and function registry regenerated.
+  Tests/QA: full verify green (238 unit tests, the 237 unchanged plus
+  the new E2E boot test), three-size E2E green, contracts and function
+  registry regenerated.
   Evidence level: local. The other three functions named by the review
   (core/lifecycle/cleanup.mjs cleanup, features/pages/sync/push.mjs
   pushOnePageInner, features/pages/sync/pull.mjs pullInner) carry
