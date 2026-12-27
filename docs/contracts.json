@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.58",
-    "appVersion": "0.6.58",
-    "serviceWorkerCache": "pixie-shell-v0.6.58",
-    "expectedCache": "pixie-shell-v0.6.58"
+    "package": "0.6.59",
+    "appVersion": "0.6.59",
+    "serviceWorkerCache": "pixie-shell-v0.6.59",
+    "expectedCache": "pixie-shell-v0.6.59"
   },
   "registry": {
     "specRows": [
@@ -26,6 +26,7 @@
       "data/update-client.mjs",
       "core/bounded-map.mjs",
       "core/deletion-log.mjs",
+      "core/field-value.mjs",
       "core/field-merge.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
@@ -42,6 +43,7 @@
       "core/mirror.mjs",
       "core/page-tree.mjs",
       "core/page.mjs",
+      "core/page-values.mjs",
       "core/schema-registry.mjs",
       "core/version-fence.mjs",
       "core/sync-engine.mjs",
@@ -56,6 +58,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
+      "features/pages/field-values.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
@@ -106,6 +109,7 @@
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
       "ui/app/tags-screen-actions.mjs",
+      "ui/app/fields-drawer-actions.mjs",
       "ui/app/update.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
@@ -117,6 +121,8 @@
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
+      "ui/page/fields-drawer.mjs",
+      "ui/page/field-controls.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/tags/field-types.mjs",
       "ui/tags/tag-detail.mjs",
@@ -164,6 +170,7 @@
       "tests/stress.test.mjs",
       "tests/sync.test.mjs",
       "tests/tags.test.mjs",
+      "tests/field-values.test.mjs",
       "tests/tag-fields.test.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
@@ -186,6 +193,7 @@
       "core/bounded-map.mjs",
       "core/deletion-log.mjs",
       "core/field-merge.mjs",
+      "core/field-value.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
       "core/lifecycle/cleanup.mjs",
@@ -200,6 +208,7 @@
       "core/merge.mjs",
       "core/mirror.mjs",
       "core/page-tree.mjs",
+      "core/page-values.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs",
       "core/sync-engine.mjs",
@@ -232,6 +241,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
+      "features/pages/field-values.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
@@ -271,6 +281,7 @@
       "tests/e2e-boot.test.mjs",
       "tests/e2e/harness.mjs",
       "tests/failure-evidence.test.mjs",
+      "tests/field-values.test.mjs",
       "tests/fuzz.test.mjs",
       "tests/helpers.mjs",
       "tests/lifecycle.test.mjs",
@@ -299,6 +310,7 @@
       "tools/spec-registry.mjs",
       "ui/app.mjs",
       "ui/app/external-state.mjs",
+      "ui/app/fields-drawer-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
@@ -330,6 +342,8 @@
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
+      "ui/page/field-controls.mjs",
+      "ui/page/fields-drawer.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/tags/field-types.mjs",
       "ui/tags/tag-detail.mjs",
@@ -338,10 +352,10 @@
       "ui/tags/tags-screen.mjs"
     ],
     "audit": {
-      "repositoryFiles": 182,
-      "functionRegistryFiles": 181,
-      "namedFunctionsMethodsValues": 1208,
-      "specRows": 163,
+      "repositoryFiles": 189,
+      "functionRegistryFiles": 188,
+      "namedFunctionsMethodsValues": 1241,
+      "specRows": 170,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -367,6 +381,7 @@
     "core/bounded-map.mjs": "core",
     "core/deletion-log.mjs": "core",
     "core/field-merge.mjs": "core",
+    "core/field-value.mjs": "core",
     "core/lifecycle.mjs": "core",
     "core/lifecycle/cache-io.mjs": "core",
     "core/lifecycle/cleanup.mjs": "core",
@@ -381,6 +396,7 @@
     "core/merge.mjs": "core",
     "core/mirror.mjs": "core",
     "core/page-tree.mjs": "core",
+    "core/page-values.mjs": "core",
     "core/page.mjs": "core",
     "core/schema-registry.mjs": "core",
     "core/sync-engine.mjs": "core",
@@ -423,6 +439,7 @@
     "features/local-state/local-state.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/deleted-pages-model.mjs": "features",
+    "features/pages/field-values.mjs": "features",
     "features/pages/operation-lock.mjs": "features",
     "features/pages/outline-actions.mjs": "features",
     "features/pages/outline-model.mjs": "features",
@@ -463,6 +480,7 @@
     "tests/e2e-boot.test.mjs": "tests",
     "tests/e2e/harness.mjs": "tests",
     "tests/failure-evidence.test.mjs": "tests",
+    "tests/field-values.test.mjs": "tests",
     "tests/fuzz.test.mjs": "tests",
     "tests/helpers.mjs": "tests",
     "tests/lifecycle.test.mjs": "tests",
@@ -491,6 +509,7 @@
     "tools/spec-registry.mjs": "tools",
     "ui/app.mjs": "ui",
     "ui/app/external-state.mjs": "ui",
+    "ui/app/fields-drawer-actions.mjs": "ui",
     "ui/app/home-render.mjs": "ui",
     "ui/app/persistence.mjs": "ui",
     "ui/app/quarantine.mjs": "ui",
@@ -522,6 +541,8 @@
     "ui/outline/row-meta.mjs": "ui",
     "ui/outline/row-tag.mjs": "ui",
     "ui/outline/selection-circle.mjs": "ui",
+    "ui/page/field-controls.mjs": "ui",
+    "ui/page/fields-drawer.mjs": "ui",
     "ui/settings/deleted-pages.mjs": "ui",
     "ui/tags/field-types.mjs": "ui",
     "ui/tags/tag-detail.mjs": "ui",
@@ -568,6 +589,7 @@
     "core/field-merge.mjs": [
       "core/tag-field.mjs"
     ],
+    "core/field-value.mjs": [],
     "core/lifecycle.mjs": [
       "core/lifecycle/cache-io.mjs",
       "core/lifecycle/cleanup.mjs",
@@ -628,7 +650,13 @@
     "core/page-tree.mjs": [
       "core/page.mjs"
     ],
+    "core/page-values.mjs": [
+      "core/field-value.mjs",
+      "core/page.mjs",
+      "core/tag-field.mjs"
+    ],
     "core/page.mjs": [
+      "core/field-value.mjs",
       "core/schema-registry.mjs",
       "core/visual-tokens.mjs"
     ],
@@ -714,6 +742,9 @@
     "features/pages/conflict-summary.mjs": [],
     "features/pages/deleted-pages-model.mjs": [
       "features/pages/page-library.mjs"
+    ],
+    "features/pages/field-values.mjs": [
+      "core/page-values.mjs"
     ],
     "features/pages/operation-lock.mjs": [],
     "features/pages/outline-actions.mjs": [
@@ -883,6 +914,14 @@
       "data/memory-store.mjs",
       "features/pages/sync-history.mjs"
     ],
+    "tests/field-values.test.mjs": [
+      "core/field-value.mjs",
+      "core/merge.mjs",
+      "core/page-values.mjs",
+      "core/page.mjs",
+      "core/tag-field.mjs",
+      "core/tag.mjs"
+    ],
     "tests/fuzz.test.mjs": [
       "core/deletion-log.mjs",
       "core/merge.mjs",
@@ -1009,6 +1048,7 @@
       "features/local-state/local-state.mjs",
       "features/settings/settings-model.mjs",
       "ui/app/external-state.mjs",
+      "ui/app/fields-drawer-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
@@ -1029,6 +1069,10 @@
     ],
     "ui/app/external-state.mjs": [
       "features/local-state/local-state.mjs"
+    ],
+    "ui/app/fields-drawer-actions.mjs": [
+      "features/pages/field-values.mjs",
+      "ui/page/fields-drawer.mjs"
     ],
     "ui/app/home-render.mjs": [
       "features/pages/conflict-summary.mjs",
@@ -1125,6 +1169,10 @@
     ],
     "ui/outline/row-tag.mjs": [],
     "ui/outline/selection-circle.mjs": [],
+    "ui/page/field-controls.mjs": [],
+    "ui/page/fields-drawer.mjs": [
+      "ui/page/field-controls.mjs"
+    ],
     "ui/settings/deleted-pages.mjs": [],
     "ui/tags/field-types.mjs": [
       "ui/icons.mjs"
@@ -1181,6 +1229,7 @@
       "./ui/app/update.mjs",
       "./ui/app/external-state.mjs",
       "./ui/app/tags-screen-actions.mjs",
+      "./ui/app/fields-drawer-actions.mjs",
       "./ui/outline/home-outline.mjs",
       "./ui/outline/outline-row.mjs",
       "./ui/outline/connector.mjs",
@@ -1193,6 +1242,8 @@
       "./ui/tags/tag-field-editor.mjs",
       "./ui/tags/tag-visuals.mjs",
       "./ui/tags/field-types.mjs",
+      "./ui/page/fields-drawer.mjs",
+      "./ui/page/field-controls.mjs",
       "./ui/outline/row-tag.mjs",
       "./ui/outline/row-meta.mjs",
       "./ui/outline/edit-bar.mjs",
@@ -1205,6 +1256,7 @@
       "./features/account/account-binding.mjs",
       "./app/app-version.mjs",
       "./features/pages/page-library.mjs",
+      "./features/pages/field-values.mjs",
       "./features/pages/sync-session.mjs",
       "./features/pages/sync-status.mjs",
       "./features/pages/sync/metrics.mjs",
@@ -1234,6 +1286,8 @@
       "./features/tags/session/api.mjs",
       "./core/schema-registry.mjs",
       "./core/page.mjs",
+      "./core/field-value.mjs",
+      "./core/page-values.mjs",
       "./core/bounded-map.mjs",
       "./core/visual-tokens.mjs",
       "./core/page-tree.mjs",
@@ -1290,6 +1344,7 @@
       "core/bounded-map.mjs",
       "core/deletion-log.mjs",
       "core/field-merge.mjs",
+      "core/field-value.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
       "core/lifecycle/cleanup.mjs",
@@ -1304,6 +1359,7 @@
       "core/merge.mjs",
       "core/mirror.mjs",
       "core/page-tree.mjs",
+      "core/page-values.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs",
       "core/sync-engine.mjs",
@@ -1335,6 +1391,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
+      "features/pages/field-values.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
@@ -1368,6 +1425,7 @@
       "theme/pixie-theme.css",
       "ui/app.mjs",
       "ui/app/external-state.mjs",
+      "ui/app/fields-drawer-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
@@ -1399,6 +1457,8 @@
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
+      "ui/page/field-controls.mjs",
+      "ui/page/fields-drawer.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/tags/field-types.mjs",
       "ui/tags/tag-detail.mjs",
@@ -1434,7 +1494,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.58",
+      "name": "pixie-shell-v0.6.59",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
@@ -1461,11 +1521,12 @@
     "page": {
       "kind": "page",
       "folder": "pages",
-      "current": 3,
+      "current": 4,
       "readable": [
         1,
         2,
-        3
+        3,
+        4
       ],
       "idField": "id",
       "filename": "<stable-id>.json"
