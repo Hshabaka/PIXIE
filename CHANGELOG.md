@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.48 — 2026-12-27
+
+- Enforcement integrity: check gate now verifies CI content,
+  exact package scripts, seeded mitigation tests, binding
+  plan references, and CODEOWNERS on the enforcement chain,
+  so forgetting or weakening the mitigation plan in the same
+  change fails instead of passing silently.
+
 ## 0.6.47 — 2026-12-27
 
 - Mandatory mitigation plan for Jarvis, every AI, and every
