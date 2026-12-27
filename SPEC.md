@@ -124,6 +124,9 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `ui/outline/row-meta.mjs` | Right-side row metadata beside arrow/selection: tag pills, formatted date, and date/reminder/repeat status icons (active green, inactive faint in Theme) | Component | Home outline rows | Row metadata |
 | `ui/outline/row-tag.mjs` | Tag pill in right-side row metadata, colored only by the model tag-color token mapped in Theme | Component | Home outline rows | Tag pill |
 | `ui/outline/selection-circle.mjs` | Hollow selection circle right of each row; selects for settings/actions without opening page; icon slot for one-component change | Component | Home outline rows | Row selection |
+| `ui/page/page-view.mjs` | The read view of the focused page: the meta line with tag chips and date, the page text, and the lines under it | Programmatic | Focused page | What the open page shows |
+| `ui/page/page-children.mjs` | The lines under the focused page, drawn with the same row component Home uses | Programmatic | Focused page | The children of the open page |
+| `ui/app/page-view-actions.mjs` | Edit mode for the clean page: the pencil swaps title and text for their inputs in place, and nothing here writes | Edit page | Focused page | Whether the page is being edited |
 | `ui/page/fields-drawer.mjs` | The Fields card view: one group per assigned tag with its fields and values, and one callback that writes a value | Programmatic | Focused page | The fields shown for the open page |
 | `ui/page/field-controls.mjs` | One control per field type, chosen from the registered type rather than the stored value, each reporting a single change event | Programmatic | Fields card | How a field is edited on the page |
 | `ui/settings/deleted-pages.mjs` | Deleted pages list component: one card per deleted page with Restore and Delete permanently actions; rendering only, wiring in ui/app | Component | Settings Deleted pages | Deleted page actions |
