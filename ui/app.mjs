@@ -39,6 +39,7 @@ import { installTagActions } from './app/tag-actions.mjs';
 import { installSettingsEvents } from './app/settings-events.mjs';
 import { installQuarantine } from './app/quarantine.mjs';
 import { installUpdate } from './app/update.mjs';
+import { installExternalState } from './app/external-state.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -186,6 +187,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installSettingsEvents(ctx);
   installQuarantine(ctx);
   installUpdate(ctx);
+  installExternalState(ctx);
 
   ctx.render();
   ctx.scheduleAutomationTimer();

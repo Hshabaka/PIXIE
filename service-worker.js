@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.50';
+const CACHE = 'pixie-shell-v0.6.51';
 const SHELL = [
   './',
   './index.html',
@@ -11,10 +11,11 @@ const SHELL = [
   './manifest.webmanifest',
   './assets/pixie-icon.svg',
   './theme/pixie-theme.css',
-  './app/sign-in.mjs',
+  './app/sign-in.mjs', './app/frame-guard.mjs',
+  './app/auth-warmup.mjs', './app/connection-actions.mjs',
   './app/registry.mjs',
   './ui/app.mjs',
-  './ui/app/persistence.mjs', './ui/app/status.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/outline.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings-actions.mjs', './ui/app/settings-device-actions.mjs', './ui/app/settings-deleted-actions.mjs', './ui/app/settings-automation-actions.mjs', './ui/app/settings-advanced-actions.mjs', './ui/app/settings-tags-render.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs',
+  './ui/app/persistence.mjs', './ui/app/status.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/outline.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings-actions.mjs', './ui/app/settings-device-actions.mjs', './ui/app/settings-deleted-actions.mjs', './ui/app/settings-automation-actions.mjs', './ui/app/settings-advanced-actions.mjs', './ui/app/settings-tags-render.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs', './ui/app/external-state.mjs',
   './ui/outline/home-outline.mjs', './ui/outline/outline-row.mjs',
   './ui/outline/connector.mjs', './ui/outline/row-dot.mjs',
   './ui/outline/row-arrow.mjs', './ui/outline/selection-circle.mjs',
@@ -39,7 +40,7 @@ const SHELL = [
   './features/local-state/local-state.mjs',
   './features/tags/tag-session.mjs', './features/tags/session/state.mjs', './features/tags/session/refresh.mjs', './features/tags/session/write.mjs', './features/tags/session/delete.mjs', './features/tags/session/api.mjs',
   './core/schema-registry.mjs',
-  './core/page.mjs',
+  './core/page.mjs', './core/bounded-map.mjs', './core/visual-tokens.mjs',
   './core/page-tree.mjs',
   './core/tag.mjs',
   './core/merge.mjs',
@@ -61,15 +62,17 @@ const SHELL = [
   './data/onedrive/write-small.mjs', './data/onedrive/write.mjs',
   './data/onedrive/remove.mjs',
   './data/dropbox-auth.mjs',
-  './data/dropbox-store.mjs',
+  './data/dropbox-store.mjs', './data/update-client.mjs',
 ];
 
 self.addEventListener('install', (event) => {
   // Bypass the HTTP cache so one version's shell is installed
   // atomically instead of mixing old and new modules.
+  // No skipWaiting on install: activation is explicit-only via
+  // Check for updates (SKIP_WAITING message below). A first-ever
+  // install has no controller and activates on its own.
   event.waitUntil(caches.open(CACHE)
-    .then((cache) => cache.addAll(SHELL.map((path) => new Request(path, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
+    .then((cache) => cache.addAll(SHELL.map((path) => new Request(path, { cache: 'reload' })))));
 });
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING'

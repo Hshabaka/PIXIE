@@ -18,6 +18,8 @@
 // identical bytes are adopted, different bytes are overwritten
 // conditionally on the fresh revision, because the reference —
 // never the mirror — decides content.
+import { mapBounded } from './bounded-map.mjs';
+
 export const MIRROR_FOLDERS = Object.freeze([
   'pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files',
 ]);
@@ -55,14 +57,6 @@ export function createMirror({ source, target, folders = MIRROR_FOLDERS, state =
   }
   const known = normalizeMirrorState(state).entries;
 
-  async function mapBounded(items, worker, limit = 4) {
-    let cursor = 0;
-    async function run() {
-      while (cursor < items.length) await worker(items[cursor++]);
-    }
-    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
-  }
-
   // Write with one fresh-revision retry: the target may have been
   // created or advanced after the index listing (partial earlier
   // run, second device mirroring). Identical bytes adopt; the
@@ -99,18 +93,40 @@ export function createMirror({ source, target, folders = MIRROR_FOLDERS, state =
         failures.push({ path, error });
       }
     };
+    // One recursive index per provider when both support it
+    // (2 listings total); otherwise the scoped per-folder indexes.
+    let recursive = null;
+    if (source.listMirrorEntries && target.listMirrorEntries) {
+      try {
+        const [sourceAll, targetAll] = await Promise.all([
+          source.listMirrorEntries(folders),
+          target.listMirrorEntries(folders),
+        ]);
+        recursive = { sourceAll, targetAll };
+      } catch (error) {
+        metrics.failed += 1;
+        failures.push({ path: 'mirror-index', error });
+        const resultState = { entries: { ...known } };
+        throw new MirrorError(failures, metrics, resultState);
+      }
+    }
     await mapBounded(folders, async (folder) => {
       let sourceEntries;
       let targetEntries;
-      try {
-        [sourceEntries, targetEntries] = await Promise.all([
-          source.listEntries(`${folder}/`),
-          target.listEntries(`${folder}/`),
-        ]);
-      } catch (error) {
-        metrics.failed += 1;
-        failures.push({ path: `${folder}/`, error });
-        return;
+      if (recursive) {
+        sourceEntries = recursive.sourceAll.filter((e) => e.path.startsWith(`${folder}/`));
+        targetEntries = recursive.targetAll.filter((e) => e.path.startsWith(`${folder}/`));
+      } else {
+        try {
+          [sourceEntries, targetEntries] = await Promise.all([
+            source.listEntries(`${folder}/`),
+            target.listEntries(`${folder}/`),
+          ]);
+        } catch (error) {
+          metrics.failed += 1;
+          failures.push({ path: `${folder}/`, error });
+          return;
+        }
       }
       metrics.listed += sourceEntries.length;
       const targetByPath = new Map(targetEntries.map((entry) => [entry.path, entry]));

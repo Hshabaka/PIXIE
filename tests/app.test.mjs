@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.50');
+  assert.equal(pkg.version, '0.6.51');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -343,12 +343,13 @@ test('presence heartbeat preserves device name and skips redundant writes', asyn
   assert.equal(writes, 2);
 });
 
-test('operation watermark uses sequence and trash names without snapshot contents', async () => {
+test('operation watermark requires appended or snapshot-embedded proof', async () => {
   const { createLifecycle } = await import('../core/lifecycle.mjs');
   const base = createMemoryStore();
   await base.write('trash/sequence.json', JSON.stringify({ schema: 1, nextSeq: 3 }) + '\n', null);
   await base.write('backups/proof-snapshot-through-2-test.json', JSON.stringify({
     schema: 1, kind: 'proof-snapshot', throughSeq: 2,
+    operations: [{ seq: 2, type: 'delete', pageId: 'page-x', deviceId: 'device-x' }],
   }) + '\n', null);
   const listed = [];
   const store = {
@@ -357,7 +358,7 @@ test('operation watermark uses sequence and trash names without snapshot content
     listEntries: async (prefix) => { listed.push(prefix); return base.listEntries(prefix); },
   };
   assert.equal(await createLifecycle({ store }).readOperationWatermark(), 2);
-  assert.deepEqual(listed, ['trash/']);
+  assert.deepEqual(listed, ['trash/', 'backups/']);
 });
 
 
@@ -583,8 +584,8 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   assert.match(ui, /scheduleRetry\(error, \(\) => resolve\(page\)\)/);
   assert.match(ui, /const RETRY_DELAYS_SECONDS = \[5, 15, 30, 60\]/);
   assert.doesNotMatch(ui, /session\.reviewState\(\)\.pendingOps\?\.length\) \{/);
-  assert.match(theme, /--pixie-font-size-input: 16px/);
-  assert.match(theme, /text-size-adjust: 100%/);
+  assert.match(theme, /--pixie-font-size-input: 1rem/);
+  assert.match(theme, /text-size-adjust: auto/);
   assert.match(theme, /min-height: 100svh/);
   assert.match(theme, /font-size: var\(--pixie-font-size-input\)/);
   assert.match(ui, /function renderViewChrome/);
@@ -761,11 +762,11 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   assert.match(ui, /SKIP_WAITING/);
   assert.match(ui, /controllerchange/);
   assert.match(ui, /updateViaCache: 'none'/);
-  assert.match(ui, /pixie-update-check/);
+  assert.doesNotMatch(ui, /pixie-update-check/); // Data owns the probe
   assert.match(ui, /Server still serves Version/);
   assert.doesNotMatch(ui, /is current\. Reloading/);
   assert.match(worker, /pixie-update-check/);
-  assert.match(ui, /pixie\.update-reload/);
+  assert.match(ui, /pixie\.update-reload\.v1/);
   assert.doesNotMatch(ui, /localStorage\.clear|caches\.delete/);
   // Shell installs atomically and never mixes newer modules into
   // an older version cache.

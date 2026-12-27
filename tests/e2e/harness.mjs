@@ -460,11 +460,38 @@ async function run() {
     check(`tab ${tab.id} fits rail`, tab.scrollWidth <= tab.clientWidth + 1,
       `${tab.scrollWidth} > ${tab.clientWidth}`);
   }
-  const smallTargets = [...document.querySelectorAll('button, label:has(> input[type="checkbox"])')]
+  const measureTargets = (scope) => [...document.querySelectorAll(
+    'button, label:has(> input[type="checkbox"])')]
     .filter((node) => node.offsetParent !== null && !node.hidden)
-    .filter((node) => node.getBoundingClientRect().height < 44);
-  check('visible targets at least 44px tall', smallTargets.length === 0,
-    smallTargets.map((node) => node.id || node.textContent.trim()).join(','));
+    .filter((node) => {
+      const box = node.getBoundingClientRect();
+      return box.height < 44 || box.width < 44;
+    })
+    .map((node) => `${scope}:${node.id || node.className || node.textContent.trim()}`);
+  const smallTargets = [];
+  for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
+    tab.click();
+    smallTargets.push(...measureTargets(tab.id));
+  }
+  check('settings targets at least 44x44', smallTargets.length === 0,
+    smallTargets.join(','));
+  $('close-settings').click();
+  document.querySelector('.outline-select')?.click();
+  const editTargets = [...document.querySelectorAll('.outline-edit-button')]
+    .filter((node) => {
+      const box = node.getBoundingClientRect();
+      return box.height < 44 || box.width < 44;
+    });
+  check('edit bar targets at least 44x44', editTargets.length === 0,
+    editTargets.map((node) => node.dataset.outlineAction).join(','));
+  document.documentElement.style.fontSize = '32px';
+  check('200% root font: no horizontal overflow on home', noOverflow(),
+    `${document.scrollingElement.scrollWidth} > ${window.innerWidth}`);
+  $('open-settings').click();
+  check('200% root font: no horizontal overflow in settings', noOverflow(),
+    `${document.scrollingElement.scrollWidth} > ${window.innerWidth}`);
+  document.documentElement.style.fontSize = '';
+  document.querySelector('#settings-tab-advanced').click();
   const inputFont = parseFloat(getComputedStyle($('device-name')).fontSize);
   check('input font at least 16px', inputFont >= 16, inputFont);
   $('close-settings').click();

@@ -22,6 +22,7 @@ import { createTagSession } from '../features/tags/tag-session.mjs';
 import { createAccountBinding, createAccountGate } from '../features/account/account-binding.mjs';
 import { APP_VERSION } from './app-version.mjs';
 import { assertProviderContract } from '../data/provider-contract.mjs';
+import { fetchPublishedVersion } from '../data/update-client.mjs';
 
 export { APP_VERSION, createTagSession };
 
@@ -81,6 +82,7 @@ export function createUiDependencies({
     operationLock: guard.operationLock,
     guardedOperation: guard.guardedOperation,
     appVersion: APP_VERSION,
+    fetchPublishedVersion,
     descendantIds,
     normalizeMirrorState,
     createMirror: ({ source, target, state }) =>

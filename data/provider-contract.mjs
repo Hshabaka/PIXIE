@@ -29,7 +29,7 @@ export const PROVIDER_METHODS = Object.freeze([
   'list', 'listEntries', 'remove', 'stats',
 ]);
 export const OPTIONAL_PROVIDER_METHODS = Object.freeze([
-  'knownItem', 'clearCachedLayout',
+  'knownItem', 'clearCachedLayout', 'listMirrorEntries',
 ]);
 export const PROVIDER_CAPABILITIES = Object.freeze({
   conditionalWrite: true,

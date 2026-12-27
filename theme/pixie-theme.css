@@ -35,10 +35,10 @@
   --pixie-settings-border: #23283f;
   --pixie-settings-radius: 16px;
   --pixie-settings-row-radius: 12px;
-  --pixie-settings-title: 15px;
-  --pixie-settings-sub: 11.5px;
-  --pixie-settings-tab-title: 12.5px;
-  --pixie-settings-tab-sub: 10px;
+  --pixie-settings-title: 0.9375rem;
+  --pixie-settings-sub: 0.71875rem;
+  --pixie-settings-tab-title: 0.78125rem;
+  --pixie-settings-tab-sub: 0.625rem;
   --pixie-settings-tab-icon: 14px;
   --pixie-settings-pill-bg: #1a1e30;
   --pixie-settings-ok: #2f9e63;
@@ -51,13 +51,13 @@
   --pixie-space-2: 10px;
   --pixie-space-3: 14px;
   --pixie-space-4: 18px;
-  --pixie-font-size-body: 16px;
-  --pixie-font-size-input: 16px;
+  --pixie-font-size-body: 1rem;
+  --pixie-font-size-input: 1rem;
   --pixie-line-height: 1.45;
-  --pixie-font-size-title: 28px;
-  --pixie-font-size-title-mobile: 24px;
-  --pixie-font-size-heading: 22px;
-  --pixie-font-size-subheading: 18px;
+  --pixie-font-size-title: 1.75rem;
+  --pixie-font-size-title-mobile: 1.5rem;
+  --pixie-font-size-heading: 1.375rem;
+  --pixie-font-size-subheading: 1.125rem;
   --pixie-icon-size: 26px;
   --pixie-icon-button-size: 48px;
   --pixie-icon-stroke: 1.8;
@@ -70,9 +70,9 @@
   --pixie-outline-indent: 36px;
   --pixie-outline-row-min-height: 64px;
   --pixie-outline-row-pad-block: 10px;
-  --pixie-outline-title-size: 19px;
-  --pixie-outline-meta-size: 14px;
-  --pixie-connector-color: #262d40;
+  --pixie-outline-title-size: 1.1875rem;
+  --pixie-outline-meta-size: 0.875rem;
+  --pixie-connector-color: #3a4260;
   --pixie-hairline-width: 1px;
   --pixie-connector-width: 0.75px;
   --pixie-connector-elbow-radius: 16px;
@@ -91,13 +91,13 @@
   --pixie-tag-teal: #2dd4bf;
   --pixie-tag-red: #f87171;
   --pixie-select-circle-size: 18px;
-  --pixie-select-circle-border: #565e78;
+  --pixie-select-circle-border: #7c849e;
   --pixie-select-circle-selected: #8f96ad;
   --pixie-select-icon: "";
-  --pixie-select-icon-size: 10px;
+  --pixie-select-icon-size: 0.625rem;
   --pixie-select-icon-color: #ffffff;
   --pixie-meta-active: #43d17c;
-  --pixie-meta-inactive: #596078;
+  --pixie-meta-inactive: #8b93ad;
   --pixie-meta-icon-size: 19px;
   --pixie-meta-icon-stroke: 1.7;
   --pixie-meta-max-width: 46%;
@@ -107,7 +107,7 @@
   --pixie-row-selected-bg: transparent;
   --pixie-outline-tag-pad-block: 3px;
   --pixie-outline-tag-pad-inline: 11px;
-  --pixie-outline-tag-size: 14px;
+  --pixie-outline-tag-size: 0.875rem;
   --pixie-edit-bar-max: 560px;
   --pixie-edit-bar-bg: #10131f;
   --pixie-edit-bar-border: #2b3048;
@@ -123,12 +123,13 @@
 }
 * { box-sizing: border-box; }
 html {
-  font-size: var(--pixie-font-size-body);
-  /* Mobile text autosizing can change effective font size as
+  font-size: 100%;
+  /* Enlarged user font settings must scale the app; rem tokens
+     below follow the root size. Mobile text autosizing can change effective font size as
      status/conflict text appears, making the page appear to
      jitter. The Theme owns one stable size instead. */
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
+  -webkit-text-size-adjust: auto;
+  text-size-adjust: auto;
 }
 body {
   margin: 0; min-height: 100vh; min-height: 100svh;
@@ -291,7 +292,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   position: relative; display: flex; align-items: flex-start;
   gap: var(--pixie-space-3); min-height: var(--pixie-outline-row-min-height);
   padding-block: var(--pixie-outline-row-pad-block);
-  padding-inline-start: calc(var(--row-depth) * var(--pixie-outline-indent));
+  padding-inline-start: min(calc(var(--row-depth) * var(--pixie-outline-indent)), 45vw);
   border-radius: var(--pixie-radius);
 }
 .outline-row[data-selected="true"] { background: var(--pixie-row-selected-bg); }
@@ -376,6 +377,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 [data-tag-color="blue"] { --tag-color: var(--pixie-tag-blue); }
 [data-tag-color="teal"] { --tag-color: var(--pixie-tag-teal); }
 [data-tag-color="red"] { --tag-color: var(--pixie-tag-red); }
+[data-tag-color="neutral"] { --tag-color: var(--pixie-tag-neutral); }
 .outline-text {
   flex: 1; min-width: 0; min-height: var(--pixie-touch-target);
   display: grid; gap: 3px; align-content: start; text-align: start;
@@ -456,11 +458,11 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .outline-edit {
   --row-depth: 0;
   list-style: none;
-  padding-inline-start: calc(var(--row-depth) * var(--pixie-outline-indent));
+  padding-inline-start: min(calc(var(--row-depth) * var(--pixie-outline-indent)), 45vw);
   padding-bottom: var(--pixie-space-3);
 }
 .outline-edit-bar {
-  display: flex; gap: var(--pixie-space-2);
+  display: flex; flex-wrap: wrap; gap: var(--pixie-space-2);
   width: min(var(--pixie-edit-bar-max), 100%);
   margin-inline: auto;
   padding: var(--pixie-edit-bar-pad);
@@ -470,7 +472,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   box-shadow: var(--pixie-shadow-menu);
 }
 .outline-edit-button {
-  flex: 1 1 0; min-width: 0; min-height: var(--pixie-touch-target);
+  flex: 1 1 calc(25% - var(--pixie-space-2)); min-width: var(--pixie-touch-target); min-height: var(--pixie-touch-target);
   aspect-ratio: 1; display: grid; place-items: center; padding: 0;
   background: var(--pixie-edit-button-bg);
   border: var(--pixie-hairline-width) solid var(--pixie-edit-button-border);
@@ -496,7 +498,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .outline-move-target {
   --row-depth: 0;
   width: 100%; text-align: start; border: 0; border-radius: var(--pixie-edit-button-radius);
-  padding-inline-start: calc(var(--pixie-space-3) + var(--row-depth) * var(--pixie-outline-indent));
+  padding-inline-start: min(calc(var(--pixie-space-3) + var(--row-depth) * var(--pixie-outline-indent)), 60vw);
   overflow-wrap: anywhere;
 }
 .outline-move-target[aria-current="true"] { color: var(--pixie-muted); }
@@ -507,7 +509,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   :root {
     --pixie-outline-indent: 28px;
     --pixie-connector-elbow-radius: 12px;
-    --pixie-outline-title-size: 17px;
+    --pixie-outline-title-size: 1.0625rem;
   }
   .outline-edit { padding-inline-start: 0; }
 }
@@ -530,12 +532,12 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
    Settings section; every value above is a Theme token. */
 .settings-view { margin-top: 18px; }
 .settings-heading {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 20px;
 }
-.settings-heading h2 { font-size: 21px; margin: 0 0 2px; }
+.settings-heading h2 { font-size: 1.3125rem; margin: 0 0 2px; }
 .settings-heading p { font-size: var(--pixie-settings-sub); margin: 0; }
 .settings-version { display: none; }
-#close-settings { min-height: var(--pixie-touch-target); padding: 6px 14px; font-size: 12px; }
+#close-settings { min-height: var(--pixie-touch-target); padding: 6px 14px; font-size: 0.75rem; }
 .settings-shell {
   display: grid; grid-template-columns: var(--pixie-settings-rail) minmax(0, 1fr);
   gap: var(--pixie-settings-gap); align-items: start; margin-top: 16px;
@@ -546,7 +548,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 }
 .settings-tab {
   width: 100%; text-align: start; display: grid; gap: 1px;
-  padding: 8px 12px; border-radius: 10px; min-height: 0;
+  padding: 8px 12px; border-radius: 10px; min-height: var(--pixie-touch-target);
   background: var(--pixie-settings-panel-bg);
   border-color: var(--pixie-settings-border);
 }
@@ -568,6 +570,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 }
 .settings-content { min-width: 0; }
 .settings-panel {
+  min-width: 0; overflow-wrap: anywhere;
   background: var(--pixie-settings-panel-bg);
   border: 1px solid var(--pixie-settings-border);
   border-radius: var(--pixie-settings-radius); padding: 16px; min-height: 430px;
@@ -576,9 +579,9 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .settings-panel-head {
   display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
 }
-.settings-panel-head h3 { font-size: 17px; margin: 0; }
+.settings-panel-head h3 { font-size: 1.0625rem; margin: 0; }
 .settings-kind {
-  font-size: 10px; color: var(--pixie-accent);
+  font-size: 0.625rem; color: var(--pixie-accent);
   border: 1px solid var(--pixie-accent); border-radius: 999px; padding: 2px 9px;
 }
 .settings-row {
@@ -594,23 +597,23 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   font-size: var(--pixie-settings-sub); margin: 0; line-height: 1.4; overflow-wrap: anywhere;
 }
 .settings-status {
-  flex: none; font-size: 10.5px; font-weight: 700;
+  flex: none; font-size: 0.65625rem; font-weight: 700;
   border: 1px solid var(--pixie-settings-border);
   background: var(--pixie-settings-pill-bg);
-  border-radius: 999px; padding: 4px 10px; white-space: nowrap;
+  border-radius: 999px; padding: 4px 10px; white-space: normal; overflow-wrap: anywhere; text-align: center;
 }
 .settings-status[data-tone="ok"] {
   color: var(--pixie-settings-ok-text);
   border-color: var(--pixie-settings-ok); background: transparent;
 }
-.settings-row-actions { margin: 0; justify-content: flex-end; flex: none; }
+.settings-row-actions { margin: 0; justify-content: flex-end; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; }
 .settings-row-actions button {
   min-height: var(--pixie-touch-target); padding: 5px 13px; font-size: var(--pixie-settings-sub);
   background: var(--pixie-settings-pill-bg); border-color: transparent;
 }
 .settings-row-field, .settings-row-control { flex: none; width: min(260px, 45%); }
 .settings-row-field input, .settings-row-field select, .settings-row-control select {
-  margin: 0; min-min-height: var(--pixie-touch-target); padding: 7px 11px;
+  margin: 0; min-height: var(--pixie-touch-target); padding: 7px 11px;
   font-size: var(--pixie-font-size-input); border-radius: 10px;
 }
 .settings-row label { margin: 8px 0; }
@@ -619,7 +622,8 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 }
 .settings-switch {
   display: flex; align-items: center; gap: 8px; margin: 0; flex: none;
-  font-size: 11px; color: var(--pixie-text);
+  min-height: var(--pixie-touch-target); min-width: var(--pixie-touch-target);
+  font-size: 0.6875rem; color: var(--pixie-text);
 }
 .settings-switch input {
   appearance: none; width: 42px; height: 24px; border-radius: 999px;
@@ -633,7 +637,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .settings-switch input:checked { background: var(--pixie-settings-switch); }
 .settings-switch input:checked::after { left: 21px; }
 .settings-advanced-note {
-  color: var(--pixie-disconnected); font-size: 11px; margin: -6px 0 10px;
+  color: var(--pixie-disconnected); font-size: 0.6875rem; margin: -6px 0 10px;
 }
 #diagnostics, #sync-history { font-size: var(--pixie-settings-sub); }
 @media (max-width: 700px) {
@@ -643,12 +647,12 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .settings-tabs { top: 12px; }
   .settings-tab { padding: 9px 4px; text-align: center; justify-items: center; }
   .settings-tab-heading { flex-direction: column; align-items: center; gap: 3px; }
-  .settings-tab strong { font-size: 10.5px; }
-  .settings-tab-summary { display: block; padding: 0; font-size: 8.5px; }
+  .settings-tab strong { font-size: 0.65625rem; }
+  .settings-tab-summary { display: block; padding: 0; font-size: 0.53125rem; }
   .settings-panel { padding: 12px; min-height: 560px; }
   .settings-row { align-items: flex-start; flex-wrap: wrap; padding: 11px 12px; }
   .settings-row .settings-status, .settings-row .settings-switch,
   .settings-row-actions { margin-inline-start: auto; }
   .settings-row-field, .settings-row-control { width: 100%; }
-  .settings-panel .actions button { flex: none; }
+  .settings-panel .actions button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 }

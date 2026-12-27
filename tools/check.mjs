@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { buildFunctionRegistry, functionsIn, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { buildContracts, contractsText } from './contracts.mjs';
 import { analyzeMitigation } from './mitigation-gate.mjs';
-import { analyzePr } from './pr-gate.mjs';
+import { analyzePr, QA_QC_LABELS } from './pr-gate.mjs';
 import { execFileSync } from 'node:child_process';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -300,6 +300,49 @@ const contracts = buildContracts(root);
     ? readFileSync(join(root, '.github/CODEOWNERS'), 'utf8') : '';
   for (const path of ['/tools/', '/.github/', '/package.json', '/docs/MITIGATION-PLAN.md']) {
     if (!owners.includes(path)) problems.push(`enforcement path without CODEOWNERS: ${path}`);
+  }
+}
+
+
+// Documentation quality: latest changelog template, no personal
+// names, HOW-TO order, canonical PR template, SPEC row quality.
+{
+  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const latest = changelog.split(/^## /m)[1] ?? '';
+  if (!latest.startsWith(`${pkg.version} `)) {
+    problems.push(`latest CHANGELOG entry does not match package version ${pkg.version}`);
+  }
+  for (const field of ['What:', 'Why:', 'Layer:', 'User impact:', 'Tests/QA:', 'Evidence level:']) {
+    if (!latest.includes(field)) problems.push(`latest CHANGELOG entry missing template field: ${field}`);
+  }
+  const personal = new RegExp(['Jar' + 'vis', 'Hos' + 'sam'].join('|'));
+  for (const file of listRepoFiles(root)) {
+    if (/\.(md|mjs|js|html|css|json|yml)$/.test(file)
+        && personal.test(readFileSync(join(root, file), 'utf8'))) {
+      problems.push(`personal name in repository file: ${file}`);
+    }
+  }
+  const howTo = readFileSync(join(root, 'docs/HOW-TO-CHANGE.md'), 'utf8');
+  const steps = [...howTo.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]));
+  if (steps.join(',') !== steps.map((_, i) => i + 1).join(',')
+      || !howTo.includes('1. **Mitigation plan first.**')) {
+    problems.push('HOW-TO-CHANGE steps must start with mitigation and number sequentially');
+  }
+  const template = readFileSync(join(root, '.github/pull_request_template.md'), 'utf8');
+  for (const label of QA_QC_LABELS) {
+    if (!template.includes(label)) problems.push(`PR template missing canonical QA/QC clause: ${label}`);
+  }
+  const specRows = [...spec.matchAll(/^\| `([^`]+)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
+  const rank = { data: 0, core: 1, features: 2, ui: 3, theme: 4, app: 5, tools: 6, tests: 7 };
+  let lastRank = -1;
+  for (const [, file, fn, , appears, affects] of specRows) {
+    if (fn.trim().length > 430) problems.push(`SPEC row is a changelog, not a contract: ${file}`);
+    if (/Division audit|One responsibility; change stays/.test(`${appears} ${affects}`)) {
+      problems.push(`SPEC row has generic division text: ${file}`);
+    }
+    const r = rank[file.split('/')[0]] ?? 8;
+    if (r < lastRank) problems.push(`SPEC rows out of layer order at: ${file}`);
+    lastRank = Math.max(lastRank, r);
   }
 }
 

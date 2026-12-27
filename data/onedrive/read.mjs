@@ -2,7 +2,7 @@
 // Installed by onedrive-store.mjs on the shared ctx and S (the
 // one mutable store state object). Cross-module calls go through
 // ctx; conditional-write and verification guards are unchanged.
-import { SELECT, OneDriveError, pathKind, splitPath } from './paths.mjs';
+import { SELECT, OneDriveError, pathKind, splitPath, ONEDRIVE_FOLDERS } from './paths.mjs';
 
 
 export function installRead(ctx) {
@@ -144,5 +144,38 @@ async function listEntries(prefix, { reason = null } = {}) {
 async function list(prefix) {
   return (await ctx.listEntries(prefix)).map((entry) => entry.path);
 }
-  Object.assign(ctx, { resolveItem, readOnce, read, readContentOnce, readContent, statOnce, stat, listEntries, list });
+// One scoped delta listing of the app folder for the mirror,
+// filtered to the known folders, instead of one children
+// listing per folder on every mirror run. Normal sync never
+// uses this; it stays on its single pages/ index.
+async function listMirrorEntries(folders = ONEDRIVE_FOLDERS) {
+  await ctx.ensureLayout();
+  const allowed = new Set(folders);
+  const folderById = new Map([...S.folderIds.entries()]
+    .filter(([name]) => allowed.has(name)).map(([name, id]) => [id, name]));
+  const entries = [];
+  let next = `/me/drive/items/${encodeURIComponent(S.rootId)}/delta`
+    + '?$select=id,name,eTag,file,folder,deleted,parentReference,size&$top=200';
+  while (next) {
+    const page = await ctx.graph.request(next, { reason: 'mirror-index' });
+    for (const item of page.value ?? []) {
+      if (item.folder && allowed.has(item.name) && item.parentReference?.id === S.rootId) {
+        folderById.set(item.id, item.name);
+        S.folderIds.set(item.name, item.id);
+        continue;
+      }
+      const folder = folderById.get(item.parentReference?.id);
+      if (!folder || item.folder || item.deleted) continue;
+      const path = `${folder}/${item.name}`;
+      entries.push({
+        path, rev: item.eTag ?? null, id: item.id ?? null,
+        ...(Number.isFinite(item.size) ? { size: item.size } : {}),
+      });
+      ctx.cacheItem(path, { id: item.id, parentId: item.parentReference.id, rev: item.eTag ?? null });
+    }
+    next = page['@odata.nextLink'] ?? null;
+  }
+  return entries.sort((a, b) => a.path.localeCompare(b.path));
+}
+  Object.assign(ctx, { resolveItem, readOnce, read, readContentOnce, readContent, statOnce, stat, listEntries, list, listMirrorEntries });
 }

@@ -12,49 +12,48 @@ export function installWatermark(ctx) {
 // snapshot coverage. This watermark is accounting only: reading it
 // never resurrects a page or changes the log.
 async function readOperationWatermark() {
-  // Scoped accounting only, and only on a delete/restore/absent
-  // signal: one trash/ index, then the sequence content only
-  // when its listed revision (or the operation names) changed
-  // since the cached watermark. Snapshot contents are a
-  // fallback only when the sequence file is absent.
   const trashEntries = ctx.store.listEntries
     ? await ctx.store.listEntries('trash/')
     : (await ctx.store.list('trash/')).map((path) => ({ path, rev: null }));
-  let watermark = 0;
+  let appended = 0;
   for (const entry of trashEntries) {
     const match = OPERATION_PATH.exec(entry.path);
-    if (match) watermark = Math.max(watermark, Number(match[1]));
+    if (match) appended = Math.max(appended, Number(match[1]));
   }
   const sequenceListed = trashEntries.find((entry) => entry.path === SEQUENCE_PATH) ?? null;
   const fingerprint = trashEntries
     .map((entry) => `${entry.path}@${entry.rev ?? ''}`)
     .sort()
     .join('|');
-  if (sequenceListed && S.watermarkCache?.fingerprint === fingerprint) {
+  if (appended > 0 && sequenceListed && S.watermarkCache?.fingerprint === fingerprint) {
     return S.watermarkCache.watermark;
   }
-  if (sequenceListed && sequenceListed.rev && S.sequenceCache?.rev === sequenceListed.rev) {
-    // Persisted allocation point proves this exact sequence
-    // revision; after a reload its content need not be re-read
-    // merely because the in-memory fingerprint cache is cold.
-    watermark = Math.max(watermark, S.sequenceCache.nextSeq - 1);
-    S.sequenceCache = { ...S.sequenceCache, id: sequenceListed.id ?? S.sequenceCache.id ?? null };
-    S.watermarkCache = { fingerprint, watermark };
-    return watermark;
-  }
-  if (sequenceListed) {
-    const sequenceEntry = await ctx.readListed(SEQUENCE_PATH, 'operation-sequence');
+  // Refresh the allocation cache, but never acknowledge the
+  // allocation point: an allocated record may not be appended yet.
+  if (sequenceListed && !(sequenceListed.rev && S.sequenceCache?.rev === sequenceListed.rev)) {
+    const sequenceEntry = await ctx.readListed(SEQUENCE_PATH, 'operation-sequence', sequenceListed.rev);
     if (!sequenceEntry) throw new Error('operation sequence vanished while reading watermark');
     const raw = JSON.parse(sequenceEntry.text);
     if (raw.schema !== undefined && !RECORD_SCHEMAS.sequence.readable.includes(raw.schema)
         || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
-    watermark = Math.max(watermark, raw.nextSeq - 1);
-    S.sequenceCache = { id: sequenceEntry.id ?? sequenceListed?.id ?? null, nextSeq: Math.max(raw.nextSeq, watermark + 1), rev: sequenceEntry.rev };
-    S.watermarkCache = { fingerprint, watermark };
-    return watermark;
+    S.sequenceCache = {
+      id: sequenceEntry.id ?? sequenceListed.id ?? null,
+      nextSeq: Math.max(raw.nextSeq, appended + 1),
+      rev: sequenceEntry.rev,
+    };
+  } else if (sequenceListed && S.sequenceCache) {
+    S.sequenceCache = { ...S.sequenceCache, id: sequenceListed.id ?? S.sequenceCache.id ?? null };
+  }
+  if (appended > 0) {
+    S.watermarkCache = { fingerprint, watermark: appended };
+    return appended;
   }
   const snapshots = await ctx.readSnapshots();
-  return Math.max(watermark, snapshots.at(-1)?.snapshot.throughSeq ?? 0);
+  const latest = snapshots.at(-1)?.snapshot;
+  const proved = latest && (latest.throughSeq === 0
+    || [...(Array.isArray(latest.operations) ? latest.operations : [])]
+      .some((op) => op.seq === latest.throughSeq));
+  return proved ? latest.throughSeq : 0;
 }
 
 // Call only after this device has reviewed and accepted current
@@ -79,12 +78,13 @@ async function acknowledgeOperationWatermark({
 // refresh): operation names/records, snapshot coverage, and the
 // sequence cache readOperations seeded. No request is made here.
 function knownOperationWatermark({ operations = [], snapshots = [] } = {}) {
-  return Math.max(
-    0,
-    ...operations.map((op) => op.seq ?? 0),
-    ...snapshots.map((entry) => entry.snapshot?.throughSeq ?? 0),
-    S.sequenceCache ? S.sequenceCache.nextSeq - 1 : 0,
-  );
+  const appended = Math.max(0, ...operations.map((op) => op.seq ?? 0));
+  if (appended > 0) return appended;
+  const latest = snapshots.at(-1)?.snapshot;
+  const proved = latest && (latest.throughSeq === 0
+    || [...(Array.isArray(latest.operations) ? latest.operations : [])]
+      .some((op) => op.seq === latest.throughSeq));
+  return proved ? latest.throughSeq : 0;
 }
 
 // Acknowledge a watermark the caller already proved. Presence

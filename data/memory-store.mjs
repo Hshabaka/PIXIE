@@ -46,6 +46,16 @@ export function createMemoryStore() {
           size: new TextEncoder().encode(entry.text).length,
         }));
     },
+    async listMirrorEntries(folders) {
+      const allowed = new Set(folders);
+      return [...files.entries()]
+        .filter(([path]) => allowed.has(path.split('/')[0]) && path.split('/').length === 2)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([path, entry]) => ({
+          path, rev: entry.rev, id: `memory:${path}`,
+          size: new TextEncoder().encode(entry.text).length,
+        }));
+    },
     async remove(path, expectedRev, { verify = true } = {}) {
       const entry = files.get(path);
       if (!entry || entry.rev !== expectedRev) throw new RevMismatch(path);

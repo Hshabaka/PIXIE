@@ -59,11 +59,15 @@ async function createSnapshot({ deviceId, page = null, operations = null, presen
     }
     cards ??= readCards;
   }
-  const throughSeq = Math.max(
-    ops?.at(-1)?.seq ?? 0,
-    indexWatermark,
-    S.sequenceCache ? S.sequenceCache.nextSeq - 1 : 0,
-  );
+  // Coverage may claim only operations that actually exist in
+  // the log (or prior verified coverage after cleanup emptied
+  // it). An allocated-but-not-appended sequence number is not
+  // covered: its record and page transition may not have landed.
+  const throughSeq = ops
+    ? ops.at(-1)?.seq ?? 0
+    : operationIndex.length
+      ? operationIndex.at(-1).seq
+      : indexWatermark;
   const createdAt = ctx.now();
   const stamp = createdAt.replace(/[^0-9]/g, '').slice(0, 14) || 'snapshot';
   const snapshot = {

@@ -181,12 +181,12 @@ export function createDropboxSimulator({ token = 'simulator-token', writeDelayMs
       const entries = [];
       for (const folder of folders) {
         const folderPath = `/${folder}`;
-        if (folderPath.startsWith(prefix) && !folderPath.slice(prefix.length).includes('/')) {
+        if (folderPath.startsWith(prefix) && (body.recursive || !folderPath.slice(prefix.length).includes('/'))) {
           entries.push(folderMeta(folderPath));
         }
       }
       for (const [filePath, entry] of files) {
-        if (filePath.startsWith(prefix) && !filePath.slice(prefix.length).includes('/')) {
+        if (filePath.startsWith(prefix) && (body.recursive || !filePath.slice(prefix.length).includes('/'))) {
           entries.push(meta(filePath, entry));
         }
       }

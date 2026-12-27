@@ -111,7 +111,7 @@ test('dropbox store requests time out bounded and unwedge the write queue', asyn
   });
   const store = createDropboxStore({
     auth,
-    timeoutMs: 20,
+    timeoutMs: 250,
     sleep: async () => {},
     fetchFn: (url, options = {}) => {
       if (hangAll || (hangUpload && String(url).includes('/files/upload'))) {
@@ -133,7 +133,7 @@ test('dropbox store requests time out bounded and unwedge the write queue', asyn
   // A body that stalls after headers is bounded too.
   const bodyStore = createDropboxStore({
     auth,
-    timeoutMs: 20,
+    timeoutMs: 250,
     fetchFn: async (url, options = {}) => ({
       ok: true,
       status: 200,

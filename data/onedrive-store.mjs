@@ -87,6 +87,7 @@ export function createOneDriveStore({
     write: ctx.write,
     list: ctx.list,
     listEntries: ctx.listEntries,
+    listMirrorEntries: ctx.listMirrorEntries,
     remove: ctx.remove,
     knownItem: ctx.knownItem,
     clearCachedLayout: ctx.clearLayoutCache,

@@ -76,3 +76,18 @@ test('mitigation gate catches size, accessibility, and waiver cases', () => {
     texts.get('docs/MITIGATION-PLAN.md').replaceAll('Unknown-case protocol', 'Removed').replaceAll('unknown-case protocol', 'removed'))), 'M15');
   expectCode(seeded((texts) => texts.set('AGENTS.md', '# no binding\n')), 'M10');
 });
+
+test('mitigation gate catches M08/M12/M13/M14 tripwires', () => {
+  expectCode(seeded((texts) => texts.set('core/sync-engine.mjs',
+    `${texts.get('core/sync-engine.mjs')}\nconst all = store.list('');\n`)), 'M08');
+  expectCode(seeded((texts) => texts.set('index.html',
+    `${texts.get('index.html')}\n<button type="button">Sync now</button>\n`)), 'M12');
+  expectCode(seeded((texts) => texts.set('SPEC.md',
+    `${texts.get('SPEC.md')}\n| \`core/page.mjs\` | duplicate | x | y |\n`)), 'M12');
+  expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
+    `${texts.get('ui/app/status.mjs')}\nlocalStorage.setItem('pixie.unversioned', 'x');\n`)), 'M13');
+  expectCode(seeded((texts) => texts.set('service-worker.js',
+    texts.get('service-worker.js').replace(/pixie-shell-v[0-9.]+/, 'pixie-shell-v0.0.1'))), 'M14');
+  expectCode(seeded((texts) => texts.set('service-worker.js',
+    texts.get('service-worker.js').replace("'./core/page.mjs',", "'./core/page.mjs', './core/page.mjs',"))), 'M14');
+});

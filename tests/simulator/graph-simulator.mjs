@@ -126,7 +126,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}
     }
     const u = new URL(url);
 
-    if (u.hostname === 'upload.example') {
+    if (u.hostname === 'upload.sharepoint.com') {
       const session = sessions.get(u.pathname);
       if (!session) return error(404, 'itemNotFound', 'Upload session not found.');
       if (method === 'GET') {
@@ -165,7 +165,18 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}
     const path = decodeURIComponent(u.pathname);
     if (path.endsWith('/me/drive/special/approot')) return simulatorJsonResponse(200, view(root));
 
-    let match = /\/me\/drive\/items\/([^/]+)\/children$/.exec(path);
+    let match = /\/me\/drive\/items\/([^/]+)\/delta$/.exec(path);
+    if (match && method === 'GET') {
+      if (!items.has(match[1])) return error(404, 'itemNotFound', 'Item not found.');
+      const value = [...items.values()]
+        .filter((item) => item.id !== root.id)
+        .map((item) => ({
+          ...view(item),
+          parentReference: { id: item.parent },
+        }));
+      return simulatorJsonResponse(200, { value });
+    }
+    match = /\/me\/drive\/items\/([^/]+)\/children$/.exec(path);
     if (match && method === 'GET') {
       if (!items.has(match[1])) return error(404, 'itemNotFound', 'Item not found.');
       const skip = Number(u.searchParams.get('$skiptoken') ?? 0);
@@ -218,7 +229,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}
       sessions.set(id, {
         parentId: match[1], name: body.item.name, received: 0, data: new Uint8Array(),
       });
-      return simulatorJsonResponse(200, { uploadUrl: `https://upload.example${id}` });
+      return simulatorJsonResponse(200, { uploadUrl: `https://upload.sharepoint.com${id}` });
     }
 
     match = /\/me\/drive\/items\/([^/]+)\/createUploadSession$/.exec(path);
@@ -230,7 +241,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}
       }
       const id = `/session-${++counter}`;
       sessions.set(id, { itemId: item.id, received: 0, data: new Uint8Array() });
-      return simulatorJsonResponse(200, { uploadUrl: `https://upload.example${id}` });
+      return simulatorJsonResponse(200, { uploadUrl: `https://upload.sharepoint.com${id}` });
     }
 
     match = /\/me\/drive\/items\/([^/]+)\/content$/.exec(path);

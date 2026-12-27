@@ -8,6 +8,7 @@
 // Tag definitions live under tags/ and are written only when a
 // definition itself is created or changed.
 import { PAGE_SCHEMA, RECORD_SCHEMAS, isStableId, requireStableId } from './schema-registry.mjs';
+import { normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
 
 export { PAGE_SCHEMA };
 
@@ -32,14 +33,6 @@ function normalizeTags(tags) {
     if (!seen.has(value)) { seen.add(value); normalized.push(value); }
   }
   return normalized;
-}
-
-function normalizeIcon(icon) {
-  if (icon === null || icon === undefined || icon === '') return null;
-  if (typeof icon !== 'string' || !icon.trim() || icon.trim().length > 64) {
-    throw pageError('malformed-page', 'malformed page icon');
-  }
-  return icon.trim();
 }
 
 function normalizeParentId(parentId, id) {
@@ -114,8 +107,8 @@ export function normalizePage(page) {
     lines: [...(page.lines ?? [])],
     tags: normalizeTags(page.tags ?? []),
     date: normalizeDate(page.date ?? null),
-    icon: normalizeIcon(page.icon ?? null),
-    color: normalizeToken(page.color ?? null, 'color'),
+    icon: normalizeIconToken(page.icon ?? null, (m) => pageError('malformed-page', m)),
+    color: normalizeColorToken(page.color ?? null, (m) => pageError('malformed-page', m)),
     parentId: normalizeParentId(page.parentId ?? null, id),
     order: normalizeOrder(page.order ?? 0),
     tabId: normalizeToken(page.tabId ?? null, 'tab'),

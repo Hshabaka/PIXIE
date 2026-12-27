@@ -42,7 +42,7 @@ test('write is create-only, conditional, and read back', async () => {
   await assert.rejects(store.write('outside/a.json', 'x\n', null),
     /outside organized PIXIE folders/);
   await assert.rejects(store.list('outside/'), /outside organized PIXIE folders/);
-  const uploadCalls = fake.calls.filter((c) => c.url.includes('upload.example'));
+  const uploadCalls = fake.calls.filter((c) => c.url.includes('upload.sharepoint.com'));
   assert.equal(uploadCalls.length, 0, 'small create and edit both avoid upload sessions');
   const putCalls = fake.calls.filter((c) => c.method === 'PUT' && c.url.includes('/content'));
   assert.equal(putCalls.length, 3, 'create PUT, rejected duplicate create PUT, conditional edit PUT');
@@ -146,7 +146,7 @@ test('clearing the layout cache drops resumable upload sessions', async () => {
   let failSecondChunk = true;
   const fetchFn = async (url, options = {}) => {
     const range = options.headers?.['Content-Range'] ?? '';
-    if (String(url).includes('upload.example') && range.startsWith('bytes 3276800-')
+    if (String(url).includes('upload.sharepoint.com') && range.startsWith('bytes 3276800-')
       && failSecondChunk) {
       throw new TypeError('Failed to fetch');
     }
@@ -379,6 +379,14 @@ test('newly absent page acknowledges once; next Pull is one index request', asyn
   await laptop.syncAll();
   const [listed] = await phoneStore.listEntries('pages/');
   await phoneStore.write('trash/sequence.json', JSON.stringify({ schema: 1, nextSeq: 2 }) + '\n', null);
+  await phoneStore.write(
+    'backups/proof-snapshot-through-1-20261227000000-device.json',
+    JSON.stringify({
+      schema: 1, kind: 'proof-snapshot', createdAt: '2026-12-27T00:00:00.000Z',
+      createdBy: 'device-phone', throughSeq: 1,
+      operations: [{ seq: 1, type: 'delete', pageId: page.id, deviceId: 'device-phone' }],
+      presenceCards: [],
+    }) + '\n', null);
   await phoneStore.remove(listed.path, listed.rev);
 
   const absent = await laptop.pull();
@@ -386,7 +394,7 @@ test('newly absent page acknowledges once; next Pull is one index request', asyn
   assert.equal(absent.appliedOp, 1);
   assert.deepEqual(
     absent.requests.ledger.map((entry) => entry.reason),
-    ['pages-index', 'trash-index', 'operation-sequence-content', 'presence-write-put'],
+    ['pages-index', 'trash-index', 'operation-sequence-content', 'backups-index', 'snapshot-content', 'presence-write-put'],
   );
   const warm = await laptop.pull();
   assert.deepEqual(warm.newlyAbsent, []);
@@ -553,3 +561,15 @@ test('retry exhaustion retains the failed ledger entry and phase', async () => {
 
 
 
+
+test('mirror index is one scoped delta listing', async () => {
+  const fake = fakeGraph();
+  const store = connectedStore(fake);
+  await store.ensureLayout();
+  await store.write('pages/a.json', 'a\n', null);
+  await store.write('tags/t.json', 't\n', null);
+  const before = fake.calls.length;
+  const entries = await store.listMirrorEntries(ONEDRIVE_FOLDERS);
+  assert.deepEqual(entries.map((e) => e.path), ['pages/a.json', 'tags/t.json']);
+  assert.equal(fake.calls.length - before, 1, 'one delta request, not eight folder listings');
+});

@@ -537,3 +537,11 @@ test('unassign-all writes nothing when the overlapped guard rejects', async () =
   assert.equal(pushes, 0, 'no page write before the guard passes');
   assert.equal(writes, 0, 'tag definition is not deleted');
 });
+
+test('stored color and icon tokens are registered only', () => {
+  assert.throws(() => createTag({ id: 'tag-x', name: 'X', color: 'red; background:url(x)' }),
+    /unregistered color/);
+  assert.throws(() => createTag({ id: 'tag-x', name: 'X', icon: 'free text icon' }),
+    /unregistered icon/);
+  assert.equal(createTag({ id: 'tag-x', name: 'X', icon: '⭐', color: 'teal' }).color, 'teal');
+});
