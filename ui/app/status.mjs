@@ -231,6 +231,8 @@ function renderViewChrome(status = session.status()) {
   el['open-tags'].disabled = false;
   el['close-tags'].disabled = false;
   el['tags-new'].disabled = false;
+  el['open-fields'].disabled = false;
+  el['close-fields'].disabled = false;
   el['advanced-update'].disabled = false;
   el['focused-back'].disabled = false;
   el['user-menu-button'].setAttribute('aria-expanded', String(S.userMenuOpen));
