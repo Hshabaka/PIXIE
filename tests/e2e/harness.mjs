@@ -182,6 +182,21 @@ async function run() {
     && $('open-fields').getAttribute('aria-expanded') === 'true');
   check('fields card sits inline above the page meta',
     $('fields-drawer').nextElementSibling === $('page-meta'));
+  check('viewport is a real device width', [1366, 390, 360].includes(innerWidth), String(innerWidth));
+  {
+    const view = getComputedStyle($('home-view')).display;
+    const metaBox = $('page-meta').getBoundingClientRect();
+    const cardBox = $('fields-drawer').getBoundingClientRect();
+    if (innerWidth >= 900) {
+      check('wide screen puts the card in the right rail, page full width',
+        cardBox.left > metaBox.left && metaBox.width > 400 && cardBox.top < metaBox.top + 200,
+        `${view} card=${Math.round(cardBox.left)} meta=${Math.round(metaBox.left)} w=${Math.round(metaBox.width)}`);
+    } else {
+      check('phone keeps the page full width with the card above it',
+        view !== 'grid' && metaBox.width > 300 && cardBox.top < metaBox.top,
+        `${view} w=${Math.round(metaBox.width)} card=${Math.round(cardBox.top)} meta=${Math.round(metaBox.top)}`);
+    }
+  }
   const fieldDate = $('fields-drawer-body').querySelector('input[type="date"]');
   check('card shows the tag date field', fieldDate);
   fieldDate.value = '2026-12-15';
