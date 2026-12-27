@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.56",
-    "appVersion": "0.6.56",
-    "serviceWorkerCache": "pixie-shell-v0.6.56",
-    "expectedCache": "pixie-shell-v0.6.56"
+    "package": "0.6.57",
+    "appVersion": "0.6.57",
+    "serviceWorkerCache": "pixie-shell-v0.6.57",
+    "expectedCache": "pixie-shell-v0.6.57"
   },
   "registry": {
     "specRows": [
@@ -42,6 +42,7 @@
       "core/page-tree.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs",
+      "core/version-fence.mjs",
       "core/sync-engine.mjs",
       "core/sync/api.mjs",
       "core/sync/pull.mjs",
@@ -65,6 +66,7 @@
       "features/pages/sync/metrics.mjs",
       "features/pages/sync/operations.mjs",
       "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/version-guard.mjs",
       "features/pages/sync/pull.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
@@ -129,6 +131,7 @@
       "tests/account-binding.test.mjs",
       "tests/app.test.mjs",
       "tests/e2e-boot.test.mjs",
+      "tests/version-fence.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
       "tests/dropbox.test.mjs",
@@ -193,6 +196,7 @@
       "core/sync/push.mjs",
       "core/sync/state.mjs",
       "core/tag.mjs",
+      "core/version-fence.mjs",
       "core/visual-tokens.mjs",
       "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
@@ -232,6 +236,7 @@
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
       "features/pages/sync/transitions.mjs",
+      "features/pages/sync/version-guard.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/session/api.mjs",
@@ -268,6 +273,7 @@
       "tests/stress.test.mjs",
       "tests/sync.test.mjs",
       "tests/tags.test.mjs",
+      "tests/version-fence.test.mjs",
       "theme/pixie-theme.css",
       "tools/check.mjs",
       "tools/contracts.mjs",
@@ -310,10 +316,10 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 168,
-      "functionRegistryFiles": 167,
-      "namedFunctionsMethodsValues": 1133,
-      "specRows": 149,
+      "repositoryFiles": 171,
+      "functionRegistryFiles": 170,
+      "namedFunctionsMethodsValues": 1143,
+      "specRows": 152,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -360,6 +366,7 @@
     "core/sync/push.mjs": "core",
     "core/sync/state.mjs": "core",
     "core/tag.mjs": "core",
+    "core/version-fence.mjs": "core",
     "core/visual-tokens.mjs": "core",
     "data/auth-common.mjs": "data",
     "data/dropbox-auth.mjs": "data",
@@ -409,6 +416,7 @@
     "features/pages/sync/relations.mjs": "features",
     "features/pages/sync/session-state.mjs": "features",
     "features/pages/sync/transitions.mjs": "features",
+    "features/pages/sync/version-guard.mjs": "features",
     "features/settings/automation-controller.mjs": "features",
     "features/settings/settings-model.mjs": "features",
     "features/tags/session/api.mjs": "features",
@@ -446,6 +454,7 @@
     "tests/stress.test.mjs": "tests",
     "tests/sync.test.mjs": "tests",
     "tests/tags.test.mjs": "tests",
+    "tests/version-fence.test.mjs": "tests",
     "theme/pixie-theme.css": "theme",
     "tools/check.mjs": "tools",
     "tools/contracts.mjs": "tools",
@@ -613,6 +622,7 @@
       "core/schema-registry.mjs",
       "core/visual-tokens.mjs"
     ],
+    "core/version-fence.mjs": [],
     "core/visual-tokens.mjs": [],
     "data/auth-common.mjs": [],
     "data/dropbox-auth.mjs": [
@@ -693,7 +703,8 @@
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
-      "features/pages/sync/transitions.mjs"
+      "features/pages/sync/transitions.mjs",
+      "features/pages/sync/version-guard.mjs"
     ],
     "features/pages/sync-status.mjs": [],
     "features/pages/sync/background.mjs": [],
@@ -721,6 +732,9 @@
     "features/pages/sync/transitions.mjs": [
       "core/merge.mjs",
       "core/page.mjs"
+    ],
+    "features/pages/sync/version-guard.mjs": [
+      "core/version-fence.mjs"
     ],
     "features/settings/automation-controller.mjs": [
       "features/settings/settings-model.mjs"
@@ -917,6 +931,11 @@
       "features/pages/sync-history.mjs",
       "features/tags/tag-session.mjs"
     ],
+    "tests/version-fence.test.mjs": [
+      "app/registry.mjs",
+      "core/version-fence.mjs",
+      "data/memory-store.mjs"
+    ],
     "tools/check.mjs": [
       "tools/contracts.mjs",
       "tools/mitigation-gate.mjs",
@@ -1110,6 +1129,7 @@
       "./features/pages/sync/relations.mjs",
       "./features/pages/sync/background.mjs",
       "./features/pages/sync/presence-guard.mjs",
+      "./features/pages/sync/version-guard.mjs",
       "./features/pages/sync/transitions.mjs",
       "./features/pages/sync/pull.mjs",
       "./features/pages/sync/push.mjs",
@@ -1134,6 +1154,7 @@
       "./core/page-tree.mjs",
       "./core/tag.mjs",
       "./core/merge.mjs",
+      "./core/version-fence.mjs",
       "./core/deletion-log.mjs",
       "./core/lifecycle.mjs",
       "./core/lifecycle/records.mjs",
@@ -1203,6 +1224,7 @@
       "core/sync/push.mjs",
       "core/sync/state.mjs",
       "core/tag.mjs",
+      "core/version-fence.mjs",
       "core/visual-tokens.mjs",
       "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
@@ -1241,6 +1263,7 @@
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
       "features/pages/sync/transitions.mjs",
+      "features/pages/sync/version-guard.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/session/api.mjs",
@@ -1314,7 +1337,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.56",
+      "name": "pixie-shell-v0.6.57",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
