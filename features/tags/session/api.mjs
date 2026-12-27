@@ -2,6 +2,7 @@
 // Thin measured wrappers plus list/get/held/conflict/state accessors;
 // all rules live in state/refresh/write/delete modules.
 import { normalizeTag } from '../../../core/tag.mjs';
+import { assertRegisteredVisualTokens } from '../../../core/visual-tokens.mjs';
 
 export function createTagApi(ctx) {
   const S = ctx.state;
@@ -13,6 +14,10 @@ return {
     createTag: (input) => ctx.run('tag-create', () => ctx.createInner(input)),
     updateTag: (id, fields) => ctx.run('tag-update', async () => {
       const entry = ctx.requireEntry(id);
+      assertRegisteredVisualTokens({
+        icon: 'icon' in fields ? fields.icon : null,
+        color: 'color' in fields ? fields.color : null,
+      }, (message) => new Error(message));
       const proposed = normalizeTag({ ...entry.tag, ...fields, id });
       return ctx.writeDefinition(entry, proposed);
     }),

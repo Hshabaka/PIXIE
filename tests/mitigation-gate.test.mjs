@@ -49,6 +49,8 @@ test('mitigation gate catches stacked styling and false state', () => {
     texts.get('index.html').replace('● Checking', '● Connected'))), 'M05');
   expectCode(seeded((texts) => texts.set('index.html',
     texts.get('index.html').replace('<span>Checking</span>', '<span>On</span>'))), 'M05');
+  expectCode(seeded((texts) => texts.set('index.html',
+    `${texts.get('index.html')}\n<button type="button">Seeded enabled</button>\n`)), 'M05');
 });
 
 test('mitigation gate catches security, error, and test-integrity cases', () => {

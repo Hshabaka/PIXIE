@@ -7,7 +7,7 @@
 // removing it: a concurrent assignment on another device then
 // meets a visible held state, never a silent orphan or cascade.
 import { TAG_SCHEMA, RECORD_SCHEMAS, isStableId } from './schema-registry.mjs';
-import { normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
+import { assertRegisteredVisualTokens, normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
 
 export { TAG_SCHEMA };
 
@@ -46,6 +46,7 @@ export function normalizeTag(tag) {
 }
 
 export function createTag({ id, name, icon = null, color = null }) {
+  assertRegisteredVisualTokens({ icon, color }, (m) => tagError('malformed-tag', m));
   return normalizeTag({ id, name, icon, color, deleted: false });
 }
 

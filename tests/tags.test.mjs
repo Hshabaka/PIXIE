@@ -538,7 +538,14 @@ test('unassign-all writes nothing when the overlapped guard rejects', async () =
   assert.equal(writes, 0, 'tag definition is not deleted');
 });
 
-test('stored color and icon tokens are registered only', () => {
+test('legacy stored tokens are preserved; new writes are registered only', () => {
+  const legacy = parseTag(JSON.stringify({
+    schema: 1, id: 'tag-legacy', name: 'Legacy', icon: 'old icon', color: 'old-blue', deleted: false,
+  }));
+  assert.deepEqual([legacy.icon, legacy.color], ['old icon', 'old-blue']);
+  assert.deepEqual(parseTag(serializeTag(legacy)), legacy);
+  const merged = mergeTagDefinitions(legacy, { ...legacy, name: 'Renamed' }, legacy);
+  assert.deepEqual([merged.tag.icon, merged.tag.color], ['old icon', 'old-blue']);
   assert.throws(() => createTag({ id: 'tag-x', name: 'X', color: 'red; background:url(x)' }),
     /unregistered color/);
   assert.throws(() => createTag({ id: 'tag-x', name: 'X', icon: 'free text icon' }),

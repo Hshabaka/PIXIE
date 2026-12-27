@@ -592,14 +592,14 @@ test('tag definition ledger budgets: create, rename, assign, refresh, delete gua
   // Inside the fresh active window a create is one small
   // create-only PUT; outside it the fresh
   // device-active-stat returns (asserted on the second create).
-  const directBefore = fake.calls.filter((call) => call.url.includes('upload.sharepoint.com')).length;
+  const directBefore = fake.calls.filter((call) => call.url.includes('upload.1drv.com')).length;
   const created = await laptop.tags.createTag({
     id: 'tag-work', name: 'Work', icon: 'briefcase', color: 'blue',
   });
   assert.equal(created.status, 'created');
   assert.deepEqual(ledgerReasons(created), ['tag-write-put']);
   assert.equal(
-    fake.calls.filter((call) => call.url.includes('upload.sharepoint.com')).length,
+    fake.calls.filter((call) => call.url.includes('upload.1drv.com')).length,
     directBefore, 'small tag create pays no direct upload',
   );
 
@@ -673,7 +673,7 @@ test('operation create-only PUT contract: 409 reconcile, hash verify, lost respo
   );
   const createCall = fake.calls.slice(callsBefore).find((call) => call.method === 'PUT');
   assert.match(createCall.url, /@microsoft\.graph\.conflictBehavior=fail/);
-  assert.equal(fake.calls.slice(callsBefore).some((call) => call.url.includes('upload.sharepoint.com')), false);
+  assert.equal(fake.calls.slice(callsBefore).some((call) => call.url.includes('upload.1drv.com')), false);
 
   // 409 with identical bytes adopts the existing record.
   const adopted = await store.write(

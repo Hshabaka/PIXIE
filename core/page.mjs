@@ -8,7 +8,7 @@
 // Tag definitions live under tags/ and are written only when a
 // definition itself is created or changed.
 import { PAGE_SCHEMA, RECORD_SCHEMAS, isStableId, requireStableId } from './schema-registry.mjs';
-import { normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
+import { assertRegisteredVisualTokens, normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
 
 export { PAGE_SCHEMA };
 
@@ -122,6 +122,7 @@ export function normalizePage(page) {
 
 export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) {
   requireStableId(id, 'page id');
+  assertRegisteredVisualTokens({ icon, color }, (m) => pageError('malformed-page', m));
   return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, deleted: false });
 }
 
