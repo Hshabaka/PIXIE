@@ -26,6 +26,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let conflicts = new Map();
   let heldIds = new Set();
   let pullIndex = null; // pageId -> rev from the latest scoped Pull index
+  let pullIndexComplete = false; // true only for a full scoped pages index, not write-seeded entries
   let pullItemIds = new Map(); // pageId -> reviewed item id (conditional PUT guard is rev)
   let pullHeldEntries = new Map(); // exact remote entries Pull already fetched
   let ownCard = null; // persisted own presence card (rev seeds fresh stat)
@@ -552,6 +553,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
 
     heldIds = new Set(result.held);
+    pullIndexComplete = true;
     pullIndex = new Map((result.index ?? []).map((entry) => [entry.id, entry.rev]));
     pullItemIds = new Map((result.index ?? []).map((entry) => [entry.id, entry.itemId ?? null]));
     pullHeldEntries = new Map(Object.entries(result.heldEntries ?? {}));
@@ -633,14 +635,26 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // the index; a mismatch re-reviews fresh and merges/conflicts.
     // A changed index revision (held/returning) still pays the
     // full review read, because merge needs the remote text.
+    //
+    // Explicit Push after reload used to pay resolve-index +
+    // review-content for the parent and again for every reparented
+    // child (live parent delete: 5678ms/9 Graph), even though the
+    // exact base page/revision were persisted. Now: a persisted
+    // base item id is reused directly (conditional PUT is the
+    // guard; a cloud move 412s into fresh review/merge/conflict),
+    // and a legacy base without an id pays ONE scoped pages-index
+    // overlapped with the device-active stat. That index proves
+    // the parent revision and seeds every child's id/revision, so
+    // reparenting is one conditional PUT per child, no re-review.
     const basePage = engine.basePage(page.id);
     const baseRev = engine.baseRev(page.id);
+    const baseItemId = engine.baseItemId?.(page.id) ?? pullItemIds.get(page.id) ?? null;
     let reviewedEntry;
     let reviewReason;
     if (pullIndex && basePage && pullIndex.get(page.id) === baseRev) {
-      reviewedEntry = { text: serializePage(basePage), rev: baseRev, id: pullItemIds.get(page.id) ?? null };
+      reviewedEntry = { text: serializePage(basePage), rev: baseRev, id: baseItemId };
       reviewReason = 'pull-index-reused';
-    } else if (pullIndex && !basePage && !engine.isAbsent(page.id) && !pullIndex.has(page.id)) {
+    } else if (pullIndexComplete && !basePage && !engine.isAbsent(page.id) && !pullIndex.has(page.id)) {
       reviewedEntry = null;
       reviewReason = 'pull-index-absent-new-page';
     } else if (pullHeldEntries.has(page.id)
@@ -650,17 +664,61 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // redundant; the conditional merged PUT still guards a writer
       // landing after Pull and falls back to fresh review on 412.
       const held = pullHeldEntries.get(page.id);
-      reviewedEntry = { text: serializePage(held.page), rev: held.rev, id: held.id ?? pullItemIds.get(page.id) ?? null };
+      reviewedEntry = { text: serializePage(held.page), rev: held.rev, id: held.id ?? baseItemId };
       reviewReason = 'pull-held-entry-reused';
+    } else if (pullIndexComplete && basePage && !pullIndex.has(page.id)) {
+      // Complete index proved permanent absence; engine turns a
+      // live local edit into the explicit remote-deleted conflict
+      // and an accepted deletion into already-deleted. No PUT.
+      reviewedEntry = null;
+      reviewReason = 'pull-index-absent';
+    } else if (basePage && baseRev && baseItemId && !pullIndexComplete) {
+      // Never when a complete index already proved this page
+      // absent/changed: that is the returning-after-cleanup case,
+      // where an optimistic PUT could resurrect a permanently
+      // removed page. A write-seeded partial index is not proof.
+      reviewedEntry = { text: serializePage(basePage), rev: baseRev, id: baseItemId };
+      reviewReason = 'known-base-reused';
     } else {
-      reviewReason = 'fresh-review-read';
+      reviewReason = 'pages-index-review';
+    }
+    async function reviewFromIndex() {
+      if (!store.listEntries) {
+        reviewReason = 'fresh-review-read';
+        return store.readContent
+          ? store.readContent(pagePath(page.id), { reason: 'page-review' })
+          : store.read(pagePath(page.id), { reason: 'page-review' });
+      }
+      const entries = await store.listEntries('pages/');
+      pullIndexComplete = true;
+      pullIndex = new Map();
+      pullItemIds = new Map();
+      for (const entry of entries) {
+        const id = entry.path.slice('pages/'.length).replace(/\.json$/, '');
+        pullIndex.set(id, entry.rev ?? null);
+        pullItemIds.set(id, entry.id ?? null);
+      }
+      const entry = entries.find((item) => item.path === pagePath(page.id)) ?? null;
+      if (!entry) {
+        reviewReason = 'pages-index-absent';
+        return null;
+      }
+      if (basePage && entry.rev && entry.rev === baseRev) {
+        reviewReason = 'pages-index-reused';
+        return { text: serializePage(basePage), rev: baseRev, id: entry.id ?? baseItemId };
+      }
+      // Cloud moved since base (or an unknown page already exists):
+      // merge/conflict needs the exact remote text. The listing
+      // just cached this item id/revision, so this is content-only.
+      reviewReason = 'pages-index-changed-content';
+      return store.readContent
+        ? store.readContent(pagePath(page.id), { reason: 'page-review', knownRev: entry.rev ?? null })
+        : store.read(pagePath(page.id), { reason: 'page-review' });
     }
     const [, remoteEntry] = await Promise.all([
       timed('activeMs', () => requireActive('Push')),
-      timed('reviewMs', async () => (reviewReason === 'fresh-review-read'
-        ? (store.readContent
-          ? store.readContent(pagePath(page.id), { reason: 'page-review' })
-          : store.read(pagePath(page.id), { reason: 'page-review' }))
+      timed('reviewMs', async () => (reviewReason === 'pages-index-review'
+        ? reviewFromIndex()
         : reviewedEntry)),
     ]);
     const hadBaseBefore = Boolean(basePage);
@@ -691,6 +749,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     if (result.rev) {
       if (!pullIndex) pullIndex = new Map();
       pullIndex.set(page.id, result.rev);
+      if (result.id) pullItemIds.set(page.id, result.id);
     }
     const finalPage = result.page ?? page;
     phase = performance.now();
@@ -1063,6 +1122,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     if (result.rev) {
       if (!pullIndex) pullIndex = new Map();
       pullIndex.set(page.id, result.rev);
+      if (result.id) pullItemIds.set(page.id, result.id);
     }
     const relatedResults = page.deleted
       ? await reparentChildrenAfterDelete(page) : [];

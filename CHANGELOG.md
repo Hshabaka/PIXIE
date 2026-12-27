@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.6.22 — 2026-12-27
+
+- What: explicit parent delete after reload no longer re-reviews
+  parent and child separately. Live v0.6.21 evidence: child
+  correctly moved to root, but 5678ms/9 Graph (device stat,
+  parent resolve+content, parent PUT, sequence PUT, operation
+  PUT, child resolve+content, child PUT) because persisted base
+  pages/revisions carried no provider item ids and no Pull index
+  was in memory.
+- Fix: base item id persists with the exact base page/revision
+  (seeded by Pull index/fetch and every proven write) and page
+  writes pass it as knownItemId. A legacy base without ids pays
+  one scoped pages-index overlapped with the device-active stat;
+  it proves parent/child revisions, seeds both ids, and each
+  reparented child is then one conditional PUT. With persisted
+  ids the same delete is 5 Graph: stat, parent PUT overlapped
+  with sequence allocation, operation PUT, child PUT.
+- Safety: conditional If-Match remains the guard; a cloud move
+  since base 412s into fresh review/merge/conflict, concurrent
+  child edit still merges and concurrent move still conflicts,
+  deactivation stat still precedes every write, operation log
+  append/allocation unchanged. A complete pages index proving a
+  page absent never takes the optimistic known-base path, so a
+  returning edit after permanent cleanup still conflicts instead
+  of resurrecting the page (caught by the existing audit test).
+- Tests: new explicit parent-delete-after-reload budget test
+  (legacy 6 Graph, persisted ids 5 Graph, child at root) plus
+  the full suite; browser E2E at laptop/mobile/small-mobile.
+- Risks: first explicit delete on a pre-0.6.22 persisted state
+  still pays the one pages-index; live remeasure on owner
+  devices is required before claiming the new budget live.
+
 ## 0.6.21 — 2026-12-27
 
 - Fix: Check for updates no longer claims the installed version
