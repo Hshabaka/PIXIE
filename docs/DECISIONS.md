@@ -410,3 +410,27 @@ CI step), and docs.
 
 Evidence: local browser, three sizes, 97 checks each; `npm run
 verify` green. One live confirmation remains after publish.
+
+
+## 2026-12-27 — Graph storage hosts restored; CSP gate strengthened (0.6.56)
+
+Live mobile evidence on 0.6.55: device-active-stat and pages-index
+returned HTTP 200, then every page-read-content failed with Failed
+to fetch and the local edit stayed preserved. Root cause: 0.6.52
+removed SharePoint-family hosts from CSP connect-src and narrowed
+upload-session URLs to 1drv hosts on the wrong assumption that
+personal OneDrive storage uses only 1drv; the simulator was changed
+to the same assumption, so green tests encoded the defect.
+
+Decision: CSP and the upload-session check allow the Microsoft
+storage hosts Graph returns for this account class —
+SharePoint-family hosts, 1drv hosts, and the exact
+my.microsoftpersonalcontent.com host. This restores the pre-0.6.52
+SharePoint allowance and adds one exact personal-content host; it
+widens no provider scope, sends no bearer token to the storage
+host, and keeps redirect refusal on upload-session requests.
+Gate change: the mitigation gate is strengthened, never weakened —
+it now fails when CSP connect-src loses a required Graph content
+host, proved by seeded removals. Gate change approved: owner
+ordered the live defect fixed and published under the written
+QA/QC rules; approval is recorded here and on the pull request.

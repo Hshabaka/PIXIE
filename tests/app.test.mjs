@@ -177,11 +177,14 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.55');
+  assert.equal(pkg.version, '0.6.56');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(index, /manifest\.webmanifest/);
+  for (const origin of ['https://*.sharepoint.com', 'https://*.1drv.com', 'https://my.microsoftpersonalcontent.com']) {
+    assert.ok(index.includes(origin), `CSP must allow Graph content redirect host ${origin}`);
+  }
   assert.match(index, /id="user-menu-button"/);
   assert.match(index, /aria-label="User and connection status"/);
   assert.match(index, /id="menu-onedrive-status"/);

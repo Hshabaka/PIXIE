@@ -60,6 +60,10 @@ test('mitigation gate catches security, error, and test-integrity cases', () => 
     `${texts.get('core/page.mjs')}\ntry { JSON.parse('x'); } ${'catch'} {}\n`)), 'M07');
   expectCode(seeded((texts) => texts.set('tests/app.test.mjs',
     `${texts.get('tests/app.test.mjs')}\ntest.skip('hidden', () => {});\n`)), 'M09');
+  expectCode(seeded((texts) => texts.set('index.html',
+    texts.get('index.html').replace(' https://*.sharepoint.com', ''))), 'M06');
+  expectCode(seeded((texts) => texts.set('index.html',
+    texts.get('index.html').replace(' https://my.microsoftpersonalcontent.com', ''))), 'M06');
   expectCode(seeded((texts) => texts.set('package.json',
     JSON.stringify({ ...JSON.parse(texts.get('package.json')),
       dependencies: { 'left-pad': '1.0.0' } }))), 'M16');

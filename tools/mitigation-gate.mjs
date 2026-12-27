@@ -302,9 +302,17 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
   for (const [file, text] of texts) {
     if (!PRODUCTION.test(file) && !file.endsWith('.html')) continue;
     if (/href\s*=\s*["']javascript:/i.test(text)) add('M06', file, 'javascript: URL');
-    if (/https?:\/\/(?!login\.microsoftonline\.com|graph\.microsoft\.com|www\.dropbox\.com|api\.dropbox\.com|api\.dropboxapi\.com|content\.dropboxapi\.com|hshabaka\.github\.io|www\.w3\.org|\*\.1drv\.com)/.test(text)
+    if (/https?:\/\/(?!login\.microsoftonline\.com|graph\.microsoft\.com|www\.dropbox\.com|api\.dropbox\.com|api\.dropboxapi\.com|content\.dropboxapi\.com|hshabaka\.github\.io|www\.w3\.org|\*\.sharepoint\.com|\*\.1drv\.com|my\.microsoftpersonalcontent\.com)/.test(text)
       && !file.startsWith('theme/')) {
       add('M16', file, 'unapproved external origin in production');
+    }
+    if (file === 'index.html') {
+      for (const origin of ['https://*.sharepoint.com', 'https://*.1drv.com',
+        'https://my.microsoftpersonalcontent.com']) {
+        if (!text.includes(origin)) {
+          add('M06', file, `CSP connect-src missing Graph content host ${origin}`);
+        }
+      }
     }
     if (/\b(Files\.ReadWrite\.All|Files\.Read\.All|Sites\.ReadWrite\.All)\b/.test(text)) {
       add('M06', file, 'widened provider scope; least privilege is binding');

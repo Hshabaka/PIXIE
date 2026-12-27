@@ -55,4 +55,4 @@ export function connectedStore(fake, storage = null) {
 }
 
 export const ledgerReasons = (result) => result.requests.ledger.map((entry) => entry.reason);
-export const directUploads = (fake) => fake.calls.filter((call) => call.url.includes('upload.1drv.com')).length;
+export const directUploads = (fake) => fake.calls.filter((call) => /upload\.sharepoint\.com|my\.microsoftpersonalcontent\.com/.test(call.url)).length;
