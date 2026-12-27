@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { buildFunctionRegistry, functionsIn, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { buildContracts, contractsText } from './contracts.mjs';
 import { analyzeMitigation } from './mitigation-gate.mjs';
+import { analyzePr } from './pr-gate.mjs';
+import { execFileSync } from 'node:child_process';
 
 const root = new URL('..', import.meta.url).pathname;
 const problems = [];
@@ -281,6 +283,14 @@ const contracts = buildContracts(root);
   if (!seedTests.includes('analyzeMitigation')) {
     problems.push('mitigation seeded-violation tests missing');
   }
+  const prSeedTests = readFileSync(join(root, 'tests/pr-gate.test.mjs'), 'utf8');
+  if (!prSeedTests.includes('analyzePr')) {
+    problems.push('PR gate seeded-violation tests missing');
+  }
+  const template = readFileSync(join(root, '.github/pull_request_template.md'), 'utf8');
+  for (const needle of ['Mitigation:', 'Evidence:', 'Gate change:', 'QA/QC gate']) {
+    if (!template.includes(needle)) problems.push(`PR template missing enforced clause: ${needle}`);
+  }
   for (const doc of ['AGENTS.md', 'CONTRIBUTING.md', 'docs/QA-QC.md']) {
     if (!readFileSync(join(root, doc), 'utf8').includes('MITIGATION-PLAN')) {
       problems.push(`mitigation plan not bound from ${doc}`);
@@ -299,6 +309,43 @@ const contracts = buildContracts(root);
   const texts = new Map(listRepoFiles(root)
     .map((file) => [file, readFileSync(join(root, file), 'utf8')]));
   problems.push(...analyzeMitigation(texts));
+}
+
+// Test integrity: no skipped, focused, or todo tests may merge.
+for (const file of sources.filter((f) => f.startsWith('tests/'))) {
+  const text = readFileSync(join(root, file), 'utf8');
+  if (/\b(?:test|it|describe)\.(?:skip|only|todo)\b|\bx(?:it|describe)\s*\(/.test(text)) {
+    problems.push(`skipped/focused/todo test present: ${file}`);
+  }
+}
+
+// Enforced QA/QC on every pull request: the required CI check
+// itself reads the PR body and diff, so forgetting the clauses
+// fails merge. Local runs without a PR event rely on the
+// seeded analyzer tests above.
+if (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_EVENT_PATH) {
+  try {
+    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+    const baseRef = event.pull_request.base.ref;
+    const headRef = event.pull_request.head.ref;
+    execFileSync('git', ['fetch', '--no-tags', '--depth=50', 'origin',
+      `${baseRef}:refs/prgate/base`, `${headRef}:refs/prgate/head`],
+    { cwd: root, stdio: 'pipe' });
+    const diff = execFileSync('git', ['diff', '--name-status',
+      'refs/prgate/base...refs/prgate/head'], { cwd: root, encoding: 'utf8' });
+    const changed = diff.trim().split('\n').filter(Boolean).map((line) => {
+      const [status, ...rest] = line.split('\t');
+      return { status: status[0], path: rest[rest.length - 1] };
+    });
+    const basePkg = JSON.parse(execFileSync('git', ['show', 'refs/prgate/base:package.json'],
+      { cwd: root, encoding: 'utf8' }));
+    problems.push(...analyzePr({
+      body: event.pull_request.body ?? '', changed,
+      baseVersion: basePkg.version, headVersion: pkg.version,
+    }).map((problem) => `PR gate: ${problem}`));
+  } catch (error) {
+    problems.push(`PR gate could not verify this pull request: ${error.stderr?.toString().slice(-500) || error.message}`);
+  }
 }
 
 if (problems.length) {

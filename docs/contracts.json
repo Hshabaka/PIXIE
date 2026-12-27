@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.48",
-    "appVersion": "0.6.48",
-    "serviceWorkerCache": "pixie-shell-v0.6.48",
-    "expectedCache": "pixie-shell-v0.6.48"
+    "package": "0.6.49",
+    "appVersion": "0.6.49",
+    "serviceWorkerCache": "pixie-shell-v0.6.49",
+    "expectedCache": "pixie-shell-v0.6.49"
   },
   "registry": {
     "specRows": [
@@ -115,6 +115,8 @@
       "tools/contracts.mjs",
       "tools/mitigation-gate.mjs",
       "tests/mitigation-gate.test.mjs",
+      "tools/pr-gate.mjs",
+      "tests/pr-gate.test.mjs",
       "tools/e2e.mjs",
       "tests/simulator/graph-simulator.mjs",
       "tests/simulator/dropbox-simulator.mjs",
@@ -240,6 +242,7 @@
       "tests/mitigation-gate.test.mjs",
       "tests/onedrive.test.mjs",
       "tests/outline.test.mjs",
+      "tests/pr-gate.test.mjs",
       "tests/request-audit.test.mjs",
       "tests/security.test.mjs",
       "tests/simulator.test.mjs",
@@ -253,6 +256,7 @@
       "tools/contracts.mjs",
       "tools/e2e.mjs",
       "tools/mitigation-gate.mjs",
+      "tools/pr-gate.mjs",
       "tools/spec-registry.mjs",
       "ui/app.mjs",
       "ui/app/home-render.mjs",
@@ -288,10 +292,10 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 157,
-      "functionRegistryFiles": 156,
-      "namedFunctionsMethodsValues": 1113,
-      "specRows": 138,
+      "repositoryFiles": 159,
+      "functionRegistryFiles": 158,
+      "namedFunctionsMethodsValues": 1119,
+      "specRows": 140,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -407,6 +411,7 @@
     "tests/mitigation-gate.test.mjs": "tests",
     "tests/onedrive.test.mjs": "tests",
     "tests/outline.test.mjs": "tests",
+    "tests/pr-gate.test.mjs": "tests",
     "tests/request-audit.test.mjs": "tests",
     "tests/security.test.mjs": "tests",
     "tests/simulator.test.mjs": "tests",
@@ -420,6 +425,7 @@
     "tools/contracts.mjs": "tools",
     "tools/e2e.mjs": "tools",
     "tools/mitigation-gate.mjs": "tools",
+    "tools/pr-gate.mjs": "tools",
     "tools/spec-registry.mjs": "tools",
     "ui/app.mjs": "ui",
     "ui/app/home-render.mjs": "ui",
@@ -816,6 +822,9 @@
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs"
     ],
+    "tests/pr-gate.test.mjs": [
+      "tools/pr-gate.mjs"
+    ],
     "tests/request-audit.test.mjs": [
       "app/registry.mjs",
       "core/lifecycle.mjs",
@@ -868,6 +877,7 @@
     "tools/check.mjs": [
       "tools/contracts.mjs",
       "tools/mitigation-gate.mjs",
+      "tools/pr-gate.mjs",
       "tools/spec-registry.mjs"
     ],
     "tools/contracts.mjs": [
@@ -878,6 +888,7 @@
     ],
     "tools/e2e.mjs": [],
     "tools/mitigation-gate.mjs": [],
+    "tools/pr-gate.mjs": [],
     "tools/spec-registry.mjs": [],
     "ui/app.mjs": [
       "features/account/account-binding.mjs",
@@ -1244,7 +1255,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.48",
+      "name": "pixie-shell-v0.6.49",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

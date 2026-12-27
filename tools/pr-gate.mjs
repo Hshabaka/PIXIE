@@ -1,0 +1,82 @@
+// PIXIE tools: enforced QA/QC pull-request gate. Runs inside
+// the required CI check on every pull request: PR body clauses,
+// accompanying test/changelog/version, registry movement, and
+// anti-tamper rules for the enforcement chain itself. A
+// forgetful AI cannot merge past a red required check.
+const PRODUCTION = /^(app|core|data|features|ui|theme|assets)\/|^index\.html$|^service-worker\.js$|^manifest\.webmanifest$|^(auth|dropbox)-redirect\.html$/;
+const ENFORCEMENT = /^tools\/(check|mitigation-gate|pr-gate|spec-registry|contracts)\.mjs$|^\.github\/|^package\.json$|^docs\/(MITIGATION-PLAN|QA-QC)\.md$|^AGENTS\.md$/;
+const SOURCE = /\.(mjs|js|css|html)$/;
+
+function versionParts(version) {
+  return String(version ?? '').split('.').map((part) => Number(part) || 0);
+}
+export function versionGreater(head, base) {
+  const a = versionParts(head);
+  const b = versionParts(base);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return false;
+}
+function field(body, label) {
+  const match = body.match(new RegExp(`^[-*]?\\s*${label}:\\s*(.+)$`, 'im'));
+  return match?.[1]?.trim() ?? '';
+}
+export function analyzePr({ body = '', changed = [], baseVersion = '', headVersion = '' }) {
+  const problems = [];
+  const text = String(body ?? '');
+  if (!text.trim()) problems.push('PR body is empty: QA/QC clauses are mandatory');
+  const whatChanged = text.split(/^##\s+What changed\s*$/im)[1]?.split(/^##\s+/m)[0]?.trim() ?? '';
+  if (whatChanged.length < 10) problems.push('PR body: "What changed" section is empty');
+  for (const label of ['What looks/behaves different', 'What else changes with it', 'What must not change']) {
+    if (field(text, label.replace(/\//g, '\\/')).length < 3) {
+      problems.push(`PR body: impact field "${label}" is empty`);
+    }
+  }
+  if (!/\bM(?:0[1-9]|1[0-7])\b/.test(text)) {
+    problems.push('PR body: mitigation classification M01-M17 is missing');
+  }
+  if (!/^[-*]?\s*Evidence:\s*(simulation|local|live)\b/im.test(text)) {
+    problems.push('PR body: "Evidence: simulation|local|live" line is missing');
+  }
+  const boxes = [...text.matchAll(/^\s*[-*]\s*\[( |x|X)\]\s*(.+)$/gm)];
+  if (boxes.length < 10) problems.push(`PR body: QA/QC checklist has ${boxes.length} boxes, at least 10 required`);
+  for (const [, mark, label] of boxes) {
+    if (mark === ' ' && !/N\/A:\s*\S.{2,}/.test(label)) {
+      problems.push(`PR body: unchecked QA/QC box without N/A reason: ${label.trim().slice(0, 80)}`);
+    }
+  }
+  const paths = changed.map((entry) => entry.path);
+  const has = (pattern) => paths.some((path) => pattern.test(path));
+  const production = changed.filter((entry) => PRODUCTION.test(entry.path));
+  if (production.length) {
+    if (!has(/^tests\//)) problems.push('production change without an accompanying test change');
+    if (!paths.includes('CHANGELOG.md')) problems.push('production change without CHANGELOG.md update');
+    if (!versionGreater(headVersion, baseVersion)) {
+      problems.push(`production change without version bump (${baseVersion} -> ${headVersion})`);
+    }
+    if (production.some((entry) => entry.path.endsWith('.mjs'))) {
+      if (!paths.includes('docs/FUNCTION-REGISTRY.md')) problems.push('source change without function registry update');
+      if (!paths.includes('docs/contracts.json')) problems.push('source change without contracts update');
+    }
+    const addedOrDeleted = production.some((entry) => entry.status !== 'M' && SOURCE.test(entry.path));
+    if (addedOrDeleted && !paths.includes('SPEC.md')) {
+      problems.push('added/deleted source file without SPEC.md registry update');
+    }
+  }
+  const enforcement = changed.filter((entry) => ENFORCEMENT.test(entry.path));
+  if (enforcement.length) {
+    if (!paths.includes('docs/DECISIONS.md')) {
+      problems.push('enforcement-chain change without a DECISIONS.md entry');
+    }
+    if (!/^[-*]?\s*Gate change:\s*\S.{2,}/im.test(text)) {
+      problems.push('enforcement-chain change without a "Gate change:" line in the PR body');
+    }
+    const realProduction = production.filter((entry) => entry.path !== 'app/app-version.mjs'
+      && entry.path !== 'service-worker.js');
+    if (realProduction.length && !/^[-*]?\s*Gate change approved:\s*\S.{2,}/im.test(text)) {
+      problems.push('enforcement and production code in one PR without "Gate change approved:" record');
+    }
+  }
+  return problems;
+}

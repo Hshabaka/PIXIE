@@ -277,3 +277,18 @@ every maintainer. Guards must be seeded to prove they fail;
 waivers require code, reason, expiry, and product approval;
 data loss, silent overwrite/resurrection, secret exposure, and
 scope widening cannot be waived.
+
+## 2026-12-27 — Enforced QA/QC gate on every merge/publish
+
+Owner ordered automatic enforcement with no per-change
+reminders: code that violates the QA/QC clauses must not merge
+or publish, and the failure must send the author back to fix
+their work. The required `test-and-check` CI check therefore
+runs the PR gate (`tools/pr-gate.mjs`) against the PR body and
+diff, on top of the registry/structure/icon/theme/mitigation
+gates. Remaining owner-only ruleset locks: require review from
+Code Owners (so the gate files themselves cannot be weakened
+unseen) and require branches to be up to date before merging.
+Browser E2E inside CI additionally needs the workflow file
+updated by the owner (Node 22 plus an E2E step), because the
+connector cannot write workflow files.
