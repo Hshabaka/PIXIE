@@ -38,6 +38,7 @@ function rowFor(page, tagsById, depth, guides, hasChildren) {
     taskDone: page.taskDone === true,
     date: page.date ?? null,
     reminderAt: page.reminderAt ?? null,
+    repeat: page.repeat ?? null,
     tagNames: assigned.map((tag) => tag.name),
     tags: assigned.map((tag) => ({
       id: tag.id, name: tag.name, colorToken: tagColorToken(tag.color),

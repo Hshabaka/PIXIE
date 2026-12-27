@@ -1402,7 +1402,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `page` | internal | id, extra = {} | side effect / none |
 | `(const file of ['connector', 'row-dot', 'row-tag', 'selection-circle', 'row-arrow',
-      'outline-row', 'edit-bar', 'home-outline'])` | yes | none | exported value |
+      'outline-row', 'row-meta', 'edit-bar', 'home-outline'])` | yes | none | exported value |
 | `(const gone of ['id="new-page"', 'id="save-local"', 'id="push-page"',
       'id="delete-page"', 'id="page-select"', 'id="page-icon"',
       'id="page-parent"', 'id="page-order"', 'id="page-tags"'])` | yes | none | exported value |
@@ -1843,14 +1843,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/outline/outline-row.mjs`
 
-- Listens to: ./connector.mjs, ./row-dot.mjs, ./row-tag.mjs, ./row-arrow.mjs, ./selection-circle.mjs, event:click
+- Listens to: ./connector.mjs, ./row-dot.mjs, ./row-meta.mjs, ./row-arrow.mjs, ./selection-circle.mjs, event:click
 - Hands to: ui/outline/home-outline.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `metaText` | internal | row | parts.join(' · ') |
 | `createOutlineRow` | yes | row, { selected, focused, onSelect, onOpen } | item |
-| `(meta)` | yes | none | item |
 
 ## `ui/outline/row-arrow.mjs`
 
@@ -1870,10 +1868,25 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `createRowDot` | yes | row | dot |
 
+## `ui/outline/row-meta.mjs`
+
+- Listens to: ./row-tag.mjs
+- Hands to: ui/outline/outline-row.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `statusIcon` | internal | name, active, label | svg |
+| `dateLabel` | internal | row | '' |
+| `createRowMeta` | yes | row | meta |
+| `(const d of ICONS[name])` | yes | none | svg |
+| `(label)` | yes | none | meta |
+| `(row.date || row.reminderAt || row.repeat)` | yes | none | meta |
+| `(row.taskDone)` | yes | none | meta |
+
 ## `ui/outline/row-tag.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: ui/outline/outline-row.mjs
+- Hands to: ui/outline/row-meta.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|

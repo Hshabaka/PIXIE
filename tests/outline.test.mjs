@@ -65,7 +65,7 @@ test('theme owns one-token outline changes; UI holds no visual values', () => {
   ]) assert.ok(theme.includes(token), token);
   assert.match(theme, /border-bottom-left-radius: var\(--pixie-connector-elbow-radius\)/);
   for (const file of ['connector', 'row-dot', 'row-tag', 'selection-circle', 'row-arrow',
-      'outline-row', 'edit-bar', 'home-outline']) {
+      'outline-row', 'row-meta', 'edit-bar', 'home-outline']) {
     const text = readFileSync(new URL(`../ui/outline/${file}.mjs`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?px\b|style\s*=/, file);
   }
@@ -154,4 +154,16 @@ test('clean home: editor only in focused page, delete only edit bar', () => {
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
   assert.match(theme, /--pixie-connector-width: 0\.75px/);
   assert.match(theme, /--pixie-connector-color: #262d40/);
+});
+
+test('row metadata model and selected circle have no check', () => {
+  const rows = buildOutlineRows([
+    page('a', { date: '2027-01-07', reminderAt: '2027-01-07T11:00:00.000Z', repeat: 'weekly' }),
+  ], []);
+  assert.equal(rows[0].repeat, 'weekly');
+  const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(theme, /\\2713/);
+  assert.match(theme, /-webkit-line-clamp: 2/);
+  assert.match(theme, /\.outline-edit-bar \{[\s\S]*?margin-inline: auto;/);
+  assert.match(theme, /--pixie-meta-active:/);
 });

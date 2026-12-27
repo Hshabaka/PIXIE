@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.37",
-    "appVersion": "0.6.37",
-    "serviceWorkerCache": "pixie-shell-v0.6.37",
-    "expectedCache": "pixie-shell-v0.6.37"
+    "package": "0.6.38",
+    "appVersion": "0.6.38",
+    "serviceWorkerCache": "pixie-shell-v0.6.38",
+    "expectedCache": "pixie-shell-v0.6.38"
   },
   "registry": {
     "specRows": [
@@ -43,6 +43,7 @@
       "features/pages/outline-actions.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/row-dot.mjs",
+      "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/edit-bar.mjs",
       "ui/outline/selection-circle.mjs",
@@ -150,6 +151,7 @@
       "ui/outline/outline-row.mjs",
       "ui/outline/row-arrow.mjs",
       "ui/outline/row-dot.mjs",
+      "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs"
     ]
@@ -240,6 +242,7 @@
     "ui/outline/outline-row.mjs": "ui",
     "ui/outline/row-arrow.mjs": "ui",
     "ui/outline/row-dot.mjs": "ui",
+    "ui/outline/row-meta.mjs": "ui",
     "ui/outline/row-tag.mjs": "ui",
     "ui/outline/selection-circle.mjs": "ui"
   },
@@ -509,11 +512,14 @@
       "ui/outline/connector.mjs",
       "ui/outline/row-arrow.mjs",
       "ui/outline/row-dot.mjs",
-      "ui/outline/row-tag.mjs",
+      "ui/outline/row-meta.mjs",
       "ui/outline/selection-circle.mjs"
     ],
     "ui/outline/row-arrow.mjs": [],
     "ui/outline/row-dot.mjs": [],
+    "ui/outline/row-meta.mjs": [
+      "ui/outline/row-tag.mjs"
+    ],
     "ui/outline/row-tag.mjs": [],
     "ui/outline/selection-circle.mjs": []
   },
@@ -536,6 +542,7 @@
       "./ui/outline/row-arrow.mjs",
       "./ui/outline/selection-circle.mjs",
       "./ui/outline/row-tag.mjs",
+      "./ui/outline/row-meta.mjs",
       "./ui/outline/edit-bar.mjs",
       "./features/pages/outline-model.mjs",
       "./features/pages/outline-actions.mjs",
@@ -616,6 +623,7 @@
       "ui/outline/outline-row.mjs",
       "ui/outline/row-arrow.mjs",
       "ui/outline/row-dot.mjs",
+      "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs"
     ]
@@ -647,7 +655,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.37",
+      "name": "pixie-shell-v0.6.38",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
