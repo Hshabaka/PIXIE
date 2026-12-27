@@ -235,6 +235,7 @@ function renderViewChrome(status = session.status()) {
   el['close-fields'].disabled = false;
   el['advanced-update'].disabled = false;
   el['focused-back'].disabled = false;
+  el['page-edit'].disabled = false;
   el['user-menu-button'].setAttribute('aria-expanded', String(S.userMenuOpen));
   const oneDriveConnected = isSignedIn();
   const dropboxConnected = dropboxAuth.isSignedIn();
