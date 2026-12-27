@@ -256,6 +256,43 @@ const contracts = buildContracts(root);
   for (const file of Object.keys(contracts.dependencies)) visit(file, []);
 }
 
+// Enforcement integrity: forgetting the mitigation plan must
+// not pass silently, and weakening the enforcement chain in
+// the same change must fail here. CI content, package scripts,
+// seeded gate tests, and binding references are exact.
+{
+  const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  for (const needle of ['pull_request:', 'branches: [main]',
+    'test-and-check:', 'run: npm run verify']) {
+    if (!ci.includes(needle)) problems.push(`CI enforcement weakened: missing ${needle}`);
+  }
+  const expectedScripts = {
+    check: 'node tools/check.mjs',
+    e2e: 'node tools/e2e.mjs',
+    test: 'node --test',
+    verify: 'npm test && npm run check',
+  };
+  for (const [name, command] of Object.entries(expectedScripts)) {
+    if (pkg.scripts?.[name] !== command) {
+      problems.push(`package script weakened: ${name}`);
+    }
+  }
+  const seedTests = readFileSync(join(root, 'tests/mitigation-gate.test.mjs'), 'utf8');
+  if (!seedTests.includes('analyzeMitigation')) {
+    problems.push('mitigation seeded-violation tests missing');
+  }
+  for (const doc of ['AGENTS.md', 'CONTRIBUTING.md', 'docs/QA-QC.md']) {
+    if (!readFileSync(join(root, doc), 'utf8').includes('MITIGATION-PLAN')) {
+      problems.push(`mitigation plan not bound from ${doc}`);
+    }
+  }
+  const owners = existsSync(join(root, '.github/CODEOWNERS'))
+    ? readFileSync(join(root, '.github/CODEOWNERS'), 'utf8') : '';
+  for (const path of ['/tools/', '/.github/', '/package.json', '/docs/MITIGATION-PLAN.md']) {
+    if (!owners.includes(path)) problems.push(`enforcement path without CODEOWNERS: ${path}`);
+  }
+}
+
 // Mandatory mitigation gate: taxonomy M01-M17 plus unknown-case
 // protocol. Seeded-violation tests prove each guard can fail.
 {
@@ -265,7 +302,7 @@ const contracts = buildContracts(root);
 }
 
 if (problems.length) {
-  console.error('check failed:\n' + problems.map((p) => `- ${p}`).join('\n'));
+  console.error('PIXIE GATE FAILED — fix your work before merge/publish:\n' + problems.map((p) => `- ${p}`).join('\n'));
   process.exit(1);
 }
 console.log(`check green: ${sources.length} source files registered, layers clean, mitigation gate clean`);
