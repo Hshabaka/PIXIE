@@ -16,8 +16,8 @@
 // persistence, status, settings-render, settings-tags-render,
 // home-render, sync-operations, settings-actions,
 // settings-device/deleted/automation/advanced-actions,
-// tag-actions, tags-screen-actions, settings-events, quarantine,
-// update. Each
+// tag-actions, tags-screen-actions, fields-drawer-actions,
+// settings-events, quarantine, update. Each
 // module registers
 // its functions on ctx; cross-module calls go through ctx, so
 // changing one responsibility touches one file.
@@ -42,6 +42,7 @@ import { installQuarantine } from './app/quarantine.mjs';
 import { installUpdate } from './app/update.mjs';
 import { installExternalState } from './app/external-state.mjs';
 import { installTagsScreen } from './app/tags-screen-actions.mjs';
+import { installFieldsDrawer } from './app/fields-drawer-actions.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -81,6 +82,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'tag-conflict-mine', 'tag-conflict-cloud',
     'open-tags', 'open-tags-icon', 'tags-view', 'close-tags', 'tags-new',
     'tags-list', 'tag-detail', 'tags-screen-status',
+    'open-fields', 'close-fields', 'fields-drawer', 'fields-drawer-body',
+    'fields-status',
     'page-state',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
@@ -113,6 +116,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     activeSection: 'account',
     activeView: 'home',
     tagsSelectedId: null,
+    fieldsOpen: false,
     userMenuOpen: false,
     cards: [],
     selectedTagId: null,
@@ -191,6 +195,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installSettingsAdvancedActions(ctx);
   installTagActions(ctx);
   installTagsScreen(ctx);
+  installFieldsDrawer(ctx);
   installSettingsEvents(ctx);
   installQuarantine(ctx);
   installUpdate(ctx);
