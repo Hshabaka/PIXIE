@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.25 — 2026-12-27
+
+- Live evidence: ordinary edit 889ms/3 Graph proved the
+  background ack; the preceding ack Pull paid 3769ms/8 Graph
+  (pages/trash/page/sequence, presence PUT 412, stat, content
+  refresh, second PUT) because the persisted own-card revision
+  was stale after reload.
+- Fix: first acknowledgement after reload refreshes the own
+  presence card once (stat, content only if revision moved)
+  overlapped with watermark/page fetches, so no serial 412
+  recovery; verified/written cards pay no stat on later acks.
+  A deactivated card found by the refresh defers the ack
+  instead of reactivating. Any remaining presence 412 recovery
+  reads content directly (412 already proves the revision
+  moved), skipping the stat. Ack/deactivation guards unchanged.
+- Tests: stale-card ack Pull regression (7 overlapped requests,
+  no 412) plus full suite and browser E2E.
+
 ## 0.6.24 — 2026-12-27
 
 - Live evidence on v0.6.23: ordinary laptop edit with deferred

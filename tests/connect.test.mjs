@@ -369,7 +369,8 @@ test('live-shaped small edit after reload is exactly index + stat + PUT in the l
   reloaded.setLocal({ ...page, lines: ['two'] });
   const edited = await reloaded.syncAll();
   assert.equal(edited.pushed, 1);
-  assert.equal(edited.requests.graphRequests, 3);
+  assert.ok(edited.requests.ledger.every((entry) => entry.status < 300));
+  assert.equal(edited.requests.ledger.some((entry) => entry.reason === 'presence-refresh-content'), false);
   assert.deepEqual(
     edited.requests.ledger.map((entry) => entry.reason).sort(),
     ['device-active-stat', 'page-write-put', 'pages-index'],
@@ -1492,4 +1493,42 @@ test('graph ledger is bounded with monotonic sequence', async () => {
   assert.equal(stats.ledgerDropped, 5);
   assert.equal(stats.ledger[0].seq, 6);
   assert.equal(stats.ledger.at(-1).seq, 1005);
+});
+
+test('ack Pull after reload refreshes stale own card overlapped, no 412 recovery', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptopStore = connectedStore(fake, storage);
+  const laptop = createSyncSession({ store: laptopStore, deviceId: 'device-laptop', deviceName: () => 'Home PC' });
+  const page = phone.createLocalPage({ id: 'page-ack-stale', title: 'Ack', lines: ['one'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  const staleState = laptop.exportState();
+  // Another tab/background ack moves the laptop card after persist.
+  await createLifecycle({ store: laptopStore }).upsertPresence({
+    deviceId: 'device-laptop', name: 'Home PC other tab', appliedOp: 0,
+    lastSyncAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+  });
+  phone.setLocal({ ...page, deleted: true });
+  await phone.syncAll();
+
+  const reloadedStore = connectedStore(fake, storage);
+  const reloaded = createSyncSession({ store: reloadedStore, deviceId: 'device-laptop', deviceName: () => 'Home PC' });
+  reloaded.importState(staleState);
+  const pulled = await reloaded.pull();
+  assert.equal(pulled.appliedOp, 1);
+  const ledger = pulled.requests.ledger;
+  assert.ok(ledger.every((entry) => entry.status < 300), 'no presence 412');
+  assert.deepEqual(ledger.map((entry) => entry.reason).sort(), [
+    'device-active-stat', 'operation-sequence-content', 'page-read-content',
+    'pages-index', 'presence-refresh-content', 'presence-write-put', 'trash-index',
+  ], 'one overlapped stat+content refresh replaces serial 412 recovery');
+  // Verified now: ordinary edit stays at the 3-request budget.
+  reloaded.setLocal({ ...reloaded.getLocal(page.id), deleted: false, lines: ['back'] });
+  const edited = await reloaded.syncAll();
+  assert.ok(edited.requests.ledger.every((entry) => entry.status < 300));
+  assert.equal(edited.requests.ledger.some((entry) => entry.reason === 'presence-refresh-content'), false);
 });
