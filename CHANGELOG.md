@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.54 — 2026-12-27
+## 0.6.55 — 2026-12-27
 
 - What: division only, no behaviour change. `data/onedrive/write.mjs`
   writeOnce (211 lines) is now the decision path, with each branch it
@@ -16,6 +16,9 @@
   pushOnePageInner, features/pages/sync/pull.mjs pullInner) carry
   overlapped request ordering that the request-budget tests measure;
   they are left for their own change rather than mixed into this one.
+
+## 0.6.54 — 2026-12-27
+
 - What: the browser E2E runner now gives Chrome up to 60 seconds to
   write `DevToolsActivePort` instead of a fixed five, and stops the
   moment the browser process exits, reporting "browser exited: <code>".
