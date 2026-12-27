@@ -146,6 +146,32 @@ async function run() {
       === 'outdent,indent,move,delete,tag,up,down');
   const editButton = (action) => document.querySelector(
     `.outline-edit-button[data-outline-action="${action}"]`);
+  check('selected circle has no check mark',
+    getComputedStyle(childRow.querySelector('.outline-select-icon'), '::before').content === 'none'
+    || getComputedStyle(childRow.querySelector('.outline-select-icon'), '::before').content === '""');
+  const editBarBox = document.querySelector('.outline-edit-bar').getBoundingClientRect();
+  const outlineBox = document.querySelector('.outline-list').getBoundingClientRect();
+  check('edit bar centered', Math.abs(
+    (editBarBox.left + editBarBox.right) / 2
+    - (outlineBox.left + outlineBox.right) / 2) < 2,
+  `${editBarBox.left},${editBarBox.right},${outlineBox.left},${outlineBox.right}`);
+  const parentMeta = parentRow.querySelector('.outline-row-meta');
+  check('metadata right beside arrow and selection',
+    parentMeta && parentMeta.getBoundingClientRect().right
+      <= parentRow.querySelector('.outline-arrow').getBoundingClientRect().left + 24
+    && parentMeta.querySelector('[data-meta-kind="date"][data-active="true"]')
+    && parentMeta.querySelector('[data-meta-kind="reminder"][data-active="true"]')
+    && parentMeta.querySelector('[data-meta-kind="repeat"][data-active="false"]')
+    && parentMeta.textContent.includes('27'));
+  const elbowBox = childRow.querySelector('.outline-connector-elbow').getBoundingClientRect();
+  const horizontalBox = childRow.querySelector('.outline-connector-horizontal').getBoundingClientRect();
+  const dotBox = childRow.querySelector('.outline-dot').getBoundingClientRect();
+  check('connector has no gap into dot',
+    horizontalBox.left <= elbowBox.right
+    && horizontalBox.right >= (dotBox.left + dotBox.right) / 2 - 0.5
+    && Math.abs((horizontalBox.top + horizontalBox.bottom) / 2
+      - (dotBox.top + dotBox.bottom) / 2) < 1,
+  `${elbowBox.right},${horizontalBox.left},${horizontalBox.right},${dotBox.left},${dotBox.right}`);
   check('edit bar availability for only child',
     !editButton('outdent').disabled && editButton('indent').disabled
     && !editButton('move').disabled && !editButton('delete').disabled

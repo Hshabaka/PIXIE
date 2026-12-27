@@ -1,20 +1,12 @@
 // PIXIE ui/outline: one Home outline row, composed of the
-// connector, tag-colored dot, title/tag pills/date meta, arrow,
-// and selection circle components. Text tap opens the focused
-// page; the circle only selects. No visual values live here.
+// connector, tag-colored dot, two-line title, right-side
+// metadata, arrow, and selection circle components. Text tap
+// opens the focused page; the circle only selects.
 import { createConnector } from './connector.mjs';
 import { createRowDot } from './row-dot.mjs';
-import { createRowTag } from './row-tag.mjs';
+import { createRowMeta } from './row-meta.mjs';
 import { createRowArrow } from './row-arrow.mjs';
 import { createSelectionCircle } from './selection-circle.mjs';
-
-function metaText(row) {
-  const parts = [];
-  if (row.date) parts.push(row.date);
-  if (row.reminderAt) parts.push('reminder');
-  if (row.taskDone) parts.push('done');
-  return parts.join('  ·  ');
-}
 
 export function createOutlineRow(row, { selected, focused, onSelect, onOpen }) {
   const item = document.createElement('li');
@@ -32,17 +24,11 @@ export function createOutlineRow(row, { selected, focused, onSelect, onOpen }) {
   const title = document.createElement('span');
   title.className = 'outline-title';
   title.textContent = row.title;
-  titleLine.append(title, ...(row.tags ?? []).map(createRowTag));
+  titleLine.append(title);
   text.append(titleLine);
-  const meta = metaText(row);
-  if (meta) {
-    const metaElement = document.createElement('span');
-    metaElement.className = 'outline-meta';
-    metaElement.textContent = meta;
-    text.append(metaElement);
-  }
   text.addEventListener('click', () => onOpen(row.id));
-  item.append(text, createRowArrow(row, { expanded: focused || row.depth === 0 }),
+  item.append(text, createRowMeta(row),
+    createRowArrow(row, { expanded: focused || row.depth === 0 }),
     createSelectionCircle(row, { selected, onSelect }));
   return item;
 }

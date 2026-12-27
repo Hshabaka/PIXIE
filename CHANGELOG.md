@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.38 — 2026-12-27
+
+- Selected selection circle is filled with no check mark; the
+  edit bar and its move/tag panels are centered.
+- Tag pills and date/reminder/repeat metadata move to the right
+  of the row beside the arrow and selection circle, in one
+  `ui/outline/row-meta.mjs` component: formatted date plus
+  date/reminder/repeat status icons, active green and inactive
+  faint from Theme tokens. Titles wrap to at most two lines.
+- Connector segments overlap into the dot center with no gap
+  between elbow and horizontal line, balanced on the dot
+  centerline. No sync behavior changed.
+
 ## 0.6.37 — 2026-12-27
 
 - Clean Home: the page editor and New/Save/Push/Delete buttons
