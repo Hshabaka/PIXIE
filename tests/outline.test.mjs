@@ -167,3 +167,22 @@ test('row metadata model and selected circle have no check', () => {
   assert.match(theme, /\.outline-edit-bar \{[\s\S]*?margin-inline: auto;/);
   assert.match(theme, /--pixie-meta-active:/);
 });
+
+test('design division: icons single-sourced, panels styled, tokens decoupled', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  for (const file of ['ui/outline/edit-bar.mjs', 'ui/outline/row-meta.mjs']) {
+    assert.doesNotMatch(read(file), /const ICONS|createElementNS/,
+      `${file} must use ui/icons.mjs, not define icon shapes`);
+    assert.match(read(file), /from '\.\.\/icons\.mjs'/);
+  }
+  assert.doesNotMatch(read('index.html'), /<svg/, 'no inline icon shapes in index');
+  const theme = read('theme/pixie-theme.css');
+  assert.match(theme, /^\.conflict-panel \{/m,
+    'quarantine and conflict panels share styled class');
+  assert.doesNotMatch(theme, /tag-assign|test-inputs|relation-inputs/,
+    'dead/stale editor classes removed');
+  assert.match(theme, /--pixie-meta-icon-stroke:/);
+  assert.match(theme, /\.outline-meta-icon \{[^}]*var\(--pixie-meta-icon-stroke\)/s);
+  assert.equal((theme.match(/--tag-color: var\(--pixie-tag-/g) ?? []).length, 8,
+    'tag color mapped once per token for dot/pill/toggle');
+});

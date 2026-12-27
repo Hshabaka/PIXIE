@@ -2,39 +2,9 @@
 // Seven actions in screenshot order: outdent, indent, move,
 // delete, tag, up, down. Move/tag open one panel under the bar.
 // Availability and updates come from features/pages; every
-// visual value comes from Theme tokens.
-const ICONS = {
-  outdent: ['M11 6l-6 6 6 6', 'M19 6l-6 6 6 6'],
-  indent: ['M5 6l6 6-6 6', 'M13 6l6 6-6 6'],
-  move: [
-    'M12 3v18', 'M3 12h18',
-    'M8.5 6.5L12 3l3.5 3.5', 'M8.5 17.5L12 21l3.5-3.5',
-    'M6.5 8.5L3 12l3.5 3.5', 'M17.5 8.5L21 12l-3.5 3.5',
-  ],
-  delete: [
-    'M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13',
-    'M10 11v6', 'M14 11v6',
-  ],
-  tag: [
-    'M3 12V4a1 1 0 0 1 1-1h8l9 9-8 8-9-9z',
-    'M7.5 7.5h.01',
-  ],
-  up: ['M12 20V5', 'M5 12l7-7 7 7'],
-  down: ['M12 4v15', 'M5 12l7 7 7-7'],
-};
-
-function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('outline-edit-icon');
-  for (const d of ICONS[name]) {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
-}
+// visual value comes from Theme tokens. Icon shapes live in
+// ui/icons.mjs only.
+import { createIcon } from '../icons.mjs';
 
 function actionButton(action, label, enabled, onAction, panel) {
   const button = document.createElement('button');
@@ -47,7 +17,7 @@ function actionButton(action, label, enabled, onAction, panel) {
   if (action === 'move' || action === 'tag') {
     button.setAttribute('aria-expanded', panel === action ? 'true' : 'false');
   }
-  button.append(icon(action));
+  button.append(createIcon(action, { className: 'outline-edit-icon' }));
   button.addEventListener('click', () => onAction(action));
   return button;
 }

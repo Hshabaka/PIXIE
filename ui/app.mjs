@@ -1,15 +1,14 @@
-// PIXIE ui: clear sync-test Home plus user/settings surface.
-// Home is intentionally only test input lines, necessary actions,
-// and one notification/status line. The top-right user icon opens
-// connection state and Settings; Settings keeps tabs on the left
-// and selected content on the right on mobile and laptop alike.
-// Settings state comes from one persisted model, not scattered
-// command buttons. Shape and full UI come later.
-// UI imports Features only. Data/Core ports (Dropbox auth/store,
-// mirror, page tree), the tag-session factory inside the session
-// factory, the account binding/gate, the guarded operation
-// runner, and the app version are injected by the composition
-// root (app/registry) through deps.
+// PIXIE ui: composition of the Home outline, focused-page
+// editor, user menu, and Settings surface. Home stays clean:
+// outline rows only, editing inside the focused page or the
+// selected-row edit bar. The top-right user icon opens
+// connection state and Settings; Settings keeps tabs on the
+// left and selected content on the right on mobile and laptop
+// alike. Settings state comes from one persisted model.
+// UI imports Features and ui components only. Data/Core ports,
+// the account binding/gate, the guarded operation runner, and
+// the app version are injected by the composition root
+// (app/registry) through deps.
 import { pageTitle, partitionVisiblePages } from '../features/pages/page-library.mjs';
 import { buildOutlineRows } from '../features/pages/outline-model.mjs';
 import {
@@ -18,6 +17,7 @@ import {
 import { renderHomeOutline } from './outline/home-outline.mjs';
 import { deletedPageRows, describeFinalDelete } from '../features/pages/deleted-pages-model.mjs';
 import { renderDeletedPages } from './settings/deleted-pages.mjs';
+import { createIcon } from './icons.mjs';
 import {
   deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync,
 } from '../features/pages/sync-status.mjs';
@@ -61,7 +61,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   const APP_VERSION = deps.appVersion;
   const ids = [
     'sync-pill', 'install', 'sync-now', 'user-menu-button', 'user-menu',
-    'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
+    'user-icon-slot', 'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
     'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
     'close-settings', 'home-outline', 'focused-page-bar', 'focused-back',
@@ -86,6 +86,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['home-outline']) return { refresh() {} };
+  el['user-icon-slot']?.replaceChildren(createIcon('user', { className: 'user-icon' }));
 
   const deviceId = stableDeviceId();
   let settings = normalizeSettings();

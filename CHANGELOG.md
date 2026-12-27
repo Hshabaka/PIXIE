@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.40 — 2026-12-27
+
+- Design-organization audit of the new outline/settings parts:
+  every icon shape now lives once in `ui/icons.mjs` (user,
+  edit-bar, and date/reminder/repeat icons; components only
+  place them, Theme owns size/stroke/color), the duplicated
+  SVG builders are gone, and the inline user icon in
+  `index.html` is rendered from the same registry.
+- Account-quarantine panel now actually gets the shared
+  conflict-panel styling (it used the class, CSS targeted only
+  the conflict id). Dead tag-assign CSS and stale test-input
+  class names removed/renamed to editor-fields; meta icons get
+  their own stroke token instead of borrowing the edit-bar one;
+  tag color maps once via `--tag-color` for dot, pill, and
+  toggle. No sync behavior or request budget changed.
+
 ## 0.6.39 — 2026-12-27
 
 - Settings > Deleted pages: deleted pages list with Restore (explicit restore operation, synced) and Delete permanently through the existing guarded cleanup (every active device applied + snapshot coverage), with the blocked reason shown in the panel when a guard stops it.
