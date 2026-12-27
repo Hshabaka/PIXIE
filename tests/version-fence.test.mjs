@@ -103,3 +103,22 @@ test('the retained edit uploads once the device runs a build at the floor', asyn
   assert.equal(JSON.parse((await store.read('pages/page-fence-retained.json')).text).lines[0], 'draft');
   assert.equal(parseFence((await store.read(FENCE_PATH)).text).minAppVersion, '0.6.58');
 });
+
+test('a blocked build stays blocked on every later push in the same session', async () => {
+  const store = createMemoryStore();
+  const newer = createSyncSession({
+    store, deviceId: 'device-laptop', deviceName: () => 'Laptop', appVersion: '0.6.58',
+  });
+  await newer.pushPage(newer.createLocalPage({ id: 'page-fence-floor', title: 'Floor', lines: ['x'] }));
+
+  const older = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone', appVersion: '0.6.57',
+  });
+  for (const id of ['page-fence-first', 'page-fence-second', 'page-fence-third']) {
+    const page = older.createLocalPage({ id, title: id, lines: ['draft'] });
+    await assert.rejects(() => older.pushPage(page), /older than the version/,
+      `${id} is blocked, not only the first upload of the session`);
+    assert.equal(await store.read(`pages/${id}.json`), null, `${id} never reaches the cloud`);
+    assert.equal(older.isDirty(older.getLocal(id)), true, `${id} stays dirty on the device`);
+  }
+});
