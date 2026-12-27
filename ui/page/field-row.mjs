@@ -54,9 +54,8 @@ export function createFieldRow(group, field, onValue) {
   label.className = 'field-label';
   label.dataset.tagColor = group.colorToken ?? 'neutral';
   label.textContent = field.name;
-  const value = document.createElement('span');
-  value.className = 'field-value-wrap';
-  value.append(valueLine(field, field.value), createIcon('down', { className: 'field-chevron' }));
+  const value = valueLine(field, field.value);
+  value.append(createIcon('chevron', { className: 'field-chevron' }));
   toggle.append(label, value);
   const editor = document.createElement('div');
   editor.className = 'field-editor';
