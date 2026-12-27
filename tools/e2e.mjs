@@ -61,7 +61,7 @@ async function runBrowser(binary, width, height) {
       try {
         activePort = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
       } catch {
-        if (exited !== null) break;
+        if (exited !== null || spawnError) break;
         await sleep(100);
       }
     }
