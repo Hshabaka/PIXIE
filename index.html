@@ -198,6 +198,18 @@
           <p>Local save is immediate. Default delay is 2 seconds; the old persisted 30-second default migrates to 2 unless you explicitly choose a delay here. Failed syncs retry automatically with backoff and resume when the network returns. Cloud review, conditional writes, three-way merge, visible conflicts, and deletion guards stay unchanged.</p>
         </section>
 
+        <section class="settings-panel" id="settings-panel-automation" data-settings-panel="automation" role="tabpanel" tabindex="0" aria-labelledby="automation-h" hidden>
+          <h3 id="automation-h">Automation</h3>
+          <p>Weekly snapshot runs Friday 09:00 local time. If the app is closed then, it catches up on the next open. Cleanup after the snapshot stays guarded: it removes a deletion only after every active device applied it and a snapshot covers it. Retention keeps the latest 4 weekly snapshots, then one per month for 6 months, and never removes the snapshot covering an incomplete deletion.</p>
+          <label><input id="weekly-snapshot" type="checkbox"> Weekly snapshot (Friday 09:00, catch up on open)</label>
+          <label><input id="cleanup-after-snapshot" type="checkbox"> Clean up deletion log after snapshot (guarded)</label>
+          <label><input id="snapshot-retention" type="checkbox"> Snapshot retention (latest 4 weekly, then monthly for 6 months)</label>
+          <div class="actions">
+            <button id="automation-run" type="button">Run automation now</button>
+          </div>
+          <p id="automation-status" role="status" aria-live="polite">Automation status appears here.</p>
+        </section>
+
         <section class="settings-panel" id="settings-panel-diagnostics" data-settings-panel="diagnostics" role="tabpanel" tabindex="0" aria-labelledby="diagnostics-h" hidden>
           <h3 id="diagnostics-h">Diagnostics</h3>
           <p id="diagnostics">No sync measured yet on this device.</p>

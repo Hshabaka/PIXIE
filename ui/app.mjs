@@ -20,7 +20,9 @@ import {
   appendSyncHistory, failureSummary, formatSyncHistoryEntry,
   normalizeSyncHistory, summarizeLedger,
 } from '../features/pages/sync-history.mjs';
-import { normalizeSettings, settingsSections } from '../features/settings/settings-model.mjs';
+import {
+  automationDue, normalizeSettings, settingsSections, weeklySnapshotSchedule,
+} from '../features/settings/settings-model.mjs';
 import { APP_VERSION } from '../features/app-version.mjs';
 
 const APP_KEY = 'pixie.app.v1';
@@ -55,7 +57,9 @@ export function initApp({ store, isSignedIn, describe }) {
     'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
     'snapshot', 'cleanup', 'snapshot-status', 'mirror-after-sync', 'dropbox-connect',
     'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status',
-    'auto-sync', 'sync-debounce', 'diagnostics', 'sync-history',
+    'auto-sync', 'sync-debounce', 'weekly-snapshot', 'cleanup-after-snapshot',
+    'snapshot-retention', 'automation-run', 'automation-status',
+    'diagnostics', 'sync-history',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['page-select']) return { refresh() {} };
@@ -104,6 +108,12 @@ export function initApp({ store, isSignedIn, describe }) {
   // is not erased by a later manual no-change Sync now.
   let syncHistory = [];
   let mirrorState = { entries: {} };
+  let automationState = {
+    handledFor: null, lastRunAt: null, lastStatus: '',
+  };
+  let automationTimer = null;
+  let automationAttemptAt = 0;
+  let automationLiveStatus = '';
   let mirrorRunning = false;
   // One activity state feeds header pill, Home notice, and the
   // Diagnostics summary through deriveSyncStatus: syncing,
@@ -151,6 +161,7 @@ export function initApp({ store, isSignedIn, describe }) {
       lastMetrics: String(lastMetrics).split('\n')[0].slice(0, 300),
       syncHistory,
       mirrorState,
+      automationState,
     });
     if (text === lastPersistedText) { persistFailed = false; return; }
     try {
@@ -179,6 +190,14 @@ export function initApp({ store, isSignedIn, describe }) {
       lastMetrics = saved.lastMetrics ?? lastMetrics;
       syncHistory = normalizeSyncHistory(saved.syncHistory);
       mirrorState = normalizeMirrorState(saved.mirrorState);
+      automationState = {
+        handledFor: typeof saved.automationState?.handledFor === 'string'
+          ? saved.automationState.handledFor : null,
+        lastRunAt: typeof saved.automationState?.lastRunAt === 'string'
+          ? saved.automationState.lastRunAt : null,
+        lastStatus: typeof saved.automationState?.lastStatus === 'string'
+          ? saved.automationState.lastStatus.slice(0, 300) : '',
+      };
     } catch { restoreFailed = true; }
     try { session.importState(saved.session); }
     catch { restoreFailed = true; }
@@ -402,6 +421,27 @@ export function initApp({ store, isSignedIn, describe }) {
       `Device: ${settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
   }
 
+  function automationSummary() {
+    if (!settings.weeklySnapshot) return 'Weekly snapshot off';
+    const { nextAt } = weeklySnapshotSchedule();
+    return `Friday 09:00 snapshot · next ${nextAt.toLocaleString()}`;
+  }
+  function automationStatusText() {
+    if (automationLiveStatus) return automationLiveStatus;
+    const { due, dueAt, nextAt } = automationDue({
+      handledFor: automationState.handledFor,
+    });
+    const schedule = settings.weeklySnapshot
+      ? due
+        ? `Weekly snapshot due since ${new Date(dueAt).toLocaleString()}; it runs on open/online and after sync.`
+        : `Next weekly snapshot: ${new Date(nextAt).toLocaleString()}.`
+      : 'Weekly snapshot is off.';
+    const last = automationState.lastStatus
+      ? ` Last run${automationState.lastRunAt ? ` ${new Date(automationState.lastRunAt).toLocaleString()}` : ''}: ${automationState.lastStatus}`
+      : '';
+    return `${schedule}${last} Cleanup stays guarded by every active device plus snapshot coverage; retention keeps latest 4 weekly, then monthly for 6 months, never the snapshot covering an incomplete deletion.`;
+  }
+
   function renderSettings() {
     const status = session.status();
     const sections = settingsSections({
@@ -413,6 +453,8 @@ export function initApp({ store, isSignedIn, describe }) {
       dropboxSignedIn: dropboxAuth.isSignedIn(),
       autoSync: settings.autoSync,
       syncDebounceSeconds: settings.syncDebounceSeconds,
+      weeklySnapshot: settings.weeklySnapshot,
+      automationSummary: automationSummary(),
       lastSyncSummary: lastMetrics.split('\n')[0],
       tagSummary: (() => {
         const list = session.listTags();
@@ -469,6 +511,10 @@ export function initApp({ store, isSignedIn, describe }) {
     el['auto-sync'].checked = settings.autoSync;
     setValue(el['sync-debounce'], String(settings.syncDebounceSeconds));
     el['mirror-after-sync'].checked = settings.mirrorAfterSync;
+    el['weekly-snapshot'].checked = settings.weeklySnapshot;
+    el['cleanup-after-snapshot'].checked = settings.cleanupAfterSnapshot;
+    el['snapshot-retention'].checked = settings.snapshotRetention;
+    setText(el['automation-status'], automationStatusText());
   }
 
   function dateInputValue(value) {
@@ -1258,26 +1304,31 @@ export function initApp({ store, isSignedIn, describe }) {
   // panel), with the actual ledger in Diagnostics and an entry
   // in Recent syncs. A press while syncing or signed out says
   // so visibly instead of silently doing nothing.
-  async function lifecycleAction(label, operation, action, describeResult, counts) {
+  async function lifecycleAction(label, operation, action, describeResult, counts, options = {}) {
+    const { statusId = 'snapshot-status', trigger = 'manual' } = options;
+    const setStatus = (text) => {
+      if (statusId === 'automation-status') automationLiveStatus = text;
+      el[statusId].textContent = text;
+    };
     if (syncing) {
-      el['snapshot-status'].textContent = `${label} queued: it will run when the current sync finishes.`;
-      queuedExplicitOperations.push(() => lifecycleAction(label, operation, action, describeResult, counts));
+      setStatus( `${label} queued: it will run when the current sync finishes.`);
+      queuedExplicitOperations.push(() => lifecycleAction(label, operation, action, describeResult, counts, options));
       return null;
     }
     if (!isSignedIn()) {
-      el['snapshot-status'].textContent = `${label} not started: sign in with Microsoft first.`;
+      setStatus(`${label} not started: sign in with Microsoft first.`);
       return null;
     }
     clearTimeout(syncTimer);
     const generation = beginSyncAttempt({ background: true });
     const started = performance.now();
-    el['snapshot-status'].textContent = `${label} running…`;
+    setStatus(`${label} running…`);
     render();
     try {
       const result = (await operationLock.run(action)).value;
       const held = ['blocked', 'partial'].includes(result.status);
       const outcomeText = describeResult(result);
-      el['snapshot-status'].textContent = outcomeText;
+      setStatus(outcomeText);
       setDiagnostics(
         `${label}: ${outcomeText.split('\n')[0]} ${result.durationMs} ms; ` +
         `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
@@ -1286,7 +1337,7 @@ export function initApp({ store, isSignedIn, describe }) {
       const { writes, reads } = counts(result);
       recordSyncHistory({
         operation, writes, reads,
-        trigger: 'manual', outcome: held ? 'held' : 'synced',
+        trigger, outcome: held ? 'held' : 'synced',
         totalMs: result.durationMs,
         pushed: 0, fetched: 0,
         held: session.heldCount?.() ?? 0,
@@ -1295,12 +1346,12 @@ export function initApp({ store, isSignedIn, describe }) {
       });
       return result;
     } catch (error) {
-      el['snapshot-status'].textContent =
-        `${label} failed; nothing was silently changed.\n${describe(error)}`;
+      setStatus(
+        `${label} failed; nothing was silently changed.\n${describe(error)}`);
       setDiagnostics(failureDiagnostics(label, error, started));
       recordSyncHistory({
         operation, writes: 0, reads: 0,
-        trigger: 'manual', outcome: 'failed',
+        trigger, outcome: 'failed',
         totalMs: error?.syncDiagnostics?.durationMs ?? Math.round(performance.now() - started),
         pushed: 0, fetched: 0,
         held: session.heldCount?.() ?? 0,
@@ -1327,7 +1378,7 @@ export function initApp({ store, isSignedIn, describe }) {
         });
         return `Snapshot created and read back from OneDrive: ${result.path}\n` +
           `Latest snapshot covers operations through #${result.snapshot.throughSeq}. ` +
-          'Weekly automation is not claimed yet.';
+          'Weekly automation is in Settings > Automation.';
       },
       () => ({ writes: 1, reads: 1 }));
   });
@@ -1368,6 +1419,99 @@ export function initApp({ store, isSignedIn, describe }) {
         reads: result.remainingSeqs.length,
       }));
   });
+  function describeAutomation(result) {
+    const snapshotText = result.snapshot
+      ? `Snapshot created and read back through operation #${result.snapshot.snapshot.throughSeq}.`
+      : result.snapshotSkipped
+        ? 'Snapshot already landed for this week; no duplicate created.'
+        : 'Weekly snapshot off.';
+    const cleanupText = !result.cleanup
+      ? 'Cleanup off.'
+      : result.cleanup.status === 'blocked'
+        ? `Cleanup blocked safely: snapshot covers through #${result.cleanup.blockers.snapshotSeq}, latest operation #${result.cleanup.blockers.latestSeq}` +
+          (result.cleanup.blockers.lagging.length
+            ? `; lagging active device(s): ${result.cleanup.blockers.lagging.map((d) => `${d.name} applied op ${d.appliedOp}`).join(', ')}`
+            : '') + '. It retries on next open/online.'
+        : result.cleanup.status === 'nothing'
+          ? 'Cleanup: deletion log already empty.'
+          : `Cleanup ${result.cleanup.status}: removed operation(s) ${result.cleanup.cleanedSeqs.map((seq) => `#${seq}`).join(', ') || 'none'}` +
+            (result.cleanup.remainingSeqs.length
+              ? `; remaining ${result.cleanup.remainingSeqs.map((seq) => `#${seq}`).join(', ')}` : '') + '.';
+    const retentionText = !result.retention
+      ? 'Retention off.'
+      : `Retention ${result.retention.status}: removed ${result.retention.removed.length} old snapshot(s), kept ${result.retention.keep.length}` +
+        (result.retention.protectedThroughSeq
+          ? `; snapshot covering incomplete deletion through #${result.retention.protectedThroughSeq} kept` : '') + '.';
+    return `${snapshotText} ${cleanupText} ${retentionText}`;
+  }
+
+  async function runAutomation({ force = false, trigger = 'auto' } = {}) {
+    const due = automationDue({ handledFor: automationState.handledFor });
+    if (!force && (!settings.weeklySnapshot || !due.due)) return null;
+    if (!force && Date.now() - automationAttemptAt < 5 * 60 * 1000) return null;
+    if (!force && (!isSignedIn() || !navigator.onLine)) {
+      scheduleAutomationTimer();
+      return null;
+    }
+    automationAttemptAt = Date.now();
+    const result = await lifecycleAction(
+      'Automation', 'automation',
+      async () => {
+        const outcome = await session.runAutomation({
+          dueAt: due.dueAt,
+          forceSnapshot: force,
+          weeklySnapshot: settings.weeklySnapshot,
+          cleanupAfterSnapshot: settings.cleanupAfterSnapshot,
+          snapshotRetention: settings.snapshotRetention,
+        });
+        for (const id of outcome.cleanup?.removedPageIds ?? []) {
+          const page = session.getLocal(id);
+          if (page && !session.isDirty(page)) session.engine.markAbsent(page);
+        }
+        return outcome;
+      },
+      describeAutomation,
+      (outcome) => ({
+        writes: (outcome.snapshot ? 1 : 0)
+          + (outcome.cleanup?.cleanedSeqs.length ?? 0)
+          + (outcome.cleanup?.removedPageIds.length ?? 0)
+          + (outcome.retention?.removed.length ?? 0),
+        reads: outcome.retention?.keep.length ?? 0,
+      }),
+      { statusId: 'automation-status', trigger },
+    );
+    if (result) {
+      automationState = {
+        // Blocked/partial cleanup is not handled: the next
+        // open/online/focus retries it, and the snapshot step
+        // skips itself because this week's snapshot already landed.
+        handledFor: result.status === 'completed' && settings.weeklySnapshot
+          ? due.dueAt : automationState.handledFor,
+        lastRunAt: new Date().toISOString(),
+        lastStatus: describeAutomation(result),
+      };
+      automationLiveStatus = '';
+      persist();
+      render();
+    }
+    scheduleAutomationTimer();
+    return result;
+  }
+
+  function scheduleAutomationTimer() {
+    clearTimeout(automationTimer);
+    if (!settings.weeklySnapshot) return;
+    const { due, nextAt } = automationDue({
+      handledFor: automationState.handledFor,
+    });
+    // Due now: catch up shortly after open/sync settles, never on
+    // the ordinary sync critical path. Otherwise wake at the next
+    // Friday 09:00 local (capped; rechecked on focus/online too).
+    const delay = due ? 5_000 : Math.min(
+      Math.max(1_000, Date.parse(nextAt) - Date.now()), 2_147_000_000);
+    automationTimer = setTimeout(() => { void runAutomation(); }, delay);
+  }
+
   async function setSelectedActive(active) {
     const card = cards.find((item) => item.deviceId === el['device-list'].value);
     if (!card) throw new Error('Refresh devices and select one first.');
@@ -1632,6 +1776,29 @@ export function initApp({ store, isSignedIn, describe }) {
     persist();
     render();
   });
+  el['weekly-snapshot'].addEventListener('change', () => {
+    settings = normalizeSettings({ ...settings, weeklySnapshot: el['weekly-snapshot'].checked });
+    persist();
+    render();
+    scheduleAutomationTimer();
+  });
+  el['cleanup-after-snapshot'].addEventListener('change', () => {
+    settings = normalizeSettings({
+      ...settings, cleanupAfterSnapshot: el['cleanup-after-snapshot'].checked,
+    });
+    persist();
+    render();
+  });
+  el['snapshot-retention'].addEventListener('change', () => {
+    settings = normalizeSettings({
+      ...settings, snapshotRetention: el['snapshot-retention'].checked,
+    });
+    persist();
+    render();
+  });
+  el['automation-run'].addEventListener('click', () => {
+    void runAutomation({ force: true, trigger: 'manual' });
+  });
 
   el['dropbox-status'].textContent = dropboxAuth.configured
     ? dropboxAuth.isSignedIn()
@@ -1669,6 +1836,7 @@ export function initApp({ store, isSignedIn, describe }) {
     retryAttempt = 0;
     // Auto sync off means manual only: returning online never
     // uploads pending work by itself.
+    scheduleAutomationTimer();
     if (isSignedIn() && settings.autoSync) {
       void syncNow({ trigger: 'online' });
     } else {
@@ -1776,7 +1944,12 @@ export function initApp({ store, isSignedIn, describe }) {
         setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
       });
   }
+  globalThis.addEventListener('focus', scheduleAutomationTimer);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) scheduleAutomationTimer();
+  });
   render();
+  scheduleAutomationTimer();
   // Startup sync is automatic sync, named as such in history,
   // and Auto sync off suppresses it entirely (manual Sync now
   // remains available).

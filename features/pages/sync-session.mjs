@@ -1382,7 +1382,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // same measured ledger/history evidence as a sync: snapshot
   // includes its devices review, upload, and cloud readback;
   // cleanup includes its guarded reads and conditional deletes.
-  async function createSnapshot() {
+  async function createSnapshotInner({ activeAlreadyChecked = false } = {}) {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     try {
@@ -1391,7 +1391,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // operation index; prior snapshot and operation bodies are
       // not read (live v0.6.13 paid 21 Graph requests doing so).
       await store.ensureLayout();
-      await requireActive('Create snapshot', { force: true });
+      if (!activeAlreadyChecked) await requireActive('Create snapshot', { force: true });
       const result = await lifecycle.createSnapshot({ deviceId, page: null });
       verifiedSnapshotSeq = Math.max(
         verifiedSnapshotSeq ?? 0, result.snapshot.throughSeq ?? 0,
@@ -1430,6 +1430,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       throw attachFailure(error, started, requestsBefore, 'snapshot');
     }
   }
+  const createSnapshot = () => createSnapshotInner();
   async function previewSnapshotRetention(options = {}) {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
@@ -1444,11 +1445,11 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       throw attachFailure(error, started, requestsBefore, 'snapshot-retention-preview');
     }
   }
-  async function cleanup() {
+  async function cleanupInner({ activeAlreadyChecked = false } = {}) {
     const started = performance.now();
     const requestsBefore = requestSnapshot();
     try {
-      await requireActive('Clean up deletion log', { force: true });
+      if (!activeAlreadyChecked) await requireActive('Clean up deletion log', { force: true });
       const result = await lifecycle.cleanup({
         knownSnapshotSeq: verifiedSnapshotSeq,
         // Exact synced base revisions prove deleted flags, so
@@ -1468,6 +1469,79 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
   }
 
+  const cleanup = () => cleanupInner();
+  async function pruneSnapshotRetention(options = {}) {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    try {
+      await requireActive('Snapshot retention', { force: true });
+      const result = await lifecycle.pruneSnapshotRetention(options);
+      return {
+        ...result,
+        durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore),
+      };
+    } catch (error) {
+      throw attachFailure(error, started, requestsBefore, 'snapshot-retention');
+    }
+  }
+
+  // Weekly automation, off the ordinary sync path: snapshot
+  // (skipped when a snapshot already landed at/after the due
+  // instant, so two devices do not duplicate it), then guarded
+  // cleanup, then approved retention. Cleanup guards are the
+  // lifecycle guards unchanged: a lagging active device blocks
+  // it and the result says so; retention never removes the
+  // snapshot covering an incomplete deletion.
+  async function runAutomation({
+    dueAt = null,
+    forceSnapshot = false,
+    weeklySnapshot = true,
+    cleanupAfterSnapshot = true,
+    snapshotRetention = true,
+  } = {}) {
+    const started = performance.now();
+    const requestsBefore = requestSnapshot();
+    try {
+      await store.ensureLayout();
+      await requireActive('Weekly automation', { force: true });
+      let snapshot = null;
+      let snapshotSkipped = null;
+      if (weeklySnapshot) {
+        if (!forceSnapshot && dueAt) {
+          const index = await lifecycle.readSnapshotIndex();
+          const existing = [...index].reverse().find((entry) =>
+            entry.createdAt && Date.parse(entry.createdAt) >= Date.parse(dueAt));
+          if (existing) { snapshotSkipped = existing; verifiedSnapshotSeq = null; }
+        }
+        if (!snapshotSkipped) {
+          snapshot = await createSnapshotInner({ activeAlreadyChecked: true });
+        }
+      }
+      const cleanupResult = weeklySnapshot && cleanupAfterSnapshot
+        ? await cleanupInner({ activeAlreadyChecked: true })
+        : null;
+      const retention = snapshotRetention
+        ? await lifecycle.pruneSnapshotRetention()
+        : null;
+      const blocked = cleanupResult?.status === 'blocked'
+        || cleanupResult?.status === 'partial'
+        || retention?.status === 'partial';
+      return {
+        status: blocked ? 'partial' : 'completed',
+        dueAt,
+        snapshot,
+        snapshotSkipped,
+        cleanup: cleanupResult,
+        retention,
+        durationMs: Math.round(performance.now() - started),
+        requests: requestDelta(requestsBefore),
+      };
+    } catch (error) {
+      throw attachFailure(error, started, requestsBefore, 'automation');
+    }
+  }
+
   return {
     engine,
     lifecycle,
@@ -1479,6 +1553,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     refreshDevices,
     createSnapshot,
     previewSnapshotRetention,
+    pruneSnapshotRetention,
+    runAutomation,
     cleanup,
     createLocalPage: ({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) => {
       const page = createPage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat });

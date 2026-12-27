@@ -61,7 +61,9 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `cleanupEligible` | yes | log, presenceCards, snapshotSeq | [] |
-| `snapshotRetentionPlan` | yes | snapshots, { cleanupFloorSeq = 0, dailyDays = 14, weeklyWeeks = 8, now = new Date( | { |
+| `snapshotRetentionPlan` | yes | snapshots, { cleanupFloorSeq = 0, protectedThroughSeq = cleanupFloorSeq, weeklyKeep = 4, monthlyMonths = 6, now = new Date( | { |
+| `(const entry of entries)` | yes | none | { |
+| `(protectedThroughSeq > 0)` | yes | none | { |
 
 ## `core/lifecycle.mjs`
 
@@ -93,9 +95,10 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(sequenceEntry)` | yes | none | sorted |
 | `(const entry of entries)` | yes | none | { ...sequenceCache } |
 | `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | { seq, sequence: { ...sequenceCache } } |
-| `(const candidate of candidates)` | yes | none | [...byPath.values()] |
 | `(!snapshot)` | yes | none | [...byPath.values()] |
 | `(!entry)` | yes | none | [...byPath.values()] |
+| `(verifyAll)` | yes | none | [...byPath.values()] |
+| `(const candidate of candidates)` | yes | none | [...byPath.values()] |
 | `(sequenceListed && sequenceListed.rev !== sequenceCache?.rev)` | yes | none | { operations, watermark, sequenceListed: Boolean(sequenceListed), entries } |
 | `(!ops || !cards)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
 | `(opIndex)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
@@ -104,12 +107,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!stored || stored.throughSeq !== throughSeq
           || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
 | `(snapshotIndexCache)` | yes | none | { |
+| `(removed.length)` | yes | none | { |
+| `(unverified.length)` | yes | none | { |
 | `(const known of knownPages ?? [])` | yes | none | watermark > 0 && coverage >= watermark |
 | `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | watermark > 0 && coverage >= watermark |
 | `(operations.length && !eligible.length)` | yes | none | { |
 | `(fullCleanup)` | yes | none | true |
 | `(!operations.length && !markers.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
-| `(unverified.length)` | yes | none | { |
 | `(const op of operations ?? [])` | yes | none | [...operationCache.entries()].map(([path, entry]) => ({ |
 | `(const entry of state?.coverage ?? [])` | yes | none | { |
 | `SEQUENCE_PATH` | yes | none | { |
@@ -596,7 +600,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/sync-session.mjs`
 
 - Listens to: ../../core/page.mjs, ../../core/sync-engine.mjs, ../../core/merge.mjs, ../../core/lifecycle.mjs, ../../core/page-tree.mjs, ../tags/tag-session.mjs, ./page-library.mjs
-- Hands to: tests/app.test.mjs, tests/connect.test.mjs, tests/e2e/harness.mjs, tests/failure-evidence.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs, ui/app.mjs
+- Hands to: tests/app.test.mjs, tests/connect.test.mjs, tests/e2e/harness.mjs, tests/failure-evidence.test.mjs, tests/lifecycle.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -638,6 +642,10 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(errors.length)` | yes | none | results |
 | `(activePromise)` | yes | none | { |
 | `(snapshots.length)` | yes | none | { |
+| `(weeklySnapshot)` | yes | none | { |
+| `(!forceSnapshot && dueAt)` | yes | none | { |
+| `(existing)` | yes | none | { |
+| `(!snapshotSkipped)` | yes | none | { |
 | `(const id of plan.cascadeIds)` | yes | none | plan |
 | `(descendant && !descendant.deleted)` | yes | none | plan |
 
@@ -671,6 +679,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `normalizeSettings` | yes | raw = {} | { |
 | `settingsSections` | yes | state = {} | [ |
+| `weeklySnapshotSchedule` | yes | now = new Date( | date |
+| `automationDue` | yes | { now = new Date( | { |
 | `DEFAULT_SETTINGS` | yes | none | { |
 
 ## `features/tags/tag-session.mjs`
@@ -780,7 +790,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/e2e/harness.mjs`
 
-- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../features/pages/sync-session.mjs, ../../ui/app.mjs, ../../features/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-device, #settings-tab-onedrive, #settings-tab-dropbox, #settings-tab-diagnostics
+- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../features/pages/sync-session.mjs, ../../ui/app.mjs, ../../features/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-device, #settings-tab-onedrive, #settings-tab-automation, #settings-tab-dropbox, #settings-tab-diagnostics
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
@@ -854,7 +864,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/lifecycle.test.mjs`
 
-- Listens to: node:test, node:assert/strict, ../core/page.mjs, ../core/lifecycle.mjs, ../core/sync-engine.mjs, ../data/memory-store.mjs
+- Listens to: node:test, node:assert/strict, ../core/page.mjs, ../core/lifecycle.mjs, ../core/sync-engine.mjs, ../data/memory-store.mjs, ../features/pages/sync-session.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
@@ -863,6 +873,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `seedDeletedPage` | internal | store, life | { page, op } |
 | `(let seq = 3; seq <= 10; seq += 1)` | yes | none | base.read(path, options) |
 | `(const through of [2, 4, 6, 8, 10])` | yes | none | base.read(path, options) |
+| `(let i = 0; i < 5; i += 1)` | yes | none | exported value |
 
 ## `tests/security.test.mjs`
 
@@ -1068,7 +1079,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../core/mirror.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../features/pages/page-library.mjs, ../core/page-tree.mjs, ../features/pages/sync-session.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/app-version.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound
+- Listens to: ../core/mirror.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../features/pages/page-library.mjs, ../core/page-tree.mjs, ../features/pages/sync-session.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/app-version.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:focus, event:visibilitychange
 - Hands to: tests/e2e/harness.mjs, ui/sign-in.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1085,8 +1096,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(page?.deleted && children?.length)` | yes | none | `Deleted parent: ${children.length} child page(s) will move to the nearest live ancestor o |
 | `(tagHeld?.length)` | yes | none | 'A tag assigned to this page was deleted on another device. The assignment is preserved an |
 | `(unknownTags?.length)` | yes | none | 'This page references a tag definition not loaded yet. Sync now refreshes tags once for th |
-| `(!navigator.onLine)` | yes | none | list.length |
-| `(!allowRetry || !settings.autoSync || !retryable || retryAttempt >= RETRY_DELAYS_SECONDS.length)` | yes | none | list.length |
+| `(!navigator.onLine)` | yes | none | 'Weekly snapshot off' |
+| `(!allowRetry || !settings.autoSync || !retryable || retryAttempt >= RETRY_DELAYS_SECONDS.length)` | yes | none | 'Weekly snapshot off' |
 | `(tabsSignature !== settingsTabsSignature
       || el['settings-list'].childElementCount !== sections.length)` | yes | none | button |
 | `(signature === tagAssignSignature)` | yes | none | label |
@@ -1112,6 +1123,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(conflict?.reason === 'tag-deleted')` | yes | none | option |
 | `(const id of result.removedPageIds)` | yes | none | result |
 | `(lastDevices)` | yes | none | result |
+| `(const id of outcome.cleanup?.removedPageIds ?? [])` | yes | none | outcome |
+| `(result)` | yes | none | result |
 | `(result.status === 'created')` | yes | none | `Tag "${result.tag.name}" created with stable id ${result.tag.id}. Assign it from Home che |
 | `(result.status === 'blocked')` | yes | none | `Delete blocked: this tag is still assigned to ${result.count} page(s). ` + |
 | `(result.status === 'partial')` | yes | none | `Unassign hit a page conflict |

@@ -346,16 +346,19 @@ test('fuzz delete lifecycle: cleanup eligibility and retention preview', () => {
     }));
     const floor = int(rand, 30);
     const plan = snapshotRetentionPlan(snapshots, { cleanupFloorSeq: floor, now });
-    assert.equal(plan.destructive, false);
-    assert.equal(plan.requiresApproval, true);
+    assert.equal(plan.destructive, true);
+    assert.equal(plan.requiresApproval, false);
     const keepPaths = new Set(plan.keep.map((entry) => entry.path));
     for (const candidate of plan.candidates) assert.ok(!keepPaths.has(candidate.path));
     assert.equal(plan.keep.length + plan.candidates.length, snapshots.length);
     if (snapshots.length) {
-      const latest = snapshots.reduce((a, b) => (b.throughSeq > a.throughSeq ? b : a));
+      const latest = [...snapshots].sort((a, b) =>
+        String(a.createdAt).localeCompare(String(b.createdAt))
+        || a.throughSeq - b.throughSeq).at(-1);
       assert.ok(keepPaths.has(latest.path), 'latest snapshot must keep');
       const covering = snapshots.filter((entry) => entry.throughSeq >= floor)
-        .sort((a, b) => b.throughSeq - a.throughSeq)[0];
+        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))
+          || a.throughSeq - b.throughSeq).at(-1);
       if (covering) assert.ok(keepPaths.has(covering.path), 'coverage must keep');
     }
   }

@@ -12,18 +12,20 @@ export function cleanupEligible(log, presenceCards, snapshotSeq) {
   return log.filter((op) => op.seq <= floor);
 }
 
-// Snapshot retention is preview-only until Hossam approves an
-// actual deletion policy. This pure plan names keep/candidate
-// snapshots and why; it deletes nothing and callers must not treat
-// candidates as authorization. The newest snapshot and the newest
-// snapshot covering the cleanup floor always keep, so a future
-// approved prune can never remove the coverage cleanup relies on.
-// Older snapshots keep one per UTC day for `dailyDays`, then one
-// per ISO week for `weeklyWeeks`, then one per month.
+// Approved snapshot retention (2026-12-27): keep the latest four
+// weekly snapshots, then one snapshot per calendar month for six
+// months. The newest snapshot always keeps. The newest snapshot
+// covering an incomplete deletion (protectedThroughSeq) also
+// always keeps, even when it falls outside both buckets, so
+// retention can never remove the coverage cleanup still relies
+// on. Undated or malformed snapshots keep: retention deletes only
+// snapshots it can rank with confidence. This pure plan deletes
+// nothing; lifecycle executes candidates with conditional deletes.
 export function snapshotRetentionPlan(snapshots, {
   cleanupFloorSeq = 0,
-  dailyDays = 14,
-  weeklyWeeks = 8,
+  protectedThroughSeq = cleanupFloorSeq,
+  weeklyKeep = 4,
+  monthlyMonths = 6,
   now = new Date(),
 } = {}) {
   const entries = [...(snapshots ?? [])]
@@ -32,48 +34,56 @@ export function snapshotRetentionPlan(snapshots, {
       rev: entry.rev ?? null,
       throughSeq: entry.snapshot?.throughSeq ?? entry.throughSeq ?? 0,
       createdAt: entry.snapshot?.createdAt ?? entry.createdAt ?? null,
+      malformed: Boolean(entry.snapshot?.malformed ?? entry.malformed),
     }))
-    .sort((a, b) => a.throughSeq - b.throughSeq
-      || String(a.createdAt).localeCompare(String(b.createdAt))
+    .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))
+      || a.throughSeq - b.throughSeq
       || String(a.path).localeCompare(String(b.path)));
   const keep = new Map();
   const mark = (entry, reason) => {
     if (entry && !keep.has(entry.path)) keep.set(entry.path, reason);
   };
-  mark(entries.at(-1), 'latest');
-  mark([...entries].reverse().find((entry) => entry.throughSeq >= cleanupFloorSeq),
-    'cleanup-coverage');
+  const dated = entries.filter((entry) => !entry.malformed
+    && Number.isFinite(Date.parse(entry.createdAt ?? '')));
+  const datedSet = new Set(dated);
+  for (const entry of entries) {
+    if (!datedSet.has(entry)) mark(entry, entry.malformed ? 'malformed-keep' : 'undated-keep');
+  }
+  if (protectedThroughSeq > 0) {
+    mark([...dated].reverse().find((entry) => entry.throughSeq >= protectedThroughSeq),
+      'incomplete-deletion-coverage');
+  }
+  mark(dated.at(-1), 'latest');
+  // Latest four weekly snapshots: newest first, at most four.
+  for (const entry of [...dated].reverse().slice(0, Math.max(0, weeklyKeep))) {
+    mark(entry, 'weekly');
+  }
+  // Then one per calendar month (UTC, matching snapshot stamps)
+  // for the last six months: newest snapshot in each month.
   const nowMs = now instanceof Date ? now.getTime() : Date.parse(now);
-  const buckets = new Set();
-  // Newest first: first snapshot in each retained bucket keeps.
-  for (const entry of [...entries].reverse()) {
-    const at = Date.parse(entry.createdAt ?? '');
-    if (!Number.isFinite(at) || !Number.isFinite(nowMs)) {
-      mark(entry, 'undated-keep');
-      continue;
-    }
-    const ageDays = Math.max(0, (nowMs - at) / 86_400_000);
-    const date = new Date(at);
-    const day = date.toISOString().slice(0, 10);
-    const weekStart = new Date(Date.UTC(
-      date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()
-        - ((date.getUTCDay() + 6) % 7),
-    )).toISOString().slice(0, 10);
-    const bucket = ageDays <= dailyDays ? `day:${day}`
-      : ageDays <= dailyDays + weeklyWeeks * 7 ? `week:${weekStart}`
-        : `month:${day.slice(0, 7)}`;
-    if (!buckets.has(bucket)) {
-      buckets.add(bucket);
-      mark(entry, bucket.split(':')[0]);
+  if (Number.isFinite(nowMs) && monthlyMonths > 0) {
+    const cutoff = new Date(nowMs);
+    cutoff.setUTCMonth(cutoff.getUTCMonth() - monthlyMonths);
+    const months = new Set();
+    for (const entry of [...dated].reverse()) {
+      const at = Date.parse(entry.createdAt);
+      if (at < cutoff.getTime()) continue;
+      const month = entry.createdAt.slice(0, 7);
+      if (!months.has(month)) {
+        months.add(month);
+        mark(entry, 'monthly');
+      }
     }
   }
   return {
-    destructive: false,
-    requiresApproval: true,
+    destructive: true,
+    requiresApproval: false,
+    policy: 'latest-4-weekly+monthly-6; incomplete-deletion coverage always kept',
     cleanupFloorSeq,
+    protectedThroughSeq,
     keep: entries.filter((entry) => keep.has(entry.path))
       .map((entry) => ({ ...entry, reason: keep.get(entry.path) })),
     candidates: entries.filter((entry) => !keep.has(entry.path))
-      .map((entry) => ({ ...entry, reason: 'outside-retention-buckets' })),
+      .map((entry) => ({ ...entry, reason: 'outside-retention' })),
   };
 }

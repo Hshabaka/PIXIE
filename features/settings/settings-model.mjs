@@ -12,6 +12,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   syncDebounceSeconds: 2,
   syncDebounceExplicit: false,
   mirrorAfterSync: true,
+  weeklySnapshot: true,
+  cleanupAfterSnapshot: true,
+  snapshotRetention: true,
 });
 
 export function normalizeSettings(raw = {}) {
@@ -32,6 +35,9 @@ export function normalizeSettings(raw = {}) {
       : [1, 2, 5, 15, 30].includes(debounce) ? debounce : DEFAULT_SETTINGS.syncDebounceSeconds,
     syncDebounceExplicit: explicit,
     mirrorAfterSync: raw.mirrorAfterSync !== false,
+    weeklySnapshot: raw.weeklySnapshot !== false,
+    cleanupAfterSnapshot: raw.cleanupAfterSnapshot !== false,
+    snapshotRetention: raw.snapshotRetention !== false,
   };
 }
 
@@ -74,9 +80,46 @@ export function settingsSections(state = {}) {
         : 'Auto sync off · manual Sync now',
     },
     {
+      id: 'automation',
+      title: 'Automation',
+      summary: state.automationSummary || (state.weeklySnapshot === false
+        ? 'Weekly snapshot off'
+        : 'Friday 09:00 snapshot · guarded cleanup · retention'),
+    },
+    {
       id: 'diagnostics',
       title: 'Diagnostics',
       summary: state.lastSyncSummary || 'No sync measured yet',
     },
   ];
+}
+
+// Weekly automation schedule: Friday 09:00 device-local time.
+// Catch-up is exact: the most recent scheduled instant at or
+// before `now` is due until that instant is recorded handled;
+// the next instant is the following Friday 09:00 local. Local
+// calendar arithmetic keeps 09:00 across daylight-saving shifts.
+export function weeklySnapshotSchedule(now = new Date()) {
+  const at = now instanceof Date ? new Date(now) : new Date(now);
+  const fridayNine = (base) => {
+    const date = new Date(base);
+    date.setHours(9, 0, 0, 0);
+    return date;
+  };
+  let due = fridayNine(at);
+  due.setDate(due.getDate() + ((5 - due.getDay() + 7) % 7));
+  if (due.getTime() > at.getTime()) due.setDate(due.getDate() - 7);
+  const next = new Date(due);
+  next.setDate(next.getDate() + 7);
+  return { dueAt: due, nextAt: next };
+}
+
+export function automationDue({ now = new Date(), handledFor = null } = {}) {
+  const { dueAt, nextAt } = weeklySnapshotSchedule(now);
+  const handledMs = handledFor ? Date.parse(handledFor) : Number.NaN;
+  return {
+    due: !Number.isFinite(handledMs) || handledMs < dueAt.getTime(),
+    dueAt: dueAt.toISOString(),
+    nextAt: nextAt.toISOString(),
+  };
 }

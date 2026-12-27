@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.31",
-    "appVersion": "0.6.31",
-    "serviceWorkerCache": "pixie-shell-v0.6.31",
-    "expectedCache": "pixie-shell-v0.6.31"
+    "package": "0.6.32",
+    "appVersion": "0.6.32",
+    "serviceWorkerCache": "pixie-shell-v0.6.32",
+    "expectedCache": "pixie-shell-v0.6.32"
   },
   "registry": {
     "specRows": [
@@ -319,7 +319,8 @@
       "core/lifecycle.mjs",
       "core/page.mjs",
       "core/sync-engine.mjs",
-      "data/memory-store.mjs"
+      "data/memory-store.mjs",
+      "features/pages/sync-session.mjs"
     ],
     "tests/security.test.mjs": [
       "data/dropbox-auth.mjs",
@@ -504,7 +505,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.31",
+      "name": "pixie-shell-v0.6.32",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
@@ -603,8 +604,9 @@
     }
   },
   "snapshotRetention": {
-    "destructive": false,
-    "requiresApproval": true,
-    "policy": "preview only; latest + cleanup coverage + daily/weekly/monthly buckets"
+    "destructive": true,
+    "requiresApproval": false,
+    "policy": "latest 4 weekly + monthly 6; incomplete-deletion coverage always kept",
+    "automation": "Friday 09:00 local snapshot with catch-up on open, then guarded cleanup"
   }
 }
