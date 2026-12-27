@@ -1685,6 +1685,7 @@ export function createSyncSession({
       return plan;
     },
     markAbsent: (page) => engine.markAbsent(page),
+    absentIds: () => engine.exportState().absent ?? [],
     setDeviceActive: (targetDeviceId, active) =>
       lifecycle.setDeviceActive(targetDeviceId, active),
     readOperations: () => lifecycle.readOperations(),

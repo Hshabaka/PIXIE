@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.38",
-    "appVersion": "0.6.38",
-    "serviceWorkerCache": "pixie-shell-v0.6.38",
-    "expectedCache": "pixie-shell-v0.6.38"
+    "package": "0.6.39",
+    "appVersion": "0.6.39",
+    "serviceWorkerCache": "pixie-shell-v0.6.39",
+    "expectedCache": "pixie-shell-v0.6.39"
   },
   "registry": {
     "specRows": [
@@ -31,6 +31,7 @@
       "app/app-version.mjs",
       "app/registry.mjs",
       "features/pages/page-library.mjs",
+      "features/pages/deleted-pages-model.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/sync-status.mjs",
@@ -44,6 +45,7 @@
       "ui/outline/connector.mjs",
       "ui/outline/row-dot.mjs",
       "ui/outline/row-meta.mjs",
+      "ui/settings/deleted-pages.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/edit-bar.mjs",
       "ui/outline/selection-circle.mjs",
@@ -109,6 +111,7 @@
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
+      "features/pages/deleted-pages-model.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
@@ -153,7 +156,8 @@
       "ui/outline/row-dot.mjs",
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
-      "ui/outline/selection-circle.mjs"
+      "ui/outline/selection-circle.mjs",
+      "ui/settings/deleted-pages.mjs"
     ]
   },
   "layers": {
@@ -199,6 +203,7 @@
     "features/account/account-binding.mjs": "features",
     "features/local-state/local-state.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
+    "features/pages/deleted-pages-model.mjs": "features",
     "features/pages/operation-lock.mjs": "features",
     "features/pages/outline-actions.mjs": "features",
     "features/pages/outline-model.mjs": "features",
@@ -244,7 +249,8 @@
     "ui/outline/row-dot.mjs": "ui",
     "ui/outline/row-meta.mjs": "ui",
     "ui/outline/row-tag.mjs": "ui",
-    "ui/outline/selection-circle.mjs": "ui"
+    "ui/outline/selection-circle.mjs": "ui",
+    "ui/settings/deleted-pages.mjs": "ui"
   },
   "dependencies": {
     "app/app-version.mjs": [],
@@ -314,6 +320,9 @@
     "features/account/account-binding.mjs": [],
     "features/local-state/local-state.mjs": [],
     "features/pages/conflict-summary.mjs": [],
+    "features/pages/deleted-pages-model.mjs": [
+      "features/pages/page-library.mjs"
+    ],
     "features/pages/operation-lock.mjs": [],
     "features/pages/outline-actions.mjs": [
       "core/page-tree.mjs",
@@ -366,6 +375,7 @@
       "data/dropbox-store.mjs",
       "data/memory-store.mjs",
       "features/pages/conflict-summary.mjs",
+      "features/pages/deleted-pages-model.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -493,6 +503,7 @@
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
+      "features/pages/deleted-pages-model.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
@@ -500,7 +511,8 @@
       "features/pages/sync-status.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
-      "ui/outline/home-outline.mjs"
+      "ui/outline/home-outline.mjs",
+      "ui/settings/deleted-pages.mjs"
     ],
     "ui/outline/connector.mjs": [],
     "ui/outline/edit-bar.mjs": [],
@@ -521,7 +533,8 @@
       "ui/outline/row-tag.mjs"
     ],
     "ui/outline/row-tag.mjs": [],
-    "ui/outline/selection-circle.mjs": []
+    "ui/outline/selection-circle.mjs": [],
+    "ui/settings/deleted-pages.mjs": []
   },
   "shell": {
     "entries": [
@@ -546,6 +559,8 @@
       "./ui/outline/edit-bar.mjs",
       "./features/pages/outline-model.mjs",
       "./features/pages/outline-actions.mjs",
+      "./features/pages/deleted-pages-model.mjs",
+      "./ui/settings/deleted-pages.mjs",
       "./app/redirect.mjs",
       "./app/dropbox-redirect.mjs",
       "./features/account/account-binding.mjs",
@@ -603,6 +618,7 @@
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
+      "features/pages/deleted-pages-model.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
@@ -625,7 +641,8 @@
       "ui/outline/row-dot.mjs",
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
-      "ui/outline/selection-circle.mjs"
+      "ui/outline/selection-circle.mjs",
+      "ui/settings/deleted-pages.mjs"
     ]
   },
   "provider": {
@@ -655,7 +672,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.38",
+      "name": "pixie-shell-v0.6.39",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

@@ -542,3 +542,14 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   }
   .outline-edit { padding-inline-start: 0; }
 }
+
+/* Deleted pages: one card per deleted page, restore/final actions. */
+.deleted-list { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
+.deleted-item {
+  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
+  padding: var(--pixie-space-3);
+}
+.deleted-title { margin: 0; overflow-wrap: anywhere; }
+.deleted-actions { margin-bottom: 0; }
+.deleted-empty { color: var(--pixie-muted); }
+#deleted-status { white-space: pre-wrap; overflow-wrap: anywhere; }

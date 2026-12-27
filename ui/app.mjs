@@ -16,6 +16,8 @@ import {
   buildOutlineActionState, planOutlineAction,
 } from '../features/pages/outline-actions.mjs';
 import { renderHomeOutline } from './outline/home-outline.mjs';
+import { deletedPageRows, describeFinalDelete } from '../features/pages/deleted-pages-model.mjs';
+import { renderDeletedPages } from './settings/deleted-pages.mjs';
 import {
   deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync,
 } from '../features/pages/sync-status.mjs';
@@ -78,6 +80,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status',
     'auto-sync', 'sync-debounce', 'weekly-snapshot', 'cleanup-after-snapshot',
     'snapshot-retention', 'automation-run', 'automation-status',
+    'deleted-list', 'deleted-status',
     'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
     'account-continue-new', 'account-return-previous',
   ];
@@ -542,6 +545,10 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
       syncDebounceSeconds: settings.syncDebounceSeconds,
       weeklySnapshot: settings.weeklySnapshot,
       automationSummary: automationSummary(),
+      deletedSummary: (() => {
+        const count = deletedPageRows(session.listLocal(), session.absentIds()).length;
+        return count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages';
+      })(),
       lastSyncSummary: lastMetrics.split('\n')[0],
       tagSummary: (() => {
         const list = session.listTags();
@@ -832,6 +839,12 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
     setText(el.diagnostics, lastMetrics);
     renderSyncHistory();
+    renderDeletedPages(el['deleted-list'], deletedPageRows(localPages, session.absentIds()), {
+      busy: syncing || quarantineResolving,
+      signedIn: signedIn && !microsoftQuarantined,
+      onRestore: restoreDeletedPage,
+      onFinalDelete: finalDeletePage,
+    });
     renderSettings();
     renderTagsPanel();
     const focusTargetId = document.activeElement === document.body
@@ -1434,6 +1447,44 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
       render();
       if (settled) drainQueuedOperation();
     }
+  }
+
+  function restoreDeletedPage(pageId) {
+    const page = session.getLocal(pageId);
+    if (!page || !page.deleted) return;
+    const restored = { ...page, deleted: false };
+    session.setLocal(restored);
+    selectedId = pageId;
+    persist();
+    el['deleted-status'].textContent = isSignedIn()
+      ? `Restoring "${pageTitle(page)}" and syncing the restore operation...`
+      : `"${pageTitle(page)}" restored on this device. Sign in and sync to record the restore operation.`;
+    render();
+    if (isSignedIn()) void pushSelected(session.getLocal(pageId));
+    else scheduleAutoSync();
+  }
+  function finalDeletePage(pageId) {
+    const page = session.getLocal(pageId);
+    if (!page || !page.deleted) return;
+    void lifecycleAction('Final delete', 'cleanup',
+      async () => {
+        if (!globalThis.confirm(
+          `Delete "${pageTitle(page)}" permanently? This runs the guarded cleanup: it removes only deletions every active device applied, with a snapshot covering them. Other eligible deleted pages may be finalized too.`)) {
+          return { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: 0, requests: { graphRequests: 0, ledger: [] } };
+        }
+        const result = await session.cleanup();
+        for (const id of result.removedPageIds) {
+          const removed = session.getLocal(id);
+          if (removed && !session.isDirty(removed)) session.markAbsent(removed);
+        }
+        return result;
+      },
+      (result) => describeFinalDelete(result, { id: pageId, title: pageTitle(page) }),
+      (result) => ({
+        writes: (result.cleanedSeqs?.length ?? 0) + (result.removedPageIds?.length ?? 0),
+        reads: result.remainingSeqs?.length ?? 0,
+      }),
+      { statusId: 'deleted-status' });
   }
   el.snapshot.addEventListener('click', () => {
     void lifecycleAction('Snapshot', 'snapshot',

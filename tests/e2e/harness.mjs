@@ -77,7 +77,7 @@ async function run() {
   $('user-menu-button').click();
   check('user menu opens', !$('user-menu').hidden && $('menu-app-version').textContent.includes(APP_VERSION));
   $('open-settings').click();
-  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
+  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 9);
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
     tab.click();
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
@@ -263,7 +263,7 @@ async function run() {
   $('user-menu-button').click();
   check('settings reachable during conflict', !$('user-menu').hidden);
   $('open-settings').click();
-  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
+  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 9);
   $('close-settings').click();
   $('conflict-mine').focus();
   $('conflict-mine').click();
@@ -317,6 +317,52 @@ async function run() {
   $('sync-now').click(); await synced('restore page');
   check('restore recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
 
+
+  // Settings > Deleted pages: list, blocked final delete with a
+  // visible guard reason, restore, then a guarded final delete.
+  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
+  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await synced('delete child for deleted-pages panel');
+  $('user-menu-button').click(); $('open-settings').click();
+  document.querySelector('#settings-tab-deleted').click();
+  check('deleted page listed in settings',
+    Boolean(document.querySelector(`.deleted-item[data-page-id="${childId}"]`)));
+  document.querySelector(`.deleted-item[data-page-id="${childId}"] [data-deleted-action="final-delete"]`).click();
+  await waitFor('final delete blocked reason visible', () =>
+    /blocked safely/.test($('deleted-status').textContent)
+    && !/running/.test($('deleted-status').textContent), 12000);
+  check('final delete blocked keeps page restorable',
+    Boolean(document.querySelector(`.deleted-item[data-page-id="${childId}"]`))
+    && JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === true,
+    $('deleted-status').textContent);
+  document.querySelector(`.deleted-item[data-page-id="${childId}"] [data-deleted-action="restore"]`).click();
+  await waitFor('restore from deleted pages synced', () =>
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false, 12000);
+  await synced('restore from deleted pages');
+  check('restored page leaves deleted list',
+    !document.querySelector(`.deleted-item[data-page-id="${childId}"]`));
+  $('close-settings').click();
+  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-select`).click();
+  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await synced('delete parent for final delete');
+  await remote.syncAll();
+  $('user-menu-button').click(); $('open-settings').click();
+  document.querySelector('#settings-tab-onedrive').click();
+  $('snapshot').click();
+  await waitFor('snapshot before final delete', () =>
+    /covers operations through/.test($('snapshot-status').textContent), 12000);
+  document.querySelector('#settings-tab-deleted').click();
+  document.querySelector(`.deleted-item[data-page-id="${parentId}"] [data-deleted-action="final-delete"]`).click();
+  await waitFor('final delete succeeds under guards', () =>
+    /deleted permanently/.test($('deleted-status').textContent), 12000);
+  await waitFor('deleted row removed after final delete', () =>
+    !document.querySelector(`.deleted-item[data-page-id="${parentId}"]`), 12000);
+  check('final delete removes marker and list row',
+    !simulator.readPath(`pages/${parentId}.json`)
+    && !document.querySelector(`.deleted-item[data-page-id="${parentId}"]`),
+    $('deleted-status').textContent);
+  $('close-settings').click();
+
   // Devices, snapshot, cleanup, deactivate/reactivate remote.
   await remote.syncAll();
   $('user-menu-button').click(); $('open-settings').click();
@@ -329,6 +375,7 @@ async function run() {
   await waitFor('snapshot visible result', () => /snapshot/i.test($('snapshot-status').textContent)
     && !/running/i.test($('snapshot-status').textContent), 12000);
   check('snapshot status visible in own panel', $('snapshot-status').textContent.length > 0, $('snapshot-status').textContent);
+  await waitFor('cleanup enabled', () => !$('cleanup').disabled, 12000);
   $('cleanup').click();
   await waitFor('cleanup visible result', () => /cleanup|removed|blocked|nothing/i.test($('snapshot-status').textContent)
     && !/running/i.test($('snapshot-status').textContent), 12000);

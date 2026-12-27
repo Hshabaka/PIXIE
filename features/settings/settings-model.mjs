@@ -73,6 +73,11 @@ export function settingsSections(state = {}) {
       summary: state.tagSummary || 'Tag definitions refresh on demand only',
     },
     {
+      id: 'deleted',
+      title: 'Deleted pages',
+      summary: state.deletedSummary || 'Restore or finally delete deleted pages',
+    },
+    {
       id: 'sync',
       title: 'Sync',
       summary: state.autoSync
