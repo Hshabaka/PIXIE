@@ -268,13 +268,20 @@ async function run() {
     - (outlineBox.left + outlineBox.right) / 2) < 2,
   `${editBarBox.left},${editBarBox.right},${outlineBox.left},${outlineBox.right}`);
   const parentMeta = parentRow.querySelector('.outline-row-meta');
-  check('metadata right beside arrow and selection',
-    parentMeta && parentMeta.getBoundingClientRect().right
-      <= parentRow.querySelector('.outline-arrow').getBoundingClientRect().left + 24
-    && parentMeta.querySelector('[data-meta-kind="date"][data-active="true"]')
-    && parentMeta.querySelector('[data-meta-kind="reminder"][data-active="true"]')
-    && parentMeta.querySelector('[data-meta-kind="repeat"][data-active="false"]')
-    && parentMeta.textContent.includes('27'));
+  if (innerWidth >= 600) {
+    check('metadata right beside arrow and selection',
+      parentMeta && parentMeta.getBoundingClientRect().right
+        <= parentRow.querySelector('.outline-arrow').getBoundingClientRect().left + 24
+      && parentMeta.querySelector('[data-meta-kind="date"][data-active="true"]')
+      && parentMeta.querySelector('[data-meta-kind="reminder"][data-active="true"]')
+      && parentMeta.querySelector('[data-meta-kind="repeat"][data-active="false"]')
+      && parentMeta.textContent.includes('27'));
+  } else {
+    check('phone row keeps the title wide and drops the meta under it',
+      parentMeta.getBoundingClientRect().top >= parentRow.querySelector('.outline-text').getBoundingClientRect().top
+      && parentRow.querySelector('.outline-text').getBoundingClientRect().width > 140
+      && parentMeta.textContent.includes('27'));
+  }
   const elbowBox = childRow.querySelector('.outline-connector-elbow').getBoundingClientRect();
   const horizontalBox = childRow.querySelector('.outline-connector-horizontal').getBoundingClientRect();
   const dotBox = childRow.querySelector('.outline-dot').getBoundingClientRect();
