@@ -6,11 +6,6 @@
 import { createIcon } from '../icons.mjs';
 import { createFieldControl } from './field-controls.mjs';
 
-const TYPE_ICONS = {
-  date: 'date', url: 'link', link: 'link', file: 'file',
-  onedrive: 'file', dropbox: 'file', checkbox: 'check',
-};
-
 function optionLabel(field, value) {
   return (field.options ?? []).find((option) => option.id === value)?.label ?? '';
 }
@@ -31,10 +26,7 @@ export function fieldValueText(field, value) {
 function valueLine(field, value) {
   const line = document.createElement('span');
   line.className = 'field-value';
-  const icon = TYPE_ICONS[field.type];
-  if (icon) line.append(createIcon(icon, { className: 'field-value-icon' }));
   const text = document.createElement('span');
-  text.className = 'field-value-text';
   text.textContent = fieldValueText(field, value);
   line.append(text);
   return line;
