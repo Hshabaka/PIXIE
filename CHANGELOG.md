@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.29 — 2026-12-27
+
+- Live evidence: mobile ordinary tag/date Pull paid 2233ms/4
+  Graph because a pre-existing acknowledgement debt started
+  device-active-stat and trash-index before Pull proved whether
+  an ordinary page would be fetched, even at watermark 27.
+- Fix: debt check starts inline only after the pages index
+  proves no fetch; an ordinary fetched page returns at the
+  2 Graph budget and the acknowledgement finishes in the
+  background. Lifecycle signals still start immediately.
+  Presence/cleanup guards are unchanged until the ack lands.
+- Tests: ordinary fetched Pull with ack debt is exactly
+  pages-index + page content, then background ack advances;
+  full suite and browser E2E.
+
 ## 0.6.28 — 2026-12-27
 
 - Live evidence: laptop tag assignment and date edits each paid

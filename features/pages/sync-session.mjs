@@ -594,20 +594,22 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         (error) => ({ error }),
       );
     };
-    // A pre-existing deferred debt is known before Pull starts:
-    // overlap its read-only trash/sequence check with the pages
-    // index instead of paying it serially after Pull (live manual
-    // ack was 3895ms/5, watermark phase 2752ms serial). The
-    // presence acknowledgement still waits for the clean decision.
-    // With a dirty edit pending this Pull cannot acknowledge, so
-    // reading trash/ here would only tax the ordinary edit sync;
-    // the background ack after the push reads it instead. An
-    // in-flight background ack is likewise never duplicated.
-    if (acknowledgementDebt() && !dirtyPageIds().length && !ackPromise) {
-      startWatermark();
-    }
+    // A pre-existing deferred debt must not tax an ordinary
+    // fetched Pull: live mobile tag/date Pull paid 2233ms/4
+    // Graph (device stat + trash-index overlapped with the two
+    // page requests) even though appliedOp already equalled the
+    // watermark. Only a no-fetch Pull starts the debt check
+    // inline; a fetched ordinary page leaves the debt for the
+    // background ack after sync returns. Lifecycle signals still
+    // start immediately and overlap page fetches. Cleanup stays
+    // guarded by the presence card until that ack lands.
     const result = await engine.pull({
       onOperationSignal: startWatermark,
+      onNoFetch: () => {
+        if (acknowledgementDebt() && !dirtyPageIds().length && !ackPromise) {
+          startWatermark();
+        }
+      },
     });
     timings.indexMs = result.timings?.indexMs ?? 0;
     timings.fetchMs = result.timings?.fetchMs ?? 0;
@@ -649,7 +651,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         };
       }
     }
-    if (clean && (lifecycleNeeded || deferredBefore) && !watermarkCheck.checked) {
+    if (clean && (lifecycleNeeded || (deferredBefore && !result.pulled?.length)) && !watermarkCheck.checked) {
       phase = performance.now();
       try {
         const beforeAppliedOp = appliedOp;
