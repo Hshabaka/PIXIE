@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.54",
-    "appVersion": "0.6.54",
-    "serviceWorkerCache": "pixie-shell-v0.6.54",
-    "expectedCache": "pixie-shell-v0.6.54"
+    "package": "0.6.53",
+    "appVersion": "0.6.53",
+    "serviceWorkerCache": "pixie-shell-v0.6.53",
+    "expectedCache": "pixie-shell-v0.6.53"
   },
   "registry": {
     "specRows": [
@@ -310,7 +310,7 @@
     "audit": {
       "repositoryFiles": 167,
       "functionRegistryFiles": 166,
-      "namedFunctionsMethodsValues": 1133,
+      "namedFunctionsMethodsValues": 1129,
       "specRows": 148,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -1310,7 +1310,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.54",
+      "name": "pixie-shell-v0.6.53",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
