@@ -128,6 +128,7 @@
       "tools/spec-registry.mjs",
       "tests/account-binding.test.mjs",
       "tests/app.test.mjs",
+      "tests/e2e-boot.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
       "tests/dropbox.test.mjs",
@@ -247,6 +248,7 @@
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
       "tests/dropbox.test.mjs",
+      "tests/e2e-boot.test.mjs",
       "tests/e2e/harness.mjs",
       "tests/failure-evidence.test.mjs",
       "tests/fuzz.test.mjs",
@@ -312,6 +314,10 @@
       "functionRegistryFiles": 166,
       "namedFunctionsMethodsValues": 1133,
       "specRows": 148,
+      "repositoryFiles": 168,
+      "functionRegistryFiles": 167,
+      "namedFunctionsMethodsValues": 1129,
+      "specRows": 149,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -424,6 +430,7 @@
     "tests/connect.test.mjs": "tests",
     "tests/contracts.test.mjs": "tests",
     "tests/dropbox.test.mjs": "tests",
+    "tests/e2e-boot.test.mjs": "tests",
     "tests/e2e/harness.mjs": "tests",
     "tests/failure-evidence.test.mjs": "tests",
     "tests/fuzz.test.mjs": "tests",
@@ -801,6 +808,7 @@
       "tests/helpers.mjs",
       "tests/simulator/dropbox-simulator.mjs"
     ],
+    "tests/e2e-boot.test.mjs": [],
     "tests/e2e/harness.mjs": [
       "app/app-version.mjs",
       "app/registry.mjs",

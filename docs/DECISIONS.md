@@ -344,6 +344,25 @@ the mandatory version bump to 0.6.54; the gate itself is unchanged.
 `Gate change:` and `Gate change approved:` on the pull request record
 that, and approval is the owner's to give at merge, not something this
 change claims on his behalf.
+## 2026-12-27 — E2E runner startup budget (0.6.54)
+
+- **Gate change:** `package.json` moves to 0.6.54 because a
+  production file changed, so the enforcement-chain rule applies to
+  this pull request and is recorded here as it requires.
+- **Gate change approved:** pending the owner's approval at merge. No
+  approval is claimed beyond his order to fix PIXIE under the written
+  QA/QC rules (Telegram 277892559).
+- **What changed:** `tools/e2e.mjs` waits up to 60s (600 x 100ms) for
+  Chrome to write `DevToolsActivePort` instead of 5s (100 x 50ms), and
+  throws as soon as the Chrome child exits, naming the exit code or
+  signal. The loud failure when Chrome never starts is kept.
+- **Why this is not a weakened check:** no assertion, viewport or
+  check changed, and the suite still fails when Chrome cannot start or
+  when any check fails. Only an arbitrary startup deadline moved, and
+  a dead browser is now reported instead of waited out.
+- **Evidence:** new `tests/e2e-boot.test.mjs` fails against the
+  previous runner and passes against this one; `npm run verify` and
+  `npm run e2e` are green locally.
 
 ## 2026-12-27 — Browser E2E in CI, and the two defects it exposed (0.6.53)
 

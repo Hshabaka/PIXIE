@@ -16,6 +16,19 @@
   pushOnePageInner, features/pages/sync/pull.mjs pullInner) carry
   overlapped request ordering that the request-budget tests measure;
   they are left for their own change rather than mixed into this one.
+- What: the browser E2E runner now gives Chrome up to 60 seconds to
+  write `DevToolsActivePort` instead of a fixed five, and stops the
+  moment the browser process exits, reporting "browser exited: <code>".
+  Why: the 0.6.53 CI step went red on two consecutive runs because a
+  cold runner needed longer than five seconds to expose CDP, so the
+  suite never started and the change under review was never at fault.
+  Layer: tools/docs. User impact: none at runtime; the required check
+  stops flipping red for a reason unrelated to the change. Tests/QA:
+  new `tests/e2e-boot.test.mjs` proves the runner stops and says so
+  when Chrome exits, and fails against the previous runner; the
+  three-size browser E2E and full verify are green locally.
+  Evidence level: local browser plus CI configuration; one live
+  confirmation remaining after publish.
 
 ## 0.6.53 — 2026-12-27
 
