@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.33",
-    "appVersion": "0.6.33",
-    "serviceWorkerCache": "pixie-shell-v0.6.33",
-    "expectedCache": "pixie-shell-v0.6.33"
+    "package": "0.6.34",
+    "appVersion": "0.6.34",
+    "serviceWorkerCache": "pixie-shell-v0.6.34",
+    "expectedCache": "pixie-shell-v0.6.34"
   },
   "registry": {
     "specRows": [
@@ -26,8 +26,10 @@
       "data/onedrive-store.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
-      "features/account-binding.mjs",
-      "features/app-version.mjs",
+      "features/account/account-binding.mjs",
+      "features/local-state/local-state.mjs",
+      "app/app-version.mjs",
+      "app/registry.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/conflict-summary.mjs",
@@ -36,10 +38,11 @@
       "features/pages/sync-history.mjs",
       "features/tags/tag-session.mjs",
       "features/settings/settings-model.mjs",
+      "features/settings/automation-controller.mjs",
       "ui/app.mjs",
-      "ui/sign-in.mjs",
-      "ui/dropbox-redirect.mjs",
-      "ui/redirect.mjs",
+      "app/sign-in.mjs",
+      "app/dropbox-redirect.mjs",
+      "app/redirect.mjs",
       "theme/pixie-theme.css",
       "index.html",
       "manifest.webmanifest",
@@ -60,12 +63,18 @@
       "tests/simulator.test.mjs",
       "tests/contracts.test.mjs",
       "tests/account-binding.test.mjs",
+      "tests/local-state.test.mjs",
       "tests/security.test.mjs",
       "tests/fuzz.test.mjs",
       "tests/stress.test.mjs",
       "tests/failure-evidence.test.mjs"
     ],
     "sourceFiles": [
+      "app/app-version.mjs",
+      "app/dropbox-redirect.mjs",
+      "app/redirect.mjs",
+      "app/registry.mjs",
+      "app/sign-in.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
       "core/deletion-log.mjs",
@@ -85,14 +94,15 @@
       "data/onedrive-store.mjs",
       "data/provider-contract.mjs",
       "dropbox-redirect.html",
-      "features/account-binding.mjs",
-      "features/app-version.mjs",
+      "features/account/account-binding.mjs",
+      "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
+      "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
@@ -106,6 +116,7 @@
       "tests/failure-evidence.test.mjs",
       "tests/fuzz.test.mjs",
       "tests/lifecycle.test.mjs",
+      "tests/local-state.test.mjs",
       "tests/security.test.mjs",
       "tests/simulator.test.mjs",
       "tests/simulator/dropbox-simulator.mjs",
@@ -118,10 +129,7 @@
       "tools/contracts.mjs",
       "tools/e2e.mjs",
       "tools/spec-registry.mjs",
-      "ui/app.mjs",
-      "ui/dropbox-redirect.mjs",
-      "ui/redirect.mjs",
-      "ui/sign-in.mjs"
+      "ui/app.mjs"
     ]
   },
   "layers": {
@@ -131,6 +139,11 @@
     "CONTRIBUTING.md": "shell",
     "README.md": "shell",
     "SPEC.md": "shell",
+    "app/app-version.mjs": "app",
+    "app/dropbox-redirect.mjs": "app",
+    "app/redirect.mjs": "app",
+    "app/registry.mjs": "app",
+    "app/sign-in.mjs": "app",
     "assets/pixie-icon.svg": "shell",
     "auth-redirect.html": "shell",
     "core/deletion-log.mjs": "core",
@@ -159,14 +172,15 @@
     "docs/STANDARDS.md": "shell",
     "docs/contracts.json": "shell",
     "dropbox-redirect.html": "shell",
-    "features/account-binding.mjs": "features",
-    "features/app-version.mjs": "features",
+    "features/account/account-binding.mjs": "features",
+    "features/local-state/local-state.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/operation-lock.mjs": "features",
     "features/pages/page-library.mjs": "features",
     "features/pages/sync-history.mjs": "features",
     "features/pages/sync-session.mjs": "features",
     "features/pages/sync-status.mjs": "features",
+    "features/settings/automation-controller.mjs": "features",
     "features/settings/settings-model.mjs": "features",
     "features/tags/tag-session.mjs": "features",
     "index.html": "shell",
@@ -181,6 +195,7 @@
     "tests/failure-evidence.test.mjs": "tests",
     "tests/fuzz.test.mjs": "tests",
     "tests/lifecycle.test.mjs": "tests",
+    "tests/local-state.test.mjs": "tests",
     "tests/security.test.mjs": "tests",
     "tests/simulator.test.mjs": "tests",
     "tests/simulator/dropbox-simulator.mjs": "tests",
@@ -193,12 +208,35 @@
     "tools/contracts.mjs": "tools",
     "tools/e2e.mjs": "tools",
     "tools/spec-registry.mjs": "tools",
-    "ui/app.mjs": "ui",
-    "ui/dropbox-redirect.mjs": "ui",
-    "ui/redirect.mjs": "ui",
-    "ui/sign-in.mjs": "ui"
+    "ui/app.mjs": "ui"
   },
   "dependencies": {
+    "app/app-version.mjs": [],
+    "app/dropbox-redirect.mjs": [
+      "app/registry.mjs"
+    ],
+    "app/redirect.mjs": [
+      "app/registry.mjs"
+    ],
+    "app/registry.mjs": [
+      "app/app-version.mjs",
+      "core/mirror.mjs",
+      "core/page-tree.mjs",
+      "data/dropbox-auth.mjs",
+      "data/dropbox-store.mjs",
+      "data/graph-client.mjs",
+      "data/microsoft-auth.mjs",
+      "data/onedrive-store.mjs",
+      "data/provider-contract.mjs",
+      "features/account/account-binding.mjs",
+      "features/pages/operation-lock.mjs",
+      "features/pages/sync-session.mjs",
+      "features/tags/tag-session.mjs"
+    ],
+    "app/sign-in.mjs": [
+      "app/registry.mjs",
+      "ui/app.mjs"
+    ],
     "core/deletion-log.mjs": [],
     "core/lifecycle.mjs": [
       "core/deletion-log.mjs",
@@ -237,8 +275,8 @@
       "data/provider-contract.mjs"
     ],
     "data/provider-contract.mjs": [],
-    "features/account-binding.mjs": [],
-    "features/app-version.mjs": [],
+    "features/account/account-binding.mjs": [],
+    "features/local-state/local-state.mjs": [],
     "features/pages/conflict-summary.mjs": [],
     "features/pages/operation-lock.mjs": [],
     "features/pages/page-library.mjs": [],
@@ -249,10 +287,12 @@
       "core/page-tree.mjs",
       "core/page.mjs",
       "core/sync-engine.mjs",
-      "features/pages/page-library.mjs",
-      "features/tags/tag-session.mjs"
+      "features/pages/page-library.mjs"
     ],
     "features/pages/sync-status.mjs": [],
+    "features/settings/automation-controller.mjs": [
+      "features/settings/settings-model.mjs"
+    ],
     "features/settings/settings-model.mjs": [
       "core/schema-registry.mjs"
     ],
@@ -264,9 +304,15 @@
     "tests/account-binding.test.mjs": [
       "data/dropbox-auth.mjs",
       "data/microsoft-auth.mjs",
-      "features/account-binding.mjs"
+      "features/account/account-binding.mjs",
+      "features/account/account-binding.mjs",
+      "features/account/account-binding.mjs",
+      "features/pages/operation-lock.mjs"
     ],
     "tests/app.test.mjs": [
+      "app/registry.mjs",
+      "core/lifecycle.mjs",
+      "core/lifecycle.mjs",
       "core/lifecycle.mjs",
       "core/mirror.mjs",
       "core/page.mjs",
@@ -278,16 +324,18 @@
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
-      "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
+      "features/settings/automation-controller.mjs",
+      "features/settings/settings-model.mjs",
+      "features/settings/settings-model.mjs",
       "tests/simulator/dropbox-simulator.mjs"
     ],
     "tests/connect.test.mjs": [
+      "app/registry.mjs",
       "core/lifecycle.mjs",
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
-      "features/pages/sync-session.mjs",
       "tests/simulator/graph-simulator.mjs"
     ],
     "tests/contracts.test.mjs": [
@@ -304,20 +352,21 @@
       "tools/contracts.mjs"
     ],
     "tests/e2e/harness.mjs": [
+      "app/app-version.mjs",
+      "app/registry.mjs",
       "data/graph-client.mjs",
       "data/onedrive-store.mjs",
-      "features/app-version.mjs",
-      "features/pages/sync-session.mjs",
       "tests/simulator/dropbox-simulator.mjs",
       "tests/simulator/graph-simulator.mjs",
       "ui/app.mjs"
     ],
     "tests/failure-evidence.test.mjs": [
+      "app/registry.mjs",
+      "core/lifecycle.mjs",
       "core/page.mjs",
       "core/sync-engine.mjs",
       "data/memory-store.mjs",
-      "features/pages/sync-history.mjs",
-      "features/pages/sync-session.mjs"
+      "features/pages/sync-history.mjs"
     ],
     "tests/fuzz.test.mjs": [
       "core/deletion-log.mjs",
@@ -328,11 +377,14 @@
       "core/tag.mjs"
     ],
     "tests/lifecycle.test.mjs": [
+      "app/registry.mjs",
       "core/lifecycle.mjs",
       "core/page.mjs",
       "core/sync-engine.mjs",
-      "data/memory-store.mjs",
-      "features/pages/sync-session.mjs"
+      "data/memory-store.mjs"
+    ],
+    "tests/local-state.test.mjs": [
+      "features/local-state/local-state.mjs"
     ],
     "tests/security.test.mjs": [
       "data/dropbox-auth.mjs",
@@ -358,22 +410,22 @@
       "data/memory-store.mjs"
     ],
     "tests/sync.test.mjs": [
+      "app/registry.mjs",
       "core/deletion-log.mjs",
       "core/merge.mjs",
       "core/page-tree.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs",
       "core/sync-engine.mjs",
-      "data/memory-store.mjs",
-      "features/pages/sync-session.mjs"
+      "data/memory-store.mjs"
     ],
     "tests/tags.test.mjs": [
+      "app/registry.mjs",
       "core/merge.mjs",
       "core/page.mjs",
       "core/tag.mjs",
       "data/memory-store.mjs",
       "features/pages/sync-history.mjs",
-      "features/pages/sync-session.mjs",
       "features/tags/tag-session.mjs"
     ],
     "tools/check.mjs": [
@@ -389,32 +441,14 @@
     "tools/e2e.mjs": [],
     "tools/spec-registry.mjs": [],
     "ui/app.mjs": [
-      "core/mirror.mjs",
-      "core/page-tree.mjs",
-      "data/dropbox-auth.mjs",
-      "data/dropbox-store.mjs",
-      "features/account-binding.mjs",
-      "features/app-version.mjs",
+      "features/account/account-binding.mjs",
+      "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
-      "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
-      "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
+      "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs"
-    ],
-    "ui/dropbox-redirect.mjs": [
-      "data/dropbox-auth.mjs"
-    ],
-    "ui/redirect.mjs": [
-      "data/microsoft-auth.mjs"
-    ],
-    "ui/sign-in.mjs": [
-      "data/graph-client.mjs",
-      "data/microsoft-auth.mjs",
-      "data/onedrive-store.mjs",
-      "features/account-binding.mjs",
-      "ui/app.mjs"
     ]
   },
   "shell": {
@@ -426,12 +460,13 @@
       "./manifest.webmanifest",
       "./assets/pixie-icon.svg",
       "./theme/pixie-theme.css",
-      "./ui/sign-in.mjs",
+      "./app/sign-in.mjs",
+      "./app/registry.mjs",
       "./ui/app.mjs",
-      "./ui/redirect.mjs",
-      "./ui/dropbox-redirect.mjs",
-      "./features/account-binding.mjs",
-      "./features/app-version.mjs",
+      "./app/redirect.mjs",
+      "./app/dropbox-redirect.mjs",
+      "./features/account/account-binding.mjs",
+      "./app/app-version.mjs",
       "./features/pages/page-library.mjs",
       "./features/pages/sync-session.mjs",
       "./features/pages/sync-status.mjs",
@@ -439,6 +474,8 @@
       "./features/pages/conflict-summary.mjs",
       "./features/pages/operation-lock.mjs",
       "./features/settings/settings-model.mjs",
+      "./features/settings/automation-controller.mjs",
+      "./features/local-state/local-state.mjs",
       "./features/tags/tag-session.mjs",
       "./core/schema-registry.mjs",
       "./core/page.mjs",
@@ -457,6 +494,11 @@
       "./data/dropbox-store.mjs"
     ],
     "closure": [
+      "app/app-version.mjs",
+      "app/dropbox-redirect.mjs",
+      "app/redirect.mjs",
+      "app/registry.mjs",
+      "app/sign-in.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
       "core/deletion-log.mjs",
@@ -475,23 +517,21 @@
       "data/onedrive-store.mjs",
       "data/provider-contract.mjs",
       "dropbox-redirect.html",
-      "features/account-binding.mjs",
-      "features/app-version.mjs",
+      "features/account/account-binding.mjs",
+      "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
+      "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
       "manifest.webmanifest",
       "theme/pixie-theme.css",
-      "ui/app.mjs",
-      "ui/dropbox-redirect.mjs",
-      "ui/redirect.mjs",
-      "ui/sign-in.mjs"
+      "ui/app.mjs"
     ]
   },
   "provider": {
@@ -521,7 +561,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.33",
+      "name": "pixie-shell-v0.6.34",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
@@ -619,10 +659,20 @@
       "filename": null
     }
   },
+  "accountBinding": {
+    "providers": [
+      "microsoft",
+      "dropbox"
+    ],
+    "quarantine": "per-provider; no sync, mirror, automation, or erase until explicit choice; unknown identity and binding-storage failure fail closed",
+    "gate": "identity rechecked inside the cross-tab operation lock before every cloud operation, including background acknowledgement/tag refresh"
+  },
+  "hosting": "free GitHub Pages, no custom domain; shared-origin trust boundary documented",
+  "surfaceOrder": "PWA foundation, foundation review, shape (outliner primary, graph secondary, later), Android then local HTML last",
   "snapshotRetention": {
     "destructive": true,
     "requiresApproval": false,
     "policy": "latest 4 weekly + monthly 6; incomplete-deletion coverage always kept",
-    "automation": "Friday 09:00 local snapshot with catch-up on open, then guarded cleanup"
+    "automation": "Friday 09:00 local snapshot with catch-up on open/online/focus, no duplicate when the week already landed, then automatic guarded cleanup (blocked visibly by a lagging device, retried later)"
   }
 }

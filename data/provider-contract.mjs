@@ -21,9 +21,15 @@
 //     callers that verify absence once with scoped indexes after
 //     parallel conditional deletes.
 //   stats() -> provider counters (shape is provider-specific)
+// Optional capabilities (feature-detected, never required):
+//   knownItem(path, expectedRev) -> { id, rev, parentId? } | null
+//   clearCachedLayout() -> drops cached ids/upload sessions
 export const PROVIDER_METHODS = Object.freeze([
   'ensureLayout', 'read', 'readContent', 'stat', 'write',
   'list', 'listEntries', 'remove', 'stats',
+]);
+export const OPTIONAL_PROVIDER_METHODS = Object.freeze([
+  'knownItem', 'clearCachedLayout',
 ]);
 export const PROVIDER_CAPABILITIES = Object.freeze({
   conditionalWrite: true,

@@ -5,9 +5,9 @@
 // session acting as the other device on the same simulated cloud.
 import { createGraphClient } from '../../data/graph-client.mjs';
 import { createOneDriveStore } from '../../data/onedrive-store.mjs';
-import { createSyncSession } from '../../features/pages/sync-session.mjs';
+import { createSyncSession, createUiDependencies } from '../../app/registry.mjs';
 import { initApp } from '../../ui/app.mjs';
-import { APP_VERSION } from '../../features/app-version.mjs';
+import { APP_VERSION } from '../../app/app-version.mjs';
 import { createGraphSimulator } from '../simulator/graph-simulator.mjs';
 import { createDropboxSimulator } from '../simulator/dropbox-simulator.mjs';
 
@@ -63,7 +63,7 @@ async function run() {
   const store = makeStore();
   await store.ensureLayout();
   const remote = createSyncSession({ store: makeStore(), deviceId: 'device-remote', deviceName: () => 'Remote' });
-  const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth });
+  const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
   check('boot renders home', !$('home-view').hidden && $('sync-pill').textContent.length > 0);
   await synced('startup sync settles');
 
@@ -343,6 +343,8 @@ async function run() {
   check('account quarantine banner visible', !$('account-quarantine').hidden
     && $('account-quarantine-note').textContent.includes('different Dropbox account'));
   $('account-return-previous').click();
+  await waitFor('return to previous account lifts quarantine',
+    () => $('account-quarantine').hidden);
   check('return to previous account lifts quarantine', $('account-quarantine').hidden);
   app.refresh();
   return { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() };

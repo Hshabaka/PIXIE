@@ -41,6 +41,54 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 - Hands to: entry point / reader
 - Functions: none (document / asset / markup)
 
+## `app/app-version.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: app/registry.mjs, tests/e2e/harness.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `APP_VERSION` | yes | none | exported value |
+
+## `app/dropbox-redirect.mjs`
+
+- Listens to: ./registry.mjs, #status
+- Hands to: entry point / reader
+- Functions: none (document / asset / markup)
+
+## `app/redirect.mjs`
+
+- Listens to: ./registry.mjs, #status
+- Hands to: entry point / reader
+- Functions: none (document / asset / markup)
+
+## `app/registry.mjs`
+
+- Listens to: ../data/microsoft-auth.mjs, ../data/graph-client.mjs, ../data/onedrive-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../core/mirror.mjs, ../core/page-tree.mjs, ../features/pages/sync-session.mjs, ../features/pages/operation-lock.mjs, ../features/tags/tag-session.mjs, ../features/account/account-binding.mjs, ./app-version.mjs, ../data/provider-contract.mjs
+- Hands to: app/dropbox-redirect.mjs, app/redirect.mjs, app/sign-in.mjs, tests/app.test.mjs, tests/connect.test.mjs, tests/e2e/harness.mjs, tests/failure-evidence.test.mjs, tests/lifecycle.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createSyncSession` | yes | options = {} | object { accountBinding, operationLock, gate, guardedOperation } |
+| `createAccountGuard` | yes | { auth = null, dropboxAuth = null, accountBinding = createAccountBinding( | object { accountBinding, operationLock, gate, guardedOperation } |
+| `createUiDependencies` | yes | { store, auth = null, dropboxAuth = createDropboxAuth( | object { store, auth, dropboxAuth, dropboxStore: assertProviderContract(dropboxStore ?? createDropboxStore({ auth: dropboxAuth } |
+| `createAppComposition` | yes | none | object { auth, graph, store, dropboxAuth, accountBinding: guard.accountBinding, operationLock: guard.operationLock, guardedOperation: guard.guardedOperation, deps, } |
+| `handleMicrosoftRedirect` | yes | landingUrl | createMicrosoftAuth().handleRedirect(landingUrl) |
+| `handleDropboxRedirect` | yes | landingUrl | createDropboxAuth().handleRedirect(landingUrl) |
+
+## `app/sign-in.mjs`
+
+- Listens to: ../ui/app.mjs, ./registry.mjs, #connection-status, #sign-in, #connect, #verify, #sign-out, event:visibilitychange, event:focus, event:online, event:input, event:click
+- Hands to: entry point / reader
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `describe` | internal | error | error.describe() |
+| `scheduleAuthWarm` | internal | none | Promise.resolve() |
+| `warmAuth` | internal | none | Promise.resolve() |
+| `render` | internal | message | `Connected. App folder ready with folders: ${folders.join(', ')}.\nPages found: ${pages.le |
+| `run` | internal | label, action | `Connected. App folder ready with folders: ${folders.join(', ')}.\nPages found: ${pages.le |
+
 ## `assets/pixie-icon.svg`
 
 - Listens to: nothing (leaf / document)
@@ -62,13 +110,14 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `cleanupEligible` | yes | log, presenceCards, snapshotSeq | [] |
 | `snapshotRetentionPlan` | yes | snapshots, { cleanupFloorSeq = 0, protectedThroughSeq = cleanupFloorSeq, weeklyKeep = 4, monthlyMonths = 6, now = new Date( | { |
+| `mark` | internal | entry, reason | { |
 | `(const entry of entries)` | yes | none | { |
 | `(protectedThroughSeq > 0)` | yes | none | { |
 
 ## `core/lifecycle.mjs`
 
 - Listens to: ./deletion-log.mjs, ./page.mjs, ./schema-registry.mjs
-- Hands to: features/pages/sync-session.mjs, tests/app.test.mjs, tests/connect.test.mjs, tests/lifecycle.test.mjs
+- Hands to: features/pages/sync-session.mjs, tests/app.test.mjs, tests/app.test.mjs, tests/app.test.mjs, tests/connect.test.mjs, tests/failure-evidence.test.mjs, tests/lifecycle.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -83,6 +132,50 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `parseSnapshot` | yes | text | raw |
 | `isRevMismatch` | internal | error | error?.code === 'rev-mismatch' |
 | `createLifecycle` | yes | { store, now = ( | results |
+| `pruneCache` | internal | cache, livePaths | results |
+| `mapBounded` | internal | items, worker, limit = 4 | results |
+| `run` | internal | none | results |
+| `listEntries` | internal | prefix | store.listEntries |
+| `readListed` | internal | path, reason, knownRev = null | store.readContent |
+| `listPresenceEntries` | internal | none | (await listEntries('devices/')) |
+| `readPresenceCards` | internal | prefetchedEntries = null | id && cached.id !== id ? { ...cached, id } : cached |
+| `readPresence` | internal | deviceId, { fresh = false, forceContent = false } = {} | presenceCache.get(deviceId) |
+| `upsertPresence` | internal | { deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false, fresh = false, knownExisting = undefined } | existing |
+| `readOperationWatermark` | internal | none | watermarkCache.watermark |
+| `acknowledgeOperationWatermark` | internal | { deviceId, name, appliedOp = 0, } | upsertPresence({ |
+| `knownOperationWatermark` | internal | { operations = [], snapshots = [] } = {} | Math.max( |
+| `acknowledgeKnownWatermark` | internal | { deviceId, name, appliedOp = 0, watermark = 0, knownExisting = undefined, } | knownExisting |
+| `setDeviceActive` | internal | deviceId, active | saved |
+| `readOperations` | internal | prefetchedEntries = null | { ...cached.op, path, rev } |
+| `warmSequenceCache` | internal | none | { ...sequenceCache } |
+| `allocateOperation` | internal | none | { seq, sequence: { ...sequenceCache } } |
+| `appendAllocatedOperation` | internal | { seq, type, pageId, deviceId } | { ...op, path, rev } |
+| `appendOperation` | internal | { type, pageId, deviceId } | await appendAllocatedOperation({ seq: allocation.seq, type, pageId, deviceId }) |
+| `readSnapshotIndex` | internal | none | entries.sort((a, b) => (a.throughSeq ?? -1) - (b.throughSeq ?? -1) |
+| `readSnapshots` | internal | { verifyAll = false, index: prefetchedIndex = null } = {} | [...byPath.values()] |
+| `verifyCandidate` | internal | candidate | [...byPath.values()] |
+| `readOperationIndex` | internal | none | match ? { seq: Number(match[1]), path: entry.path, rev: entry.rev ?? null } : null |
+| `createSnapshot` | internal | { deviceId, page = null, operations = null, presenceCards = null } | cached && entry.rev && cached.rev === entry.rev |
+| `snapshotRetentionState` | internal | options = {} | { |
+| `previewSnapshotRetention` | internal | options = {} | snapshotRetentionState(options) |
+| `pruneSnapshotRetention` | internal | options = {} | { |
+| `revalidateSnapshotCoverage` | internal | watermark | cached && entry.rev && cached.rev === entry.rev |
+| `cleanup` | internal | { knownSnapshotSeq = null, knownPages = [] } = {} | watermark > 0 && knownSnapshotSeq >= watermark |
+| `seedPresence` | internal | card | [...presenceCache.values()] |
+| `seedPresenceCards` | internal | cards | [...presenceCache.values()] |
+| `exportPresenceCards` | internal | none | [...presenceCache.values()] |
+| `seedOperations` | internal | operations | [...operationCache.entries()].map(([path, entry]) => ({ |
+| `exportOperations` | internal | none | [...operationCache.entries()].map(([path, entry]) => ({ |
+| `resolvePresenceIdentity` | internal | deviceId, expectedRev = null | null |
+| `seedSnapshotState` | internal | state | { |
+| `exportSnapshotState` | internal | none | { |
+| `seedSequence` | internal | sequence | sequenceCache ? { ...sequenceCache } : null |
+| `exportSequence` | internal | none | sequenceCache ? { ...sequenceCache } : null |
+| `cards` | internal | await mapBounded(entries, async ({ path, rev, id } | id && cached.id !== id ? { ...cached, id } : cached |
+| `claim` | internal | entry | [...byPath.values()] |
+| `deleted` | internal | await mapBounded(pageEntries, async ({ path, rev } | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
+| `attemptRemovals` | internal | removals | { ...removal, removed: true } |
+| `verifyAbsent` | internal | attempted, prefix | attempted |
 | `(!store?.read || !store?.write || !store?.list || !store?.remove)` | yes | none | results |
 | `(cursor < items.length)` | yes | none | results |
 | `(cached && rev && cached.rev === rev)` | yes | none | id && cached.id !== id ? { ...cached, id } : cached |
@@ -92,9 +185,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(sequenceListed && watermarkCache?.fingerprint === fingerprint)` | yes | none | watermarkCache.watermark |
 | `(sequenceListed && sequenceListed.rev && sequenceCache?.rev === sequenceListed.rev)` | yes | none | watermark |
 | `(sequenceListed)` | yes | none | watermark |
+| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | saved |
 | `(sequenceEntry)` | yes | none | sorted |
 | `(const entry of entries)` | yes | none | { ...sequenceCache } |
+| `(sequenceListed)` | yes | none | { ...sequenceCache } |
 | `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | { seq, sequence: { ...sequenceCache } } |
+| `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | await appendAllocatedOperation({ seq: allocation.seq, type, pageId, deviceId }) |
 | `(!snapshot)` | yes | none | [...byPath.values()] |
 | `(!entry)` | yes | none | [...byPath.values()] |
 | `(verifyAll)` | yes | none | [...byPath.values()] |
@@ -104,16 +200,22 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(opIndex)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
 | `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
 | `(cachedCoverage > 0)` | yes | none | { |
+| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | { |
 | `(!stored || stored.throughSeq !== throughSeq
           || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
 | `(snapshotIndexCache)` | yes | none | { |
 | `(removed.length)` | yes | none | { |
 | `(unverified.length)` | yes | none | { |
-| `(const known of knownPages ?? [])` | yes | none | watermark > 0 && coverage >= watermark |
-| `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | watermark > 0 && coverage >= watermark |
+| `(snapshotIndexCache)` | yes | none | { |
+| `(const known of knownPages ?? [])` | yes | none | watermark > 0 && knownSnapshotSeq >= watermark |
+| `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | watermark > 0 && knownSnapshotSeq >= watermark |
 | `(operations.length && !eligible.length)` | yes | none | { |
+| `(cached && rev && cached.rev === rev)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
+| `(!entry)` | yes | none | null |
 | `(fullCleanup)` | yes | none | true |
-| `(!operations.length && !markers.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
+| `(!operations.length && !markers.length)` | yes | none | { |
+| `(const result of markerResults)` | yes | none | { |
+| `(const result of opResults)` | yes | none | { |
 | `(const op of operations ?? [])` | yes | none | [...operationCache.entries()].map(([path, entry]) => ({ |
 | `(const entry of state?.coverage ?? [])` | yes | none | { |
 | `SEQUENCE_PATH` | yes | none | { |
@@ -138,6 +240,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `mergeSet` | internal | base, local, remote | [...new Set([...kept, ...additions])] |
 | `pageContentChanged` | internal | editor, base | JSON.stringify(fields(editor)) !== JSON.stringify(fields(base)) |
 | `mergePages` | yes | baseInput, localInput, remoteInput | { ok: false, conflicts: [{ line: -1, reason: 'delete-vs-edit' }], local, remote } |
+| `close` | internal | none | hunks |
+| `fields` | internal | page | JSON.stringify(fields(editor)) !== JSON.stringify(fields(base)) |
 | `(baseEnd > start && nextEnd > start && base[baseEnd - 1] === next[nextEnd - 1])` | yes | none | splitEqualReplacements(diffMiddle(base, next, start, baseEnd, start, nextEnd)) |
 | `(baseStart === baseEnd)` | yes | none | [{ start: baseStart, end: baseEnd, lines: next.slice(nextStart, nextEnd) }] |
 | `(nextStart === nextEnd)` | yes | none | [{ start: baseStart, end: baseEnd, lines: [] }] |
@@ -154,21 +258,28 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(overlapping.length)` | yes | none | { ok: false, conflicts, local, remote } |
 | `(const localHunk of overlapping)` | yes | none | { ok: false, conflicts, local, remote } |
 | `(const hunk of hunks)` | yes | none | { ok: true, lines } |
-| `(local.deleted !== remote.deleted)` | yes | none | { ok: false, conflicts: [{ line: -1, reason: 'delete-vs-edit' }], local, remote } |
+| `(local.deleted !== remote.deleted && !base.deleted)` | yes | none | { ok: false, conflicts: [{ line: -1, reason: 'delete-vs-edit' }], local, remote } |
 
 ## `core/mirror.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/app.test.mjs, ui/app.mjs
+- Hands to: app/registry.mjs, tests/app.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `normalizeMirrorState` | yes | raw = {} | { entries } |
 | `createMirror` | yes | { source, target, folders = MIRROR_FOLDERS, state = null } = {} | object { rev: current.rev, id: current.id ?? null, adopted: true } |
+| `mapBounded` | internal | items, worker, limit = 4 | await target.write(path, text, expectedRev) |
+| `run` | internal | none | await target.write(path, text, expectedRev) |
+| `writeResilient` | internal | path, text, expectedRev | await target.write(path, text, expectedRev) |
+| `removeResilient` | internal | path, expectedRev | await target.remove(path, expectedRev) |
+| `run` | internal | none | { status: 'mirrored', metrics, state: resultState } |
+| `guard` | internal | path, fn | { status: 'mirrored', metrics, state: resultState } |
 | `(failures, metrics, state)` | yes | none | { entries } |
 | `(!target?.listEntries || !target?.read || !target?.write || !target?.remove)` | yes | none | await target.write(path, text, expectedRev) |
 | `(!sourceFile)` | yes | none | { status: 'mirrored', metrics, state: resultState } |
 | `(targetFile?.text === sourceFile.text)` | yes | none | { status: 'mirrored', metrics, state: resultState } |
+| `(written.adopted)` | yes | none | { status: 'mirrored', metrics, state: resultState } |
 | `(written.adopted)` | yes | none | { status: 'mirrored', metrics, state: resultState } |
 | `MirrorError` | yes | none | { entries } |
 | `MIRROR_FOLDERS` | yes | none | { entries } |
@@ -176,12 +287,14 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `core/page-tree.mjs`
 
 - Listens to: ./page.mjs
-- Hands to: features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs, ui/app.mjs
+- Hands to: app/registry.mjs, features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `byId` | internal | pages | new Map(pages.map((page) => { |
 | `analyzePageTree` | yes | pagesInput | null |
+| `visit` | internal | startId | null |
+| `effectiveParentId` | internal | pageInput | null |
 | `sortedSiblings` | yes | pagesInput, parentId = null | [...tree.pages.values()] |
 | `childrenOf` | yes | pages, parentId | sortedSiblings(pages, parentId) |
 | `descendantIds` | yes | pagesInput, pageId | result |
@@ -252,8 +365,23 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `createSyncEngine` | yes | { store, deviceId } | text |
+| `serializedPage` | internal | page | text |
+| `isDirty` | internal | id, page = local.get(id | false |
+| `dirtyIds` | internal | excludeId = null | ids |
+| `dirtyPages` | internal | excludeId = null | pages |
+| `pull` | internal | { onOperationSignal = null, onNoFetch = null } = {} | base.get(id)?.page.deleted \\|\\| absent.has(id) |
+| `worker` | internal | none | { |
+| `conflict` | internal | page, remote, remoteRev, reason, remoteId = null | { |
+| `push` | internal | pageInput, { reviewedEntry = undefined } = {} | result |
+| `exportState` | internal | none | { |
+| `importState` | internal | state | result |
+| `resolveWith` | internal | pageInput, remoteRev, { knownItemId = null } = {} | result |
+| `bumpLocal` | internal | id | text |
+| `finish` | internal | result | result |
+| `finish` | internal | result | result |
 | `(text === undefined)` | yes | none | text |
 | `(const [id, page] of local)` | yes | none | ids |
+| `(const [id, page] of local)` | yes | none | pages |
 | `(const item of entries)` | yes | none | base.get(id)?.page.deleted \\|\\| absent.has(id) |
 | `(!id)` | yes | none | base.get(id)?.page.deleted \\|\\| absent.has(id) |
 | `(item.rev && known?.rev === item.rev)` | yes | none | base.get(id)?.page.deleted \\|\\| absent.has(id) |
@@ -285,8 +413,9 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `mergeTagDefinitions` | yes | baseInput, localInput, remoteInput | { |
 | `analyzeTagAssignments` | yes | pages, tags | { |
 | `planTagDelete` | yes | tag, pages, { unassignAll = false } = {} | { action: 'already-deleted', pageIds: [] } |
+| `fieldsChanged` | internal | tag | { |
 | `(value === null || value === undefined || value === '')` | yes | none | null |
-| `(local.deleted !== remote.deleted)` | yes | none | { |
+| `(local.deleted !== remote.deleted && !base.deleted)` | yes | none | { |
 | `(const field of ['name', 'icon', 'color'])` | yes | none | { ok: false, conflicts, local, remote } |
 | `(const page of pages)` | yes | none | { |
 | `(const tagId of page.tags ?? [])` | yes | none | { |
@@ -294,34 +423,54 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `data/dropbox-auth.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/account-binding.test.mjs, tests/app.test.mjs, tests/security.test.mjs, ui/app.mjs, ui/dropbox-redirect.mjs
+- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/app.test.mjs, tests/security.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `base64Url` | internal | bytes | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `defaultStorage` | internal | kind | globalThis[kind] ?? null |
 | `createDropboxAuth` | yes | { config = DROPBOX_CONFIG, storage = defaultStorage('localStorage' | JSON.parse(storage?.getItem(TOKEN_KEY) ?? 'null') |
+| `requireConfigured` | internal | none | Number.isSafeInteger(value) && value > 0 ? value : 0 |
+| `tokenRequest` | internal | body, generation = sessionGeneration | an access token.').slice(0, 300)) |
+| `beginSignIn` | internal | none | `${config.authorizeUrl}?${params}` |
+| `handleRedirect` | internal | inputUrl | { signedIn: true } |
+| `renewLocked` | internal | staleAccessToken | tokens.accessToken |
+| `getAccessToken` | internal | forceRefresh = false, staleAccessToken = null | tokens.accessToken |
+| `readTokens` | internal | none | JSON.parse(storage?.getItem(TOKEN_KEY) ?? 'null') |
+| `readEpoch` | internal | none | Number.isSafeInteger(value) && value > 0 ? value : 0 |
+| `bumpEpoch` | internal | none | next |
+| `epochCurrent` | internal | none | an access token.').slice(0, 300)) |
+| `exactBoundSession` | internal | none | an access token.').slice(0, 300)) |
+| `freshEnough` | internal | tokens | tokens.accessToken |
 | `(code, message)` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
-| `(!configured)` | yes | none | storage?.getItem(SIGNED_OUT_KEY) ?? null |
-| `(!storage || !pendingStorage)` | yes | none | storage?.getItem(SIGNED_OUT_KEY) ?? null |
+| `(!configured)` | yes | none | Number.isSafeInteger(value) && value > 0 ? value : 0 |
+| `(!storage || !pendingStorage)` | yes | none | Number.isSafeInteger(value) && value > 0 ? value : 0 |
 | `(error?.name === 'AbortError' || controller.signal.aborted)` | yes | none | an access token.').slice(0, 300)) |
 | `(!response.ok || !payload.access_token)` | yes | none | an access token.').slice(0, 300)) |
 | `(!payload.scope && body.grant_type === 'authorization_code')` | yes | none | its granted scope.') |
 | `(payload.scope)` | yes | none | tokens |
 | `(excess)` | yes | none | tokens |
-| `(body.grant_type === 'authorization_code' && !accountId)` | yes | none | tokens |
+| `(body.grant_type === 'authorization_code' && !payloadAccountId)` | yes | none | tokens |
+| `(isRefresh && boundAccountId && payloadAccountId && payloadAccountId !== boundAccountId)` | yes | none | tokens |
+| `(!isRefresh)` | yes | none | tokens |
 | `(!code)` | yes | none | { signedIn: true } |
 | `(!tokens?.accessToken && !tokens?.refreshToken)` | yes | none | tokens.accessToken |
 | `(!tokens.refreshToken)` | yes | none | refreshed.accessToken |
+| `(!tokens?.accessToken && !tokens?.refreshToken)` | yes | none | tokens.accessToken |
+| `(refreshInFlight?.epoch === epoch && refreshInFlight.generation === generation)` | yes | none | refreshInFlight.promise |
+| `(lockManager?.request)` | yes | none | lockManager.request('pixie.dropbox.refresh', () => renewLocked(stale)) |
 | `()` | yes | none | known |
+| `(error?.name === 'AbortError' || controller.signal.aborted)` | yes | none | payload.account_id |
 | `(!response.ok || typeof payload.account_id !== 'string' || !payload.account_id)` | yes | none | payload.account_id |
+| `(!tokens.accountId)` | yes | none | payload.account_id |
 | `DropboxAuthError` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `DROPBOX_CONFIG` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
+| `DROPBOX_TOKEN_TIMEOUT_MS` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 
 ## `data/dropbox-store.mjs`
 
-- Listens to: ./provider-contract.mjs
-- Hands to: tests/app.test.mjs, tests/contracts.test.mjs, tests/security.test.mjs, ui/app.mjs
+- Listens to: ./provider-contract.mjs, event:abort
+- Hands to: app/registry.mjs, tests/app.test.mjs, tests/contracts.test.mjs, tests/security.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -330,11 +479,29 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `tagHierarchy` | internal | error | tags.join('/') |
 | `parseError` | internal | response | { |
 | `createDropboxStore` | yes | { auth, fetchFn = (...args | run |
+| `serializeWrite` | internal | fn | run |
+| `request` | internal | url, options = {}, retryAuth = true, consume = (response | request(url, options, false, consume) |
+| `rpc` | internal | path, body | request(`https://api.dropboxapi.com/2/${path}`, { |
+| `withWriteRetry` | internal | fn, reconcile = null | await fn() |
+| `metadata` | internal | path | result?.['.tag'] === 'file' ? result : null |
+| `folderExists` | internal | folder | result?.['.tag'] === 'folder' |
+| `createFolderUnlocked` | internal | folder | object { folders: [...DROPBOX_FOLDERS] } |
+| `createFolder` | internal | folder | object { folders: [...DROPBOX_FOLDERS] } |
+| `ensureLayout` | internal | none | { folders: [...DROPBOX_FOLDERS] } |
+| `listEntries` | internal | prefix | [] |
+| `list` | internal | prefix | (await listEntries(prefix)).map((entry) => entry.path) |
+| `read` | internal | path | null |
+| `stat` | internal | path | meta ? { rev: meta.rev ?? null, id: meta.id ?? null } : null |
+| `readContent` | internal | path, { knownRev = null } = {} | entry |
+| `uploadOnce` | internal | path, text, expectedRev | request('https://content.dropboxapi.com/2/files/upload', { |
+| `write` | internal | path, text, expectedRev, _options = {} | await uploadOnce(path, text, expectedRev) |
+| `remove` | internal | path, expectedRev, { verify = true } = {} | (await metadata(path).catch(() => null)) ? null : { removed: true } |
 | `(code, message, status = null)` | yes | none | `/${path}` |
 | `(const segment of segments)` | yes | none | `/${path}` |
 | `(!segment || segment === '.' || segment === '..')` | yes | none | `/${path}` |
 | `(node && typeof node === 'object')` | yes | none | tags.join('/') |
-| `(response.status === 401 && retryAuth)` | yes | none | request(url, options, false) |
+| `(response.status === 401 && retryAuth)` | yes | none | request(url, options, false, consume) |
+| `(error?.name === 'AbortError' || controller.signal.aborted)` | yes | none | request(`https://api.dropboxapi.com/2/${path}`, { |
 | `(!response.ok)` | yes | none | null |
 | `(let attempt = 0; ; attempt += 1)` | yes | none | await fn() |
 | `(reconcile)` | yes | none | adopted |
@@ -342,25 +509,39 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(page)` | yes | none | entries.sort((a, b) => a.path.localeCompare(b.path)) |
 | `(const entry of page.entries ?? [])` | yes | none | entries.sort((a, b) => a.path.localeCompare(b.path)) |
 | `(response.status === 409)` | yes | none | null |
+| `(!response.ok)` | yes | none | response.text() |
 | `(!after || after.rev !== meta.rev)` | yes | none | { text, rev: meta.rev, id: meta.id ?? null } |
+| `(!response.ok)` | yes | none | response.json().catch(() => ({})) |
 | `(!saved || saved.text !== text)` | yes | none | { rev: saved.rev, id: payload.id ?? saved.id ?? null } |
 | `DropboxError` | yes | none | `/${path}` |
+| `DROPBOX_TIMEOUT_MS` | yes | none | `/${path}` |
 
 ## `data/graph-client.mjs`
 
 - Listens to: event:abort
-- Hands to: tests/connect.test.mjs, tests/contracts.test.mjs, tests/e2e/harness.mjs, tests/security.test.mjs, ui/sign-in.mjs
+- Hands to: app/registry.mjs, tests/connect.test.mjs, tests/contracts.test.mjs, tests/e2e/harness.mjs, tests/security.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `sanitize` | internal | text, cap = 300 | String(text ?? '') |
 | `parseRetryAfter` | yes | value, nowMs | null |
-| `createGraphClient` | yes | { auth, fetchFn = (...args | authInFlight |
+| `createGraphClient` | yes | { auth, fetchFn = (...args | flight.promise |
+| `acquireToken` | internal | forceRefresh = false, staleAccessToken = null | flight.promise |
+| `resolveUrl` | internal | pathOrUrl | GRAPH_BASE + pathOrUrl |
+| `retryableRequest` | internal | method, headers = {} | true |
+| `retryableError` | internal | error | error?.retryable === true |
+| `backoffMs` | internal | retryIndex, retryAfterMs | Math.min(retryAfterMs, MAX_RETRY_AFTER_MS) |
+| `attempt` | internal | url, { method, headers, body, raw, reason = 'graph-request' }, attemptNumber | { status: response.status, text, headers: response.headers } |
+| `request` | internal | pathOrUrl, options = {} | await attempt(url, { ...options, method }, attemptNumber) |
+| `acquisition` | internal | async ( | acquisition |
+| `settle` | internal | none | acquisition |
+| `record` | internal | status, outcome | { status: response.status, text, headers: response.headers } |
 | `({
     status, code, message, requestId = null, retryAfterMs = null,
     reason = null, method = null, durationMs = null, attempts = null,
   })` | yes | none | parts.join(' — ') |
 | `()` | yes | none | parts.join(' — ') |
+| `(flight)` | yes | none | flight.promise |
 | `(stats.ledger.length > GRAPH_LEDGER_LIMIT)` | yes | none | { status: response.status, text, headers: response.headers } |
 | `(response.ok)` | yes | none | { status: response.status, text, headers: response.headers } |
 | `(raw)` | yes | none | { status: response.status, text, headers: response.headers } |
@@ -381,36 +562,63 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `createMemoryStore` | yes | none | object { async ensureLayout() { return { folders: ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'], cached: true } |
 | `()` | yes | none | { folders: ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-fil |
 | `(path)` | yes | none | entry ? { text: entry.text, rev: entry.rev, id: `memory:${path}` } : null |
+| `(path)` | yes | none | entry ? { text: entry.text, rev: entry.rev, id: `memory:${path}` } : null |
+| `(path)` | yes | none | entry ? { rev: entry.rev, id: `memory:${path}` } : null |
 | `(path, text, expectedRev, _options = {})` | yes | none | { rev, id: `memory:${path}` } |
 | `(prefix)` | yes | none | [...files.keys()].filter((p) => p.startsWith(prefix)).sort() |
+| `(prefix)` | yes | none | [...files.entries()] |
 | `(path, expectedRev, { verify = true } = {})` | yes | none | { removed: true, verified: Boolean(verify) } |
+| `()` | yes | none | { files: files.size } |
+| `()` | yes | none | [...files.keys()].sort() |
 
 ## `data/microsoft-auth.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/account-binding.test.mjs, tests/connect.test.mjs, tests/security.test.mjs, ui/redirect.mjs, ui/sign-in.mjs
+- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/connect.test.mjs, tests/security.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `base64Url` | internal | bytes | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `microsoftAccountIdFromIdToken` | yes | idToken | null |
 | `defaultStorage` | internal | kind | globalThis[kind] ?? null |
-| `createMicrosoftAuth` | yes | { config = MICROSOFT_CONFIG, storage = defaultStorage('localStorage' | JSON.parse(storage.getItem(TOKEN_KEY) ?? 'null') |
+| `createMicrosoftAuth` | yes | { config = MICROSOFT_CONFIG, storage = defaultStorage('localStorage' | Number.isSafeInteger(value) && value > 0 ? value : 0 |
+| `assertRequiredScope` | internal | scopeText, { initial = false } = {} | its granted scope.') |
+| `tokenRequest` | internal | body, generation = sessionGeneration | an access token.').slice(0, 300) |
+| `beginSignIn` | internal | none | `${config.authority}/authorize?${params}` |
+| `handleRedirect` | internal | inputUrl | { signedIn: true } |
+| `renewLocked` | internal | withinMs, staleAccessToken | tokens.accessToken |
+| `ensureFresh` | internal | withinMs, staleAccessToken = null | Promise.resolve(tokens.accessToken) |
+| `getAccessToken` | internal | forceRefresh = false, staleAccessToken = null | ensureFresh(EXPIRY_SKEW_MS, staleAccessToken ?? readTokens()?.accessToken ?? null) |
+| `refreshIfNeeded` | internal | none | false |
+| `msUntilRefresh` | internal | none | null |
+| `readEpoch` | internal | none | Number.isSafeInteger(value) && value > 0 ? value : 0 |
+| `bumpEpoch` | internal | none | next |
+| `readTokens` | internal | none | JSON.parse(storage.getItem(TOKEN_KEY) ?? 'null') |
+| `saveTokens` | internal | tokens | its granted scope.') |
+| `clearTokens` | internal | none | its granted scope.') |
+| `epochCurrent` | internal | none | an access token.').slice(0, 300) |
+| `exactBoundSession` | internal | none | an access token.').slice(0, 300) |
+| `freshEnough` | internal | tokens, withinMs | tokens.accessToken |
 | `(code, message)` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `(!scopeText)` | yes | none | its granted scope.') |
 | `(initial)` | yes | none | its granted scope.') |
-| `(dangerous)` | yes | none | storage.getItem(SIGNED_OUT_KEY) |
+| `(dangerous)` | yes | none | an access token.').slice(0, 300) |
 | `(error?.name === 'AbortError' || controller.signal.aborted)` | yes | none | an access token.').slice(0, 300) |
 | `(!response.ok || !payload.access_token)` | yes | none | an access token.').slice(0, 300) |
-| `(body.grant_type === 'authorization_code' && !accountId)` | yes | none | tokens |
+| `(body.grant_type === 'authorization_code' && !payloadAccountId)` | yes | none | tokens |
+| `(isRefresh && boundAccountId && payloadAccountId && payloadAccountId !== boundAccountId)` | yes | none | tokens |
+| `(!isRefresh)` | yes | none | tokens |
 | `(error)` | yes | none | { signedIn: true } |
 | `(!code)` | yes | none | { signedIn: true } |
 | `(!tokens?.accessToken && !tokens?.refreshToken)` | yes | none | tokens.accessToken |
 | `(!tokens.refreshToken)` | yes | none | refreshed.accessToken |
+| `(refreshInFlight?.epoch === epoch && refreshInFlight.generation === generation)` | yes | none | refreshInFlight.promise |
+| `(!staleAccessToken || refreshInFlight.stale === staleAccessToken)` | yes | none | refreshInFlight.promise |
 | `(lockManager?.request)` | yes | none | lockManager.request('pixie.microsoft.refresh', () => renewLocked(withinMs, staleAccessToke |
 | `(forceRefresh)` | yes | none | ensureFresh(EXPIRY_SKEW_MS, staleAccessToken ?? readTokens()?.accessToken ?? null) |
-| `()` | yes | none | known |
-| `(!verified)` | yes | none | verified |
+| `()` | yes | none | tokens.accountId |
+| `(!tokens?.refreshToken)` | yes | none | refreshed.accountId |
+| `(!refreshed.accountId)` | yes | none | refreshed.accountId |
 | `AuthError` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `MICROSOFT_CONFIG` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `MICROSOFT_REFRESH_LEAD_MS` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
@@ -419,7 +627,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `data/onedrive-store.mjs`
 
 - Listens to: ./provider-contract.mjs
-- Hands to: tests/connect.test.mjs, tests/contracts.test.mjs, tests/e2e/harness.mjs, tests/simulator/graph-simulator.mjs, tools/contracts.mjs, ui/sign-in.mjs
+- Hands to: app/registry.mjs, tests/connect.test.mjs, tests/contracts.test.mjs, tests/e2e/harness.mjs, tests/simulator/graph-simulator.mjs, tools/contracts.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -428,6 +636,40 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `splitPath` | internal | path | segments |
 | `defaultStorage` | internal | none | globalThis.localStorage ?? null |
 | `createOneDriveStore` | yes | { graph, fetchFn = (...args | null |
+| `saveLayout` | internal | none | null |
+| `clearLayoutCache` | internal | none | null |
+| `cacheItem` | internal | path, entry | null |
+| `cachedItem` | internal | path | null |
+| `knownItem` | internal | path, expectedRev | entry?.id && entry.rev === expectedRev |
+| `children` | internal | parentId, { fresh = false, reason = 'children-index' } = {} | cached.items |
+| `invalidateChildren` | internal | parentId | rootId |
+| `appRoot` | internal | none | rootId |
+| `ensureFolder` | internal | segments | parentId |
+| `ensureLayout` | internal | none | { folders: [...ONEDRIVE_FOLDERS], cached: true } |
+| `withLayoutRecovery` | internal | action | await action() |
+| `resolveItem` | internal | path, reason = `${pathKind(path | { item, parentId, name, listingAgeMs: now() - listedAt } |
+| `readOnce` | internal | path, { reason = null } = {} | null |
+| `read` | internal | path, options = {} | withLayoutRecovery(() => readOnce(path, options)) |
+| `readContentOnce` | internal | path, { reason = null, knownRev = null } = {} | { text: content.text, rev: cached.rev, id: cached.id } |
+| `readContent` | internal | path, options = {} | withLayoutRecovery(() => readContentOnce(path, options)) |
+| `statOnce` | internal | path, { reason = null } = {} | item && !item.folder ? { rev: item.eTag ?? null, id: item.id } : null |
+| `stat` | internal | path, options = {} | withLayoutRecovery(() => statOnce(path, options)) |
+| `listEntries` | internal | prefix, { reason = null } = {} | (await withLayoutRecovery(() => children(folderId, { |
+| `list` | internal | prefix | (await listEntries(prefix)).map((entry) => entry.path) |
+| `checkedUploadUrl` | internal | uploadUrl | url.toString() |
+| `uploadStatus` | internal | uploadUrl | { gone: true, offset: null } |
+| `uploadBytes` | internal | uploadUrl, bytes, { initialOffset = 0, onProgress = null, beforeFinalChunk = null, } = {} | finalItem |
+| `bytesDigest` | internal | bytes | [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('') |
+| `verifiedByHash` | internal | uploaded, bytes | 'quickxorhash' |
+| `verifiedWrite` | internal | uploaded, bytes, text, path, parentId, readbackReason | { rev: uploaded.eTag, id: uploaded.id, verification } |
+| `conditionalPut` | internal | itemId, expectedRev, bytes, reason | graph.request(`/me/drive/items/${encodeURIComponent(itemId)}/content`, { |
+| `reconcileCreateOnly` | internal | path, text, parentId, name, reason | null |
+| `createSmallPut` | internal | path, text, bytes, parentId, name, reason | adopted |
+| `writeOnce` | internal | path, text, expectedRev, options = {} | verifiedWrite( |
+| `write` | internal | path, text, expectedRev, options = {} | withLayoutRecovery(() => writeOnce(path, text, expectedRev, options)) |
+| `removeOnce` | internal | path, expectedRev, { verify = true, knownItemId = null } = {} | { removed: true, verified: false } |
+| `remove` | internal | path, expectedRev, options = {} | withLayoutRecovery(() => removeOnce(path, expectedRev, options)) |
+| `progress` | internal | none | finalItem |
 | `(code, message)` | yes | none | btoa(binary) |
 | `(let i = 0; i < data.length; i += 1)` | yes | none | btoa(binary) |
 | `(let i = 0; i < 8; i += 1)` | yes | none | btoa(binary) |
@@ -436,6 +678,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(next)` | yes | none | items |
 | `(folder)` | yes | none | items |
 | `(const item of items)` | yes | none | items |
+| `(const segment of segments)` | yes | none | parentId |
 | `(existing && !existing.folder)` | yes | none | parentId |
 | `(!existing)` | yes | none | parentId |
 | `(let attempt = 0; attempt < 2; attempt += 1)` | yes | none | null |
@@ -445,6 +688,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(end === bytes.length && beforeFinalChunk && !finalGuardDone)` | yes | none | finalItem |
 | `(failures > 3)` | yes | none | finalItem |
 | `(response?.status === 202)` | yes | none | finalItem |
+| `(failures > 3)` | yes | none | finalItem |
 | `(status.gone)` | yes | none | finalItem |
 | `(globalThis.crypto?.subtle)` | yes | none | [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('') |
 | `(hashes.quickXorHash)` | yes | none | 'quickxorhash' |
@@ -461,6 +705,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(expectedRev === null && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | createSmallPut(path, text, bytes, parentId, segments.at(-1), reason) |
 | `(item && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | verifiedWrite( |
 | `(error.status === 404 && options.knownItemId)` | yes | none | verifiedWrite( |
+| `(!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev)` | yes | none | verifiedWrite( |
 | `(resumable)` | yes | none | an upload session.') |
 | `(!resumable)` | yes | none | an upload session.') |
 | `(current.eTag !== expectedRev)` | yes | none | verifiedWrite( |
@@ -472,7 +717,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `data/provider-contract.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: data/dropbox-store.mjs, data/memory-store.mjs, data/onedrive-store.mjs, tests/contracts.test.mjs, tools/contracts.mjs
+- Hands to: app/registry.mjs, data/dropbox-store.mjs, data/memory-store.mjs, data/onedrive-store.mjs, tests/contracts.test.mjs, tools/contracts.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -481,6 +726,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(path)` | yes | none | exported value |
 | `RevMismatch` | yes | none | exported value |
 | `PROVIDER_METHODS` | yes | none | store |
+| `OPTIONAL_PROVIDER_METHODS` | yes | none | store |
 | `PROVIDER_CAPABILITIES` | yes | none | store |
 
 ## `docs/ARCHITECTURE.md`
@@ -537,33 +783,70 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 - Hands to: entry point / reader
 - Functions: none (document / asset / markup)
 
-## `features/account-binding.mjs`
+## `features/account/account-binding.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/account-binding.test.mjs, ui/app.mjs, ui/sign-in.mjs
+- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `cleanId` | internal | value | typeof value === 'string' && value.length > 0 && value.length <= 300 |
+| `isPlainQuarantines` | internal | value | Boolean(value) && typeof value === 'object' && !Array.isArray(value) |
+| `cleanQuarantine` | internal | provider, raw | null |
 | `normalizeAccountBinding` | yes | raw | binding |
-| `createAccountBinding` | yes | { storage = (( | object { state: load, boundId: (provider) => load()[provider], quarantine: () => load().quarantine, // First identity seen binds the existing local state (the // upgrade } |
+| `storageError` | internal | none | error |
+| `createAccountBinding` | yes | { storage = (( | object { binding: normalizeAccountBinding(null), ok: false } |
+| `load` | internal | none | { binding: normalizeAccountBinding(null), ok: false } |
+| `save` | internal | binding | false |
+| `createAccountGate` | yes | { binding, authForProvider } = {} | object { ensureAccount, ensureAccounts } |
+| `ensureAccount` | internal | provider | result |
+| `ensureAccounts` | internal | providers = ['microsoft'] | { ensureAccount, ensureAccounts } |
+| `finish` | internal | status | status === 'quarantined' |
+| `(const provider of ACCOUNT_PROVIDERS)` | yes | none | binding |
+| `(raw === null || raw === undefined)` | yes | none | { binding: normalizeAccountBinding(null), ok: true } |
 | `(provider, accountId)` | yes | none | { status: 'unknown', provider } |
-| `(binding.quarantine?.provider === provider
-        && binding.quarantine.seenId !== id && binding[provider] === id)` | yes | none | { status: 'ok', provider, accountId: id } |
-| `(!binding[provider])` | yes | none | { status: 'bound', provider, accountId: id } |
-| `(binding[provider] === id)` | yes | none | { status: 'ok', provider, accountId: id } |
-| `(binding.quarantine?.provider === provider)` | yes | none | { status: 'ok', provider, accountId: id } |
-| `(provider)` | yes | none | save(binding) |
+| `(!binding[provider])` | yes | none | finish('bound') |
+| `(binding[provider] === id)` | yes | none | hadQuarantine ? finish('ok') : { status: 'ok', provider, accountId: id } |
+| `(provider, accountId)` | yes | none | normalizeAccountBinding(binding) |
+| `(provider)` | yes | none | normalizeAccountBinding(binding) |
+| `(provider)` | yes | none | normalizeAccountBinding(binding) |
 | `ACCOUNT_BINDING_KEY` | yes | none | typeof value === 'string' && value.length > 0 && value.length <= 300 |
+| `ACCOUNT_PROVIDERS` | yes | none | typeof value === 'string' && value.length > 0 && value.length <= 300 |
 
-## `features/app-version.mjs`
+## `features/local-state/local-state.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/e2e/harness.mjs, ui/app.mjs
+- Hands to: tests/local-state.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `APP_VERSION` | yes | none | exported value |
+| `isPlainObject` | internal | value | Boolean(value) && typeof value === 'object' && !Array.isArray(value) |
+| `deepEqual` | internal | a, b | true |
+| `entryKey` | internal | item | `pair:${item[0]}` |
+| `mergeValue` | internal | base, ours, theirs, path, conflicts | theirs |
+| `mergeArray` | internal | base, ours, theirs, path, conflicts | merged |
+| `mergeLocalStates` | yes | base, ours, theirs | { state, conflicts } |
+| `parseLocalStateEnvelope` | yes | raw | null |
+| `createVersionedLocalState` | yes | { storage = (( | object { tabId, revision: () => baseRevision, // Initial load. Returns the parsed envelope or null when no // state exists yet; throws on corrupt/unavailable storage so } |
+| `readRaw` | internal | none | storage.getItem(key) |
+| `byKey` | internal | list | merged |
+| `keyOf` | internal | item | merged |
+| `keep` | internal | item | merged |
+| `(const key of keys)` | yes | none | merged |
+| `(ours === MISSING || theirs === MISSING)` | yes | none | ours === MISSING ? theirs : ours |
+| `(const key of keys)` | yes | none | merged |
+| `(const item of theirs)` | yes | none | merged |
+| `(const item of ours)` | yes | none | merged |
+| `()` | yes | none | envelope |
+| `(envelope)` | yes | none | envelope |
+| `(envelope)` | yes | none | false |
+| `()` | yes | none | { ok: false, reason: 'storage-failed' } |
+| `(state)` | yes | none | { ok: false, reason: 'storage-failed' } |
+| `(!current && baseRevision !== null && baseRevision > 0)` | yes | none | { ok: false, reason: 'erased-externally' } |
+| `(current && baseRevision !== null
+        && current.revision !== baseRevision)` | yes | none | { ok: true, revision: baseRevision, merged, conflicts, state: toWrite } |
+| `(current.tabId === tabId && current.revision > baseRevision)` | yes | none | { ok: true, revision: baseRevision, merged, conflicts, state: toWrite } |
+| `(text === lastWrittenText)` | yes | none | { ok: true, revision: baseRevision, merged, conflicts, state: toWrite } |
 
 ## `features/pages/conflict-summary.mjs`
 
@@ -578,18 +861,30 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `linesText` | internal | page | shown \\|\\| '(empty)' |
 | `dateValue` | internal | value | '(none)' |
 | `summarizePageConflict` | yes | local, remote, { pages = [], tags = [] } = {} | 'Root (no parent)' |
+| `pageName` | internal | id | 'Root (no parent)' |
+| `tagName` | internal | id | `Unknown tag (${id})` |
+| `list` | internal | values, format | { |
+| `render` | internal | page | { |
 | `(!remote)` | yes | none | { |
 | `(!differing.length)` | yes | none | { |
 
 ## `features/pages/operation-lock.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/app.test.mjs, ui/app.mjs
+- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/app.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `createOperationLock` | yes | lockManager = globalThis.navigator?.locks | object { async run(action, { coalesce = false } |
-| `(action, { coalesce = false } = {})` | yes | none | { status: 'ran', value: await action() } |
+| `createOperationLock` | yes | lockManager = globalThis.navigator?.locks | object { status: 'ran', value: await action() } |
+| `run` | internal | action, { coalesce = false } = {} | { status: 'ran', value: await action() } |
+| `createGuardedOperationRunner` | yes | { operationLock, ensureAccounts } = {} | object { run(action, { coalesce = false, providers = ['microsoft'] } |
+| `guarded` | internal | none | action() |
+| `(action)` | yes | none | Promise.resolve({ status: 'coalesced', value: null }) |
+| `(localActive > 0)` | yes | none | Promise.resolve({ status: 'coalesced', value: null }) |
+| `(typeof ensureAccounts !== 'function')` | yes | none | { |
+| `(action, { coalesce = false, providers = ['microsoft'] } = {})` | yes | none | operationLock.run(async () => { |
+| `(action, { providers = ['microsoft'] } = {})` | yes | none | action() |
+| `(action, { coalesce = false } = {})` | yes | none | operationLock.run(action, { coalesce }) |
 
 ## `features/pages/page-library.mjs`
 
@@ -625,17 +920,79 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `features/pages/sync-session.mjs`
 
-- Listens to: ../../core/page.mjs, ../../core/sync-engine.mjs, ../../core/merge.mjs, ../../core/lifecycle.mjs, ../../core/page-tree.mjs, ../tags/tag-session.mjs, ./page-library.mjs
-- Hands to: tests/app.test.mjs, tests/connect.test.mjs, tests/e2e/harness.mjs, tests/failure-evidence.test.mjs, tests/lifecycle.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs, ui/app.mjs
+- Listens to: ../../core/page.mjs, ../../core/sync-engine.mjs, ../../core/merge.mjs, ../../core/lifecycle.mjs, ../../core/page-tree.mjs, ./page-library.mjs
+- Hands to: app/registry.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `createSyncSession` | yes | { store, deviceId, deviceName = ( | object { graphRequests: stats.graph?.requests ?? null, graphMs: stats.graph?.durationMs ?? null, authMs: stats.graph?.authMs ?? null, childrenRequests: stats.childrenReq } |
+| `requestSnapshot` | internal | none | { |
+| `requestDelta` | internal | before | delta |
+| `attachFailure` | internal | error, started, requestsBefore, operation | error |
+| `measured` | internal | operation, action | await action() |
+| `rememberCard` | internal | card, verified = false | card |
+| `dirtyPageIds` | internal | none | engine.dirtyIds(PROOF_PAGE_ID) |
+| `acknowledgementDebt` | internal | none | deferredWatermarkCheck |
+| `cleanForAcknowledgement` | internal | held = heldIds | !pendingOps.length && !held.length && !conflicts.size |
+| `startPresenceIdentity` | internal | none | presenceRefreshPromise |
+| `startPresenceRefresh` | internal | none | presenceRefreshPromise |
+| `rememberLocallyAuthoredUnknownTags` | internal | none | [...pages.values()] |
+| `candidatePages` | internal | proposed = null | [...pages.values()] |
+| `relationIssues` | internal | proposed = null | analyzePageTree(candidatePages(proposed)).issues |
+| `blockingRelationIssues` | internal | page | [] |
+| `relationConflict` | internal | page, issues | { |
+| `cloudPage` | internal | id | entry ? { page: parsePage(entry.text), rev: entry.rev } : null |
+| `syncPresence` | internal | { lastSyncAt = null, acknowledgeWatermark = false, knownWatermark = null, fresh = false, knownExisting = undefined } = {} | rememberCard(card, !knownExisting \\|\\| card.rev !== knownExisting.rev) |
+| `runBackgroundGuarded` | internal | action | backgroundGuard(action) |
+| `scheduleBackgroundAck` | internal | none | ackPromise |
+| `scheduleBackgroundTagRefresh` | internal | referencedIds | null |
+| `readOwnPresence` | internal | none | card |
+| `ensureOwnPresence` | internal | none | ownCard |
+| `requireActive` | internal | action, { force = false } = {} | activeCheckPromise |
+| `queueFinish` | internal | action | run |
+| `transitionType` | internal | remote, finalPage, hadBaseBefore | 'delete' |
+| `appendPending` | internal | knownFinalPage = null, { skip = null } = {} | appended |
+| `predictedTransition` | internal | page, remoteBefore, hadBaseBefore | transitionType(remoteBefore, normalizePage(page), hadBaseBefore) |
+| `predictedPushTransition` | internal | page, remoteBefore, hadBaseBefore | !hadBaseBefore && !engine.isAbsent(page.id) && local.deleted |
+| `writeWithAllocation` | internal | predicted, writeAction | { result: await writeAction(), allocationOutcome: null } |
+| `finish` | internal | remoteBefore, finalPage, hadBaseBefore, { acknowledgeWatermark = false, allocationOutcome = null, } = {} | { appended, warning, pendingOperation: pendingOps.length > 0 } |
+| `pullInner` | internal | none | side effect / none |
+| `pushOnePageInner` | internal | page, restartDepth = 0 | { |
+| `reviewFromIndex` | internal | none | store.readContent |
+| `reparentChildrenAfterDelete` | internal | finalPage | [] |
+| `worker` | internal | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |
+| `withRelatedResults` | internal | result, relatedResults, started, requestsBefore | { ...result, relatedResults } |
+| `pushPageInner` | internal | page | { ...result, relatedResults: [] } |
+| `pushDirty` | internal | none | depthCache.get(page.id) |
+| `worker` | internal | none | results |
+| `syncAllInner` | internal | none | { |
+| `resolvePageInner` | internal | page | { |
+| `refreshDevicesInner` | internal | none | { |
+| `createSnapshotInner` | internal | { activeAlreadyChecked = false } = {} | object { ...result, devices, durationMs: Math.round(performance.now() - started), requests: requestDelta(requestsBefore), } |
+| `previewSnapshotRetention` | internal | options = {} | { |
+| `cleanupInner` | internal | { activeAlreadyChecked = false } = {} | { |
+| `pruneSnapshotRetention` | internal | options = {} | { |
+| `runAutomation` | internal | { dueAt = null, forceSnapshot = false, weeklySnapshot = true, cleanupAfterSnapshot = true, snapshotRetention = true, } = {} | Number.isFinite(createdMs) |
+| `startWatermark` | internal | none | side effect / none |
+| `timed` | internal | key, action | await action() |
+| `depth` | internal | page | depthCache.get(page.id) |
+| `succeeded` | internal | result | results |
+| `pull` | internal | none | { |
+| `pushPage` | internal | page | { |
+| `syncAll` | internal | none | { |
+| `resolvePage` | internal | page | { |
+| `refreshDevices` | internal | none | { |
+| `createSnapshot` | internal | none | object { ...result, durationMs: Math.round(performance.now() - started), requests: requestDelta(requestsBefore), } |
+| `cleanup` | internal | none | { |
+| `(typeof createTagSession !== 'function')` | yes | none | object { graphRequests: stats.graph?.requests ?? null, graphMs: stats.graph?.durationMs ?? null, authMs: stats.graph?.authMs ?? null, childrenRequests: stats.childrenReq } |
 | `(error && typeof error === 'object')` | yes | none | error |
 | `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | presenceRefreshPromise |
 | `(const id of page.tags ?? [])` | yes | none | [...pages.values()] |
 | `(const id of [...locallyAuthoredUnknownTagIds])` | yes | none | [...pages.values()] |
+| `(guarded.status === 'coalesced')` | yes | none | { checked: false, skipped: true, coalesced: true } |
 | `(queuedTagRefreshIds.size)` | yes | none | result |
+| `(guarded.status === 'coalesced')` | yes | none | { failed: false, coalesced: true } |
+| `(tagRetries < backgroundMaxRetries && queuedTagRefreshIds.size)` | yes | none | { failed: false, coalesced: true } |
 | `(!presenceEnsurePromise)` | yes | none | syncPresence({ |
 | `(!card)` | yes | none | syncPresence({ |
 | `(requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName)` | yes | none | syncPresence({ knownExisting: card }) |
@@ -660,6 +1017,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(result.status === 'conflict')` | yes | none | { |
 | `(result.rev)` | yes | none | { |
 | `(cursor < plan.reparent.length)` | yes | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |
+| `(let i = chain.length - 1; i >= 0; i -= 1)` | yes | none | depthCache.get(page.id) |
 | `(const page of dirty)` | yes | none | results |
 | `(pending.size)` | yes | none | results |
 | `(!ready.length)` | yes | none | results |
@@ -667,9 +1025,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(const related of result.relatedResults ?? [])` | yes | none | results |
 | `(errors.length)` | yes | none | results |
 | `(activePromise)` | yes | none | { |
+| `(relationBlock.length)` | yes | none | { |
+| `(result.status === 'conflict')` | yes | none | { |
+| `(result.rev)` | yes | none | withRelatedResults({ |
 | `(snapshots.length)` | yes | none | { |
-| `(weeklySnapshot)` | yes | none | { |
-| `(!forceSnapshot && dueAt)` | yes | none | { |
+| `(weeklySnapshot)` | yes | none | Number.isFinite(createdMs) |
+| `(!forceSnapshot && dueAt)` | yes | none | Number.isFinite(createdMs) |
 | `(existing)` | yes | none | { |
 | `(!snapshotSkipped)` | yes | none | { |
 | `(const id of plan.cascadeIds)` | yes | none | plan |
@@ -686,6 +1047,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `autoSyncableDirtyIds` | yes | { dirty = [], conflicts = [], held = [] } = {} | dirty.filter((id) => !blocked.has(id)) |
 | `shouldScheduleAutoSync` | yes | review = {} | autoSyncableDirtyIds(review).length > 0 |
 | `deriveSyncStatus` | yes | { conflicts = [], held = [], dirty = [], pendingOps = [], selectedId = null, selectedDeleted = false, activity = null, persistFailed = false, } = {} | { |
+| `named` | internal | items | { |
 | `(activity?.kind === 'syncing')` | yes | none | { |
 | `(activity?.kind === 'retrying')` | yes | none | { |
 | `(activity?.kind === 'offline')` | yes | none | { |
@@ -696,10 +1058,23 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(pendingOps.length)` | yes | none | { |
 | `(dirty.length)` | yes | none | { |
 
+## `features/settings/automation-controller.mjs`
+
+- Listens to: ./settings-model.mjs
+- Hands to: tests/app.test.mjs, ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createAutomationController` | yes | { isEnabled, isSignedIn, isOnline, getState, setState, execute, describeResult, runLifecycle, onSettled = ( | object { run, schedule, queuedFor: () => queuedFor, lastAttemptAt: () => lastAttemptAt, dispose() { clearTimer(timer); timer = null; } |
+| `schedule` | internal | none | null |
+| `run` | internal | { force = false, trigger = 'auto' } = {} | null |
+| `settle` | internal | result, error | result |
+| `()` | yes | none | exported value |
+
 ## `features/settings/settings-model.mjs`
 
 - Listens to: ../../core/schema-registry.mjs
-- Hands to: ui/app.mjs
+- Hands to: features/settings/automation-controller.mjs, tests/app.test.mjs, tests/app.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -707,16 +1082,39 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `settingsSections` | yes | state = {} | [ |
 | `weeklySnapshotSchedule` | yes | now = new Date( | date |
 | `automationDue` | yes | { now = new Date( | { |
+| `automationTimerDelay` | yes | { now = Date.now( | null |
+| `fridayNine` | internal | base | date |
+| `(!due)` | yes | none | Math.min( |
 | `DEFAULT_SETTINGS` | yes | none | { |
+| `AUTOMATION_RETRY_MS` | yes | none | null |
+| `AUTOMATION_CATCHUP_MS` | yes | none | null |
 
 ## `features/tags/tag-session.mjs`
 
 - Listens to: ../../core/tag.mjs, ../../core/schema-registry.mjs
-- Hands to: features/pages/sync-session.mjs, tests/tags.test.mjs
+- Hands to: app/registry.mjs, tests/tags.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `createTagSession` | yes | { store, listPages = ( | object { ...result, durationMs: Math.round(performance.now() - started), requests: requestDelta(before), } |
+| `run` | internal | operation, action | { |
+| `tags` | internal | none | [...entries.values()].map((entry) => entry.tag) |
+| `analysis` | internal | none | analyzeTagAssignments(listPages(), tags()) |
+| `unknownReferencedIds` | internal | none | analysis().unknownIds |
+| `readRemote` | internal | id | null |
+| `queueRefresh` | internal | action | queued |
+| `refreshInner` | internal | none | { |
+| `noteUnknown` | internal | referencedIds = [] | [...pendingUnknown] |
+| `refreshForUnknownInner` | internal | referencedIds = null | null |
+| `adopt` | internal | tag, rev, itemId = null | entries.get(tag.id) |
+| `prepareDefinition` | internal | entry | { id: entry.id, rev: entry.rev } |
+| `writeDefinition` | internal | base, proposed, prepared = null | { status: 'conflict', reason: 'tag-definition-removed', tag: proposed } |
+| `requireEntry` | internal | id | entry |
+| `createInner` | internal | { id, name, icon = null, color = null } | object { status: 'created', tag } |
+| `unassignFromPages` | internal | tagId, pageIds, { prepare = null } = {} | { |
+| `deleteInner` | internal | id, { unassignAll = false } = {} | { status: 'already-deleted', tag: entry.tag, held: analysis().held } |
+| `refresh` | internal | none | [...pendingUnknown] |
+| `refreshForUnknown` | internal | referencedIds = null | entries.get(tag.id) |
 | `(const item of index)` | yes | none | { |
 | `(!id)` | yes | none | { |
 | `(cursor < changed.length)` | yes | none | { |
@@ -765,44 +1163,59 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/account-binding.test.mjs`
 
-- Listens to: node:test, node:assert/strict, ../features/account-binding.mjs, ../data/microsoft-auth.mjs, ../data/dropbox-auth.mjs
+- Listens to: node:test, node:assert/strict, ../features/account/account-binding.mjs, ../data/microsoft-auth.mjs, ../data/dropbox-auth.mjs, ../features/account/account-binding.mjs, ../features/account/account-binding.mjs, ../features/pages/operation-lock.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `memoryStorage` | internal | none | { |
 | `idToken` | internal | oid, tid | `${enc({ alg: 'none' })}.${enc({ oid, tid })}.sig` |
+| `enc` | internal | o | `${enc({ alg: 'none' })}.${enc({ oid, tid })}.sig` |
 
 ## `tests/app.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ./simulator/dropbox-simulator.mjs, ../features/pages/page-library.mjs, ../features/pages/sync-session.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs
+- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ./simulator/dropbox-simulator.mjs, ../features/pages/page-library.mjs, ../app/registry.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../core/lifecycle.mjs, ../core/lifecycle.mjs, node:fs/promises, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, \.\.\/(core\|data)\//, `${file} must not import core/data`); } const pages = read(, \.\.\/tags\//, , event:abort
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `memoryStorage` | internal | none | { |
 | `jsonResponse` | internal | status, payload | { |
+| `fetchFn` | internal | none | jsonResponse(200, { |
+| `hangUntilAbort` | internal | options | hangUntilAbort(options) |
+| `at` | internal | second | base.listEntries(prefix) |
+| `networkError` | internal | reason | Object.assign( |
+| `read` | internal | path | side effect / none |
 | `(const failure of cases)` | yes | none | true |
 | `(let second = 3; second <= 8; second += 1)` | yes | none | base.listEntries(prefix) |
 | `(const trigger of ['auto', 'manual', 'retry', 'online', 'startup'])` | yes | none | base.listEntries(prefix) |
 | `(const choice of ['mine', 'cloud'])` | yes | none | callback(null) |
 | `(const failAt of ['pages-index', 'device-active-stat', 'page-write-put'])` | yes | none | Object.assign( |
 | `(let index = 0; index < 6; index += 1)` | yes | none | originalWrite(path, text, rev, options) |
+| `(const file of ['../ui/app.mjs', '../app/sign-in.mjs', '../app/redirect.mjs', '../app/dropbox-redirect.mjs'])` | yes | none | exported value |
 
 ## `tests/connect.test.mjs`
 
-- Listens to: node:test, node:assert/strict, ../data/microsoft-auth.mjs, ../data/graph-client.mjs, ../data/onedrive-store.mjs, ../features/pages/sync-session.mjs, ../core/lifecycle.mjs, ./simulator/graph-simulator.mjs, event:abort
+- Listens to: node:test, node:assert/strict, ../data/microsoft-auth.mjs, ../data/graph-client.mjs, ../data/onedrive-store.mjs, ../app/registry.mjs, ../core/lifecycle.mjs, ./simulator/graph-simulator.mjs, event:abort
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `memoryStorage` | internal | none | { |
+| `lifecycleFor` | internal | session, store | lifecycleBySession.get(session) |
 | `jsonResponse` | internal | status, payload, headers = {} | { |
 | `seededAuth` | internal | { expiresInMs, fetchFn, storage = memoryStorage( | createMicrosoftAuth({ |
 | `connectedStore` | internal | fake, storage = null | createOneDriveStore({ graph, fetchFn: fake.fetchFn, sleep: async () => {}, storage }) |
+| `fetchFn` | internal | none | jsonResponse(200, { |
+| `fetchFn` | internal | none | jsonResponse(200, { |
+| `tick` | internal | none | 't2' |
+| `fetchFn` | internal | url, options = {} | fake.fetchFn(url, options) |
 | `ledgerReasons` | internal | result | /deactivated/.test(error.message) |
 | `directUploads` | internal | fake | /deactivated/.test(error.message) |
 | `(attempts === 1)` | yes | none | new Promise((resolve, reject) => { |
+| `(force)` | yes | none | 't2' |
+| `(ordinaryCalls === 2)` | yes | none | 't1' |
+| `(!releaseFirstFetch.done)` | yes | none | jsonResponse(401, { error: { code: 'InvalidAuthenticationToken', message: 'expired' } }) |
 | `(calls === 1)` | yes | none | new Promise((_, reject) => { |
 | `(options.method === 'PUT')` | yes | none | jsonResponse(200, { id: 'item-1', eTag: 'etag-2' }) |
 | `(let i = 0; i < 8; i += 1)` | yes | none | exported value |
@@ -823,10 +1236,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `memoryStorage` | internal | initial = {} | { |
 | `connectedStore` | internal | fake, options = {} | createOneDriveStore({ |
+| `snap` | internal | path, throughSeq, createdAt | fake.fetchFn(url, options) |
+| `fetchFn` | internal | url, options = {} | fake.fetchFn(url, options) |
 
 ## `tests/e2e/harness.mjs`
 
-- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../features/pages/sync-session.mjs, ../../ui/app.mjs, ../../features/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-device, #settings-tab-onedrive, #settings-tab-automation, #settings-tab-dropbox, #settings-tab-diagnostics
+- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../app/registry.mjs, ../../ui/app.mjs, ../../app/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-device, #settings-tab-onedrive, #settings-tab-automation, #settings-tab-dropbox, #settings-tab-diagnostics
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
@@ -838,16 +1253,20 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `run` | internal | none | side effect / none |
 | `$` | internal | id | side effect / none |
 | `sleep` | internal | ms | side effect / none |
+| `makeStore` | internal | none | side effect / none |
+| `noOverflow` | internal | none | to previous account lifts quarantine', |
 
 ## `tests/failure-evidence.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../data/memory-store.mjs, ../features/pages/sync-session.mjs, ../features/pages/sync-history.mjs
+- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/lifecycle.mjs, ../data/memory-store.mjs, ../app/registry.mjs, ../features/pages/sync-history.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `ledgerStore` | internal | none | `${folder}-index` |
 | `netZeroSetup` | internal | none | { store, laptop, phone, page } |
+| `reasonFor` | internal | kind, path | `${folder}-index` |
+| `wrap` | internal | kind, fn | fn(path, ...rest) |
 | `(failPageOnce && path === 'pages/page-gap.json')` | yes | none | base.write(path, text, rev, options) |
 | `(failSequenceOnce && path === 'trash/sequence.json')` | yes | none | base.write(path, text, rev, options) |
 
@@ -864,6 +1283,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `randomPage` | internal | rand, id | createPage({ |
 | `pick` | internal | rand, items | Array.from({ length: count }, () => `line-${int(rand, alphabet)}`) |
 | `int` | internal | rand, max | Array.from({ length: count }, () => `line-${int(rand, alphabet)}`) |
+| `samePage` | internal | actual, expected | side effect / none |
+| `mutate` | internal | tag | side effect / none |
 | `(let i = 0; i < edits; i += 1)` | yes | none | next |
 | `(let seed = 1; seed <= 40; seed += 1)` | yes | none | createPage({ |
 | `(let i = 0; i < 60; i += 1)` | yes | none | createPage({ |
@@ -873,16 +1294,20 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(let e = 0; e < 3; e += 1)` | yes | none | createPage({ |
 | `(const token of [...localTokens, ...remoteTokens])` | yes | none | createPage({ |
 | `(let i = 0; i < 300; i += 1)` | yes | none | createPage({ |
+| `(let seed = 1; seed <= 30; seed += 1)` | yes | none | exported value |
 | `(let i = 0; i < 50; i += 1)` | yes | none | exported value |
 | `(result.ok && !result.page.deleted)` | yes | none | exported value |
 | `(const field of ['tags', 'links'])` | yes | none | exported value |
 | `(const field of SCALARS)` | yes | none | exported value |
 | `(edited.title !== base.title)` | yes | none | exported value |
+| `(let seed = 1; seed <= 40; seed += 1)` | yes | none | exported value |
 | `(let i = 0; i < 30; i += 1)` | yes | none | exported value |
 | `(const page of pages)` | yes | none | exported value |
 | `(true)` | yes | none | exported value |
 | `(!hasCycle)` | yes | none | exported value |
+| `(const page of pages)` | yes | none | exported value |
 | `(let i = 0; i < 400; i += 1)` | yes | none | exported value |
+| `(result.ok)` | yes | none | exported value |
 | `(const field of ['name', 'icon', 'color'])` | yes | none | exported value |
 | `(local[field] !== remote[field]
           && local[field] !== base[field] && remote[field] !== base[field]
@@ -894,22 +1319,38 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(let i = 0; i < 500; i += 1)` | yes | none | exported value |
 | `(!active.length)` | yes | none | exported value |
 | `(const op of eligible)` | yes | none | exported value |
+| `(let i = 0; i < 200; i += 1)` | yes | none | exported value |
 | `(snapshots.length)` | yes | none | exported value |
+| `(let i = 0; i < 300; i += 1)` | yes | none | exported value |
 | `(const id of hostile)` | yes | none | exported value |
 | `(const text of malformed)` | yes | none | exported value |
 
 ## `tests/lifecycle.test.mjs`
 
-- Listens to: node:test, node:assert/strict, ../core/page.mjs, ../core/lifecycle.mjs, ../core/sync-engine.mjs, ../data/memory-store.mjs, ../features/pages/sync-session.mjs
+- Listens to: node:test, node:assert/strict, ../core/page.mjs, ../core/lifecycle.mjs, ../core/sync-engine.mjs, ../data/memory-store.mjs, ../app/registry.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `lifecycle` | internal | store | createLifecycle({ |
 | `seedDeletedPage` | internal | store, life | { page, op } |
+| `cleanupFailureScenario` | internal | inject | { base, life, page, op, snapshot } |
+| `snap` | internal | name, throughSeq, createdAt | path |
 | `(let seq = 3; seq <= 10; seq += 1)` | yes | none | base.read(path, options) |
 | `(const through of [2, 4, 6, 8, 10])` | yes | none | base.read(path, options) |
+| `(!injected && path === scenario.target)` | yes | none | { removed: true, verified: false } |
+| `(!scenario.markerGone)` | yes | none | path |
 | `(let i = 0; i < 5; i += 1)` | yes | none | exported value |
+
+## `tests/local-state.test.mjs`
+
+- Listens to: node:test, node:assert/strict, ../features/local-state/local-state.mjs
+- Hands to: entry point / reader
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `memoryStorage` | internal | none | { |
+| `tab` | internal | storage, id | side effect / none |
 
 ## `tests/security.test.mjs`
 
@@ -920,11 +1361,14 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `memoryStorage` | internal | none | { |
 | `jsonResponse` | internal | status, payload | jsonResponse(200, { |
+| `idToken` | internal | oid, tid | outcome === 'success' |
 | `(const scope of [
     'Files.ReadWrite.AppFolder Files.ReadWrite.All offline_access',
     'Files.ReadWrite.AppFolder Mail.Read offline_access',
     'Files.ReadWrite.AppFolder Files.ReadWrite offline_access',
   ])` | yes | none | jsonResponse(200, { |
+| `(const outcome of ['success', 'invalid_grant'])` | yes | none | outcome === 'success' |
+| `(const outcome of ['success', 'invalid_grant'])` | yes | none | outcome === 'success' |
 | `(const path of ['evil/x.json', 'pages/\u0001.json', '../pages/x.json', 'pages//x.json', '/pages/x.json'])` | yes | none | exported value |
 | `(const page of ['index.html', 'auth-redirect.html', 'dropbox-redirect.html'])` | yes | none | exported value |
 | `(const payload of [
@@ -949,6 +1393,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `errorResponse` | internal | status, summary, error, userMessage = null | response(status, { |
 | `pathError` | internal | kind, detail = '' | errorResponse(409, summary, { |
 | `createDropboxSimulator` | yes | { token = 'simulator-token', writeDelayMs = 5 } = {} | response(429, { |
+| `writeGate` | internal | fn | response(429, { |
+| `parseArg` | internal | options | null |
+| `validPath` | internal | path | typeof path === 'string' && path.startsWith('/') && !path.endsWith('/') |
+| `fetchFn` | internal | url, options = {} | errorResponse(401, 'invalid_access_token/...', { '.tag': 'invalid_access_token' }) |
+| `meta` | internal | path, entry | response(429, { |
+| `folderMeta` | internal | path | response(429, { |
 | `(activeWrites > 0)` | yes | none | response(429, { |
 | `(options.headers?.Authorization !== `Bearer ${token}`)` | yes | none | errorResponse(401, 'invalid_access_token/...', { '.tag': 'invalid_access_token' }) |
 | `(parsed.hostname === 'content.dropboxapi.com')` | yes | none | response(400, 'Error in call to API function "files/upload": HTTP header "Dropbox-API-Arg" |
@@ -980,6 +1430,17 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `simulatorJsonResponse` | yes | status, payload, headers = {} | { |
 | `bytesOf` | internal | body | new Uint8Array() |
 | `createGraphSimulator` | yes | { omitHashes = false, pageSize = 200 } = {} | fault ?? null |
+| `failNext` | internal | { method = null, includes = '', status = 503, code = 'serviceUnavailable', message = 'Simulated Graph failure.', headers = {}, network = false, times = 1 } = {} | fault ?? null |
+| `takeFault` | internal | method, url | fault ?? null |
+| `pathOf` | internal | name, parentId | parts.join('/') |
+| `findPath` | internal | path | null |
+| `seed` | internal | path, text | view(item) |
+| `readPath` | internal | path | item && !item.folder ? item.text ?? '' : null |
+| `listPaths` | internal | none | [...items.values()].filter((item) => item.id !== root.id) |
+| `view` | internal | item | fault ?? null |
+| `childrenOf` | internal | parentId | fault ?? null |
+| `error` | internal | status, code, message, headers | fault ?? null |
+| `fetchFn` | internal | url, options = {} | error(fault.status, fault.code, fault.message, fault.headers) |
 | `(item && item.id !== root.id)` | yes | none | parts.join('/') |
 | `(!folder)` | yes | none | view(item) |
 | `(!item)` | yes | none | view(item) |
@@ -989,11 +1450,19 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(method === 'DELETE')` | yes | none | simulatorJsonResponse(204, null) |
 | `(start !== session.received)` | yes | none | simulatorJsonResponse(416, { nextExpectedRanges: [`${session.received}-`] }) |
 | `(end + 1 < total)` | yes | none | simulatorJsonResponse(202, { nextExpectedRanges: [`${end + 1}-`] }) |
+| `(!item)` | yes | none | simulatorJsonResponse(201, view(item)) |
 | `(match && method === 'GET')` | yes | none | error(404, 'itemNotFound', 'Item not found.') |
 | `(match && method === 'POST')` | yes | none | error(404, 'itemNotFound', 'Item not found.') |
 | `(match && method === 'PUT')` | yes | none | error(400, 'invalidRequest', 'conflictBehavior=fail is required.') |
+| `(match && method === 'POST')` | yes | none | error(409, 'nameAlreadyExists', 'Name already exists.') |
+| `(match && method === 'POST')` | yes | none | error(404, 'itemNotFound', 'Item not found.') |
 | `(options.headers?.['If-Match'] !== item.eTag)` | yes | none | error(412, 'preconditionFailed', 'ETag does not match.') |
+| `(match && method === 'PUT')` | yes | none | error(404, 'itemNotFound', 'Item not found.') |
+| `(options.headers?.['If-Match'] !== item.eTag)` | yes | none | error(412, 'preconditionFailed', 'ETag does not match.') |
+| `(match && method === 'GET')` | yes | none | error(404, 'itemNotFound', 'Item not found.') |
+| `(match && method === 'GET')` | yes | none | item ? simulatorJsonResponse(200, view(item)) |
 | `(match && method === 'DELETE')` | yes | none | error(404, 'itemNotFound', 'Item not found.') |
+| `(options.headers?.['If-Match'] !== item.eTag)` | yes | none | error(412, 'preconditionFailed', 'ETag does not match.') |
 
 ## `tests/stress.test.mjs`
 
@@ -1006,14 +1475,19 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `seededStore` | internal | pages | store |
 | `(const page of pages)` | yes | none | store |
 | `(const page of edited)` | yes | none | exported value |
+| `(const page of edited)` | yes | none | exported value |
 
 ## `tests/sync.test.mjs`
 
-- Listens to: node:test, node:assert/strict, ../core/page.mjs, ../core/page-tree.mjs, ../core/merge.mjs, ../features/pages/sync-session.mjs, ../core/deletion-log.mjs, ../core/schema-registry.mjs, ../data/memory-store.mjs, ../core/sync-engine.mjs
+- Listens to: node:test, node:assert/strict, ../core/page.mjs, ../core/page-tree.mjs, ../core/merge.mjs, ../app/registry.mjs, ../core/deletion-log.mjs, ../core/schema-registry.mjs, ../data/memory-store.mjs, ../core/sync-engine.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
+| `(const [local, remote] of [
+    [restored, editedWhileDeleted],
+    [editedWhileDeleted, restored],
+  ])` | yes | none | exported value |
 | `(const [field, localValue, remoteValue, reason] of [
     ['title', 'Local name', 'Remote name', 'title-conflict'],
     ['icon', 'star', 'moon', 'icon-conflict'],
@@ -1023,13 +1497,20 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/tags.test.mjs`
 
-- Listens to: node:test, node:assert/strict, ../core/tag.mjs, ../core/merge.mjs, ../core/page.mjs, ../data/memory-store.mjs, ../features/pages/sync-session.mjs, ../features/tags/tag-session.mjs, ../features/pages/sync-history.mjs
+- Listens to: node:test, node:assert/strict, ../core/tag.mjs, ../core/merge.mjs, ../core/page.mjs, ../data/memory-store.mjs, ../app/registry.mjs, ../features/tags/tag-session.mjs, ../features/pages/sync-history.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `countingStore` | internal | none | `${folder}-index` |
 | `device` | internal | store, id | createSyncSession({ store, deviceId: id, deviceName: () => id }) |
+| `reasonFor` | internal | kind, path | `${folder}-index` |
+| `wrap` | internal | kind, fn | fn(path, ...rest) |
+| `delay` | internal | ms | { rev: 'rev-2', id: 'item-tag' } |
+| `(const [local, remote] of [
+    [restored, editedWhileDeleted],
+    [editedWhileDeleted, restored],
+  ])` | yes | none | exported value |
 | `(prefix === 'tags/' && failTagsOnce)` | yes | none | store.listEntries(prefix) |
 
 ## `theme/pixie-theme.css`
@@ -1046,8 +1527,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `walk` | internal | dir | readdirSync(join(root, dir), { withFileTypes: true }) |
+| `allowedImport` | internal | file, target | true |
+| `resolveImport` | internal | file, specifier | out.join('/') |
 | `themeToken` | internal | name | side effect / none |
-| `(layerRank[match[1]] > layerRank[layer])` | yes | none | exported value |
+| `visit` | internal | file, trail | side effect / none |
+| `(from === 'features')` | yes | none | true |
+| `(const part of parts)` | yes | none | out.join('/') |
 | `(const id of ids)` | yes | none | exported value |
 | `(const file of contracts.shell.closure)` | yes | none | exported value |
 | `(const file of shell)` | yes | none | exported value |
@@ -1055,8 +1540,6 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
       || version.serviceWorkerCache !== version.expectedCache)` | yes | none | exported value |
 | `(const method of contracts.provider.methods)` | yes | none | exported value |
 | `(const target of contracts.dependencies[file] ?? [])` | yes | none | exported value |
-| `(rank[fromLayer] !== undefined && rank[toLayer] !== undefined
-          && rank[toLayer] > rank[fromLayer])` | yes | none | exported value |
 
 ## `tools/contracts.mjs`
 
@@ -1067,7 +1550,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `layerOf` | yes | file | LAYERS.includes(head) ? head : 'shell' |
 | `normalizePath` | internal | path | path.split('/').reduce((parts, part) => { |
-| `importsOf` | yes | file, text | [...text.matchAll(/from\s+'([^']+)'/g)] |
+| `importsOf` | yes | file, text | importSpecifiers(text) |
 | `specRows` | yes | specText | [...specText.matchAll(/^\\\| `([^`]+)` \\\|/gm)].map((match) => match[1]) |
 | `shellEntries` | yes | serviceWorkerText | [...block.matchAll(/'([^']+)'/g)].map((match) => match[1]) |
 | `shellClosure` | yes | root, texts | [...seen].sort() |
@@ -1085,6 +1568,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `runBrowser` | internal | binary, width, height | { text, exceptions } |
 | `sleep` | internal | ms | { text, exceptions } |
+| `send` | internal | method, params = {} | { text, exceptions } |
 | `playwrightChromes` | internal | ( | readdirSync(base) |
 | `(pathname === '/index.html')` | yes | none | { text, exceptions } |
 | `(let i = 0; i < 100 && !activePort; i += 1)` | yes | none | { text, exceptions } |
@@ -1101,11 +1585,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `listRepoFiles` | yes | root | walk(root).sort() |
+| `importSpecifiers` | yes | text | [...text.matchAll(/(?:from\s*\\|import\s*\(\s*\\|import\s+\\|export\s+[^'" |
 | `clean` | internal | value | String(value ?? '').replaceAll('\\|', '\\\\|').replace(/\s+/g, ' ').trim() \\|\\| '—' |
 | `paramsOf` | internal | signature | clean(match?.[1] \\|\\| 'none') |
 | `functionsIn` | internal | text | after the declaration, or |
 | `buildFunctionRegistry` | yes | root | lines.join('\n') |
 | `normalizePath` | internal | path | path.split('/').reduce((parts, part) => { |
+| `walk` | internal | dir | walk(root).sort() |
 | `(const pattern of patterns)` | yes | none | after the declaration, or |
 | `(const [file, text] of texts)` | yes | none | lines.join('\n') |
 | `(const specifier of imports)` | yes | none | lines.join('\n') |
@@ -1115,17 +1601,81 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../core/mirror.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../features/pages/page-library.mjs, ../core/page-tree.mjs, ../features/pages/sync-session.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/app-version.mjs, ../features/account-binding.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
-- Hands to: tests/e2e/harness.mjs, ui/sign-in.mjs
+- Listens to: ../features/pages/page-library.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Hands to: app/sign-in.mjs, tests/e2e/harness.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `stableDeviceId` | internal | none | saved.id |
-| `initApp` | yes | { store, isSignedIn, describe, auth = null } | { refresh() {} } |
-| `(restoreFailed)` | yes | none | operationLock.run(action, options) |
-| `(text === lastPersistedText)` | yes | none | operationLock.run(action, options) |
-| `(provider)` | yes | none | operationLock.run(action, options) |
-| `(result.status === 'quarantined')` | yes | none | operationLock.run(action, options) |
+| `initApp` | yes | { store: storeArg, isSignedIn, describe, auth: authArg = null, deps } = {} | { refresh() {} } |
+| `persistSoon` | internal | none | { |
+| `collectState` | internal | none | { |
+| `applyState` | internal | saved, { preserveDirtyPages = false } = {} | false |
+| `persist` | internal | none | false |
+| `restore` | internal | none | guardedOperation.run(action, { ...options, providers }) |
+| `guardedOperationRun` | internal | action, options, providers = ['microsoft'] | guardedOperation.run(action, { ...options, providers }) |
+| `renderAccountQuarantine` | internal | none | selectedId ? session.getLocal(selectedId) : null |
+| `selectedPage` | internal | none | selectedId ? session.getLocal(selectedId) : null |
+| `currentStatus` | internal | none | deriveSyncStatus({ |
+| `setText` | internal | element, text | null |
+| `setValue` | internal | element, value | null |
+| `setDiagnostics` | internal | text | null |
+| `beginSyncAttempt` | internal | { background = false } = {} | null |
+| `finishSyncAttempt` | internal | generation | false |
+| `drainQueuedOperation` | internal | none | item |
+| `recordSyncHistory` | internal | entry | item |
+| `renderSyncHistory` | internal | none | item |
+| `pageState` | internal | page, localPages = session.listLocal( | 'Create a test page or Sync now to pull existing pages.' |
+| `formatLedger` | internal | entries = [] | entries.map((entry, index) => |
+| `failureDiagnostics` | internal | label, error, started | `${label} failed after ${duration} ms` + |
+| `clearRetryTimers` | internal | none | 'Weekly snapshot off' |
+| `scheduleRetry` | internal | error, retryAction = null, { allowRetry = true } = {} | 'Weekly snapshot off' |
+| `renderViewChrome` | internal | status = session.status( | 'Weekly snapshot off' |
+| `automationSummary` | internal | none | 'Weekly snapshot off' |
+| `automationStatusText` | internal | none | automationLiveStatus |
+| `renderSettings` | internal | none | list.length |
+| `dateInputValue` | internal | value | typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) |
+| `reminderInputValue` | internal | value | '' |
+| `renderTagAssign` | internal | page | label |
+| `renderTagsPanel` | internal | none | option |
+| `render` | internal | none | option |
+| `currentEditedPage` | internal | none | null |
+| `saveLocal` | internal | { schedule = true } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `scheduleSave` | internal | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `mirrorInBackground` | internal | { explicit = false } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `syncNow` | internal | { trigger = 'manual' } = {} | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
+| `pushSelected` | internal | none | side effect / none |
+| `resolve` | internal | page | side effect / none |
+| `renderDevices` | internal | result | option |
+| `refreshDevices` | internal | none | renderDevices(await session.refreshDevices()) |
+| `settingsAction` | internal | label, action | null |
+| `lifecycleAction` | internal | label, operation, action, describeResult, counts, options = {} | null |
+| `describeAutomation` | internal | result | `${snapshotText} ${cleanupText} ${retentionText}` |
+| `setSelectedActive` | internal | active | null |
+| `tagAction` | internal | label, budget, action, describeResult, counts = ( | null |
+| `duplicateTagName` | internal | name, exceptId = null | session.listTags().some((tag) => !tag.deleted && tag.id !== exceptId |
+| `resolveQuarantine` | internal | choice, captured | side effect / none |
+| `requestQuarantineResolution` | internal | choice | side effect / none |
+| `setUpdateStatus` | internal | text | registration.update() |
+| `reloadForUpdate` | internal | none | registration.update() |
+| `checkForAppUpdate` | internal | none | registration.update() |
+| `applyExternalState` | internal | none | { refresh: render, syncNow } |
+| `item` | internal | id | deriveSyncStatus({ |
+| `pad` | internal | part | `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` + |
+| `fallback` | internal | version | null |
+| `result` | internal | await guardedOperationRun(( | side effect / none |
+| `result` | internal | await guardedOperationRun(( | option |
+| `setStatus` | internal | text | null |
+| `runAutomation` | internal | options | null |
+| `scheduleAutomationTimer` | internal | none | null |
+| `run` | internal | none | side effect / none |
+| `activate` | internal | none | registration.update() |
+| `(!deps?.createSession || !deps?.guardedOperation || !deps?.accountBinding)` | yes | none | object { refresh() { } |
+| `(restoreFailed)` | yes | none | false |
+| `(!result.ok)` | yes | none | false |
+| `(result.merged)` | yes | none | true |
+| `(quarantines.length > 1)` | yes | none | selectedId ? session.getLocal(selectedId) : null |
+| `(queuedQuarantineResolution)` | yes | none | item |
 | `(queuedExplicitOperations.length)` | yes | none | item |
 | `(queuedResolvePage)` | yes | none | item |
 | `(queuedSyncTrigger)` | yes | none | item |
@@ -1151,52 +1701,45 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(page)` | yes | none | exported value |
 | `(document.activeElement !== el['page-parent'])` | yes | none | exported value |
 | `(conflict && !conflictWasVisible)` | yes | none | exported value |
+| `(conflict)` | yes | none | exported value |
 | `(focusTargetId)` | yes | none | null |
+| `(!navigator.onLine)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `(quarantineResolving)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `(mirrorRunning)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `(error?.state)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
+| `(quarantineResolving)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(syncing)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
+| `(!navigator.onLine)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(locked.status === 'coalesced')` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
 | `(tagResult?.warning)` | yes | none | exported value |
+| `(syncing || quarantineResolving)` | yes | none | exported value |
 | `(!settings.deviceName && result.ownName)` | yes | none | exported value |
+| `(syncing || quarantineResolving)` | yes | none | option |
 | `(conflict?.reason === 'tag-deleted')` | yes | none | option |
+| `(!settings.deviceName && result.ownName)` | yes | none | result |
+| `(syncing || quarantineResolving)` | yes | none | null |
+| `(syncing || quarantineResolving)` | yes | none | null |
 | `(const id of result.removedPageIds)` | yes | none | result |
 | `(lastDevices)` | yes | none | result |
 | `(const id of outcome.cleanup?.removedPageIds ?? [])` | yes | none | outcome |
-| `(result)` | yes | none | result |
+| `(syncing || quarantineResolving)` | yes | none | null |
 | `(result.status === 'created')` | yes | none | `Tag "${result.tag.name}" created with stable id ${result.tag.id}. Assign it from Home che |
 | `(result.status === 'blocked')` | yes | none | `Delete blocked: this tag is still assigned to ${result.count} page(s). ` + |
 | `(result.status === 'partial')` | yes | none | `Unassign hit a page conflict |
 | `(tagHeldAction === 'restore')` | yes | none | exported value |
 | `(!settings.autoSync)` | yes | none | exported value |
-| `(quarantine.provider === 'dropbox')` | yes | none | exported value |
+| `(!current || current.seenId !== captured.seenId)` | yes | none | exported value |
+| `(choice === 'return')` | yes | none | exported value |
+| `(captured.provider === 'dropbox')` | yes | none | exported value |
+| `(captured.provider === 'dropbox')` | yes | none | exported value |
+| `(!reloading)` | yes | none | exported value |
+| `(syncing || mirrorRunning)` | yes | none | exported value |
 | `(error)` | yes | none | exported value |
 | `(worker)` | yes | none | registration.update() |
 | `(response.ok)` | yes | none | registration.update() |
 | `(serverVersion && serverVersion !== APP_VERSION)` | yes | none | registration.update() |
 | `('serviceWorker' in navigator)` | yes | none | registration.update() |
 | `(worker.state === 'installed' && navigator.serviceWorker.controller)` | yes | none | registration.update() |
-
-## `ui/dropbox-redirect.mjs`
-
-- Listens to: ../data/dropbox-auth.mjs, #status
-- Hands to: entry point / reader
-- Functions: none (document / asset / markup)
-
-## `ui/redirect.mjs`
-
-- Listens to: ../data/microsoft-auth.mjs, #status
-- Hands to: entry point / reader
-- Functions: none (document / asset / markup)
-
-## `ui/sign-in.mjs`
-
-- Listens to: ../data/microsoft-auth.mjs, ../data/graph-client.mjs, ../data/onedrive-store.mjs, ./app.mjs, ../features/account-binding.mjs, #connection-status, #sign-in, #connect, #verify, #sign-out, event:visibilitychange, event:focus, event:online, event:input, event:click
-- Hands to: entry point / reader
-
-| Function | Exported | Inputs | Outputs |
-|---|---|---|---|
-| `describe` | internal | error | error.describe() |
-| `scheduleAuthWarm` | internal | none | Promise.resolve() |
-| `warmAuth` | internal | none | Promise.resolve() |
-| `render` | internal | message | `Connected. App folder ready with folders: ${folders.join(', ')}.\nPages found: ${pages.le |
-| `run` | internal | label, action | `Connected. App folder ready with folders: ${folders.join(', ')}.\nPages found: ${pages.le |
+| `(syncing || mirrorRunning || quarantineResolving)` | yes | none | { refresh: render, syncNow } |
+| `(event.key === ACCOUNT_BINDING_KEY)` | yes | none | { refresh: render, syncNow } |
+| `(!event.newValue)` | yes | none | { refresh: render, syncNow } |

@@ -6,7 +6,7 @@ import { createPage, pagePath, serializePage } from '../core/page.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
-import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createSyncSession } from '../app/registry.mjs';
 
 const PHONE = 'device-phone';
 const LAPTOP = 'device-laptop';
@@ -293,15 +293,19 @@ test('cold snapshot indexes filenames/revisions without reading operation or pri
     'trash/sequence.json',
   ].sort());
 
-  // Cleanup reusing verified coverage pays no backups index and
-  // no snapshot content; fresh cards/operations still guard it.
+  // Cleanup revalidates known coverage with exactly one scoped
+  // backups index (overlapped with the other indexes) and no
+  // snapshot content read while the exact verified revision is
+  // still listed; fresh cards/operations still guard it.
   lists.length = 0;
   reads.length = 0;
   const cleaned = await cold.cleanup({ knownSnapshotSeq: snapshot.snapshot.throughSeq });
   assert.equal(cleaned.status, 'cleaned');
   assert.deepEqual(cleaned.cleanedSeqs, [3, 4, 5, 6, 7, 8, 9, 10]);
-  assert.ok(!lists.includes('backups/'), 'known coverage skips backups index');
-  assert.deepEqual(reads.filter((path) => path.startsWith('backups/')), []);
+  assert.deepEqual(lists.filter((prefix) => prefix === 'backups/'), ['backups/'],
+    'known coverage is revalidated with one backups index before removal');
+  assert.deepEqual(reads.filter((path) => path.startsWith('backups/')), [],
+    'exact listed revision reuses verified coverage without a content read');
 });
 
 test('snapshot filename claim never inflates verified coverage', async () => {
@@ -464,6 +468,117 @@ test('cleanup never sweeps a deleted marker without its eligible delete op', asy
   assert.notEqual(await store.read(pagePath('pending-page')), null);
 });
 
+// One deleted page, both devices applied, snapshot covering the
+// delete op: a cleanup that would fully clean, with remove()
+// overridden to inject a single failure at a chosen path.
+async function cleanupFailureScenario(inject) {
+  const base = createMemoryStore();
+  const store = {
+    ...base,
+    remove: async (path, rev, options) => inject(base, path, rev, options),
+  };
+  const life = lifecycle(store);
+  const { page, op } = await seedDeletedPage(store, life);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: op.seq });
+  const snapshot = await life.createSnapshot({ deviceId: PHONE, page });
+  return { base, life, page, op, snapshot };
+}
+
+for (const scenario of [
+  {
+    name: 'marker delete rejected', target: 'pages/proof-page.json', mode: 'reject',
+    markerGone: false, opGone: false,
+  },
+  {
+    name: 'marker delete unverified', target: 'pages/proof-page.json', mode: 'noop',
+    markerGone: false, opGone: false,
+  },
+  {
+    name: 'operation delete rejected', target: 'trash/op-000001.json', mode: 'reject',
+    markerGone: true, opGone: false,
+  },
+  {
+    name: 'operation delete unverified', target: 'trash/op-000001.json', mode: 'noop',
+    markerGone: true, opGone: false,
+  },
+]) {
+  test(`cleanup partial failure converges on retry: ${scenario.name}`, async () => {
+    let injected = false;
+    const { base, life, op } = await cleanupFailureScenario(
+      async (store, path, rev, options) => {
+        if (!injected && path === scenario.target) {
+          injected = true;
+          if (scenario.mode === 'reject') throw new Error('synthetic remove failure');
+          return { removed: true, verified: false }; // claims success, file stays
+        }
+        return store.remove(path, rev, options);
+      },
+    );
+
+    const first = await life.cleanup();
+    assert.equal(first.status, 'partial', 'partial progress is explicit, not thrown');
+    assert.equal(first.failures.length, 1);
+    assert.equal(first.failures[0].path, scenario.target);
+    assert.match(first.failures[0].reason, /synthetic remove failure|delete-unverified/);
+    assert.deepEqual(first.cleanedSeqs, [], 'nothing unverified is claimed cleaned');
+    assert.deepEqual(first.remainingSeqs, [op.seq]);
+    assert.deepEqual(first.remainingPageIds,
+      scenario.markerGone ? [] : ['proof-page']);
+    assert.deepEqual(first.removedPageIds,
+      scenario.markerGone ? ['proof-page'] : []);
+    // The stranded-marker shape never occurs: while the marker
+    // remains, its delete operation proof remains with it.
+    assert.equal(await base.read(pagePath('proof-page')) === null, scenario.markerGone);
+    assert.equal((await life.readOperations()).length, scenario.opGone ? 0 : 1);
+    if (!scenario.markerGone) {
+      assert.equal((await life.readOperations()).length, 1,
+        'operation proof retained while its marker remains');
+    }
+
+    const second = await life.cleanup();
+    assert.equal(second.status, 'cleaned', 'retry converges');
+    assert.deepEqual(second.failures, []);
+    assert.equal(await base.read(pagePath('proof-page')), null);
+    assert.deepEqual(await life.readOperations(), []);
+  });
+}
+
+test('cleanup revalidates known snapshot coverage after the snapshot is deleted', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const { page, op } = await seedDeletedPage(store, life);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: op.seq });
+  const snapshot = await life.createSnapshot({ deviceId: PHONE, page });
+
+  // The covering snapshot disappears after its coverage was
+  // proved (retention on another device, manual removal). The
+  // remembered number alone must not authorize final deletion,
+  // neither from the session that proved it nor a cold one.
+  await store.remove(snapshot.path, snapshot.rev);
+  for (const candidate of [life, lifecycle(store)]) {
+    const blocked = await candidate.cleanup({ knownSnapshotSeq: op.seq });
+    assert.equal(blocked.status, 'blocked');
+    assert.equal(blocked.blockers.snapshotMissing, true);
+    assert.equal(blocked.blockers.snapshotSeq, 0);
+    assert.deepEqual(blocked.cleanedSeqs, []);
+    assert.equal((await life.readOperations()).length, 1, 'operation retained');
+    assert.notEqual(await store.read(pagePath(page.id)), null, 'marker retained');
+  }
+
+  // A fresh snapshot re-proves coverage; even a cold lifecycle
+  // holding only the remembered number verifies its content
+  // against the fresh index and then cleans.
+  await life.createSnapshot({ deviceId: PHONE, page });
+  const cleaned = await lifecycle(store).cleanup({ knownSnapshotSeq: op.seq });
+  assert.equal(cleaned.status, 'cleaned');
+  assert.deepEqual(cleaned.cleanedSeqs, [op.seq]);
+  assert.deepEqual(cleaned.removedPageIds, [page.id]);
+  assert.deepEqual(await life.readOperations(), []);
+  assert.equal(await store.read(pagePath(page.id)), null);
+});
+
 test('retention execution deletes old snapshots but never incomplete-deletion coverage', async () => {
   const store = createMemoryStore();
   const life = lifecycle(store);
@@ -513,4 +628,24 @@ test('weekly automation snapshots once, cleans guarded, then retention runs', as
   assert.ok(second.snapshotSkipped, 'same-week snapshot is not duplicated');
   const snapshots = await store.list('backups/');
   assert.equal(snapshots.length, 1);
+});
+
+test('future-dated snapshot does not suppress weekly automation snapshot', async () => {
+  const store = createMemoryStore();
+  await store.ensureLayout?.();
+  await store.write(
+    'backups/proof-snapshot-through-0-20270101090000-device01.json',
+    JSON.stringify({
+      schema: 1, kind: 'proof-snapshot', throughSeq: 0,
+      createdAt: '2027-01-01T09:00:00.000Z', createdBy: 'device-future',
+    }) + '\n',
+    null,
+  );
+  const session = createSyncSession({
+    store, deviceId: PHONE, deviceName: () => 'Phone',
+  });
+  const result = await session.runAutomation({ dueAt: '2026-12-25T06:00:00.000Z' });
+  assert.equal(result.snapshotSkipped, null,
+    'snapshot dated next week is not this week\'s snapshot');
+  assert.ok(result.snapshot?.path, 'this week still creates its snapshot');
 });

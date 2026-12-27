@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.6.34 — 2026-12-27
+
+- Foundation audit before shape: restore against a deleted base now
+  merges a concurrent edit (pages and tags) instead of silently
+  losing both; cleanup sequences marker deletes before operation
+  records, returns explicit partial results, and revalidates known
+  snapshot coverage with one fresh backups index before final
+  deletion.
+- Auth/account safety: Microsoft and Dropbox refreshes are bound to
+  a monotonic session epoch and exact refresh token/account, so a
+  cross-tab sign-out/sign-in cannot label one account's token as
+  another; Dropbox refresh coalesces under a cross-tab lock and
+  every Dropbox request is timeout-bounded; Graph forced refresh
+  cannot join a stale ordinary acquisition; clearing layout cache
+  drops resumable upload sessions.
+- Account gate is rechecked inside the cross-tab operation lock for
+  every cloud path including background acknowledgement/tag refresh;
+  quarantine is per-provider and unknown identity or binding-storage
+  failure fails closed; quarantine resolution is serialized against
+  sync/mirror; cross-tab local state is versioned and stale writes
+  merge instead of clobbering.
+- Automation: queued-behind-sync runs record their handled marker on
+  settle, blocked/failed runs retry while idle, and future-dated
+  snapshots/markers cannot suppress later weeks.
+- Layers: `app/` is the composition root/central registry; UI imports
+  Features only, Pages no longer imports Tags (factory injected), raw
+  engine/lifecycle leaks became facades, loose feature files moved
+  into feature folders, and the publish gate now enforces adjacent
+  layers, same-feature isolation, all import forms, full-repo secret/
+  English scanning, and justified dependencies.
+- CSP connect destinations narrowed from any HTTPS host to Microsoft/Dropbox/OneDrive hosts; unknown page/tag fields from a newer readable schema are preserved through normalize/serialize instead of stripped; dirty-page depth is iterative/memoized for deep trees.
+- Docs/contracts corrected to shipped truth: Friday automation and
+  retention, GitHub Pages hosting, account quarantine, outliner/graph
+  later, Android/local HTML last; snapshot is deletion-coverage proof,
+  restore-from-snapshot remains a later feature with its test required
+  once it exists.
+- Tests: full suite, check gate, and browser E2E at
+  laptop/mobile/small-mobile (counts recorded in the audit report).
+
 ## 0.6.33 — 2026-12-27
 
 - Account binding quarantine: local state binds to the Microsoft
@@ -11,6 +50,10 @@
   local state) or return to the previous account. Legacy sessions
   verify identity once before any sync/mirror. Owner decision:
   stay on free GitHub Pages; no custom domain.
+- Android and local HTML remain last, after the app/shape; outliner
+  primary, graph secondary, later.
+- Tests: 181/181, check gate green, browser E2E 67 checks at
+  laptop/mobile/small-mobile, CI `test-and-check` green.
 
 ## 0.6.32 — 2026-12-27
 

@@ -89,8 +89,8 @@ foundation, not scattered command buttons. Secrets never enter the
 settings model. PWA, Android, and local single HTML are surfaces
 from one shared Core/Features/UI source with adapters only; the PWA
 is currently a minimal installable/offline shell. Android and local
-HTML remain planned, and Microsoft `file://` redirect/session limits
-must be solved and tested explicitly before local HTML is claimed.
+HTML come last, after the app/shape, and Microsoft `file://`
+redirect/session limits must be solved and tested explicitly before local HTML is claimed.
 
 ## 2026-12-26 — Scoped fast sync hard rule
 
@@ -166,7 +166,8 @@ the row); the relationship graph is a secondary view. Laptop uses
 multi-panel layout; mobile uses a single-column tree-list with page
 detail opened full-screen or as a sheet, because laptop-density
 panels do not fit a phone. Same Core/Features data and Theme tokens;
-no separate mobile logic.
+no separate mobile logic. Outliner/graph are later shape work,
+after foundation review and before Android/local HTML.
 
 Deleting a parent does not cascade by default. Once the parent
 delete has synced (or an explicit deleted resolution is proven),
@@ -179,7 +180,7 @@ children back. This replaces the earlier preserve-as-orphan default;
 orphan/effective-root remains the explicit fallback for legacy or
 concurrently incomplete states.
 
-## 2026-12-26 — Shared-origin trust boundary (open owner decision)
+## 2026-12-26 — Shared-origin trust boundary (closed 2026-12-27: stay on GitHub Pages)
 
 PIXIE is served from a path on the owner's GitHub Pages user site.
 Browser storage is per-origin, not per-path, so any script running
@@ -187,8 +188,9 @@ on any sibling project on that origin could read PIXIE's stored
 tokens and local page state. No in-code change removes this; only
 a dedicated origin (custom subdomain) isolates PIXIE, and it also
 unlocks real response headers (frame-ancestors, referrer policy)
-that meta CSP cannot set. Until the owner chooses a dedicated
-origin, the shared origin is the documented trust boundary: sibling
+that meta CSP cannot set. Superseded by the 2026-12-27 decision
+below to stay on GitHub Pages: the shared origin is the documented
+trust boundary, and sibling
 projects on the same origin must be treated as trusted code.
 Mitigations already in place: PKCE + state, scope deny-list for
 broad file/mail grants, Dropbox scope subset and folder allowlist,
@@ -235,3 +237,17 @@ sign-in fails closed. Any Microsoft account may use the hosted
 app with its own OneDrive app folder; the app registration stays
 the owner's, and deleting it would stop sign-in for everyone
 while their cloud files remain theirs.
+
+## 2026-12-27 — Foundation audit gate before shape
+
+Owner ordered a full rules/layers/QA-QC audit and a 100% foundation
+exit before shape, so sync is not reopened during shape work. The
+audit fixed restore-vs-edit merge loss, cleanup partial-failure and
+stale snapshot coverage, cross-tab auth/account/local-state races,
+automation stalls, and layer leaks (composition root in `app/`,
+adjacent-layer gate). Snapshot remains deletion-coverage proof, not
+page-content restore; restore is a later feature and its restore
+test is required once it exists — this is the recorded exception to
+the release restore-test wording until then, expiring when restore
+ships. Shape (outliner primary, graph secondary) is next; Android
+and local HTML remain last.

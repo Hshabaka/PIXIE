@@ -26,7 +26,7 @@ const server = createServer((request, response) => {
   let body = readFileSync(file);
   if (pathname === '/index.html') {
     body = Buffer.from(body.toString('utf8')
-      .replace('./ui/sign-in.mjs', './tests/e2e/harness.mjs'));
+      .replace('./app/sign-in.mjs', './tests/e2e/harness.mjs'));
   }
   response.writeHead(200, {
     'content-type': types[extname(file)] ?? 'application/octet-stream',

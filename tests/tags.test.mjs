@@ -12,7 +12,7 @@ import {
 import { mergePages } from '../core/merge.mjs';
 import { createPage } from '../core/page.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
-import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createSyncSession } from '../app/registry.mjs';
 import { createTagSession } from '../features/tags/tag-session.mjs';
 import {
   appendSyncHistory, formatSyncHistoryEntry,
@@ -86,6 +86,33 @@ test('tag core: stable id file, coded parse, merge rules, delete plan', () => {
   const deleteVsIdle = mergeTagDefinitions(tag, { ...tag, deleted: true }, tag);
   assert.equal(deleteVsIdle.ok, true);
   assert.equal(deleteVsIdle.tag.deleted, true);
+
+  // Restore against a deleted base merges a concurrent definition
+  // edit instead of silently losing both the restore and the edit.
+  const deletedBase = { ...tag, deleted: true };
+  const restored = { ...deletedBase, deleted: false };
+  const editedWhileDeleted = { ...deletedBase, name: 'Job', color: 'green' };
+  for (const [local, remote] of [
+    [restored, editedWhileDeleted],
+    [editedWhileDeleted, restored],
+  ]) {
+    const mergedRestore = mergeTagDefinitions(deletedBase, local, remote);
+    assert.equal(mergedRestore.ok, true);
+    assert.equal(mergedRestore.tag.deleted, false, 'the restore survives');
+    assert.equal(mergedRestore.tag.name, 'Job', 'the concurrent edit survives');
+    assert.equal(mergedRestore.tag.color, 'green');
+  }
+  assert.equal(
+    mergeTagDefinitions(deletedBase, restored, deletedBase).tag.deleted, false,
+    'restore against an idle deleted side simply restores',
+  );
+  const divergentRestore = mergeTagDefinitions(
+    deletedBase, { ...restored, name: 'Work local' }, editedWhileDeleted,
+  );
+  assert.equal(divergentRestore.ok, false);
+  assert.equal(divergentRestore.conflicts[0].reason, 'tag-name-conflict');
+  assert.equal(divergentRestore.local.name, 'Work local');
+  assert.equal(divergentRestore.remote.name, 'Job');
 
   const pages = [
     createPage({ id: 'p1', tags: ['tag-work', 'tag-ghost'] }),

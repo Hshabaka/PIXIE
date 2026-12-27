@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.33';
+const CACHE = 'pixie-shell-v0.6.34';
 const SHELL = [
   './',
   './index.html',
@@ -11,17 +11,20 @@ const SHELL = [
   './manifest.webmanifest',
   './assets/pixie-icon.svg',
   './theme/pixie-theme.css',
-  './ui/sign-in.mjs',
+  './app/sign-in.mjs',
+  './app/registry.mjs',
   './ui/app.mjs',
-  './ui/redirect.mjs',
-  './ui/dropbox-redirect.mjs',
-  './features/account-binding.mjs',
-  './features/app-version.mjs',
+  './app/redirect.mjs',
+  './app/dropbox-redirect.mjs',
+  './features/account/account-binding.mjs',
+  './app/app-version.mjs',
   './features/pages/page-library.mjs',
   './features/pages/sync-session.mjs', './features/pages/sync-status.mjs',
   './features/pages/sync-history.mjs', './features/pages/conflict-summary.mjs',
   './features/pages/operation-lock.mjs',
   './features/settings/settings-model.mjs',
+  './features/settings/automation-controller.mjs',
+  './features/local-state/local-state.mjs',
   './features/tags/tag-session.mjs',
   './core/schema-registry.mjs',
   './core/page.mjs',

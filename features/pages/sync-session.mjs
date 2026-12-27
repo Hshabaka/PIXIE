@@ -6,16 +6,31 @@
 // snapshot work kept off the page-edit critical path. Conflicts are
 // returned explicitly; nothing is silently overwritten or revived.
 // Tag definitions (tags/ scope) refresh only explicitly or when
-// a page references an unknown tag id; see features/tags.
+// a page references an unknown tag id. Pages never imports Tags:
+// the composition root (app/registry) injects the tag
+// session factory, and background acknowledgement/tag work runs
+// through the injected background guard (account gate rechecked
+// inside the cross-tab operation lock), never around it.
 import { createPage, normalizePage, pagePath, parsePage, serializePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { mergePages } from '../../core/merge.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
 import { analyzePageTree, deleteParentPlan } from '../../core/page-tree.mjs';
-import { createTagSession } from '../tags/tag-session.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
 
-export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed device' } = {}) {
+export function createSyncSession({
+  store,
+  deviceId,
+  deviceName = () => 'Unnamed device',
+  createTagSession,
+  backgroundGuard = async (action) => ({ status: 'ran', value: await action() }),
+  onBackgroundSettled = () => {},
+  backgroundRetryMs = 1_000,
+  backgroundMaxRetries = 30,
+} = {}) {
+  if (typeof createTagSession !== 'function') {
+    throw new Error('sync session requires an injected tag session factory (composition root)');
+  }
   const engine = createSyncEngine({ store, deviceId });
   const lifecycle = createLifecycle({ store });
   let appliedOp = 0;
@@ -271,6 +286,19 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // app close before it lands simply repays the persisted debt
   // later. One ack at a time; a later clean Pull awaits the
   // in-flight ack instead of reading trash/ a second time.
+  // Background work runs through the injected guard: the account
+  // gate is rechecked inside the cross-tab operation lock, so a
+  // background ack/tag refresh can never escape quarantine or
+  // overlap another tab's sync/mirror/resolution. Coalesced
+  // (foreground work in this tab, or the slot busy) retries
+  // after a short delay with the debt/pending marker intact;
+  // a gate refusal (quarantine, unknown identity, storage
+  // failure) stops retrying until the next foreground sync,
+  // which re-proves the account before scheduling again.
+  function runBackgroundGuarded(action) {
+    return backgroundGuard(action);
+  }
+  let ackRetries = 0;
   function scheduleBackgroundAck() {
     if (ackPromise || !acknowledgementDebt()) return ackPromise;
     ackPromise = (async () => {
@@ -278,36 +306,56 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // its ledger snapshot, so background requests are never
       // attributed to the ordinary edit sync they follow.
       await new Promise((resolve) => { setTimeout(resolve, 0); });
+      let guarded;
       try {
-        if (!cleanForAcknowledgement()) return { checked: false, skipped: true };
-        startPresenceIdentity();
-        const refreshPromise = startPresenceRefresh();
-        const watermark = await lifecycle.readOperationWatermark();
-        const refreshed = refreshPromise ? await refreshPromise : null;
-        if (refreshed?.error) throw refreshed.error;
-        if (!ownActive) return { checked: false, skipped: true, watermark, deactivated: true };
-        if (!acknowledgementDebt()) {
-          return { checked: true, watermark, advanced: false };
-        }
-        if (!cleanForAcknowledgement()) {
-          return { checked: false, skipped: true, watermark };
-        }
-        const beforeAppliedOp = appliedOp;
-        if (presenceIdentityPromise) await presenceIdentityPromise;
-        if (!cleanForAcknowledgement()) {
-          return { checked: false, skipped: true, watermark };
-        }
-        await syncPresence({
-          knownWatermark: watermark,
-          knownExisting: ownCard ?? undefined,
+        guarded = await runBackgroundGuarded(async () => {
+          if (!cleanForAcknowledgement()) return { checked: false, skipped: true };
+          startPresenceIdentity();
+          const refreshPromise = startPresenceRefresh();
+          const watermark = await lifecycle.readOperationWatermark();
+          const refreshed = refreshPromise ? await refreshPromise : null;
+          if (refreshed?.error) throw refreshed.error;
+          if (!ownActive) return { checked: false, skipped: true, watermark, deactivated: true };
+          if (!acknowledgementDebt()) {
+            return { checked: true, watermark, advanced: false };
+          }
+          if (!cleanForAcknowledgement()) {
+            return { checked: false, skipped: true, watermark };
+          }
+          const beforeAppliedOp = appliedOp;
+          if (presenceIdentityPromise) await presenceIdentityPromise;
+          if (!cleanForAcknowledgement()) {
+            return { checked: false, skipped: true, watermark };
+          }
+          await syncPresence({
+            knownWatermark: watermark,
+            knownExisting: ownCard ?? undefined,
+          });
+          deferredWatermarkCheck = false;
+          sequenceRefreshNeeded = false;
+          return { checked: true, watermark, advanced: appliedOp > beforeAppliedOp };
         });
-        deferredWatermarkCheck = false;
-        sequenceRefreshNeeded = false;
-        return { checked: true, watermark, advanced: appliedOp > beforeAppliedOp };
       } catch (error) {
-        return { checked: false, failed: true, warning: error.message };
+        // Gate refusal or ack failure: debt stays for a later
+        // clean foreground sync; no background retry loop.
+        ackRetries = 0;
+        return { checked: false, failed: true, blocked: true, warning: error.message };
       }
-    })().finally(() => { ackPromise = null; });
+      if (guarded.status === 'coalesced') {
+        if (ackRetries < backgroundMaxRetries && acknowledgementDebt()) {
+          ackRetries += 1;
+          setTimeout(() => { scheduleBackgroundAck(); }, backgroundRetryMs);
+        } else {
+          ackRetries = 0;
+        }
+        return { checked: false, skipped: true, coalesced: true };
+      }
+      ackRetries = 0;
+      return guarded.value;
+    })().finally(() => {
+      ackPromise = null;
+      onBackgroundSettled('ack');
+    });
     return ackPromise;
   }
   // Live mobile remote tag/date Pull paid 3358ms/4 Graph because
@@ -318,6 +366,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // budget (pages-index + page content), the unknown id stays
   // visible/preserved meanwhile, failure keeps pendingUnknown for
   // the next sync, and the UI persists/re-renders on settle.
+  let tagRetries = 0;
   function scheduleBackgroundTagRefresh(referencedIds) {
     const pending = tagSession.noteUnknown(referencedIds);
     if (!pending.length) return null;
@@ -328,23 +377,53 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // snapshot, so background requests are never attributed to
       // the page Pull they follow.
       await new Promise((resolve) => { setTimeout(resolve, 0); });
-      let result = null;
-      while (queuedTagRefreshIds.size) {
-        const batch = [...queuedTagRefreshIds];
-        queuedTagRefreshIds.clear();
-        try {
-          result = await tagSession.refreshForUnknown(batch);
-          lastTagRefresh = result;
-          tagRefreshWarningState = '';
-        } catch (error) {
-          tagRefreshWarningState =
-            `Tag definitions could not refresh: ${error.message}`;
-          result = { failed: true, warning: tagRefreshWarningState };
-          break; // pendingUnknown stays for the next sync; no retry loop
-        }
+      let guarded;
+      try {
+        guarded = await runBackgroundGuarded(async () => {
+          let result = null;
+          while (queuedTagRefreshIds.size) {
+            const batch = [...queuedTagRefreshIds];
+            queuedTagRefreshIds.clear();
+            try {
+              result = await tagSession.refreshForUnknown(batch);
+              lastTagRefresh = result;
+              tagRefreshWarningState = '';
+            } catch (error) {
+              tagRefreshWarningState =
+                `Tag definitions could not refresh: ${error.message}`;
+              result = { failed: true, warning: tagRefreshWarningState };
+              break; // pendingUnknown stays for the next sync; no retry loop
+            }
+          }
+          return result;
+        });
+      } catch (error) {
+        // Gate refusal: definitions stay pending/preserved and
+        // the warning names the pause; no retry until a
+        // foreground sync re-proves the account.
+        tagRetries = 0;
+        tagRefreshWarningState =
+          `Tag definitions could not refresh: ${error.message}`;
+        return { failed: true, blocked: true, warning: tagRefreshWarningState };
       }
-      return result;
-    })().finally(() => { tagRefreshPromise = null; });
+      if (guarded.status === 'coalesced') {
+        // Queued ids stay queued for the retry; pendingUnknown
+        // was never cleared, so nothing is lost if retries end.
+        if (tagRetries < backgroundMaxRetries && queuedTagRefreshIds.size) {
+          tagRetries += 1;
+          const retryIds = [...queuedTagRefreshIds];
+          setTimeout(() => { scheduleBackgroundTagRefresh(retryIds); }, backgroundRetryMs);
+        } else {
+          tagRetries = 0;
+        }
+        return { failed: false, coalesced: true };
+      }
+      tagRetries = 0;
+      return guarded.value;
+    })().finally(() => {
+      tagRefreshPromise = null;
+      onBackgroundSettled('tags');
+    });
     return tagRefreshPromise;
   }
   async function readOwnPresence() {
@@ -1056,10 +1135,26 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
 
   async function pushDirty() {
     const localById = new Map(engine.listLocal().map((page) => [page.id, page]));
-    const depth = (page, seen = new Set()) => {
-      if (!page.parentId || seen.has(page.id) || !localById.has(page.parentId)) return 0;
-      seen.add(page.id);
-      return 1 + depth(localById.get(page.parentId), seen);
+    const depthCache = new Map();
+    const depth = (page) => {
+      if (depthCache.has(page.id)) return depthCache.get(page.id);
+      const chain = [];
+      const seen = new Set();
+      let current = page;
+      while (current?.parentId && localById.has(current.parentId)
+        && !seen.has(current.id) && !depthCache.has(current.id)) {
+        seen.add(current.id);
+        chain.push(current);
+        current = localById.get(current.parentId);
+      }
+      let value = current && depthCache.has(current.id)
+        ? depthCache.get(current.id) : 0;
+      for (let i = chain.length - 1; i >= 0; i -= 1) {
+        value += 1;
+        depthCache.set(chain[i].id, value);
+      }
+      if (!chain.length) depthCache.set(page.id, 0);
+      return depthCache.get(page.id);
     };
     const dirty = engine.dirtyPages(PROOF_PAGE_ID)
       .sort((a, b) => depth(a) - depth(b) || a.order - b.order || a.id.localeCompare(b.id));
@@ -1510,8 +1605,19 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       if (weeklySnapshot) {
         if (!forceSnapshot && dueAt) {
           const index = await lifecycle.readSnapshotIndex();
-          const existing = [...index].reverse().find((entry) =>
-            entry.createdAt && Date.parse(entry.createdAt) >= Date.parse(dueAt));
+          // Only a snapshot inside this week's window
+          // [dueAt, dueAt + 7d), not dated in the future beyond
+          // a small clock skew, counts as this week's. A
+          // future-dated snapshot must not suppress this week
+          // or every later week until its date passes.
+          const dueMs = Date.parse(dueAt);
+          const existing = [...index].reverse().find((entry) => {
+            const createdMs = entry.createdAt ? Date.parse(entry.createdAt) : Number.NaN;
+            return Number.isFinite(createdMs)
+              && createdMs >= dueMs
+              && createdMs < dueMs + 7 * 24 * 60 * 60 * 1000
+              && createdMs <= Date.now() + 5 * 60 * 1000;
+          });
           if (existing) { snapshotSkipped = existing; verifiedSnapshotSeq = null; }
         }
         if (!snapshotSkipped) {
@@ -1542,9 +1648,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
   }
 
+  // Facade only: raw engine/lifecycle never leak to UI or
+  // tests. Callers get named operations (markAbsent,
+  // setDeviceActive, readOperations) and the injected tag port.
   return {
-    engine,
-    lifecycle,
     pull,
     syncAll,
     pushPage,
@@ -1577,6 +1684,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       }
       return plan;
     },
+    markAbsent: (page) => engine.markAbsent(page),
+    setDeviceActive: (targetDeviceId, active) =>
+      lifecycle.setDeviceActive(targetDeviceId, active),
+    readOperations: () => lifecycle.readOperations(),
     getLocal: (id) => engine.getLocal(id),
     listLocal: () => engine.listLocal(),
     isDirty: (page) => engine.isDirty(page.id, page),

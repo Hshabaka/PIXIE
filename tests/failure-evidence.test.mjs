@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPage, parsePage, serializePage } from '../core/page.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
+import { createLifecycle } from '../core/lifecycle.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
-import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createSyncSession } from '../app/registry.mjs';
 import {
   appendSyncHistory, failureSummary, formatSyncHistoryEntry,
   normalizeSyncHistory,
@@ -235,7 +236,7 @@ test('page failure after allocation leaves only a sequence gap', async () => {
   await assert.rejects(session.pushPage(session.getLocal(page.id)), /page PUT failure/);
   assert.equal(JSON.parse((await base.read('trash/sequence.json')).text).nextSeq, 2,
     'allocation landed and number 1 is burned, never reused');
-  assert.deepEqual(await session.lifecycle.readOperations(), []);
+  assert.deepEqual(await session.readOperations(), []);
   assert.equal(session.getLocal(page.id).deleted, true, 'local transition preserved');
 
   const retried = await session.pushPage(session.getLocal(page.id));
@@ -268,7 +269,7 @@ test('sequence failure after page success stays pending-operation until retry la
   assert.equal(result.status, 'pending-operation');
   assert.match(result.warning, /pending and will retry/);
   assert.deepEqual(session.status().pendingOps, [{ type: 'delete', pageId: page.id }]);
-  assert.deepEqual(await session.lifecycle.readOperations(), []);
+  assert.deepEqual(await session.readOperations(), []);
 
   const pulled = await session.pull();
   assert.deepEqual(pulled.pendingOps, []);
@@ -484,10 +485,11 @@ test('no acknowledgement with dirty, held, conflict, or pending operation', asyn
 });
 
 test('cleanup stays guarded until every active device acknowledges and snapshot covers', async () => {
-  const { laptop, phone } = await netZeroSetup();
+  const { store, laptop, phone } = await netZeroSetup();
   await laptop.refreshDevices(); // laptop acknowledges its own ops
-  await laptop.lifecycle.createSnapshot({ deviceId: 'device-laptop' });
-  let cleanup = await laptop.lifecycle.cleanup();
+  const lifecycle = createLifecycle({ store });
+  await lifecycle.createSnapshot({ deviceId: 'device-laptop' });
+  let cleanup = await lifecycle.cleanup();
   assert.equal(cleanup.status, 'partial');
   assert.deepEqual(cleanup.cleanedSeqs, [1, 2]);
   assert.deepEqual(cleanup.remainingSeqs, [3, 4],
@@ -497,7 +499,7 @@ test('cleanup stays guarded until every active device acknowledges and snapshot 
 
   await phone.syncAll(); // fetched net-zero page
   await phone.refreshDevices(); // acknowledges op 4 from refresh reads
-  cleanup = await laptop.lifecycle.cleanup();
+  cleanup = await lifecycle.cleanup();
   assert.equal(cleanup.status, 'cleaned');
   assert.deepEqual(cleanup.cleanedSeqs, [3, 4]);
 });
@@ -566,9 +568,10 @@ test('own delete/restore appends record ack debt and background ack lands it', a
 test('partial cleanup reads no operation bodies and keeps markers for full cleanup', async () => {
   const { store, laptop, phone, page } = await netZeroSetup();
   await laptop.refreshDevices();
-  await laptop.lifecycle.createSnapshot({ deviceId: 'device-laptop' });
+  const lifecycle = createLifecycle({ store });
+  await lifecycle.createSnapshot({ deviceId: 'device-laptop' });
   store.calls.length = 0;
-  const partial = await laptop.lifecycle.cleanup();
+  const partial = await lifecycle.cleanup();
   assert.equal(partial.status, 'partial');
   assert.deepEqual(partial.cleanedSeqs, [1, 2]);
   assert.deepEqual(partial.removedPageIds, []);
@@ -577,7 +580,7 @@ test('partial cleanup reads no operation bodies and keeps markers for full clean
 
   await phone.syncAll();
   await phone.refreshDevices();
-  const cleaned = await laptop.lifecycle.cleanup();
+  const cleaned = await lifecycle.cleanup();
   assert.equal(cleaned.status, 'cleaned');
   assert.deepEqual(cleaned.cleanedSeqs, [3, 4]);
   assert.equal(store.calls.includes('operation-content'), false);

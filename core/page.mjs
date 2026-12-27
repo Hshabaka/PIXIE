@@ -101,7 +101,13 @@ export function normalizePage(page) {
       || page.lines.some((line) => typeof line !== 'string'))) {
     throw pageError('malformed-page', 'malformed page lines');
   }
+  const known = new Set(['schema', 'id', 'title', 'lines', 'tags', 'date',
+    'icon', 'color', 'parentId', 'order', 'tabId', 'links', 'taskDone',
+    'reminderAt', 'repeat', 'deleted']);
+  const extras = Object.fromEntries(
+    Object.entries(page).filter(([key]) => !known.has(key)));
   return {
+    ...extras,
     schema: PAGE_SCHEMA,
     id,
     title: page.title ?? '',
@@ -128,14 +134,18 @@ export function createPage({ id, title = '', lines = [], tags = [], date = null,
 
 export function serializePage(page) {
   const normalized = normalizePage(page);
+  const { schema, id, title, lines, tags, date, icon, color, parentId,
+    order, tabId, links, taskDone, reminderAt, repeat, deleted,
+    ...extras } = normalized;
   return JSON.stringify({
-    schema: normalized.schema, id: normalized.id, title: normalized.title,
-    lines: normalized.lines, tags: normalized.tags, date: normalized.date,
-    icon: normalized.icon, color: normalized.color,
-    parentId: normalized.parentId, order: normalized.order, tabId: normalized.tabId,
-    links: normalized.links, taskDone: normalized.taskDone,
-    reminderAt: normalized.reminderAt, repeat: normalized.repeat,
-    deleted: normalized.deleted,
+    ...extras,
+    schema, id, title,
+    lines, tags, date,
+    icon, color,
+    parentId, order, tabId,
+    links, taskDone,
+    reminderAt, repeat,
+    deleted,
   }, null, 2) + '\n';
 }
 

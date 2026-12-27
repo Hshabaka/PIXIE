@@ -208,13 +208,24 @@ export function mergePages(baseInput, localInput, remoteInput) {
   const base = normalizePage(baseInput);
   const local = normalizePage(localInput);
   const remote = normalizePage(remoteInput);
-  if (local.deleted !== remote.deleted) {
+  if (local.deleted !== remote.deleted && !base.deleted) {
+    // Delete versus edit: only the deleter changed the flag, so a
+    // content edit on the other side conflicts visibly. Against an
+    // idle side the deleter's own version (including any edit made
+    // while deleting) is the only changed one and is kept whole.
+    const deleter = local.deleted ? local : remote;
     const editor = local.deleted ? remote : local;
     if (pageContentChanged(editor, base)) {
       return { ok: false, conflicts: [{ line: -1, reason: 'delete-vs-edit' }], local, remote };
     }
-    return { ok: true, page: { ...editor, deleted: true } };
+    return { ok: true, page: { ...deleter, deleted: true } };
   }
+  // Base deleted and the flags differ means one side restored
+  // while the other stayed deleted (possibly editing meanwhile).
+  // The restore is the only flag change, so it wins and the
+  // content merges three-way below: a restore plus a remote edit
+  // keeps both, and divergent edits conflict visibly instead of
+  // silently cancelling the restore and dropping the edit.
   const result = mergeLines(base.lines, local.lines, remote.lines);
   if (!result.ok) return { ...result, local, remote };
   const conflicts = [];
@@ -233,6 +244,9 @@ export function mergePages(baseInput, localInput, remoteInput) {
     ok: true,
     page: {
       ...local,
+      // Equal flags keep that state; differing flags here can only
+      // be a restore against a deleted base (see above).
+      deleted: local.deleted === remote.deleted ? local.deleted : false,
       title,
       date,
       icon,

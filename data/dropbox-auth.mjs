@@ -20,6 +20,7 @@ export const DROPBOX_CONFIG = Object.freeze({
 const TOKEN_KEY = 'pixie.dropbox.tokens.v1';
 const PENDING_KEY = 'pixie.dropbox.pending.v1';
 const EXPIRY_SKEW_MS = 60_000;
+export const DROPBOX_TOKEN_TIMEOUT_MS = 6_000;
 
 export class DropboxAuthError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -41,6 +42,8 @@ export function createDropboxAuth({
   fetchFn = (...args) => globalThis.fetch(...args),
   now = () => Date.now(),
   cryptoObj = globalThis.crypto,
+  lockManager = globalThis.navigator?.locks ?? null,
+  tokenTimeoutMs = DROPBOX_TOKEN_TIMEOUT_MS,
 } = {}) {
   const configured = Boolean(config.clientId);
   const readTokens = () => {
@@ -58,15 +61,47 @@ export function createDropboxAuth({
     }
   }
   let sessionGeneration = 0;
-  const SIGNED_OUT_KEY = 'pixie.dropbox.signed-out.v1';
-  const readTombstone = () => {
-    try { return storage?.getItem(SIGNED_OUT_KEY) ?? null; } catch { return null; }
+  let refreshInFlight = null; // { epoch, generation, promise }
+  // Persisted monotonic session epoch, bumped on every sign-out
+  // and every fresh sign-in and never removed. A tombstone that
+  // sign-in clears has an ABA hole: refresh A in flight, another
+  // tab disconnects and reconnects as B, then A's renewal lands
+  // labelled as B. The epoch only moves forward, so a completion
+  // bound to an older epoch can never match the newer session.
+  const EPOCH_KEY = 'pixie.dropbox.session-epoch.v1';
+  const readEpoch = () => {
+    try {
+      const value = Number(storage?.getItem(EPOCH_KEY));
+      return Number.isSafeInteger(value) && value > 0 ? value : 0;
+    } catch { return 0; }
   };
+  const bumpEpoch = () => {
+    const next = readEpoch() + 1;
+    try { storage?.setItem(EPOCH_KEY, String(next)); } catch { /* account binding still guards */ }
+    return next;
+  };
+  // Kept written on sign-out (never cleared) so a tab still
+  // running the previous build also refuses to resurrect.
+  const SIGNED_OUT_KEY = 'pixie.dropbox.signed-out.v1';
   async function tokenRequest(body, generation = sessionGeneration) {
-    const tombstoneAtStart = readTombstone();
     requireConfigured();
+    // Bind this request to the exact session it started for:
+    // epoch, the refresh token being redeemed, and that session's
+    // account. Fallbacks come from this start snapshot, never
+    // from whatever session is stored at completion time.
+    const epochAtStart = readEpoch();
+    const isRefresh = body.grant_type === 'refresh_token';
+    const startTokens = readTokens();
+    const boundRefreshToken = isRefresh ? body.refresh_token : null;
+    const boundAccountId = isRefresh && startTokens?.refreshToken === boundRefreshToken
+      ? startTokens?.accountId ?? null : null;
+    const boundScope = isRefresh && startTokens?.refreshToken === boundRefreshToken
+      ? startTokens?.scope ?? '' : '';
+    const epochCurrent = () => generation === sessionGeneration && readEpoch() === epochAtStart;
+    const exactBoundSession = () => epochCurrent()
+      && readTokens()?.refreshToken === boundRefreshToken;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6_000);
+    const timer = setTimeout(() => controller.abort(), tokenTimeoutMs);
     let response;
     try {
       response = await fetchFn(config.tokenUrl, {
@@ -78,7 +113,7 @@ export function createDropboxAuth({
     } catch (error) {
       clearTimeout(timer);
       if (error?.name === 'AbortError' || controller.signal.aborted) {
-        throw new DropboxAuthError('timeout', 'Dropbox sign-in did not answer within 6000 ms.');
+        throw new DropboxAuthError('timeout', `Dropbox sign-in did not answer within ${tokenTimeoutMs} ms.`);
       }
       throw new DropboxAuthError('network', `Could not reach Dropbox sign-in: ${error.message}`);
     }
@@ -86,7 +121,13 @@ export function createDropboxAuth({
     clearTimeout(timer);
     if (!response.ok || !payload.access_token) {
       const code = payload.error ?? `http-${response.status}`;
-      if (code === 'invalid_grant') storage.removeItem(TOKEN_KEY);
+      // invalid_grant ends only the exact session whose refresh
+      // token was rejected; a newer session (reconnect, or this
+      // account already rotated by another tab) must survive it.
+      if (code === 'invalid_grant' && isRefresh && exactBoundSession()) {
+        storage.removeItem(TOKEN_KEY);
+        bumpEpoch();
+      }
       throw new DropboxAuthError(code, String(payload.error_description ?? 'Dropbox did not return an access token.').slice(0, 300));
     }
     if (!payload.scope && body.grant_type === 'authorization_code') {
@@ -106,27 +147,50 @@ export function createDropboxAuth({
           `Dropbox granted broader access than PIXIE allows (${excess}). Disconnect and reconnect the scoped app.`);
       }
     }
-    if (generation !== sessionGeneration || readTombstone() !== tombstoneAtStart) {
-      throw new DropboxAuthError('sign-in-required', 'Disconnected on this device.');
-    }
-    const previous = readTokens();
-    const accountId = typeof payload.account_id === 'string' && payload.account_id
-      ? payload.account_id
-      : (body.grant_type === 'authorization_code' ? null : previous?.accountId ?? null);
-    if (body.grant_type === 'authorization_code' && !accountId) {
+    const payloadAccountId = typeof payload.account_id === 'string' && payload.account_id
+      ? payload.account_id : null;
+    if (body.grant_type === 'authorization_code' && !payloadAccountId) {
       throw new DropboxAuthError('missing-identity',
         'Dropbox did not identify the account, so PIXIE cannot bind the mirror safely. Connect again.');
     }
+    // A renewal must come back for the account it started for.
+    if (isRefresh && boundAccountId && payloadAccountId && payloadAccountId !== boundAccountId) {
+      throw new DropboxAuthError('sign-in-required', 'Disconnected on this device.');
+    }
+    const accountId = payloadAccountId ?? boundAccountId;
     const tokens = {
       accessToken: payload.access_token,
-      refreshToken: payload.refresh_token ?? previous?.refreshToken ?? null,
+      // An initial exchange inherits nothing from any previous
+      // session; a renewal falls back only to its own bound token.
+      refreshToken: payload.refresh_token ?? boundRefreshToken ?? null,
       expiresAt: now() + Number(payload.expires_in ?? 14400) * 1000,
-      scope: payload.scope ?? previous?.scope ?? '',
+      scope: payload.scope ?? boundScope,
       accountId,
     };
-    storage.setItem(TOKEN_KEY, JSON.stringify(tokens));
-    try { storage.removeItem(SIGNED_OUT_KEY); } catch { /* ignore */ }
-    return tokens;
+    if (!isRefresh) {
+      // Fresh sign-in: only the latest epoch may land, and landing
+      // bumps the epoch so every older in-flight request is bound
+      // to a dead epoch.
+      if (!epochCurrent()) {
+        throw new DropboxAuthError('sign-in-required', 'Disconnected on this device.');
+      }
+      bumpEpoch();
+      storage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+      return tokens;
+    }
+    if (exactBoundSession()) {
+      storage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+      return tokens;
+    }
+    // Same epoch but the stored token already rotated: another tab
+    // renewed this same account first; adopt its stored session
+    // instead of overwriting it with this parallel renewal.
+    const current = readTokens();
+    if (epochCurrent() && current?.accessToken && current.accountId
+      && current.accountId === accountId) {
+      return current;
+    }
+    throw new DropboxAuthError('sign-in-required', 'Disconnected on this device.');
   }
   async function beginSignIn() {
     requireConfigured();
@@ -178,23 +242,72 @@ export function createDropboxAuth({
     });
     return { signedIn: true };
   }
-  async function getAccessToken(forceRefresh = false) {
-    requireConfigured();
+  const freshEnough = (tokens) => Boolean(
+    tokens?.accessToken && tokens.expiresAt - EXPIRY_SKEW_MS > now(),
+  );
+  async function renewLocked(staleAccessToken) {
+    // Re-read inside the cross-tab lock: another tab may already
+    // have renewed, and parallel renewals redeeming the same
+    // refresh token can rotate it out from under each other.
     const tokens = readTokens();
     if (!tokens?.accessToken && !tokens?.refreshToken) {
       throw new DropboxAuthError('sign-in-required', 'Connect Dropbox first.');
     }
-    if (!forceRefresh && tokens.accessToken && tokens.expiresAt - EXPIRY_SKEW_MS > now()) return tokens.accessToken;
+    if (freshEnough(tokens)
+      && (!staleAccessToken || tokens.accessToken !== staleAccessToken)) {
+      return tokens.accessToken;
+    }
     if (!tokens.refreshToken) {
       storage.removeItem(TOKEN_KEY);
+      bumpEpoch();
       throw new DropboxAuthError('sign-in-required', 'Dropbox session expired. Connect Dropbox again.');
     }
     const refreshed = await tokenRequest({
       client_id: config.clientId,
       grant_type: 'refresh_token',
       refresh_token: tokens.refreshToken,
-    });
+    }, sessionGeneration);
     return refreshed.accessToken;
+  }
+  async function getAccessToken(forceRefresh = false, staleAccessToken = null) {
+    requireConfigured();
+    const tokens = readTokens();
+    if (!tokens?.accessToken && !tokens?.refreshToken) {
+      throw new DropboxAuthError('sign-in-required', 'Connect Dropbox first.');
+    }
+    // A 401 force-refresh renews unless another tab already
+    // replaced exactly the rejected token.
+    const stale = forceRefresh ? staleAccessToken ?? tokens.accessToken ?? null : null;
+    if (freshEnough(tokens) && (!stale || tokens.accessToken !== stale)) {
+      return tokens.accessToken;
+    }
+    // One renewal per tab instance (parallel mirror calls join
+    // it); the Web Lock extends that across tabs. A flight from a
+    // dead epoch/generation is never joined, so a reconnected
+    // session renews on its own instead of inheriting the old
+    // flight's rejection.
+    const epoch = readEpoch();
+    const generation = sessionGeneration;
+    if (refreshInFlight?.epoch === epoch && refreshInFlight.generation === generation) {
+      // Joining is safe for ordinary callers and for a forced
+      // caller rejecting the same token the flight is replacing.
+      // A forced caller rejecting a different token must not be
+      // handed that same token back by the flight: chain behind
+      // it and renew again if it returns the rejected token.
+      if (!stale || refreshInFlight.stale === stale) return refreshInFlight.promise;
+      const joined = await refreshInFlight.promise.catch(() => null);
+      if (joined && joined !== stale) return joined;
+      return getAccessToken(forceRefresh, staleAccessToken);
+    }
+    const flight = { epoch, generation, stale, promise: null };
+    flight.promise = (async () => {
+      if (lockManager?.request) {
+        return lockManager.request('pixie.dropbox.refresh', () => renewLocked(stale));
+      }
+      return renewLocked(stale);
+    })().finally(() => { if (refreshInFlight === flight) refreshInFlight = null; });
+    refreshInFlight = flight;
+    return flight.promise;
   }
   return {
     configured,
@@ -208,9 +321,11 @@ export function createDropboxAuth({
     async verifyAccountId() {
       const known = readTokens()?.accountId ?? null;
       if (known) return known;
+      const epochAtStart = readEpoch();
+      const generation = sessionGeneration;
       const accessToken = await getAccessToken();
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6_000);
+      const timer = setTimeout(() => controller.abort(), tokenTimeoutMs);
       let response;
       try {
         response = await fetchFn('https://api.dropboxapi.com/2/users/get_current_account', {
@@ -219,6 +334,10 @@ export function createDropboxAuth({
           signal: controller.signal,
         });
       } catch (error) {
+        if (error?.name === 'AbortError' || controller.signal.aborted) {
+          throw new DropboxAuthError('timeout',
+            `Dropbox did not identify the account within ${tokenTimeoutMs} ms.`);
+        }
         throw new DropboxAuthError('network', `Could not identify the Dropbox account: ${error.message}`);
       } finally { clearTimeout(timer); }
       const payload = await response.json().catch(() => ({}));
@@ -226,12 +345,25 @@ export function createDropboxAuth({
         throw new DropboxAuthError('missing-identity',
           'Dropbox did not identify the account, so the mirror stays paused. Connect again.');
       }
+      // Stamp only the exact token that was identified, in the
+      // same epoch it was verified in. If another tab disconnected
+      // and reconnected (or rotated the token) meanwhile, this
+      // identity belongs to the old session and must never be
+      // written onto the newer stored token.
       const tokens = readTokens();
-      if (tokens) storage.setItem(TOKEN_KEY, JSON.stringify({ ...tokens, accountId: payload.account_id }));
+      if (generation !== sessionGeneration || readEpoch() !== epochAtStart
+        || !tokens || tokens.accessToken !== accessToken
+        || (tokens.accountId && tokens.accountId !== payload.account_id)) {
+        throw new DropboxAuthError('sign-in-required', 'Disconnected on this device.');
+      }
+      if (!tokens.accountId) {
+        storage.setItem(TOKEN_KEY, JSON.stringify({ ...tokens, accountId: payload.account_id }));
+      }
       return payload.account_id;
     },
     signOut: () => {
       sessionGeneration += 1;
+      bumpEpoch();
       storage?.removeItem(TOKEN_KEY);
       try { storage?.setItem(SIGNED_OUT_KEY, String(now())); } catch { /* ignore */ }
       pendingStorage?.removeItem(PENDING_KEY);

@@ -114,12 +114,56 @@ export function weeklySnapshotSchedule(now = new Date()) {
   return { dueAt: due, nextAt: next };
 }
 
-export function automationDue({ now = new Date(), handledFor = null } = {}) {
+export function automationDue({
+  now = new Date(), handledFor = null, handledRecordedAt = null,
+} = {}) {
   const { dueAt, nextAt } = weeklySnapshotSchedule(now);
   const handledMs = handledFor ? Date.parse(handledFor) : Number.NaN;
+  const recordedMs = handledRecordedAt
+    ? Date.parse(handledRecordedAt) : Number.NaN;
+  // A handled marker only covers the week it belongs to: the
+  // window [dueAt, nextAt), recorded no earlier than that week
+  // began. A future marker (clock moved, a snapshot dated ahead,
+  // state merged from a tab with a fast clock) must not suppress
+  // this week or the week it points at; the run itself skips
+  // creating a duplicate snapshot when one already landed inside
+  // this week's window. Legacy markers without a recorded-at
+  // still count for their own week.
+  const handledThisWeek = Number.isFinite(handledMs)
+    && handledMs >= dueAt.getTime() && handledMs < nextAt.getTime()
+    && (!Number.isFinite(recordedMs) || recordedMs >= dueAt.getTime());
   return {
-    due: !Number.isFinite(handledMs) || handledMs < dueAt.getTime(),
+    due: !handledThisWeek,
     dueAt: dueAt.toISOString(),
     nextAt: nextAt.toISOString(),
   };
+}
+
+// Idle retry cadence for a due-but-unhandled automation run
+// (blocked cleanup, failed attempt, offline, signed out). The
+// tab must wake itself when the throttle expires instead of
+// waiting for the next focus/online/open event.
+export const AUTOMATION_RETRY_MS = 5 * 60 * 1000;
+export const AUTOMATION_CATCHUP_MS = 5_000;
+
+export function automationTimerDelay({
+  now = Date.now(),
+  handledFor = null,
+  handledRecordedAt = null,
+  lastAttemptAt = 0,
+  queued = false,
+} = {}) {
+  if (queued) return null; // the queued run schedules on settle
+  const { due, nextAt } = automationDue({ now: new Date(now), handledFor, handledRecordedAt });
+  if (!due) {
+    return Math.min(
+      Math.max(1_000, Date.parse(nextAt) - now), 2_147_000_000,
+    );
+  }
+  const throttleRemaining = lastAttemptAt
+    ? lastAttemptAt + AUTOMATION_RETRY_MS - now
+    : 0;
+  return throttleRemaining > 0
+    ? Math.max(1_000, throttleRemaining)
+    : AUTOMATION_CATCHUP_MS;
 }

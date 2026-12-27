@@ -116,6 +116,111 @@ test('security: sign-out in one instance blocks in-flight renewal in another', a
   assert.ok(!storage.dump().includes('refresh-new'));
 });
 
+test('security: microsoft refresh ABA cannot label A token as B or clear B on invalid_grant', async () => {
+  const idToken = (oid, tid) => `h.${Buffer.from(JSON.stringify({ oid, tid })).toString('base64url')}.s`;
+  for (const outcome of ['success', 'invalid_grant']) {
+    const storage = memoryStorage();
+    storage.setItem('pixie.microsoft.tokens.v1', JSON.stringify({
+      accessToken: 'access-a', refreshToken: 'refresh-a', expiresAt: 0,
+      scope: 'Files.ReadWrite.AppFolder offline_access', accountId: 't:a',
+    }));
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const tabB = createMicrosoftAuth({
+      storage, pendingStorage: memoryStorage(), lockManager: null,
+      fetchFn: async (url, options) => {
+        const body = new URLSearchParams(options.body);
+        assert.equal(body.get('grant_type'), 'refresh_token');
+        assert.equal(body.get('refresh_token'), 'refresh-a');
+        await gate;
+        return outcome === 'success'
+          // No id_token: the old code fell back to the stored
+          // account at completion time, labelling A's token as B.
+          ? jsonResponse(200, {
+            access_token: 'access-a2', refresh_token: 'refresh-a2', expires_in: 3600,
+            scope: 'Files.ReadWrite.AppFolder offline_access',
+          })
+          : jsonResponse(400, { error: 'invalid_grant' });
+      },
+    });
+    const tabA = createMicrosoftAuth({
+      storage, pendingStorage: memoryStorage(), lockManager: null,
+      fetchFn: async () => jsonResponse(200, {
+        access_token: 'access-b', refresh_token: 'refresh-b', expires_in: 3600,
+        scope: 'openid profile offline_access Files.ReadWrite.AppFolder',
+        id_token: idToken('b', 't'),
+      }),
+    });
+    const renewal = tabB.getAccessToken(true);
+    const renewalCheck = assert.rejects(renewal,
+      (error) => error.code === (outcome === 'success' ? 'sign-in-required' : 'invalid_grant'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Another tab signs out and signs in as a different account
+    // while A's renewal is still in flight.
+    tabA.signOut();
+    const state = new URL(await tabA.beginSignIn()).searchParams.get('state');
+    await tabA.handleRedirect(`${MICROSOFT_CONFIG.redirectUri}?code=b&state=${state}`);
+    assert.equal(tabA.accountId(), 't:b');
+    release();
+    await renewalCheck;
+    const stored = JSON.parse(storage.getItem('pixie.microsoft.tokens.v1'));
+    assert.equal(stored.accessToken, 'access-b', outcome);
+    assert.equal(stored.refreshToken, 'refresh-b', outcome);
+    assert.equal(stored.accountId, 't:b', outcome);
+    assert.ok(!storage.dump().includes('access-a2') && !storage.dump().includes('refresh-a2'));
+  }
+});
+
+test('security: dropbox refresh ABA cannot label A token as B or clear B on invalid_grant', async () => {
+  const config = { ...DROPBOX_CONFIG, clientId: 'test-key' };
+  for (const outcome of ['success', 'invalid_grant']) {
+    const storage = memoryStorage();
+    storage.setItem('pixie.dropbox.tokens.v1', JSON.stringify({
+      accessToken: 'access-a', refreshToken: 'refresh-a', expiresAt: 0,
+      scope: config.scopes.join(' '), accountId: 'dbid:a',
+    }));
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const tabB = createDropboxAuth({
+      config, storage, pendingStorage: memoryStorage(), lockManager: null,
+      fetchFn: async (url, options) => {
+        const body = new URLSearchParams(options.body);
+        assert.equal(body.get('grant_type'), 'refresh_token');
+        assert.equal(body.get('refresh_token'), 'refresh-a');
+        await gate;
+        return outcome === 'success'
+          ? jsonResponse(200, {
+            access_token: 'access-a2', refresh_token: 'refresh-a2', expires_in: 14400,
+            scope: 'files.content.read',
+          })
+          : jsonResponse(400, { error: 'invalid_grant' });
+      },
+    });
+    const tabA = createDropboxAuth({
+      config, storage, pendingStorage: memoryStorage(), lockManager: null,
+      fetchFn: async () => jsonResponse(200, {
+        access_token: 'access-b', refresh_token: 'refresh-b', expires_in: 14400,
+        scope: config.scopes.join(' '), account_id: 'dbid:b',
+      }),
+    });
+    const renewal = tabB.getAccessToken(true);
+    const renewalCheck = assert.rejects(renewal,
+      (error) => error.code === (outcome === 'success' ? 'sign-in-required' : 'invalid_grant'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    tabA.signOut();
+    const state = new URL(await tabA.beginSignIn()).searchParams.get('state');
+    await tabA.handleRedirect(`${config.redirectUri}?code=b&state=${state}`);
+    assert.equal(tabA.accountId(), 'dbid:b');
+    release();
+    await renewalCheck;
+    const stored = JSON.parse(storage.getItem('pixie.dropbox.tokens.v1'));
+    assert.equal(stored.accessToken, 'access-b', outcome);
+    assert.equal(stored.refreshToken, 'refresh-b', outcome);
+    assert.equal(stored.accountId, 'dbid:b', outcome);
+    assert.ok(!storage.dump().includes('access-a2') && !storage.dump().includes('refresh-a2'));
+  }
+});
+
 test('security: Dropbox excess scope refused; sign-out blocks refresh resurrection', async () => {
   const config = { ...DROPBOX_CONFIG, clientId: 'test-key' };
   const storage = memoryStorage();
@@ -191,7 +296,7 @@ test('security: shell cache scoping and referrer policy are static-gated', () =>
     assert.match(html, /<meta name="referrer" content="no-referrer">/, page);
     assert.ok(!/innerHTML/.test(html), page);
   }
-  const redirect = readFileSync(new URL('../ui/redirect.mjs', import.meta.url), 'utf8');
+  const redirect = readFileSync(new URL('../app/redirect.mjs', import.meta.url), 'utf8');
   assert.match(redirect, /history\.replaceState/);
 });
 
