@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.57",
-    "appVersion": "0.6.57",
-    "serviceWorkerCache": "pixie-shell-v0.6.57",
-    "expectedCache": "pixie-shell-v0.6.57"
+    "package": "0.6.58",
+    "appVersion": "0.6.58",
+    "serviceWorkerCache": "pixie-shell-v0.6.58",
+    "expectedCache": "pixie-shell-v0.6.58"
   },
   "registry": {
     "specRows": [
@@ -26,6 +26,7 @@
       "data/update-client.mjs",
       "core/bounded-map.mjs",
       "core/deletion-log.mjs",
+      "core/field-merge.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
       "core/lifecycle/cleanup.mjs",
@@ -49,6 +50,7 @@
       "core/sync/push.mjs",
       "core/sync/state.mjs",
       "core/tag.mjs",
+      "core/tag-field.mjs",
       "core/visual-tokens.mjs",
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
@@ -76,6 +78,8 @@
       "features/settings/settings-model.mjs",
       "features/tags/session/api.mjs",
       "features/tags/session/delete.mjs",
+      "features/tags/session/fields.mjs",
+      "features/tags/tag-options.mjs",
       "features/tags/session/refresh.mjs",
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
@@ -101,6 +105,7 @@
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
+      "ui/app/tags-screen-actions.mjs",
       "ui/app/update.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
@@ -113,6 +118,11 @@
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
       "ui/settings/deleted-pages.mjs",
+      "ui/tags/field-types.mjs",
+      "ui/tags/tag-detail.mjs",
+      "ui/tags/tag-field-editor.mjs",
+      "ui/tags/tag-visuals.mjs",
+      "ui/tags/tags-screen.mjs",
       "theme/pixie-theme.css",
       "app/app-version.mjs",
       "app/auth-warmup.mjs",
@@ -154,6 +164,7 @@
       "tests/stress.test.mjs",
       "tests/sync.test.mjs",
       "tests/tags.test.mjs",
+      "tests/tag-fields.test.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
       "dropbox-redirect.html",
@@ -174,6 +185,7 @@
       "auth-redirect.html",
       "core/bounded-map.mjs",
       "core/deletion-log.mjs",
+      "core/field-merge.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
       "core/lifecycle/cleanup.mjs",
@@ -195,6 +207,7 @@
       "core/sync/pull.mjs",
       "core/sync/push.mjs",
       "core/sync/state.mjs",
+      "core/tag-field.mjs",
       "core/tag.mjs",
       "core/version-fence.mjs",
       "core/visual-tokens.mjs",
@@ -241,9 +254,11 @@
       "features/settings/settings-model.mjs",
       "features/tags/session/api.mjs",
       "features/tags/session/delete.mjs",
+      "features/tags/session/fields.mjs",
       "features/tags/session/refresh.mjs",
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
+      "features/tags/tag-options.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
       "manifest.webmanifest",
@@ -272,6 +287,7 @@
       "tests/spec-registry.test.mjs",
       "tests/stress.test.mjs",
       "tests/sync.test.mjs",
+      "tests/tag-fields.test.mjs",
       "tests/tags.test.mjs",
       "tests/version-fence.test.mjs",
       "theme/pixie-theme.css",
@@ -302,6 +318,7 @@
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
+      "ui/app/tags-screen-actions.mjs",
       "ui/app/update.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
@@ -313,13 +330,18 @@
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
-      "ui/settings/deleted-pages.mjs"
+      "ui/settings/deleted-pages.mjs",
+      "ui/tags/field-types.mjs",
+      "ui/tags/tag-detail.mjs",
+      "ui/tags/tag-field-editor.mjs",
+      "ui/tags/tag-visuals.mjs",
+      "ui/tags/tags-screen.mjs"
     ],
     "audit": {
-      "repositoryFiles": 171,
-      "functionRegistryFiles": 170,
-      "namedFunctionsMethodsValues": 1144,
-      "specRows": 152,
+      "repositoryFiles": 182,
+      "functionRegistryFiles": 181,
+      "namedFunctionsMethodsValues": 1206,
+      "specRows": 163,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -344,6 +366,7 @@
     "auth-redirect.html": "shell",
     "core/bounded-map.mjs": "core",
     "core/deletion-log.mjs": "core",
+    "core/field-merge.mjs": "core",
     "core/lifecycle.mjs": "core",
     "core/lifecycle/cache-io.mjs": "core",
     "core/lifecycle/cleanup.mjs": "core",
@@ -365,6 +388,7 @@
     "core/sync/pull.mjs": "core",
     "core/sync/push.mjs": "core",
     "core/sync/state.mjs": "core",
+    "core/tag-field.mjs": "core",
     "core/tag.mjs": "core",
     "core/version-fence.mjs": "core",
     "core/visual-tokens.mjs": "core",
@@ -421,9 +445,11 @@
     "features/settings/settings-model.mjs": "features",
     "features/tags/session/api.mjs": "features",
     "features/tags/session/delete.mjs": "features",
+    "features/tags/session/fields.mjs": "features",
     "features/tags/session/refresh.mjs": "features",
     "features/tags/session/state.mjs": "features",
     "features/tags/session/write.mjs": "features",
+    "features/tags/tag-options.mjs": "features",
     "features/tags/tag-session.mjs": "features",
     "index.html": "shell",
     "manifest.webmanifest": "shell",
@@ -453,6 +479,7 @@
     "tests/spec-registry.test.mjs": "tests",
     "tests/stress.test.mjs": "tests",
     "tests/sync.test.mjs": "tests",
+    "tests/tag-fields.test.mjs": "tests",
     "tests/tags.test.mjs": "tests",
     "tests/version-fence.test.mjs": "tests",
     "theme/pixie-theme.css": "theme",
@@ -483,6 +510,7 @@
     "ui/app/sync/run.mjs": "ui",
     "ui/app/sync/scheduling.mjs": "ui",
     "ui/app/tag-actions.mjs": "ui",
+    "ui/app/tags-screen-actions.mjs": "ui",
     "ui/app/update.mjs": "ui",
     "ui/icons.mjs": "ui",
     "ui/outline/connector.mjs": "ui",
@@ -494,7 +522,12 @@
     "ui/outline/row-meta.mjs": "ui",
     "ui/outline/row-tag.mjs": "ui",
     "ui/outline/selection-circle.mjs": "ui",
-    "ui/settings/deleted-pages.mjs": "ui"
+    "ui/settings/deleted-pages.mjs": "ui",
+    "ui/tags/field-types.mjs": "ui",
+    "ui/tags/tag-detail.mjs": "ui",
+    "ui/tags/tag-field-editor.mjs": "ui",
+    "ui/tags/tag-visuals.mjs": "ui",
+    "ui/tags/tags-screen.mjs": "ui"
   },
   "dependencies": {
     "app/app-version.mjs": [],
@@ -532,6 +565,9 @@
     ],
     "core/bounded-map.mjs": [],
     "core/deletion-log.mjs": [],
+    "core/field-merge.mjs": [
+      "core/tag-field.mjs"
+    ],
     "core/lifecycle.mjs": [
       "core/lifecycle/cache-io.mjs",
       "core/lifecycle/cleanup.mjs",
@@ -618,8 +654,11 @@
     "core/sync/state.mjs": [
       "core/page.mjs"
     ],
+    "core/tag-field.mjs": [],
     "core/tag.mjs": [
+      "core/field-merge.mjs",
       "core/schema-registry.mjs",
+      "core/tag-field.mjs",
       "core/visual-tokens.mjs"
     ],
     "core/version-fence.mjs": [],
@@ -749,6 +788,10 @@
     "features/tags/session/delete.mjs": [
       "core/tag.mjs"
     ],
+    "features/tags/session/fields.mjs": [
+      "core/tag-field.mjs",
+      "core/tag.mjs"
+    ],
     "features/tags/session/refresh.mjs": [
       "core/schema-registry.mjs",
       "core/tag.mjs"
@@ -760,9 +803,13 @@
     "features/tags/session/write.mjs": [
       "core/tag.mjs"
     ],
+    "features/tags/tag-options.mjs": [
+      "core/visual-tokens.mjs"
+    ],
     "features/tags/tag-session.mjs": [
       "features/tags/session/api.mjs",
       "features/tags/session/delete.mjs",
+      "features/tags/session/fields.mjs",
       "features/tags/session/refresh.mjs",
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs"
@@ -922,6 +969,11 @@
       "core/sync-engine.mjs",
       "data/memory-store.mjs"
     ],
+    "tests/tag-fields.test.mjs": [
+      "core/field-merge.mjs",
+      "core/tag-field.mjs",
+      "core/tag.mjs"
+    ],
     "tests/tags.test.mjs": [
       "app/registry.mjs",
       "core/merge.mjs",
@@ -971,6 +1023,7 @@
       "ui/app/status.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/tag-actions.mjs",
+      "ui/app/tags-screen-actions.mjs",
       "ui/app/update.mjs",
       "ui/icons.mjs"
     ],
@@ -1040,6 +1093,11 @@
     "ui/app/tag-actions.mjs": [
       "features/pages/sync-history.mjs"
     ],
+    "ui/app/tags-screen-actions.mjs": [
+      "features/tags/tag-options.mjs",
+      "ui/tags/tag-detail.mjs",
+      "ui/tags/tags-screen.mjs"
+    ],
     "ui/app/update.mjs": [],
     "ui/icons.mjs": [],
     "ui/outline/connector.mjs": [],
@@ -1065,7 +1123,24 @@
     ],
     "ui/outline/row-tag.mjs": [],
     "ui/outline/selection-circle.mjs": [],
-    "ui/settings/deleted-pages.mjs": []
+    "ui/settings/deleted-pages.mjs": [],
+    "ui/tags/field-types.mjs": [
+      "ui/icons.mjs"
+    ],
+    "ui/tags/tag-detail.mjs": [
+      "ui/tags/field-types.mjs",
+      "ui/tags/tag-field-editor.mjs",
+      "ui/tags/tag-visuals.mjs"
+    ],
+    "ui/tags/tag-field-editor.mjs": [
+      "ui/tags/field-types.mjs"
+    ],
+    "ui/tags/tag-visuals.mjs": [
+      "ui/icons.mjs"
+    ],
+    "ui/tags/tags-screen.mjs": [
+      "ui/icons.mjs"
+    ]
   },
   "shell": {
     "entries": [
@@ -1103,6 +1178,7 @@
       "./ui/app/quarantine.mjs",
       "./ui/app/update.mjs",
       "./ui/app/external-state.mjs",
+      "./ui/app/tags-screen-actions.mjs",
       "./ui/outline/home-outline.mjs",
       "./ui/outline/outline-row.mjs",
       "./ui/outline/connector.mjs",
@@ -1110,6 +1186,11 @@
       "./ui/outline/row-arrow.mjs",
       "./ui/outline/selection-circle.mjs",
       "./ui/icons.mjs",
+      "./ui/tags/tags-screen.mjs",
+      "./ui/tags/tag-detail.mjs",
+      "./ui/tags/tag-field-editor.mjs",
+      "./ui/tags/tag-visuals.mjs",
+      "./ui/tags/field-types.mjs",
       "./ui/outline/row-tag.mjs",
       "./ui/outline/row-meta.mjs",
       "./ui/outline/edit-bar.mjs",
@@ -1142,6 +1223,8 @@
       "./features/settings/automation-controller.mjs",
       "./features/local-state/local-state.mjs",
       "./features/tags/tag-session.mjs",
+      "./features/tags/session/fields.mjs",
+      "./features/tags/tag-options.mjs",
       "./features/tags/session/state.mjs",
       "./features/tags/session/refresh.mjs",
       "./features/tags/session/write.mjs",
@@ -1153,6 +1236,8 @@
       "./core/visual-tokens.mjs",
       "./core/page-tree.mjs",
       "./core/tag.mjs",
+      "./core/tag-field.mjs",
+      "./core/field-merge.mjs",
       "./core/merge.mjs",
       "./core/version-fence.mjs",
       "./core/deletion-log.mjs",
@@ -1202,6 +1287,7 @@
       "auth-redirect.html",
       "core/bounded-map.mjs",
       "core/deletion-log.mjs",
+      "core/field-merge.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
       "core/lifecycle/cleanup.mjs",
@@ -1223,6 +1309,7 @@
       "core/sync/pull.mjs",
       "core/sync/push.mjs",
       "core/sync/state.mjs",
+      "core/tag-field.mjs",
       "core/tag.mjs",
       "core/version-fence.mjs",
       "core/visual-tokens.mjs",
@@ -1268,9 +1355,11 @@
       "features/settings/settings-model.mjs",
       "features/tags/session/api.mjs",
       "features/tags/session/delete.mjs",
+      "features/tags/session/fields.mjs",
       "features/tags/session/refresh.mjs",
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
+      "features/tags/tag-options.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
       "manifest.webmanifest",
@@ -1296,6 +1385,7 @@
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
+      "ui/app/tags-screen-actions.mjs",
       "ui/app/update.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
@@ -1307,7 +1397,12 @@
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
-      "ui/settings/deleted-pages.mjs"
+      "ui/settings/deleted-pages.mjs",
+      "ui/tags/field-types.mjs",
+      "ui/tags/tag-detail.mjs",
+      "ui/tags/tag-field-editor.mjs",
+      "ui/tags/tag-visuals.mjs",
+      "ui/tags/tags-screen.mjs"
     ]
   },
   "provider": {
@@ -1337,7 +1432,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.57",
+      "name": "pixie-shell-v0.6.58",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
@@ -1376,9 +1471,10 @@
     "tag": {
       "kind": "tag",
       "folder": "tags",
-      "current": 1,
+      "current": 2,
       "readable": [
-        1
+        1,
+        2
       ],
       "idField": "id",
       "filename": "<stable-id>.json"
