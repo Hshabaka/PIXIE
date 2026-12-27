@@ -8,6 +8,7 @@
 // Tag definitions live under tags/ and are written only when a
 // definition itself is created or changed.
 import { PAGE_SCHEMA, RECORD_SCHEMAS, isStableId, requireStableId } from './schema-registry.mjs';
+import { normalizeValues } from './field-value.mjs';
 import { assertRegisteredVisualTokens, normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
 
 export { PAGE_SCHEMA };
@@ -96,7 +97,7 @@ export function normalizePage(page) {
   }
   const known = new Set(['schema', 'id', 'title', 'lines', 'tags', 'date',
     'icon', 'color', 'parentId', 'order', 'tabId', 'links', 'taskDone',
-    'reminderAt', 'repeat', 'deleted']);
+    'reminderAt', 'repeat', 'values', 'deleted']);
   const extras = Object.fromEntries(
     Object.entries(page).filter(([key]) => !known.has(key)));
   return {
@@ -116,20 +117,21 @@ export function normalizePage(page) {
     taskDone: page.taskDone === true,
     reminderAt: normalizeDate(page.reminderAt ?? null),
     repeat: normalizeToken(page.repeat ?? null, 'repeat'),
+    values: normalizeValues(page.values ?? {}),
     deleted: page.deleted === true,
   };
 }
 
-export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) {
+export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null, values = {} }) {
   requireStableId(id, 'page id');
   assertRegisteredVisualTokens({ icon, color }, (m) => pageError('malformed-page', m));
-  return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, deleted: false });
+  return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, values, deleted: false });
 }
 
 export function serializePage(page) {
   const normalized = normalizePage(page);
   const { schema, id, title, lines, tags, date, icon, color, parentId,
-    order, tabId, links, taskDone, reminderAt, repeat, deleted,
+    order, tabId, links, taskDone, reminderAt, repeat, values, deleted,
     ...extras } = normalized;
   return JSON.stringify({
     ...extras,
@@ -139,6 +141,7 @@ export function serializePage(page) {
     parentId, order, tabId,
     links, taskDone,
     reminderAt, repeat,
+    values,
     deleted,
   }, null, 2) + '\n';
 }
