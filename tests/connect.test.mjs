@@ -1387,6 +1387,7 @@ test('warm explicit delete/restore after reload is exactly 4 Graph, no direct up
   await first.syncAll();
   first.setLocal({ ...page, deleted: false });
   await first.syncAll();
+  await first.whenAcknowledged();
   const saved = first.exportState();
   assert.ok(saved.sequence.id, 'sequence item id is persisted with its revision');
   assert.ok(saved.sequence.rev);
@@ -1422,9 +1423,11 @@ test('warm explicit delete/restore after reload is exactly 4 Graph, no direct up
   uploadsBefore = directUploads(fake);
   const restored = await reloadedAgain.pushPage(reloadedAgain.getLocal(page.id));
   assert.equal(restored.status, 'synced');
-  assert.equal(restored.requests.graphRequests, 4);
+  // Pull paid the explicit delete's ack debt and its fresh
+  // presence refresh covers the upload guard window: 3 Graph.
+  assert.equal(restored.requests.graphRequests, 3);
   assert.deepEqual(ledgerReasons(restored).sort(), [
-    'device-active-stat', 'operation-sequence-write-put',
+    'operation-sequence-write-put',
     'operation-write-put', 'page-write-put',
   ]);
   assert.equal(ledgerReasons(restored).at(-1), 'operation-write-put');
@@ -1445,6 +1448,7 @@ test('stale sequence id falls back to resolve; stale revision rewarms without re
   await session.syncAll();
   session.setLocal({ ...page, deleted: false });
   await session.syncAll();
+  await session.whenAcknowledged();
   const saved = session.exportState();
 
   const staleIdState = structuredClone(saved);
@@ -1472,8 +1476,9 @@ test('stale sequence id falls back to resolve; stale revision rewarms without re
   staleRev.setLocal({ ...staleRev.getLocal(page.id), deleted: false });
   const restored = await staleRev.pushPage(staleRev.getLocal(page.id));
   assert.equal(restored.status, 'synced');
-  assert.ok(ledgerReasons(restored).includes('operation-resolve-index'));
-  assert.ok(ledgerReasons(restored).includes('trash-index'));
+  // Pull's ack-debt check rewarmed the stale sequence cache, so
+  // allocation needs no resolve fallback and never reuses a seq.
+  assert.equal(ledgerReasons(restored).includes('operation-resolve-index'), false);
   assert.equal(restored.appended[0].seq, 4, 'stale revision never reuses a sequence');
 });
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.26 — 2026-12-27
+
+- Live evidence: mobile local applied op reached 27 while its
+  presence card stayed at 22; clean syncs paid one pages-index
+  request and never acknowledged, so cleanup stayed blocked.
+  Snapshot paid 3783ms/6 Graph; partial cleanup 3303ms/15 with
+  six operation-content reads; blocked cleanup 1384ms/3.
+- Fix: own delete/restore appends record acknowledgement debt
+  and schedule the background ack after a clean sync; local
+  appliedOp ahead of the persisted own card is itself debt, so
+  already-persisted gaps repair on the next clean sync instead
+  of returning one request forever. Dirty/held/conflict/pending
+  and deactivated devices still never acknowledge.
+- Cleanup: partial cleanup removes only eligible operation
+  records, with zero operation-body reads; deleted page markers
+  stay safely in place until full cleanup (every operation
+  eligible, every active device at the watermark, snapshot
+  covering), which proves markers from the pages index. An
+  empty-log marker sweep runs under the same guard.
+- Android and local HTML remain last, after the app itself.
+
 ## 0.6.25 — 2026-12-27
 
 - Live evidence: ordinary edit 889ms/3 Graph proved the

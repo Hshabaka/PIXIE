@@ -325,22 +325,22 @@ async function netZeroSetup() {
     store, deviceId: 'device-phone', deviceName: () => 'Phone',
   });
   const page = laptop.createLocalPage({ id: 'page-net', lines: ['one'] });
-  await laptop.syncAll();
+  await laptop.syncAll(); await laptop.whenAcknowledged();
   await phone.syncAll();
   // Phone acknowledges op 1 and op 2 from their own signals, so
   // its appliedOp is positive before the net-zero pair.
   laptop.setLocal({ ...page, deleted: true });
-  await laptop.syncAll();
+  await laptop.syncAll(); await laptop.whenAcknowledged();
   await phone.pull();
   laptop.setLocal({ ...page, deleted: false });
-  await laptop.syncAll();
+  await laptop.syncAll(); await laptop.whenAcknowledged();
   await phone.pull();
   assert.equal(phone.status().appliedOp, 2);
   // Delete + restore both land before phone pulls again.
   laptop.setLocal({ ...page, deleted: true });
-  await laptop.syncAll();
+  await laptop.syncAll(); await laptop.whenAcknowledged();
   laptop.setLocal({ ...page, deleted: false });
-  await laptop.syncAll();
+  await laptop.syncAll(); await laptop.whenAcknowledged();
   return { store, laptop, phone, page };
 }
 
@@ -506,4 +506,64 @@ test('background ack skips when a new edit lands first, debt kept', async () => 
   assert.equal(checked.postPushWatermark.scheduled, true);
   await phone.whenAcknowledged();
   assert.equal(phone.status().appliedOp, 4);
+});
+
+test('own delete/restore appends record ack debt and background ack lands it', async () => {
+  const store = ledgerStore();
+  const phone = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  const page = phone.createLocalPage({ id: 'page-own-ack', lines: ['one'] });
+  await phone.syncAll();
+  phone.setLocal({ ...page, deleted: true });
+  const deleted = await phone.syncAll();
+  assert.equal(deleted.appliedOp, 1);
+  assert.equal(deleted.postPushWatermark.scheduled, true,
+    'own append defers presence but schedules its acknowledgement');
+  await phone.whenAcknowledged();
+  let devices = await phone.refreshDevices();
+  assert.equal(devices.cards.find((card) => card.deviceId === 'device-phone').appliedOp, 1);
+
+  // Persisted gap with the flag lost (live local op 27, card 22):
+  // reload derives the debt and a clean sync pays it instead of
+  // returning one pages-index request forever.
+  phone.setLocal({ ...page, deleted: false });
+  await phone.syncAll();
+  await phone.whenAcknowledged();
+  const state = phone.exportState();
+  state.appliedOp = 2;
+  state.ownCard = { ...state.ownCard, appliedOp: 1 };
+  state.deferredWatermarkCheck = false;
+  const reloaded = createSyncSession({
+    store, deviceId: 'device-phone', deviceName: () => 'Phone',
+  });
+  reloaded.importState(state);
+  assert.equal(reloaded.status().deferredWatermarkCheck, true);
+  store.calls.length = 0;
+  const checked = await reloaded.syncAll();
+  assert.equal(checked.pull.watermarkCheck.checked, true);
+  assert.ok(store.calls.includes('trash-index'), 'clean sync pays the derived debt');
+  devices = await reloaded.refreshDevices();
+  assert.equal(devices.cards.find((card) => card.deviceId === 'device-phone').appliedOp, 2);
+});
+
+test('partial cleanup reads no operation bodies and keeps markers for full cleanup', async () => {
+  const { store, laptop, phone, page } = await netZeroSetup();
+  await laptop.refreshDevices();
+  await laptop.lifecycle.createSnapshot({ deviceId: 'device-laptop' });
+  store.calls.length = 0;
+  const partial = await laptop.lifecycle.cleanup();
+  assert.equal(partial.status, 'partial');
+  assert.deepEqual(partial.cleanedSeqs, [1, 2]);
+  assert.deepEqual(partial.removedPageIds, []);
+  assert.equal(store.calls.includes('operation-content'), false,
+    'partial cleanup never reads operation bodies for early marker proof');
+
+  await phone.syncAll();
+  await phone.refreshDevices();
+  const cleaned = await laptop.lifecycle.cleanup();
+  assert.equal(cleaned.status, 'cleaned');
+  assert.deepEqual(cleaned.cleanedSeqs, [3, 4]);
+  assert.equal(store.calls.includes('operation-content'), false);
+  assert.ok(page.id);
 });
