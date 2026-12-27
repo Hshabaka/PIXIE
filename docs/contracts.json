@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.39",
-    "appVersion": "0.6.39",
-    "serviceWorkerCache": "pixie-shell-v0.6.39",
-    "expectedCache": "pixie-shell-v0.6.39"
+    "package": "0.6.40",
+    "appVersion": "0.6.40",
+    "serviceWorkerCache": "pixie-shell-v0.6.40",
+    "expectedCache": "pixie-shell-v0.6.40"
   },
   "registry": {
     "specRows": [
@@ -45,6 +45,7 @@
       "ui/outline/connector.mjs",
       "ui/outline/row-dot.mjs",
       "ui/outline/row-meta.mjs",
+      "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/edit-bar.mjs",
@@ -148,6 +149,7 @@
       "tools/e2e.mjs",
       "tools/spec-registry.mjs",
       "ui/app.mjs",
+      "ui/icons.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/edit-bar.mjs",
       "ui/outline/home-outline.mjs",
@@ -241,6 +243,7 @@
     "tools/e2e.mjs": "tools",
     "tools/spec-registry.mjs": "tools",
     "ui/app.mjs": "ui",
+    "ui/icons.mjs": "ui",
     "ui/outline/connector.mjs": "ui",
     "ui/outline/edit-bar.mjs": "ui",
     "ui/outline/home-outline.mjs": "ui",
@@ -511,11 +514,15 @@
       "features/pages/sync-status.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
+      "ui/icons.mjs",
       "ui/outline/home-outline.mjs",
       "ui/settings/deleted-pages.mjs"
     ],
+    "ui/icons.mjs": [],
     "ui/outline/connector.mjs": [],
-    "ui/outline/edit-bar.mjs": [],
+    "ui/outline/edit-bar.mjs": [
+      "ui/icons.mjs"
+    ],
     "ui/outline/home-outline.mjs": [
       "ui/outline/edit-bar.mjs",
       "ui/outline/outline-row.mjs"
@@ -530,6 +537,7 @@
     "ui/outline/row-arrow.mjs": [],
     "ui/outline/row-dot.mjs": [],
     "ui/outline/row-meta.mjs": [
+      "ui/icons.mjs",
       "ui/outline/row-tag.mjs"
     ],
     "ui/outline/row-tag.mjs": [],
@@ -554,6 +562,7 @@
       "./ui/outline/row-dot.mjs",
       "./ui/outline/row-arrow.mjs",
       "./ui/outline/selection-circle.mjs",
+      "./ui/icons.mjs",
       "./ui/outline/row-tag.mjs",
       "./ui/outline/row-meta.mjs",
       "./ui/outline/edit-bar.mjs",
@@ -633,6 +642,7 @@
       "manifest.webmanifest",
       "theme/pixie-theme.css",
       "ui/app.mjs",
+      "ui/icons.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/edit-bar.mjs",
       "ui/outline/home-outline.mjs",
@@ -672,7 +682,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.39",
+      "name": "pixie-shell-v0.6.40",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

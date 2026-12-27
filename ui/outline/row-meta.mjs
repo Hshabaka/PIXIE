@@ -3,29 +3,12 @@
 // icons stay beside the arrow and selection circle. Active
 // states are green in Theme; inactive states stay faint.
 import { createRowTag } from './row-tag.mjs';
-
-const ICONS = {
-  date: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 2'],
-  reminder: ['M18 16v-5a6 6 0 1 0-12 0v5l-2 3h16z', 'M10 21a2 2 0 0 0 4 0'],
-  repeat: ['M17 3l4 4-4 4', 'M21 7H8a4 4 0 0 0-4 4', 'M7 21l-4-4 4-4', 'M3 17h13a4 4 0 0 0 4-4'],
-};
+import { createIcon } from '../icons.mjs';
 
 function statusIcon(name, active, label) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', label);
-  svg.classList.add('outline-meta-icon');
+  const svg = createIcon(name, { className: 'outline-meta-icon', label });
   svg.dataset.metaKind = name;
   svg.dataset.active = active ? 'true' : 'false';
-  const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-  title.textContent = label;
-  svg.append(title);
-  for (const d of ICONS[name]) {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
   return svg;
 }
 

@@ -1,8 +1,8 @@
-/* PIXIE theme: single source for shape-ready visual tokens.
-   Font, colors, icon sizes/stroke, spacing, radius, shadow, and
-   responsive layout live here only. UI/Features use semantic
-   classes and never hardcode visual values. Full shape comes
-   later; component boundaries are ready for it now. */
+/* PIXIE theme: single source for visual tokens. Font, colors,
+   icon sizes/stroke, spacing, radius, shadow, and responsive
+   layout live here only. UI/Features use semantic classes and
+   never hardcode visual values; icon shapes live once in
+   ui/icons.mjs, placement in ui components. */
 :root {
   color-scheme: dark;
   --pixie-bg: #05060a;
@@ -27,7 +27,6 @@
   --pixie-space-2: 10px;
   --pixie-space-3: 14px;
   --pixie-space-4: 18px;
-  --pixie-space-5: 28px;
   --pixie-font-size-body: 16px;
   --pixie-font-size-input: 16px;
   --pixie-line-height: 1.45;
@@ -76,6 +75,7 @@
   --pixie-meta-active: #43d17c;
   --pixie-meta-inactive: #596078;
   --pixie-meta-icon-size: 19px;
+  --pixie-meta-icon-stroke: 1.7;
   --pixie-meta-max-width: 46%;
   --pixie-row-arrow-size: 7px;
   --pixie-row-arrow-color: #8b93ad;
@@ -95,6 +95,7 @@
   --pixie-edit-icon-size: 26px;
   --pixie-edit-icon-stroke: 1.7;
   --pixie-edit-panel-bg: #0c0f18;
+  --pixie-edit-panel-max-height: var(--pixie-edit-panel-max-height);
 }
 * { box-sizing: border-box; }
 html {
@@ -175,14 +176,14 @@ label:has(> input[type="checkbox"]:focus-visible) {
 }
 input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 
-/* Clear Home: test inputs and one notification line only. */
+/* Clean Home: outline, focused editor, one status line. */
 .home-view { width: min(var(--pixie-home-max), 100%); margin: 28px auto 0; }
-.test-inputs { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(320px, 1.2fr); gap: 18px; }
-.test-inputs label { margin-bottom: 0; }
-.relation-inputs { display: grid; grid-template-columns: minmax(140px,.7fr) minmax(200px,1.3fr) minmax(110px,.5fr); gap: 18px; }
-.relation-inputs label { margin-bottom: 0; }
+.editor-fields { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(320px, 1.2fr); gap: 18px; }
+.editor-fields label { margin-bottom: 0; }
+.editor-fields-tag { grid-template-columns: minmax(140px,.7fr) minmax(200px,1.3fr) minmax(110px,.5fr); }
+
 .notification { min-height: 1.55em; overflow-wrap: anywhere; }
-#conflict-panel { border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius); padding: 16px; }
+.conflict-panel { border: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: var(--pixie-radius); padding: 16px; }
 
 /* User icon and connection menu, anchored top-right. */
 .user-menu-wrap { position: relative; }
@@ -241,7 +242,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .settings-panel { max-width: 760px; }
 .settings-panel[hidden] { display: none; }
 #status, #devices-status, #dropbox-status, #diagnostics, #account-status,
-#connection-status, #snapshot-status, #sync-pill, #conflict-panel p,
+#connection-status, #snapshot-status, #sync-pill, .conflict-panel p,
 .tag-held-item p, .connection-line {
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
@@ -263,10 +264,8 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .header-actions { gap: 8px; }
   .header-actions > button { padding-inline: 12px; }
   .home-view { margin-top: 22px; }
-  .test-inputs { grid-template-columns: 1fr; gap: 0; }
-  .test-inputs label { margin-bottom: 14px; }
-  .relation-inputs { grid-template-columns: 1fr; gap: 0; }
-  .relation-inputs label { margin-bottom: 14px; }
+  .editor-fields { grid-template-columns: 1fr; gap: 0; }
+  .editor-fields label { margin-bottom: 14px; }
   .settings-view { margin-top: 22px; }
   .settings-heading { align-items: center; }
   .settings-tabs { top: 12px; padding-inline-end: 10px; }
@@ -282,16 +281,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .settings-panel { padding: 4px 0 20px; }
 }
 
-/* Tag test surface: compact assign checkboxes on Home, held and
-   conflict choices in Settings > Tags. Semantic classes only. */
-.tag-assign {
-  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
-  padding: var(--pixie-space-3); margin: var(--pixie-space-3) 0 0;
-}
-.tag-assign legend { color: var(--pixie-muted); padding: 0 var(--pixie-space-1); }
-.tag-assign-list { display: flex; flex-wrap: wrap; gap: var(--pixie-space-2) var(--pixie-space-4); }
-.tag-assign-list label { margin: 0; display: inline-flex; align-items: center; min-height: var(--pixie-touch-target); min-width: var(--pixie-touch-target); overflow-wrap: anywhere; }
-.tag-note { margin: var(--pixie-space-2) 0 0; }
+/* Settings > Tags: held and conflict choices. */
 .tag-held { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
 .tag-held[hidden] { display: none; }
 .tag-held-item {
@@ -382,23 +372,23 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   position: relative; z-index: 1; flex: none;
   width: var(--pixie-row-dot-size); height: var(--pixie-row-dot-size);
   margin-top: calc(var(--pixie-row-dot-offset) - var(--pixie-row-dot-size) / 2);
-  border-radius: 50%; background: var(--pixie-tag-neutral);
+  border-radius: 50%; background: var(--tag-color, var(--pixie-tag-neutral));
   box-shadow: 0 0 var(--pixie-row-dot-glow) currentColor;
-  color: var(--pixie-tag-neutral);
+  color: var(--tag-color, var(--pixie-tag-neutral));
 }
 .outline-depth-0 .outline-dot {
   width: var(--pixie-row-dot-root-size); height: var(--pixie-row-dot-root-size);
   margin-top: calc(var(--pixie-row-dot-offset) - var(--pixie-row-dot-root-size) / 2);
   box-shadow: 0 0 var(--pixie-row-dot-root-glow) currentColor;
 }
-.outline-dot[data-tag-color="accent"] { background: var(--pixie-tag-accent); color: var(--pixie-tag-accent); }
-.outline-dot[data-tag-color="green"] { background: var(--pixie-tag-green); color: var(--pixie-tag-green); }
-.outline-dot[data-tag-color="violet"] { background: var(--pixie-tag-violet); color: var(--pixie-tag-violet); }
-.outline-dot[data-tag-color="amber"] { background: var(--pixie-tag-amber); color: var(--pixie-tag-amber); }
-.outline-dot[data-tag-color="rose"] { background: var(--pixie-tag-rose); color: var(--pixie-tag-rose); }
-.outline-dot[data-tag-color="blue"] { background: var(--pixie-tag-blue); color: var(--pixie-tag-blue); }
-.outline-dot[data-tag-color="teal"] { background: var(--pixie-tag-teal); color: var(--pixie-tag-teal); }
-.outline-dot[data-tag-color="red"] { background: var(--pixie-tag-red); color: var(--pixie-tag-red); }
+[data-tag-color="accent"] { --tag-color: var(--pixie-tag-accent); }
+[data-tag-color="green"] { --tag-color: var(--pixie-tag-green); }
+[data-tag-color="violet"] { --tag-color: var(--pixie-tag-violet); }
+[data-tag-color="amber"] { --tag-color: var(--pixie-tag-amber); }
+[data-tag-color="rose"] { --tag-color: var(--pixie-tag-rose); }
+[data-tag-color="blue"] { --tag-color: var(--pixie-tag-blue); }
+[data-tag-color="teal"] { --tag-color: var(--pixie-tag-teal); }
+[data-tag-color="red"] { --tag-color: var(--pixie-tag-red); }
 .outline-text {
   flex: 1; min-width: 0; min-height: var(--pixie-touch-target);
   display: grid; gap: 3px; align-content: start; text-align: start;
@@ -428,7 +418,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .outline-meta-icon {
   width: var(--pixie-meta-icon-size); height: var(--pixie-meta-icon-size);
   fill: none; stroke: var(--pixie-meta-inactive);
-  stroke-width: var(--pixie-edit-icon-stroke);
+  stroke-width: var(--pixie-meta-icon-stroke);
   stroke-linecap: round; stroke-linejoin: round; flex: none;
 }
 .outline-meta-icon[data-active="true"] { stroke: var(--pixie-meta-active); }
@@ -436,16 +426,8 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   border: var(--pixie-hairline-width) solid currentColor; border-radius: 999px;
   padding: var(--pixie-outline-tag-pad-block) var(--pixie-outline-tag-pad-inline);
   font-size: var(--pixie-outline-tag-size); line-height: 1.35;
-  color: var(--pixie-tag-neutral); white-space: nowrap;
+  color: var(--tag-color, var(--pixie-tag-neutral)); white-space: nowrap;
 }
-.outline-tag[data-tag-color="accent"], .outline-tag-toggle[data-tag-color="accent"] { color: var(--pixie-tag-accent); }
-.outline-tag[data-tag-color="green"], .outline-tag-toggle[data-tag-color="green"] { color: var(--pixie-tag-green); }
-.outline-tag[data-tag-color="violet"], .outline-tag-toggle[data-tag-color="violet"] { color: var(--pixie-tag-violet); }
-.outline-tag[data-tag-color="amber"], .outline-tag-toggle[data-tag-color="amber"] { color: var(--pixie-tag-amber); }
-.outline-tag[data-tag-color="rose"], .outline-tag-toggle[data-tag-color="rose"] { color: var(--pixie-tag-rose); }
-.outline-tag[data-tag-color="blue"], .outline-tag-toggle[data-tag-color="blue"] { color: var(--pixie-tag-blue); }
-.outline-tag[data-tag-color="teal"], .outline-tag-toggle[data-tag-color="teal"] { color: var(--pixie-tag-teal); }
-.outline-tag[data-tag-color="red"], .outline-tag-toggle[data-tag-color="red"] { color: var(--pixie-tag-red); }
 .outline-arrow {
   flex: none; width: var(--pixie-row-arrow-size); height: var(--pixie-row-arrow-size);
   margin-top: calc(var(--pixie-row-dot-offset) - var(--pixie-row-arrow-size) / 2);
@@ -523,7 +505,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   border: var(--pixie-hairline-width) solid var(--pixie-edit-bar-border);
   border-radius: var(--pixie-edit-bar-radius);
 }
-.outline-move-panel { display: grid; gap: 2px; max-height: 320px; overflow: auto; }
+.outline-move-panel { display: grid; gap: 2px; max-height: var(--pixie-edit-panel-max-height); overflow: auto; }
 .outline-move-target {
   --row-depth: 0;
   width: 100%; text-align: start; border: 0; border-radius: var(--pixie-edit-button-radius);
@@ -546,7 +528,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 /* Deleted pages: one card per deleted page, restore/final actions. */
 .deleted-list { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
 .deleted-item {
-  border: 1px solid var(--pixie-border); border-radius: var(--pixie-radius);
+  border: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: var(--pixie-radius);
   padding: var(--pixie-space-3);
 }
 .deleted-title { margin: 0; overflow-wrap: anywhere; }

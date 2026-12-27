@@ -1411,17 +1411,19 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/outline.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs
+- Listens to: node:test, node:assert/strict, node:fs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, \.\.\/icons\.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `page` | internal | id, extra = {} | side effect / none |
+| `read` | internal | path | side effect / none |
 | `(const file of ['connector', 'row-dot', 'row-tag', 'selection-circle', 'row-arrow',
       'outline-row', 'row-meta', 'edit-bar', 'home-outline'])` | yes | none | exported value |
 | `(const gone of ['id="new-page"', 'id="save-local"', 'id="push-page"',
       'id="delete-page"', 'id="page-select"', 'id="page-icon"',
       'id="page-parent"', 'id="page-order"', 'id="page-tags"'])` | yes | none | exported value |
+| `(const file of ['ui/outline/edit-bar.mjs', 'ui/outline/row-meta.mjs'])` | yes | none | exported value |
 
 ## `tests/security.test.mjs`
 
@@ -1672,7 +1674,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/deleted-pages-model.mjs, ./settings/deleted-pages.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:input, event:change, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/deleted-pages-model.mjs, ./settings/deleted-pages.mjs, ./icons.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:input, event:change, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
 - Hands to: app/sign-in.mjs, tests/e2e/harness.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1821,6 +1823,17 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(event.key === ACCOUNT_BINDING_KEY)` | yes | none | { refresh: render, syncNow } |
 | `(!event.newValue)` | yes | none | { refresh: render, syncNow } |
 
+## `ui/icons.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: ui/app.mjs, ui/outline/edit-bar.mjs, ui/outline/row-meta.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createIcon` | yes | name, { className = '', label = '' } = {} | svg |
+| `(label)` | yes | none | svg |
+| `(const d of paths)` | yes | none | svg |
+
 ## `ui/outline/connector.mjs`
 
 - Listens to: nothing (leaf / document)
@@ -1833,17 +1846,15 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/outline/edit-bar.mjs`
 
-- Listens to: event:click
+- Listens to: ../icons.mjs, event:click
 - Hands to: ui/outline/home-outline.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `icon` | internal | name | svg |
 | `actionButton` | internal | action, label, enabled, onAction, panel | button |
 | `movePanel` | internal | state, onAction | panel |
 | `tagPanel` | internal | state, onAction | panel |
 | `createOutlineEditBar` | yes | row, state, { panel, onAction } | item |
-| `(const d of ICONS[name])` | yes | none | svg |
 | `(action === 'move' || action === 'tag')` | yes | none | button |
 | `(const target of state.moveTargets)` | yes | none | panel |
 | `(const tag of state.tagOptions)` | yes | none | panel |
@@ -1889,7 +1900,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/outline/row-meta.mjs`
 
-- Listens to: ./row-tag.mjs
+- Listens to: ./row-tag.mjs, ../icons.mjs
 - Hands to: ui/outline/outline-row.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1897,7 +1908,6 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `statusIcon` | internal | name, active, label | svg |
 | `dateLabel` | internal | row | '' |
 | `createRowMeta` | yes | row | meta |
-| `(const d of ICONS[name])` | yes | none | svg |
 | `(label)` | yes | none | meta |
 | `(row.date || row.reminderAt || row.repeat)` | yes | none | meta |
 | `(row.taskDone)` | yes | none | meta |
