@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.56 — 2026-12-27
+
+- What: restore the Microsoft storage hosts Graph actually returns
+  for personal OneDrive content and upload sessions:
+  SharePoint-family hosts, 1drv hosts, and the exact
+  my.microsoftpersonalcontent.com host in CSP connect-src and in
+  the upload-session URL check; the simulator again models a
+  SharePoint-family upload host and can model the personal-content
+  host; the mitigation gate now fails if CSP loses a required
+  Graph content host. Why: live mobile sync on 0.6.55 reached the
+  pages index (HTTP 200) and then every page-read-content failed
+  with Failed to fetch after 0.6.52 removed SharePoint from CSP
+  and narrowed upload sessions to 1drv only, while the simulator
+  had been changed to match that wrong assumption. Layer:
+  Data/tools/docs (owner-ordered live-defect fix; gate change
+  recorded in DECISIONS). User impact: a phone with changed pages
+  to fetch can read them again and push its preserved local edit;
+  no local state, sync rule, request budget, or provider scope
+  changes, and no bearer token is sent to the storage host.
+  Tests/QA: failing-first CSP, seeded-gate, SharePoint-session,
+  and personal-content-session regressions; full verify and
+  three-size browser E2E recorded in the PR. Evidence level:
+  live failure screenshot plus simulation/local browser; one live
+  mobile update-and-sync confirmation remaining.
+
 ## 0.6.55 — 2026-12-27
 
 - What: division only, no behaviour change. `data/onedrive/write.mjs`

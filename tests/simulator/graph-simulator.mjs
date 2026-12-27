@@ -28,7 +28,7 @@ function bytesOf(body) {
   return encoder.encode(String(body));
 }
 
-export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}) {
+export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploadHost = 'upload.sharepoint.com' } = {}) {
   let counter = 0;
   const items = new Map();
   const sessions = new Map();
@@ -126,7 +126,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}
     }
     const u = new URL(url);
 
-    if (u.hostname === 'upload.1drv.com') {
+    if (u.hostname === uploadHost) {
       const session = sessions.get(u.pathname);
       if (!session) return error(404, 'itemNotFound', 'Upload session not found.');
       if (method === 'GET') {
@@ -229,7 +229,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}
       sessions.set(id, {
         parentId: match[1], name: body.item.name, received: 0, data: new Uint8Array(),
       });
-      return simulatorJsonResponse(200, { uploadUrl: `https://upload.1drv.com${id}` });
+      return simulatorJsonResponse(200, { uploadUrl: `https://${uploadHost}${id}` });
     }
 
     match = /\/me\/drive\/items\/([^/]+)\/createUploadSession$/.exec(path);
@@ -241,7 +241,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200 } = {}
       }
       const id = `/session-${++counter}`;
       sessions.set(id, { itemId: item.id, received: 0, data: new Uint8Array() });
-      return simulatorJsonResponse(200, { uploadUrl: `https://upload.1drv.com${id}` });
+      return simulatorJsonResponse(200, { uploadUrl: `https://${uploadHost}${id}` });
     }
 
     match = /\/me\/drive\/items\/([^/]+)\/content$/.exec(path);

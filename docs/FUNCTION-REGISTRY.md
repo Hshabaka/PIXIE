@@ -72,7 +72,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 6 | `APP_VERSION` | exported value | yes | none | '0.6.55' |
+| 6 | `APP_VERSION` | exported value | yes | none | '0.6.56' |
 
 ## `app/auth-warmup.mjs`
 
@@ -839,7 +839,7 @@ and the return expressions literally found in its body.
 
 ## `data/onedrive/upload.mjs`
 
-- Purpose: Personal OneDrive resumable upload URL/status/bytes, redirect refusal, and hash-or-readback write verification; installed on shared ctx/S
+- Purpose: OneDrive resumable upload URL/status/bytes on Graph-returned Microsoft storage hosts, redirect refusal, and hash-or-readback write verification; installed on shared ctx/S
 - Listens to: ./paths.mjs
 - Hands to: data/onedrive-store.mjs
 
@@ -847,12 +847,12 @@ and the return expressions literally found in its body.
 |---:|---|---|---|---|---|
 | 8 | `installUpload` | function | yes | ctx | finalItem |
 | 10 | `checkedUploadUrl` | function | internal | uploadUrl | url.toString() |
-| 24 | `uploadStatus` | function | internal | uploadUrl | { gone: true, offset: null } ; { gone: false, offset: null, complete: true } ; { gone: false, offset: Number.isFinite(offset) ? offset : null } ; { gone: false, offset: null } |
-| 39 | `uploadBytes` | function | internal | uploadUrl, bytes, { initialOffset = 0, onProgress = null, beforeFinalChunk = null, } = {} | finalItem |
-| 46 | `progress` | arrow/function value | internal | none | none (side effect) |
-| 124 | `bytesDigest` | function | internal | bytes | [...digest].map((byte) => byte.toString(16).padStart(2, )).join( ) ; undefined (bare return) |
-| 133 | `verifiedByHash` | function | internal | uploaded, bytes | undefined (bare return) ; null |
-| 158 | `verifiedWrite` | function | internal | uploaded, bytes, text, path, parentId, readbackReason | { rev: uploaded.eTag, id: uploaded.id, verification } ; { rev: uploaded.eTag, id: uploaded.id, verification: } ; { rev: saved.rev, id: saved.id ?? null, verification: } |
+| 30 | `uploadStatus` | function | internal | uploadUrl | { gone: true, offset: null } ; { gone: false, offset: null, complete: true } ; { gone: false, offset: Number.isFinite(offset) ? offset : null } ; { gone: false, offset: null } |
+| 45 | `uploadBytes` | function | internal | uploadUrl, bytes, { initialOffset = 0, onProgress = null, beforeFinalChunk = null, } = {} | finalItem |
+| 52 | `progress` | arrow/function value | internal | none | none (side effect) |
+| 130 | `bytesDigest` | function | internal | bytes | [...digest].map((byte) => byte.toString(16).padStart(2, )).join( ) ; undefined (bare return) |
+| 139 | `verifiedByHash` | function | internal | uploaded, bytes | undefined (bare return) ; null |
+| 164 | `verifiedWrite` | function | internal | uploaded, bytes, text, path, parentId, readbackReason | { rev: uploaded.eTag, id: uploaded.id, verification } ; { rev: uploaded.eTag, id: uploaded.id, verification: } ; { rev: saved.rev, id: saved.id ?? null, verification: } |
 
 ## `data/onedrive/write-small.mjs`
 
@@ -1565,52 +1565,52 @@ and the return expressions literally found in its body.
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
 | 26 | `read` | property function | internal | path | store.read(path) |
-| 234 | `at` | arrow/function value | internal | second | `2026-12-26T13:26:${String(second).padStart(2, '0')}.000Z`; |
-| 299 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 300 | `list` | property function | internal | prefix | base.list(prefix) |
-| 301 | `read` | property function | internal | path | base.read(path) |
-| 302 | `write` | property function | internal | ...args | base.write(...args) |
-| 357 | `list` | property function | internal | prefix | base.list(prefix) |
-| 358 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 437 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 438 | `read` | property function | internal | path | base.read(path) |
-| 439 | `write` | property function | internal | ...args | base.write(...args) |
-| 440 | `stat` | property function | internal | path | base.stat(path) |
-| 462 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 463 | `read` | property function | internal | path | base.read(path) |
-| 464 | `write` | property function | internal | ...args | base.write(...args) |
-| 465 | `stat` | property function | internal | path | base.stat(path) |
-| 651 | `request` | property function | internal | name, options, callback | callback(null) ; await callback({ name }) |
-| 682 | `networkError` | arrow/function value | internal | reason | Object.assign( |
-| 695 | `listEntries` | property function | internal | ...args | base.listEntries(...args) |
-| 699 | `stat` | property function | internal | ...args | base.stat(...args) |
-| 703 | `write` | property function | internal | ...args | base.write(...args) |
-| 709 | `stats` | property function | internal | none | ({ |
-| 890 | `isEnabled` | property function | internal | none | true |
-| 891 | `isSignedIn` | property function | internal | none | true |
-| 892 | `isOnline` | property function | internal | none | true |
-| 893 | `getState` | property function | internal | none | state |
-| 894 | `setState` | property function | internal | next | none (side effect) |
-| 895 | `describeResult` | property function | internal | result | `status ${result.status}` |
-| 896 | `execute` | property function | internal | none | outcome |
-| 899 | `runLifecycle` | property function | internal | action, { onSettled } | null |
-| 903 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
-| 904 | `setTimer` | property function | internal | fn, ms | timers.length |
-| 905 | `clearTimer` | property function | internal | none | none (side effect) |
-| 920 | `isEnabled` | property function | internal | none | true |
-| 921 | `isSignedIn` | property function | internal | none | true |
-| 922 | `isOnline` | property function | internal | none | true |
-| 923 | `getState` | property function | internal | none | state |
-| 924 | `setState` | property function | internal | next | none (side effect) |
-| 925 | `describeResult` | property function | internal | result | `status ${result.status}` |
-| 926 | `execute` | property function | internal | none | outcome |
-| 927 | `runLifecycle` | property function | internal | action, { onSettled } | result |
-| 932 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
-| 933 | `setTimer` | property function | internal | fn, ms | timers.length |
-| 934 | `clearTimer` | property function | internal | none | none (side effect) |
-| 947 | `backgroundGuard` | property function | internal | none | none (side effect) |
-| 967 | `read` | arrow/function value | internal | path | readFileSync(new URL(path, import.meta.url), 'utf8'); |
-| 992 | `backgroundGuard` | property function | internal | none | none (side effect) |
+| 237 | `at` | arrow/function value | internal | second | `2026-12-26T13:26:${String(second).padStart(2, '0')}.000Z`; |
+| 302 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 303 | `list` | property function | internal | prefix | base.list(prefix) |
+| 304 | `read` | property function | internal | path | base.read(path) |
+| 305 | `write` | property function | internal | ...args | base.write(...args) |
+| 360 | `list` | property function | internal | prefix | base.list(prefix) |
+| 361 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 440 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 441 | `read` | property function | internal | path | base.read(path) |
+| 442 | `write` | property function | internal | ...args | base.write(...args) |
+| 443 | `stat` | property function | internal | path | base.stat(path) |
+| 465 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 466 | `read` | property function | internal | path | base.read(path) |
+| 467 | `write` | property function | internal | ...args | base.write(...args) |
+| 468 | `stat` | property function | internal | path | base.stat(path) |
+| 654 | `request` | property function | internal | name, options, callback | callback(null) ; await callback({ name }) |
+| 685 | `networkError` | arrow/function value | internal | reason | Object.assign( |
+| 698 | `listEntries` | property function | internal | ...args | base.listEntries(...args) |
+| 702 | `stat` | property function | internal | ...args | base.stat(...args) |
+| 706 | `write` | property function | internal | ...args | base.write(...args) |
+| 712 | `stats` | property function | internal | none | ({ |
+| 893 | `isEnabled` | property function | internal | none | true |
+| 894 | `isSignedIn` | property function | internal | none | true |
+| 895 | `isOnline` | property function | internal | none | true |
+| 896 | `getState` | property function | internal | none | state |
+| 897 | `setState` | property function | internal | next | none (side effect) |
+| 898 | `describeResult` | property function | internal | result | `status ${result.status}` |
+| 899 | `execute` | property function | internal | none | outcome |
+| 902 | `runLifecycle` | property function | internal | action, { onSettled } | null |
+| 906 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
+| 907 | `setTimer` | property function | internal | fn, ms | timers.length |
+| 908 | `clearTimer` | property function | internal | none | none (side effect) |
+| 923 | `isEnabled` | property function | internal | none | true |
+| 924 | `isSignedIn` | property function | internal | none | true |
+| 925 | `isOnline` | property function | internal | none | true |
+| 926 | `getState` | property function | internal | none | state |
+| 927 | `setState` | property function | internal | next | none (side effect) |
+| 928 | `describeResult` | property function | internal | result | `status ${result.status}` |
+| 929 | `execute` | property function | internal | none | outcome |
+| 930 | `runLifecycle` | property function | internal | action, { onSettled } | result |
+| 935 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
+| 936 | `setTimer` | property function | internal | fn, ms | timers.length |
+| 937 | `clearTimer` | property function | internal | none | none (side effect) |
+| 950 | `backgroundGuard` | property function | internal | none | none (side effect) |
+| 970 | `read` | arrow/function value | internal | path | readFileSync(new URL(path, import.meta.url), 'utf8'); |
+| 995 | `backgroundGuard` | property function | internal | none | none (side effect) |
 
 ## `tests/connect.test.mjs`
 
@@ -1770,7 +1770,7 @@ and the return expressions literally found in its body.
 | 49 | `connectedStore` | function | yes | fake, storage = null | createOneDriveStore({ graph, fetchFn: fake.fetchFn, sleep: async () => {}, storage }) |
 | 52 | `sleep` | property function | internal | none | none (side effect) |
 | 57 | `ledgerReasons` | arrow/function value | yes | result | result.requests.ledger.map((entry) => entry.reason); |
-| 58 | `directUploads` | arrow/function value | yes | fake | fake.calls.filter((call) => call.url.includes('upload.1drv.com')).length; |
+| 58 | `directUploads` | arrow/function value | yes | fake | fake.calls.filter((call) => /upload\.sharepoint\.com\\|my\.microsoftpersonalcontent\.com/.test(call.url)).length; |
 
 ## `tests/lifecycle.test.mjs`
 
@@ -1965,7 +1965,7 @@ and the return expressions literally found in its body.
 
 ## `tests/simulator/graph-simulator.mjs`
 
-- Purpose: Local Microsoft Graph/OneDrive simulator (Node+browser): approot, children pagination, eTag preconditions, upload sessions, conflictBehavior=fail, QuickXorHash, fault injection, seed/read/list paths; single fake for unit tests and browser E2E
+- Purpose: Local Microsoft Graph/OneDrive simulator (Node+browser): approot, children pagination, eTag preconditions, upload sessions on SharePoint-family or personal-content hosts, conflictBehavior=fail, QuickXorHash, fault injection, seed/read/list paths; single fake for unit tests and browser E2E
 - Listens to: ../../data/onedrive-store.mjs
 - Hands to: tests/contracts.test.mjs, tests/e2e/harness.mjs, tests/onedrive.test.mjs, tests/request-audit.test.mjs, tests/simulator.test.mjs
 
@@ -1975,7 +1975,7 @@ and the return expressions literally found in its body.
 | 18 | `json` | property function | internal | none | payload |
 | 19 | `text` | property function | internal | none | JSON.stringify(payload) |
 | 23 | `bytesOf` | function | internal | body | new Uint8Array() ; encoder.encode(body) ; body ; new Uint8Array(body) |
-| 31 | `createGraphSimulator` | function | yes | { omitHashes = false, pageSize = 200 } = {} | { fetchFn, calls, items, root, failNext, seed, readPath, listPaths } |
+| 31 | `createGraphSimulator` | function | yes | { omitHashes = false, pageSize = 200, uploadHost = 'upload.sharepoint.com' } = {} | { fetchFn, calls, items, root, failNext, seed, readPath, listPaths } |
 | 40 | `view` | arrow/function value | internal | item | ({ |
 | 51 | `childrenOf` | arrow/function value | internal | parentId | [...items.values()] |
 | 54 | `error` | arrow/function value | internal | status, code, message, headers | simulatorJsonResponse(status, { |
@@ -2121,7 +2121,7 @@ and the return expressions literally found in its body.
 | 78 | `classNamesUsed` | function | internal | texts | problems.sort() |
 | 100 | `analyzeMitigation` | function | yes | input, { now = new Date() } = {} | none (side effect) |
 | 103 | `add` | arrow/function value | internal | code, file, detail | problems.push(`${code} ${file}: ${detail}`); |
-| 491 | `mitigationProblems` | function | yes | root, listFiles, readFile | analyzeMitigation(texts) |
+| 499 | `mitigationProblems` | function | yes | root, listFiles, readFile | analyzeMitigation(texts) |
 
 ## `tools/pr-gate.mjs`
 

@@ -219,7 +219,7 @@ async function putResumableUpload(path, text, bytes, expectedRev, options, item,
           throw error;
         });
         if (current.eTag !== expectedRev) {
-          await ctx.fetchFn(resumable.uploadUrl, { method: 'DELETE' }).catch(() => null);
+          await ctx.fetchFn(resumable.uploadUrl, { method: 'DELETE', redirect: 'error' }).catch(() => null);
           S.uploadSessions.delete(path);
           throw new RevMismatch(path);
         }
