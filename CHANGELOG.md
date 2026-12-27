@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.58 — 2026-12-28
+
+- What: A tag definition now carries typed fields. Beside its name,
+  icon and color, a definition holds a task flag and an ordered field
+  list; each field has a stable id, a name and one of ten registered
+  types (text, number, date, options, checkbox, link to page, URL,
+  file, OneDrive link, Dropbox link), with an option list for the
+  options type. A Tags screen lists every definition with its field
+  names and page count, and edits a definition's name, task flag and
+  field list in place: add, rename, retype, reorder, remove. Every
+  one of those is the same conditional definition write as a name or
+  color change, so a field edit is one definition write, reported in
+  Diagnostics like the rest, and it rewrites no page. Why: the
+  product direction asks for dynamic tags whose inputs are defined
+  once and shown on every page carrying the tag, with the same
+  behaviour as the reference app but built in PIXIE's own layers,
+  registered per file. Layer: Core, Features, UI, Theme, docs.
+  User impact: a tag now says what it collects, a rename or retype
+  rewrites no page, and the field list is visible and editable on
+  its own screen. Two limits, stated plainly: page field values and
+  the Fields drawer are not in this change, because the page-side
+  design is still being reviewed, so this change defines fields and
+  stores nothing on a page yet; icon and color editing stays in
+  Settings > Tags. Schema note: the tag record moves to schema 2 and
+  migrates on read, so a schema 1 tag loads with no fields and no
+  task flag. Tests/QA: new `tests/tag-fields.test.mjs` covers the ten
+  registered types, a refused unknown type, option uniqueness, a
+  required name and stable id, one list order, a schema 1 tag reading
+  as no fields and writing schema 2, field-id stability across a
+  rename, three-way field-list merge including a field removed
+  against an edited side, retyping away from options, the task flag
+  in a definition merge, and a tag delete against a field edit
+  conflicting visibly. Seeded guard, stated honestly: with the field
+  list removed from `mergeTagDefinitions`, the definition-merge test
+  fails, and with the type check removed from `normalizeField`, the
+  unknown-type test fails; both were checked in this tree. The
+  three-size browser E2E now also opens the Tags screen, selects the
+  created definition, adds a Date field and reads it back from the
+  stored definition file. Full `npm run verify` is green, the
+  function registry and contracts are regenerated in this change, and
+  the browser E2E is green at laptop, mobile and small-mobile.
+  Evidence level: local. Not merged and not published: the merge
+  needs explicit product approval.
+
 ## 0.6.57 — 2026-12-27
 
 - What: PIXIE now keeps an old-build write fence. Every data upload
