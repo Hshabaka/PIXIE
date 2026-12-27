@@ -188,7 +188,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.45');
+  assert.equal(pkg.version, '0.6.46');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -204,7 +204,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(theme, /--pixie-page-max: 1180px/);
   assert.match(theme, /grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
   assert.match(theme, /@media \(max-width: 700px\)/);
-  assert.match(theme, /--pixie-settings-rail: 104px/);
+  assert.match(theme, /--pixie-settings-rail: 74px/);
   assert.match(theme, /@media \(min-width: 1000px\)/);
 });
 
@@ -235,7 +235,7 @@ test('settings foundation is one normalized persisted model', async () => {
   const fridayBefore = new Date(2027, 0, 1, 8, 59, 0);
   assert.equal(weeklySnapshotSchedule(fridayBefore).dueAt.getDate(), 25);
   assert.deepEqual(
-    settingsSections({ microsoftSignedIn: true, deviceName: 'Phone', appliedOp: 2 }).map((section) => section.id),
+    settingsSections().map((section) => section.id),
     ['account', 'device', 'tags', 'deleted', 'sync', 'automation', 'advanced'],
   );
 });
@@ -751,8 +751,8 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
   // Laptop rail and mobile rail both keep tabs left, content right.
-  assert.match(theme, /--pixie-settings-rail: 248px/);
-  assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 104px/);
+  assert.match(theme, /--pixie-settings-rail: 190px/);
+  assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 74px/);
   assert.match(theme, /\.settings-shell \{[\s\S]*?grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
   // Opening Settings rebuilds tabs if the rail is empty/mismatched,
   // even during sync/conflict; navigation stays enabled.

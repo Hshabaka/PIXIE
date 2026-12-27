@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.46 — 2026-12-27
+
+- Settings placement/registry audit: every new Settings part
+  verified in its PIXIE place (features model/controller, UI
+  render/actions/events per tab, Deleted component, single icon
+  registry, Theme visuals, SPEC/function-registry/contracts).
+- Violations fixed: the appended Settings theme override block
+  merged into one Settings section with tokens in `:root` (dead
+  group/toggle/automatic classes removed, no visual change);
+  status pills and switch On/Off labels now derive from live
+  state instead of hardcoded Connected/Ready/Active/On in
+  `index.html`; descriptive tab summaries are no longer computed
+  then discarded (`settingsSections()` takes no fake state);
+  Deleted list rendering and Settings control disabled state
+  moved from Home render to Settings render. Sync behavior and
+  request budgets unchanged.
+
 ## 0.6.45 — 2026-12-27
 
 - Settings visual parity with the approved sample boards: compact rail with Daily/Automatic/Test-tools summaries only (no verbose diagnostics in tab summaries), outer panel card, inner row cards, status pills, and switches on laptop and mobile.

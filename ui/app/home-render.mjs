@@ -6,8 +6,6 @@ import { pageTitle, partitionVisiblePages } from '../../features/pages/page-libr
 import { buildOutlineRows } from '../../features/pages/outline-model.mjs';
 import { buildOutlineActionState } from '../../features/pages/outline-actions.mjs';
 import { renderHomeOutline } from '../outline/home-outline.mjs';
-import { deletedPageRows } from '../../features/pages/deleted-pages-model.mjs';
-import { renderDeletedPages } from '../settings/deleted-pages.mjs';
 
 import { summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
 
@@ -147,27 +145,9 @@ function render() {
   // and the mirror. The gate inside the lock is the authority;
   // these disabled states only mirror it.
   const microsoftQuarantined = Boolean(accountBinding.quarantineFor('microsoft'));
-  const anyQuarantined = accountBinding.quarantines().length > 0;
   el['sync-now'].disabled = !signedIn || S.syncing || microsoftQuarantined || S.quarantineResolving;
-  el['refresh-devices'].disabled = !signedIn || S.syncing || microsoftQuarantined;
-  el.snapshot.disabled = !signedIn || S.syncing || microsoftQuarantined;
-  el.cleanup.disabled = !signedIn || S.syncing || microsoftQuarantined;
-  el['automation-run'].disabled = !signedIn || S.syncing || microsoftQuarantined || S.quarantineResolving;
-  const selectedCard = S.cards.find((card) => card.deviceId === el['device-list'].value);
-  el['device-list'].disabled = !signedIn || !S.cards.length;
-  el.deactivate.disabled = !signedIn || !selectedCard?.active;
-  el.reactivate.disabled = !signedIn || !selectedCard || selectedCard.active;
-  el['dropbox-connect'].disabled = !dropboxAuth.configured || dropboxAuth.isSignedIn();
-  el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || S.mirrorRunning || anyQuarantined || S.quarantineResolving;
-  el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
   ctx.setText(el.diagnostics, S.lastMetrics);
   ctx.renderSyncHistory();
-  renderDeletedPages(el['deleted-list'], deletedPageRows(localPages, session.absentIds()), {
-    busy: S.syncing || S.quarantineResolving,
-    signedIn: signedIn && !microsoftQuarantined,
-    onRestore: ctx.restoreDeletedPage,
-    onFinalDelete: ctx.finalDeletePage,
-  });
   ctx.renderSettings();
   ctx.renderTagsPanel();
   const focusTargetId = document.activeElement === document.body
