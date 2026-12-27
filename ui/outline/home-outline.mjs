@@ -18,7 +18,7 @@ export function renderHomeOutline(container, rows, {
     empty.className = 'outline-empty';
     empty.textContent = focusedId
       ? 'This page has no visible children yet.'
-      : 'No pages yet. Create one below.';
+      : 'No pages yet.';
     container.replaceChildren(empty);
     return;
   }

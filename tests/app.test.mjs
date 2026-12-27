@@ -452,7 +452,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.36');
+  assert.equal(pkg.version, '0.6.37');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -848,7 +848,6 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   const ui = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
   for (const signature of [
-    'pageSelectSignature', 'parentSelectSignature',
     'settingsTabsSignature', 'syncHistorySignature',
   ]) assert.match(ui, new RegExp(signature));
   assert.match(ui, /queuedResolvePage = page/);

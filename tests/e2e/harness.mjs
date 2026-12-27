@@ -28,6 +28,7 @@ async function waitFor(name, predicate, timeoutMs = 8000) {
 }
 function setValue(id, value, event = 'input') {
   const element = $(id);
+  element.focus();
   element.value = value;
   element.dispatchEvent(new Event(event, { bubbles: true }));
 }
@@ -63,6 +64,11 @@ async function run() {
   const store = makeStore();
   await store.ensureLayout();
   const remote = createSyncSession({ store: makeStore(), deviceId: 'device-remote', deviceName: () => 'Remote' });
+  const parentId = 'page-e2e-parent';
+  const childId = 'page-e2e-child';
+  remote.createLocalPage({ id: parentId, title: 'E2E Parent', lines: ['first line'], icon: 'star', order: 2, date: '2026-12-27', reminderAt: new Date('2026-12-27T09:30').toISOString() });
+  remote.createLocalPage({ id: childId, title: 'E2E Child', lines: ['child line'], parentId, order: 1 });
+  await remote.syncAll();
   const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
   check('boot renders home', !$('home-view').hidden && $('sync-pill').textContent.length > 0);
   await synced('startup sync settles');
@@ -79,31 +85,28 @@ async function run() {
   }
   $('close-settings').click();
 
-  // Create + edit every page field, then explicit Push.
-  $('new-page').click();
-  setValue('page-title', 'E2E Parent');
-  setValue('page-text', 'first line');
-  setValue('page-icon', 'star');
-  setValue('page-order', '2');
-  setValue('page-date', '2026-12-27', 'change');
-  setValue('page-reminder', '2026-12-27T09:30', 'change');
-  $('save-local').click();
-  $('push-page').click();
-  await synced('create push');
-  const parentId = $('page-select').value;
-  check('page created in simulator', simulator.listPaths().some((p) => p === `pages/${parentId}.json`), simulator.listPaths());
+  // Clean Home: no page editor or page action buttons; focused
+  // page owns title/text/date/reminder editing.
+  check('clean home has no page editor buttons',
+    !$('new-page') && !$('save-local') && !$('push-page') && !$('delete-page')
+    && !$('page-select') && !$('page-icon') && !$('page-parent') && !$('page-order')
+    && $('focused-editor').hidden);
+  check('seeded pages pulled', simulator.listPaths().some((p) => p === `pages/${parentId}.json`));
   check('diagnostics ledger recorded', $('diagnostics').textContent.includes('Graph requests'));
   check('history recorded', $('sync-history').children.length > 0);
-
-  // Child page with parent relation.
-  $('new-page').click();
-  setValue('page-title', 'E2E Child');
-  setValue('page-text', 'child line');
-  setValue('page-parent', parentId, 'change');
-  $('save-local').click();
+  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-text`).click();
+  check('focused editor opens inside page', !$('focused-editor').hidden
+    && $('page-title').value === 'E2E Parent' && $('page-date').value === '2026-12-27');
+  setValue('page-text', 'first line edited');
+  await sleep(350);
   $('sync-now').click();
-  await synced('child sync');
-  const childId = $('page-select').value;
+  await waitFor('focused edit uploaded', () => JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited');
+  await synced('focused edit sync');
+  check('focused edit stored, icon/order preserved',
+    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited'
+    && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).icon === 'star'
+    && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).order === 2);
+  $('focused-back').click();
   check('child parent stored', JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId);
 
   // Tag create, assign, rename, delete guard.
@@ -113,11 +116,12 @@ async function run() {
   $('tag-create').click();
   await waitFor('tag created', () => $('tags-status').textContent.includes('created'));
   $('close-settings').click();
-  const checkbox = $('page-tags').querySelector('input[type="checkbox"]');
-  check('tag checkbox appears', checkbox);
-  checkbox.checked = true;
-  checkbox.dispatchEvent(new Event('change', { bubbles: true }));
-  $('save-local').click(); $('sync-now').click();
+  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
+  document.querySelector('.outline-edit-button[data-outline-action="tag"]').click();
+  const assignToggle = document.querySelector('.outline-tag-toggle');
+  check('tag toggle appears in edit bar', assignToggle);
+  assignToggle.click();
+  $('sync-now').click();
   await synced('tag assign sync');
   check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
   // Outline design: elbow connector parts, tag-colored dot,
@@ -133,7 +137,6 @@ async function run() {
   check('outline arrow beside selection circle', parentRow
     && !parentRow.querySelector('.outline-arrow').hidden
     && parentRow.querySelector('.outline-select-ring'));
-  childRow.querySelector('.outline-select').click();
   check('selection circle selects without opening',
     document.querySelector('.outline-edit-bar')
     && $('focused-page-bar').hidden);
@@ -148,7 +151,7 @@ async function run() {
     && !editButton('move').disabled && !editButton('delete').disabled
     && !editButton('tag').disabled && editButton('up').disabled
     && editButton('down').disabled);
-  editButton('tag').click();
+  if (!document.querySelector('.outline-tag-toggle')) editButton('tag').click();
   const tagToggle = document.querySelector('.outline-tag-toggle');
   check('tag panel shows assigned tag',
     tagToggle && tagToggle.getAttribute('aria-pressed') === 'true');
@@ -201,8 +204,9 @@ async function run() {
   $('auto-sync').checked = false;
   $('auto-sync').dispatchEvent(new Event('change', { bubbles: true }));
   $('close-settings').click();
+  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
   setValue('page-title', 'E2E Child Local');
-  $('save-local').click();
+  await sleep(350);
   window.dispatchEvent(new Event('online'));
   await sleep(150);
   check('auto off suppresses online sync', JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'E2E Child');
@@ -214,15 +218,15 @@ async function run() {
   const remoteChild = remote.getLocal(childId);
   remote.setLocal({ ...remoteChild, icon: 'heart' });
   await remote.syncAll();
-  setValue('page-title', 'Merged Title'); $('save-local').click();
+  setValue('page-title', 'Merged Title'); await sleep(350);
   $('sync-now').click(); await synced('different-field merge');
-  check('merge keeps both fields', $('page-title').value === 'Merged Title' && $('page-icon').value === 'heart');
+  check('merge keeps both fields', $('page-title').value === 'Merged Title' && JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon === 'heart');
 
   // Same-field conflict, explicit local choice.
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), title: 'Remote Title' });
   await remote.syncAll();
-  setValue('page-title', 'Local Title'); $('save-local').click();
+  setValue('page-title', 'Local Title'); await sleep(350);
   $('sync-now').click();
   await waitFor('conflict panel', () => !$('conflict-panel').hidden);
   await waitFor('conflict heading focused', () => document.activeElement?.id === 'conflict-h');
@@ -246,7 +250,7 @@ async function run() {
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), deleted: true });
   await remote.syncAll();
-  setValue('page-text', 'edited while deleted'); $('save-local').click();
+  setValue('page-text', 'edited while deleted'); await sleep(350);
   $('sync-now').click();
   await waitFor('delete-vs-edit conflict', () => !$('conflict-panel').hidden);
   check('delete-vs-edit summary explicit',
@@ -259,8 +263,9 @@ async function run() {
   // Delete-parent owner rule in the real UI: child moves to root
   // (parent has no grandparent here), and restoring the parent does
   // not silently move the child back.
-  setValue('page-select', parentId, 'change');
-  $('delete-page').click();
+  $('focused-back').click();
+  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-select`).click();
+  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
   await waitFor('child reparented to root', () =>
     JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
   await synced('delete parent page');
@@ -268,18 +273,22 @@ async function run() {
   check('child moved to root, not cascade-deleted',
     JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null
     && JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
-  $('delete-page').click();
-  await waitFor('parent restored', () =>
-    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).deleted === false);
-  await synced('restore parent page');
+  await remote.syncAll();
+  remote.setLocal({ ...remote.getLocal(parentId), deleted: false });
+  await remote.syncAll();
+  $('sync-now').click(); await synced('restore parent page');
   check('child stays at root after parent restore',
     JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
-  setValue('page-select', childId, 'change');
 
-  // Delete then restore through the page button.
-  $('delete-page').click(); await synced('delete page');
+  // Delete only through the row edit bar; restore arrives by sync.
+  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
+  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await synced('delete page');
   check('delete recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === true);
-  $('delete-page').click(); await synced('restore page');
+  await remote.syncAll();
+  remote.setLocal({ ...remote.getLocal(childId), deleted: false });
+  await remote.syncAll();
+  $('sync-now').click(); await synced('restore page');
   check('restore recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
 
   // Devices, snapshot, cleanup, deactivate/reactivate remote.
@@ -327,8 +336,9 @@ async function run() {
   // Failure injection: manual sync fails visibly, local edit kept,
   // then a later manual sync recovers.
   $('close-settings').click();
+  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
   simulator.failNext({ method: 'GET', includes: '/children', network: true, times: 4 });
-  setValue('page-text', 'survives failure'); $('save-local').click();
+  setValue('page-text', 'survives failure'); await sleep(350);
   $('sync-now').click();
   await waitFor('failure visible', () => /failed|retry/i.test($('sync-pill').textContent + $('page-state').textContent), 12000);
   check('local edit preserved on failure', $('page-text').value === 'survives failure');

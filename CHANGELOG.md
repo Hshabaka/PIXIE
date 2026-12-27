@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.37 — 2026-12-27
+
+- Clean Home: the page editor and New/Save/Push/Delete buttons
+  are gone from Home. Title, text, date, and reminder edit only
+  inside the focused page, above its children; icon/parent/order
+  fields are removed (structure/tags/delete live in the row edit
+  bar, delete only there). Focused edits preserve icon, parent,
+  order, and tags exactly and autosave/sync as before.
+- Connectors balanced on the dot centerline, thinner (0.75px)
+  and fainter; first-child vertical now starts at the parent dot
+  center. One Theme token still owns color/width/elbow.
+
 ## 0.6.36 — 2026-12-27
 
 - Outline proportions refined from the direction screenshots:

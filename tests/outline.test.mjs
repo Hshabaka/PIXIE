@@ -141,3 +141,17 @@ test('outline actions: equal orders renumber only the sibling group', () => {
   assert.deepEqual(down.updates.map((update) => [update.id, update.order]),
     [['b', 1], ['a', 2], ['c', 3]]);
 });
+
+test('clean home: editor only in focused page, delete only edit bar', () => {
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const gone of ['id="new-page"', 'id="save-local"', 'id="push-page"',
+      'id="delete-page"', 'id="page-select"', 'id="page-icon"',
+      'id="page-parent"', 'id="page-order"', 'id="page-tags"']) {
+    assert.ok(!index.includes(gone), gone);
+  }
+  assert.ok(index.includes('id="focused-editor"'));
+  assert.ok(index.indexOf('id="focused-editor"') < index.indexOf('id="home-outline"'));
+  const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
+  assert.match(theme, /--pixie-connector-width: 0\.75px/);
+  assert.match(theme, /--pixie-connector-color: #262d40/);
+});
