@@ -1,9 +1,29 @@
 // PIXIE ui/app/settings-tags-render: Tags panel rendering only.
 // Installed by ui/app.mjs with the shared ctx and S.
+import { tagVisualOptions } from '../../features/tags/tag-options.mjs';
+
 export function installSettingsTagsRender(ctx) {
   const { el, session, accountBinding, isSignedIn } = ctx;
   const S = ctx.state;
+// The icon and colour choices come from the registered tokens, the
+// same list the Tags screen offers, so this panel holds no second copy.
+function fillVisualSelects() {
+  if (S.visualsFilled) return;
+  const { icons, colors } = tagVisualOptions();
+  const fill = (element, values) => {
+    element.append(...values.map((value) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      return option;
+    }));
+  };
+  fill(el['tag-icon'], icons);
+  fill(el['tag-color'], colors);
+  S.visualsFilled = true;
+}
 function renderTagsPanel() {
+  fillVisualSelects();
   const list = session.listTags();
   if (S.selectedTagId && !list.some((tag) => tag.id === S.selectedTagId)) {
     S.selectedTagId = list[0]?.id ?? null;
