@@ -108,7 +108,7 @@ test('a full checkout is not deepened, and the diff still comes back', () => {
   assert.equal(result.changed.length, 2);
 });
 
-test('a shallow checkout with no merge base no longer throws a bare git error', () => {
+test('a failing diff surfaces as a gate problem instead of being swallowed', () => {
   const git = (_command, args) => {
     if (args[0] === 'rev-parse') return 'true\n';
     if (args[0] === 'diff') throw new Error('fatal: refs/prgate/base...refs/prgate/head: no merge base');
