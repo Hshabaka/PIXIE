@@ -42,11 +42,13 @@ function writeValue(group, field, value) {
 function open() {
     S.fieldsOpen = true;
     render();
+    ctx.render();
     el['close-fields'].focus();
   }
 function close() {
     S.fieldsOpen = false;
     render();
+    ctx.render();
     el['open-fields'].focus();
   }
   el['open-fields'].addEventListener('click', open);
