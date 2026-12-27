@@ -1,8 +1,8 @@
 // PIXIE ui/page: one field in the Fields panel, as a read row that
 // opens into its control. The row shows the label and the value with
-// the icon its type deserves; tapping it swaps the value line for the
-// control and focuses it, and a change or a blur puts the read row
-// back. Nothing here writes: the control reports the one change.
+// no type icon; the chevron opens the control under the value, which
+// stays visible, and closing the row puts the read row back. Nothing
+// here writes: the control reports the one change.
 import { createIcon } from '../icons.mjs';
 import { createFieldControl } from './field-controls.mjs';
 
