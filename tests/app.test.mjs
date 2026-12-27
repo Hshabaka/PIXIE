@@ -6,28 +6,17 @@ import { readFileSync } from 'node:fs';
 
 import { createPage, serializePage } from '../core/page.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
-import { createMirror } from '../core/mirror.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
-import { createDropboxAuth, DROPBOX_CONFIG } from '../data/dropbox-auth.mjs';
-import { createDropboxStore } from '../data/dropbox-store.mjs';
-import {
-  createDropboxSimulator, dropboxSimError, dropboxSimResponse,
-} from './simulator/dropbox-simulator.mjs';
 import { visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
-import {
-  autoSyncableDirtyIds, deriveSyncStatus, settleSyncActivity,
-  shouldScheduleAutoSync,
-} from '../features/pages/sync-status.mjs';
+import { autoSyncableDirtyIds, deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync } from '../features/pages/sync-status.mjs';
 import { summarizePageConflict } from '../features/pages/conflict-summary.mjs';
 import { createOperationLock } from '../features/pages/operation-lock.mjs';
-import {
-  appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger,
-} from '../features/pages/sync-history.mjs';
+import { appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger } from '../features/pages/sync-history.mjs';
 
 
-import { jsonResponse, memoryStorage, readUiApp } from './helpers.mjs';
+import { readUiApp } from './helpers.mjs';
 
 test('normal delta pull lists the scoped index and fetches changed pages only', async () => {
   const store = createMemoryStore();
@@ -188,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.46');
+  assert.equal(pkg.version, '0.6.47');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

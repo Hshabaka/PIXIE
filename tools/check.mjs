@@ -5,13 +5,15 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildFunctionRegistry, functionsIn, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { buildContracts, contractsText } from './contracts.mjs';
+import { analyzeMitigation } from './mitigation-gate.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const problems = [];
 const spec = readFileSync(join(root, 'SPEC.md'), 'utf8');
 
 for (const doc of ['docs/QA-QC.md', 'docs/STANDARDS.md', 'docs/ARCHITECTURE.md',
-  'docs/DECISIONS.md', 'docs/HOW-TO-CHANGE.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
+  'docs/DECISIONS.md', 'docs/HOW-TO-CHANGE.md', 'docs/MITIGATION-PLAN.md', 'AGENTS.md',
+  'CHANGELOG.md', 'CONTRIBUTING.md',
   '.github/pull_request_template.md', '.github/workflows/ci.yml']) {
   if (!existsSync(join(root, doc))) problems.push(`missing binding doc: ${doc}`);
 }
@@ -254,8 +256,16 @@ const contracts = buildContracts(root);
   for (const file of Object.keys(contracts.dependencies)) visit(file, []);
 }
 
+// Mandatory mitigation gate: taxonomy M01-M17 plus unknown-case
+// protocol. Seeded-violation tests prove each guard can fail.
+{
+  const texts = new Map(listRepoFiles(root)
+    .map((file) => [file, readFileSync(join(root, file), 'utf8')]));
+  problems.push(...analyzeMitigation(texts));
+}
+
 if (problems.length) {
   console.error('check failed:\n' + problems.map((p) => `- ${p}`).join('\n'));
   process.exit(1);
 }
-console.log(`check green: ${sources.length} source files registered, layers clean`);
+console.log(`check green: ${sources.length} source files registered, layers clean, mitigation gate clean`);

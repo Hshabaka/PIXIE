@@ -182,3 +182,7 @@ publish (QA/QC Gate 2), on the real surface where possible:
 Where a standard has no mechanical gate, the QA/QC record in the
 changelog entry is the evidence it was honoured. "Not checked" must
 be written as such — never silently skipped.
+
+`docs/MITIGATION-PLAN.md` binds every maintainer and AI to the
+failure taxonomy, unknown-case protocol, and automated
+mitigation gate in `tools/mitigation-gate.mjs`.

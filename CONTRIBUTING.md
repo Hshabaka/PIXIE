@@ -14,3 +14,6 @@
 - Batch related writes to minimize approval interruptions, and
   finish assigned work with one complete result.
 - No secrets, tokens, or personal data in the repository, ever.
+- Every change follows `docs/MITIGATION-PLAN.md`; unknown
+  cases use its provisional-classification and sibling-sweep
+  protocol before any patch is stacked.

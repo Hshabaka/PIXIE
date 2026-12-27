@@ -2,9 +2,7 @@
 // Create-only create, If-Match edit/rename/delete/restore writes,
 // merge-on-mismatch or visible conflict, explicit conflict choice.
 // Installed on shared ctx/S; budgets unchanged.
-import {
-  createTag, mergeTagDefinitions, normalizeTag, serializeTag, tagPath,
-} from '../../../core/tag.mjs';
+import { createTag, mergeTagDefinitions, serializeTag, tagPath } from '../../../core/tag.mjs';
 
 export function installTagWrite(ctx) {
   const S = ctx.state;

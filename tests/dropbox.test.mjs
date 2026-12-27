@@ -3,26 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createPage, serializePage } from '../core/page.mjs';
-import { createSyncEngine } from '../core/sync-engine.mjs';
 import { createMirror } from '../core/mirror.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
 import { createDropboxAuth, DROPBOX_CONFIG } from '../data/dropbox-auth.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
-import {
-  createDropboxSimulator, dropboxSimError, dropboxSimResponse,
-} from './simulator/dropbox-simulator.mjs';
-import { visiblePages } from '../features/pages/page-library.mjs';
-import { createSyncSession } from '../app/registry.mjs';
-import { createLifecycle } from '../core/lifecycle.mjs';
-import {
-  autoSyncableDirtyIds, deriveSyncStatus, settleSyncActivity,
-  shouldScheduleAutoSync,
-} from '../features/pages/sync-status.mjs';
-import { summarizePageConflict } from '../features/pages/conflict-summary.mjs';
-import { createOperationLock } from '../features/pages/operation-lock.mjs';
-import {
-  appendSyncHistory, formatSyncHistoryEntry, normalizeSyncHistory, summarizeLedger,
-} from '../features/pages/sync-history.mjs';
+import { createDropboxSimulator, dropboxSimError, dropboxSimResponse } from './simulator/dropbox-simulator.mjs';
 
 
 import { jsonResponse, memoryStorage, readUiApp } from './helpers.mjs';

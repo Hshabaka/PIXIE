@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.47 — 2026-12-27
+
+- Mandatory mitigation plan for Jarvis, every AI, and every
+  maintainer: exhaustive M01-M17 taxonomy (wrong place,
+  duplication, dead code, stacked styling, false state, security,
+  error/async, sync/data, test evidence, registry/docs, size,
+  naming, persistence, release, unknown cases, dependencies,
+  accessibility) in `docs/MITIGATION-PLAN.md`, bound from
+  `AGENTS.md`, README, CONTRIBUTING, HOW-TO-CHANGE, QA-QC,
+  STANDARDS, and the PR template.
+- Unknown-case protocol: stop, freeze expansion, evidence,
+  provisional classification, root cause, sibling sweep,
+  permanent seeded guard, promote/fold the category, registry
+  update, waiver only with code/reason/expiry, closure with proof.
+- Automated gate `tools/mitigation-gate.mjs` runs inside
+  `npm run check`; seeded-violation tests prove guards fire.
+  Gate found and this change fixed dead imports left by splits,
+  a duplicate test import, a dead CSS class, static On/Signed-in/
+  Active initial claims, and a shadowed account-binding import.
+  Sync behaviour and request budgets unchanged.
+
 ## 0.6.46 — 2026-12-27
 
 - Settings placement/registry audit: every new Settings part
