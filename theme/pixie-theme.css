@@ -686,6 +686,17 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .tag-row-name, .tag-detail-name { font-size: var(--pixie-settings-title); }
 .tag-row-fields, .tag-empty, .tag-row-count, .tag-detail-count, .tag-task, .tag-field-chip-type { color: var(--pixie-muted); font-size: var(--pixie-settings-sub); }
 .tag-empty { margin: 0; }
+.fields-drawer { display: grid; gap: var(--pixie-space-2); padding: var(--pixie-space-2); background: var(--pixie-tag-row-bg); border: var(--pixie-hairline-width) solid var(--pixie-tag-chip-border); border-radius: var(--pixie-settings-radius); }
+.fields-drawer[hidden] { display: none; }
+.fields-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--pixie-space-2); }
+.fields-drawer-head h3 { margin: 0; font-size: var(--pixie-settings-title); }
+.fields-drawer-body, .field-group, .field-row { display: grid; gap: var(--pixie-space-1); }
+.field-empty { margin: 0; }
+.field-group-title { margin: 0; color: var(--tag-color, var(--pixie-tag-neutral)); font-size: var(--pixie-settings-sub); text-transform: uppercase; }
+.field-label { display: grid; gap: var(--pixie-space-1); color: var(--pixie-muted); font-size: var(--pixie-settings-sub); }
+.field-name { font-size: var(--pixie-settings-sub); }
+.field-input, .field-select { padding: var(--pixie-space-1); background: var(--pixie-tag-input-bg); color: inherit; font: inherit; border: var(--pixie-hairline-width) solid var(--pixie-tag-input-border); border-radius: var(--pixie-settings-row-radius); }
+.field-checkbox { width: var(--pixie-touch-target); height: var(--pixie-touch-target); }
 .tag-row-chevron { justify-self: end; width: var(--pixie-row-arrow-size); height: var(--pixie-row-arrow-size); margin-inline-start: var(--pixie-space-1); border-inline-end: var(--pixie-hairline-width) solid var(--pixie-row-arrow-color); border-bottom: var(--pixie-hairline-width) solid var(--pixie-row-arrow-color); transform: rotate(-45deg); }
 .tag-visuals { display: flex; align-items: center; gap: var(--pixie-space-1); flex-wrap: wrap; }
 .tag-visual-select { padding: var(--pixie-space-1); background: var(--pixie-tag-input-bg); color: inherit; font: inherit; border: var(--pixie-hairline-width) solid var(--pixie-tag-input-border); border-radius: var(--pixie-settings-row-radius); }
