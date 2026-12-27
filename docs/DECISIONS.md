@@ -61,7 +61,7 @@ scenario cannot be proven in one layer alone. Presence cards are
 numbered files under `trash/`, allocated by a conditional sequence
 file so concurrent appends cannot reuse a number and cleanup cannot
 reset numbering. A proof snapshot is created explicitly under
-`backups/`; weekly automation is not claimed or built yet. Cleanup
+`backups/`; weekly automation is decided below. Cleanup
 removes an operation, and the deleted page marker when its latest
 operation is that eligible delete, only after every active device
 applied it and a snapshot covers it. Deactivation is explicit: a
@@ -203,3 +203,18 @@ a persisted tombstone stops in-flight renewals resurrecting a
 session, but binding local state to an account id (Microsoft
 oid/tid, Dropbox account_id) with a wipe-or-quarantine choice on
 mismatch needs the owner's product decision before it is built.
+
+## 2026-12-27 — Weekly automation and snapshot retention
+
+Weekly snapshot runs Friday 09:00 device-local time and catches
+up on the next open when the app was closed. A snapshot already
+landed at or after the due instant satisfies that week, so two
+devices do not duplicate it. Guarded cleanup runs automatically
+after the snapshot, with the deletion guard unchanged: every
+active device must have applied the operation and a snapshot must
+cover it; a lagging device blocks cleanup visibly and it retries
+on a later open, online return, or focus. Snapshot retention
+keeps the latest four weekly snapshots, then one per calendar
+month for six months. The newest snapshot covering an incomplete
+deletion is never deleted. Settings > Automation exposes the
+three toggles, schedule/status, and Run automation now.

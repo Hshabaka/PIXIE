@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.32 — 2026-12-27
+
+- Automation decisions implemented: weekly snapshot Friday 09:00
+  device-local with catch-up on next open/online/focus, skipped
+  when a snapshot already landed for that week; guarded cleanup
+  automatically after the snapshot (every active device applied
+  plus snapshot coverage, blocked visibly and retried later);
+  snapshot retention keeps latest 4 weekly, then one per month
+  for 6 months, and never deletes the newest snapshot covering
+  an incomplete deletion.
+- Retention execution content-verifies every snapshot body
+  (bounded parallel, revision-cached) before ranking, deletes
+  candidates conditionally by exact revision, and verifies
+  absence with one scoped backups index. Undated, malformed, or
+  revision-moved snapshots keep.
+- Settings > Automation: weekly snapshot, cleanup-after-snapshot,
+  and retention toggles (all on by default), schedule/last-run
+  status, and Run automation now. Automation runs off the
+  ordinary sync path and records ledger/history evidence.
+- Tests: Friday schedule/catch-up, retention policy and execution
+  protecting incomplete-deletion coverage, weekly automation
+  no-duplicate snapshot, full suite and browser E2E.
+
 ## 0.6.31 — 2026-12-27
 
 - Live evidence: explicit unassign-all then delete paid

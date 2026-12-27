@@ -554,7 +554,7 @@ export function createLifecycle({
   // claim marked indexed, for retention ranking only; the last
   // entry's throughSeq is always content-verified, which is the
   // value cleanup and the watermark rely on.
-  async function readSnapshots() {
+  async function readSnapshots({ verifyAll = false } = {}) {
     const index = await readSnapshotIndex();
     const byPath = new Map(index.map((entry) => [entry.path, {
       path: entry.path,
@@ -570,15 +570,19 @@ export function createLifecycle({
     const candidates = [...index].sort((a, b) =>
       claim(b) - claim(a) || String(b.path).localeCompare(String(a.path)));
     let verifiedThrough = -1;
-    for (const candidate of candidates) {
-      if (candidate.throughSeq !== null && candidate.throughSeq <= verifiedThrough) break;
+    // Retention deletes by rank, so it verifies every snapshot
+    // body (bounded parallel, revision-cached) instead of trusting
+    // filename claims: a renamed file must never hide the snapshot
+    // covering an incomplete deletion. Ordinary cleanup keeps the
+    // one-content-read coverage proof above.
+    async function verifyCandidate(candidate) {
       const cached = snapshotCache.get(candidate.path);
       let snapshot = cached && candidate.rev && cached.rev === candidate.rev
         ? cached.snapshot : null;
       let rev = candidate.rev;
       if (!snapshot) {
         const entry = await readListed(candidate.path, 'snapshot', candidate.rev);
-        if (!entry) { byPath.delete(candidate.path); continue; }
+        if (!entry) { byPath.delete(candidate.path); return; }
         rev = entry.rev;
         try {
           snapshot = parseSnapshot(entry.text);
@@ -589,12 +593,21 @@ export function createLifecycle({
             path: candidate.path, rev,
             snapshot: { kind: 'proof-snapshot', throughSeq: 0, createdAt: candidate.createdAt, indexed: true, malformed: true },
           });
-          continue;
+          return;
         }
         snapshotCache.set(candidate.path, { rev, snapshot });
       }
       byPath.set(candidate.path, { path: candidate.path, rev, snapshot, verified: true });
       verifiedThrough = Math.max(verifiedThrough, snapshot.throughSeq);
+    }
+    if (verifyAll) {
+      await mapBounded(candidates, verifyCandidate, 8);
+    } else {
+      for (const candidate of candidates) {
+        if (candidate.throughSeq !== null
+            && candidate.throughSeq <= verifiedThrough) break;
+        await verifyCandidate(candidate);
+      }
     }
     return [...byPath.values()]
       .sort((a, b) => a.snapshot.throughSeq - b.snapshot.throughSeq
@@ -746,21 +759,85 @@ export function createLifecycle({
     throw new Error('snapshot creation kept conflicting');
   }
 
-  // Preview only: names retention candidates, deletes nothing.
-  // Actual snapshot pruning needs Hossam's explicit policy
-  // approval and a separate conditional-delete implementation.
-  async function previewSnapshotRetention(options = {}) {
-    const [operations, presenceCards, snapshots] = await Promise.all([
-      readOperations(), readPresenceCards(), readSnapshots(),
+  // Approved retention plan over content-verified snapshots.
+  // protectedThroughSeq is the latest operation whose deletion
+  // cleanup has not completed; the newest snapshot covering it
+  // is never a candidate. Preview and execution share this plan.
+  async function snapshotRetentionState(options = {}) {
+    const [opIndex, presenceCards, snapshots] = await Promise.all([
+      readOperationIndex(), readPresenceCards(),
+      readSnapshots({ verifyAll: true }),
     ]);
     const active = presenceCards.filter((card) => card.active !== false);
+    const snapshotSeq = Math.max(0, ...snapshots
+      .filter((entry) => entry.verified)
+      .map((entry) => entry.snapshot.throughSeq ?? 0));
+    const latestSeq = opIndex.operations.at(-1)?.seq ?? 0;
+    const watermark = Math.max(latestSeq, opIndex.watermark ?? 0);
     const cleanupFloorSeq = active.length
-      ? Math.min(...active.map((card) => card.appliedOp ?? 0),
-        snapshots.at(-1)?.snapshot.throughSeq ?? 0)
+      ? Math.min(...active.map((card) => card.appliedOp ?? 0), snapshotSeq)
       : 0;
+    const protectedThroughSeq = latestSeq > 0
+      ? latestSeq
+      : (watermark > snapshotSeq ? watermark : 0);
     return {
-      ...snapshotRetentionPlan(snapshots, { cleanupFloorSeq, ...options }),
-      latestSeq: operations.at(-1)?.seq ?? 0,
+      ...snapshotRetentionPlan(snapshots, {
+        cleanupFloorSeq, protectedThroughSeq, ...options,
+      }),
+      latestSeq,
+      watermark,
+      snapshotSeq,
+    };
+  }
+
+  async function previewSnapshotRetention(options = {}) {
+    return snapshotRetentionState(options);
+  }
+
+  // Execute the approved retention policy: conditional deletes
+  // by exact revision, bounded parallel, then one scoped backups/
+  // index verifies absence. A candidate without a revision, or
+  // whose revision moved, is kept and named; nothing is reported
+  // removed while it is still listed.
+  async function pruneSnapshotRetention(options = {}) {
+    const plan = await snapshotRetentionState(options);
+    const removable = plan.candidates.filter((entry) => entry.rev);
+    const skipped = plan.candidates.filter((entry) => !entry.rev)
+      .map((entry) => ({ ...entry, reason: 'missing-revision-keep' }));
+    const removed = [];
+    const failed = [];
+    await mapBounded(removable, async (entry) => {
+      try {
+        await store.remove(entry.path, entry.rev, { verify: false });
+        removed.push(entry);
+      } catch (error) {
+        if (isRevMismatch(error)) {
+          failed.push({ ...entry, reason: 'revision-moved-keep' });
+          return;
+        }
+        throw error;
+      }
+    }, 8);
+    if (removed.length) {
+      const remaining = new Set((await listEntries('backups/'))
+        .map((entry) => entry.path));
+      const unverified = removed.filter((entry) => remaining.has(entry.path));
+      if (unverified.length) {
+        throw new Error(
+          `snapshot retention delete unverified: ${unverified.map((e) => e.path).join(', ')}`);
+      }
+      const removedPaths = new Set(removed.map((entry) => entry.path));
+      for (const path of removedPaths) snapshotCache.delete(path);
+      if (snapshotIndexCache) {
+        snapshotIndexCache = snapshotIndexCache
+          .filter((entry) => !removedPaths.has(entry.path));
+      }
+    }
+    return {
+      ...plan,
+      status: failed.length || skipped.length ? 'partial' : 'pruned',
+      removed: removed.sort((a, b) => String(a.path).localeCompare(String(b.path))),
+      skipped: [...skipped, ...failed],
     };
   }
 
@@ -1070,6 +1147,7 @@ export function createLifecycle({
     readSnapshotIndex,
     readSnapshots,
     previewSnapshotRetention,
+    pruneSnapshotRetention,
     createSnapshot,
     cleanup,
   };

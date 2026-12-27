@@ -358,7 +358,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /features\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.31');
+  assert.equal(pkg.version, '0.6.32');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -379,10 +379,11 @@ test('PWA shell caches app files only, never provider data', () => {
 });
 
 test('settings foundation is one normalized persisted model', async () => {
-  const { normalizeSettings, settingsSections } = await import('../features/settings/settings-model.mjs');
+  const { automationDue, normalizeSettings, settingsSections, weeklySnapshotSchedule } = await import('../features/settings/settings-model.mjs');
   assert.deepEqual(normalizeSettings({ deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 99 }), {
     schema: 2, deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 2,
     syncDebounceExplicit: false, mirrorAfterSync: true,
+    weeklySnapshot: true, cleanupAfterSnapshot: true, snapshotRetention: true,
   });
   // Schema-1 persisted the old 30s default without a user choice:
   // migrate it to the fast default. An explicitly chosen 30s stays.
@@ -391,9 +392,21 @@ test('settings foundation is one normalized persisted model', async () => {
     schema: 2, syncDebounceSeconds: 30, syncDebounceExplicit: true,
   }).syncDebounceSeconds, 30);
   assert.equal(normalizeSettings({ schema: 1, syncDebounceSeconds: 15 }).syncDebounceSeconds, 15);
+  // Friday 09:00 local schedule with exact catch-up.
+  const sunday = new Date(2026, 11, 27, 10, 0, 0); // Sunday local
+  const schedule = weeklySnapshotSchedule(sunday);
+  assert.equal(schedule.dueAt.getDay(), 5);
+  assert.equal(schedule.dueAt.getHours(), 9);
+  assert.equal(schedule.nextAt.getTime() - schedule.dueAt.getTime(), 7 * 86_400_000);
+  assert.equal(automationDue({ now: sunday, handledFor: null }).due, true);
+  assert.equal(automationDue({
+    now: sunday, handledFor: schedule.dueAt.toISOString(),
+  }).due, false);
+  const fridayBefore = new Date(2027, 0, 1, 8, 59, 0);
+  assert.equal(weeklySnapshotSchedule(fridayBefore).dueAt.getDate(), 25);
   assert.deepEqual(
     settingsSections({ microsoftSignedIn: true, deviceName: 'Phone', appliedOp: 2 }).map((section) => section.id),
-    ['account', 'device', 'onedrive', 'dropbox', 'tags', 'sync', 'diagnostics'],
+    ['account', 'device', 'onedrive', 'dropbox', 'tags', 'sync', 'automation', 'diagnostics'],
   );
 });
 

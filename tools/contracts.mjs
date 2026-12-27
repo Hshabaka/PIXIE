@@ -110,9 +110,10 @@ export function buildContracts(root) {
     onedriveFolders: [...ONEDRIVE_FOLDERS],
     recordSchemas: JSON.parse(JSON.stringify(RECORD_SCHEMAS)),
     snapshotRetention: {
-      destructive: false,
-      requiresApproval: true,
-      policy: 'preview only; latest + cleanup coverage + daily/weekly/monthly buckets',
+      destructive: true,
+      requiresApproval: false,
+      policy: 'latest 4 weekly + monthly 6; incomplete-deletion coverage always kept',
+      automation: 'Friday 09:00 local snapshot with catch-up on open, then guarded cleanup',
     },
   };
 }

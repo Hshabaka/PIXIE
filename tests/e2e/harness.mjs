@@ -71,7 +71,7 @@ async function run() {
   $('user-menu-button').click();
   check('user menu opens', !$('user-menu').hidden && $('menu-app-version').textContent.includes(APP_VERSION));
   $('open-settings').click();
-  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
+  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
     tab.click();
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
@@ -168,7 +168,7 @@ async function run() {
   $('user-menu-button').click();
   check('settings reachable during conflict', !$('user-menu').hidden);
   $('open-settings').click();
-  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
+  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
   $('close-settings').click();
   $('conflict-mine').focus();
   $('conflict-mine').click();
@@ -233,6 +233,21 @@ async function run() {
   await waitFor('cleanup visible result', () => /cleanup|removed|blocked|nothing/i.test($('snapshot-status').textContent)
     && !/running/i.test($('snapshot-status').textContent), 12000);
   check('cleanup status visible', true, $('snapshot-status').textContent);
+  document.querySelector('#settings-tab-automation').click();
+  check('automation controls default on',
+    $('weekly-snapshot').checked && $('cleanup-after-snapshot').checked
+    && $('snapshot-retention').checked);
+  check('automation status names schedule and retention',
+    /Friday|Next weekly|due/i.test($('automation-status').textContent)
+    && $('automation-status').textContent.includes('latest 4 weekly'));
+  $('automation-run').click();
+  await waitFor('automation run result',
+    () => /Snapshot|Retention/i.test($('automation-status').textContent)
+    && !/running/i.test($('automation-status').textContent), 12000);
+  check('automation run reports cleanup and retention',
+    /Cleanup/i.test($('automation-status').textContent)
+    && /Retention/i.test($('automation-status').textContent),
+    $('automation-status').textContent);
   document.querySelector('#settings-tab-device').click();
   $('refresh-devices').click();
   await waitFor('devices after cleanup', () => $('devices-status').textContent.includes('Delete/restore log: empty'));

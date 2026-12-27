@@ -51,8 +51,8 @@ test('contracts registry is exact: bijection, shell closure, versions, acyclic d
   assert.equal(contracts.version.appVersion, contracts.version.package);
   assert.equal(contracts.version.serviceWorkerCache, contracts.version.expectedCache);
   assert.deepEqual(contracts.provider.methods, [...PROVIDER_METHODS]);
-  assert.equal(contracts.snapshotRetention.destructive, false);
-  assert.equal(contracts.snapshotRetention.requiresApproval, true);
+  assert.equal(contracts.snapshotRetention.destructive, true);
+  assert.equal(contracts.snapshotRetention.requiresApproval, false);
 });
 
 test('every store implements the full provider contract', async () => {
@@ -81,7 +81,7 @@ test('every store implements the full provider contract', async () => {
       && error.missing.includes('stat'));
 });
 
-test('snapshot retention preview keeps latest/coverage/buckets and deletes nothing', () => {
+test('approved snapshot retention keeps latest 4 weekly, monthly 6, and incomplete-deletion coverage', () => {
   const snap = (path, throughSeq, createdAt) => ({
     path, rev: `rev-${throughSeq}`, snapshot: { throughSeq, createdAt },
   });
@@ -91,13 +91,15 @@ test('snapshot retention preview keeps latest/coverage/buckets and deletes nothi
     snap('backups/c.json', 3, '2026-12-20T00:00:00.000Z'),
     snap('backups/d.json', 4, '2026-12-26T00:00:00.000Z'),
     snap('backups/e.json', 5, '2026-12-26T12:00:00.000Z'),
-  ], { cleanupFloorSeq: 4, now: new Date('2026-12-26T18:00:00.000Z') });
-  assert.equal(plan.destructive, false);
-  assert.equal(plan.requiresApproval, true);
-  assert.ok(plan.keep.some((entry) => entry.path === 'backups/e.json'
-    && entry.reason === 'latest'));
+  ], { protectedThroughSeq: 4, now: new Date('2026-12-26T18:00:00.000Z') });
+  assert.equal(plan.destructive, true);
+  assert.equal(plan.requiresApproval, false);
+  assert.ok(plan.keep.some((entry) => entry.path === 'backups/e.json'));
   assert.ok(plan.keep.some((entry) => entry.throughSeq >= 4));
-  assert.ok(plan.candidates.length >= 1, 'same-bucket older snapshot is only a candidate');
+  assert.ok(plan.candidates.some((entry) => entry.path === 'backups/a.json'),
+    'snapshot older than monthly window is a candidate');
+  assert.ok(plan.keep.some((entry) => entry.path === 'backups/e.json'
+    && entry.reason === 'incomplete-deletion-coverage'));
 });
 
 test('dirty scan and visible partition scale without repeated serialization/sort', () => {

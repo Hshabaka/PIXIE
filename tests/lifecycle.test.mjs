@@ -6,6 +6,7 @@ import { createPage, pagePath, serializePage } from '../core/page.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
+import { createSyncSession } from '../features/pages/sync-session.mjs';
 
 const PHONE = 'device-phone';
 const LAPTOP = 'device-laptop';
@@ -461,4 +462,55 @@ test('cleanup never sweeps a deleted marker without its eligible delete op', asy
   const result = await life.cleanup();
   assert.deepEqual(result.removedPageIds, ['proof-page']);
   assert.notEqual(await store.read(pagePath('pending-page')), null);
+});
+
+test('retention execution deletes old snapshots but never incomplete-deletion coverage', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const { op } = await seedDeletedPage(store, life);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await life.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: 0 });
+  const snap = async (name, throughSeq, createdAt) => {
+    const path = `backups/proof-snapshot-through-${throughSeq}-`
+      + `${createdAt.replace(/[^0-9]/g, '').slice(0, 14)}-${name}.json`;
+    await store.write(path, JSON.stringify({
+      schema: 1, kind: 'proof-snapshot', createdAt,
+      createdBy: PHONE, throughSeq, page: null, operations: [], presenceCards: [],
+    }), null);
+    return path;
+  };
+  const old = await snap('old', 0, '2025-01-01T00:00:00.000Z');
+  const covering = await snap('cover', op.seq, '2025-02-01T00:00:00.000Z');
+  for (let i = 0; i < 5; i += 1) {
+    await snap(`new${i}`, 0, `2026-12-${20 + i}T00:00:00.000Z`);
+  }
+  const result = await life.pruneSnapshotRetention({
+    now: new Date('2026-12-27T00:00:00.000Z'),
+  });
+  assert.equal(result.protectedThroughSeq, op.seq);
+  assert.ok(result.removed.some((entry) => entry.path === old));
+  assert.ok(result.keep.some((entry) => entry.path === covering
+    && entry.reason === 'incomplete-deletion-coverage'));
+  assert.equal(await store.read(old), null);
+  assert.notEqual(await store.read(covering), null);
+  assert.equal((await life.readOperations()).length, 1,
+    'retention never completes the blocked deletion cleanup itself');
+});
+
+test('weekly automation snapshots once, cleans guarded, then retention runs', async () => {
+  const store = createMemoryStore();
+  const session = createSyncSession({
+    store, deviceId: PHONE, deviceName: () => 'Phone',
+  });
+  const dueAt = '2026-12-25T06:00:00.000Z';
+  const first = await session.runAutomation({ dueAt });
+  assert.equal(first.status, 'completed');
+  assert.ok(first.snapshot?.path);
+  assert.equal(first.cleanup.status, 'nothing');
+  assert.equal(first.retention.status, 'pruned');
+  const second = await session.runAutomation({ dueAt });
+  assert.equal(second.snapshot, null);
+  assert.ok(second.snapshotSkipped, 'same-week snapshot is not duplicated');
+  const snapshots = await store.list('backups/');
+  assert.equal(snapshots.length, 1);
 });
