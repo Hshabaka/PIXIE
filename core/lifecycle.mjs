@@ -196,12 +196,12 @@ export function createLifecycle({
     return cards.sort((a, b) => a.name.localeCompare(b.name) || a.deviceId.localeCompare(b.deviceId));
   }
 
-  async function readPresence(deviceId, { fresh = false } = {}) {
+  async function readPresence(deviceId, { fresh = false, forceContent = false } = {}) {
     if (!fresh && presenceCache.has(deviceId)) return presenceCache.get(deviceId);
     // Fresh deactivation check before upload: one scoped stat of the
     // known card. If its revision is unchanged, the cached card is
     // still exact and no content read is paid for.
-    if (fresh && presenceCache.has(deviceId) && store.stat) {
+    if (fresh && !forceContent && presenceCache.has(deviceId) && store.stat) {
       const cached = presenceCache.get(deviceId);
       const stat = await store.stat(presencePath(deviceId));
       if (stat && stat.rev === cached.rev) {
@@ -217,7 +217,7 @@ export function createLifecycle({
     // needs the card content to decide active state, but not a
     // second metadata request: the fresh stat already supplied
     // the revision, and the devices listing is cached from it.
-    const entry = fresh && presenceCache.has(deviceId) && store.readContent
+    const entry = (fresh || forceContent) && presenceCache.has(deviceId) && store.readContent
       ? await store.readContent(path, { reason: 'presence-refresh' })
       : await store.read(path);
     const card = entry ? { ...assertRecordFilename('presence', path, parsePresence(entry.text)), path, rev: entry.rev, id: entry.id ?? presenceCache.get(deviceId)?.id ?? null } : null;
@@ -232,7 +232,7 @@ export function createLifecycle({
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const existing = attempt === 0 && knownExisting !== undefined
         ? knownExisting
-        : await readPresence(deviceId, { fresh: fresh || attempt > 0 });
+        : await readPresence(deviceId, { fresh: fresh || attempt > 0, forceContent: attempt > 0 });
       const at = now();
       const requestedName = name && name !== 'Unnamed device' ? name : '';
       const card = {
@@ -372,7 +372,7 @@ export function createLifecycle({
   async function setDeviceActive(deviceId, active) {
     const path = presencePath(deviceId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const existing = await readPresence(deviceId, { fresh: true });
+      const existing = await readPresence(deviceId, { fresh: true, forceContent: attempt > 0 });
       if (!existing) throw new Error(`unknown device: ${deviceId}`);
       const at = now();
       const card = {

@@ -40,6 +40,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let finishQueue = Promise.resolve(); // operation-record appends never race
   let presenceIdentityPromise = null; // own-card item id resolve overlapped with watermark
   let ackPromise = null; // background deferred-watermark acknowledgement
+  let ownCardVerified = false; // persisted card rev trusted only after fresh check/write this session
+  let presenceRefreshPromise = null;
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -107,9 +109,10 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       throw attachFailure(error, started, requestsBefore, operation);
     }
   }
-  function rememberCard(card) {
+  function rememberCard(card, verified = false) {
     if (!card) return card;
     if (card.rev) ownCard = card;
+    if (verified) ownCardVerified = true;
     ownActive = card.active;
     ownName = card.name && card.name !== deviceId ? card.name : ownName;
     presenceKnown = true;
@@ -132,7 +135,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // parallel with the watermark/page fetches instead; only an
   // exact revision match seeds the id.
   function startPresenceIdentity() {
-    if (!ownCard || ownCard.id || presenceIdentityPromise) return;
+    if (!ownCard || ownCard.id || presenceIdentityPromise || !ownCardVerified) return; // unverified card refresh seeds id too
     presenceIdentityPromise = lifecycle.resolvePresenceIdentity(deviceId, ownCard.rev)
       .then((resolved) => {
         if (resolved?.id && ownCard && resolved.rev === ownCard.rev) {
@@ -140,6 +143,21 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         }
       }, () => {})
       .finally(() => { presenceIdentityPromise = null; });
+  }
+  // A persisted own-card revision can be stale after reload (a
+  // background ack or another tab wrote presence after the last
+  // persist). Live ack Pull paid a serial presence PUT 412, stat,
+  // content refresh, and second PUT (3769ms/8). Refresh the card
+  // once, overlapped with the watermark/page fetches, before the
+  // first acknowledgement write of the session; once verified or
+  // written here, later acks pay no stat. Deactivation found by
+  // the refresh blocks the ack instead of reactivating.
+  function startPresenceRefresh() {
+    if (ownCardVerified || presenceRefreshPromise || !ownCard) return presenceRefreshPromise;
+    presenceRefreshPromise = readOwnPresence()
+      .then((card) => ({ card }), (error) => ({ error }))
+      .finally(() => { presenceRefreshPromise = null; });
+    return presenceRefreshPromise;
   }
   function rememberLocallyAuthoredUnknownTags() {
     // An unknown id this device added locally must not tax its
@@ -222,7 +240,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       : await lifecycle.upsertPresence({
         deviceId, name: deviceName(), appliedOp, lastSyncAt, fresh, knownExisting,
       });
-    return rememberCard(card);
+    return rememberCard(card, !knownExisting || card.rev !== knownExisting.rev);
   }
   // Deferred-watermark acknowledgement off the ordinary-edit
   // critical path. Live ordinary edit with ack debt paid
@@ -248,7 +266,11 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       try {
         if (!cleanForAcknowledgement()) return { checked: false, skipped: true };
         startPresenceIdentity();
+        const refreshPromise = startPresenceRefresh();
         const watermark = await lifecycle.readOperationWatermark();
+        const refreshed = refreshPromise ? await refreshPromise : null;
+        if (refreshed?.error) throw refreshed.error;
+        if (!ownActive) return { checked: false, skipped: true, watermark, deactivated: true };
         if (!deferredWatermarkCheck) {
           return { checked: true, watermark, advanced: false };
         }
@@ -274,7 +296,9 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     return ackPromise;
   }
   async function readOwnPresence() {
-    return rememberCard(await lifecycle.readPresence(deviceId, { fresh: true }));
+    const card = rememberCard(await lifecycle.readPresence(deviceId, { fresh: true }), true);
+    if (card?.active) activeCheckedAt = Date.now(); // fresh stat also covers next upload window
+    return card;
   }
   async function ensureOwnPresence() {
     if (presenceKnown) return ownCard;
@@ -511,6 +535,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     let watermarkPromise = null;
     const startWatermark = () => {
       startPresenceIdentity();
+      if (cleanForAcknowledgement()) startPresenceRefresh();
       watermarkPromise ??= lifecycle.readOperationWatermark().then(
         (watermark) => ({ watermark }),
         (error) => ({ error }),
@@ -580,6 +605,11 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         const watermark = settled?.watermark ?? await lifecycle.readOperationWatermark();
         sequenceRefreshNeeded = false;
         if (presenceIdentityPromise) await presenceIdentityPromise;
+        if (presenceRefreshPromise) {
+          const refreshed = await presenceRefreshPromise;
+          if (refreshed?.error) throw refreshed.error;
+        }
+        if (!ownActive) throw new Error('this device is deactivated; acknowledgement deferred');
         await syncPresence({
           knownWatermark: watermark,
           knownExisting: ownCard ?? undefined,
@@ -1448,6 +1478,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       conflicts = new Map(state?.conflicts ?? []);
       heldIds = new Set(state?.held ?? []);
       ownCard = state?.ownCard?.rev ? state.ownCard : null;
+      ownCardVerified = false;
       if (ownCard) lifecycle.seedPresence?.(ownCard);
       lifecycle.seedPresenceCards?.(state?.presenceCards);
       lifecycle.seedOperations?.(state?.operations);

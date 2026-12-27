@@ -386,8 +386,8 @@ test('reloaded deferred ack reuses persisted sequence revision and presence id',
   store.calls.length = 0;
   const checked = await reloaded.syncAll();
   assert.equal(checked.appliedOp, 4);
-  assert.deepEqual(store.calls, ['trash-index', 'pages-index'],
-    'sequence content skipped on exact persisted revision; no ack write when already applied');
+  assert.deepEqual([...store.calls].sort(), ['device-active-stat', 'pages-index', 'trash-index'],
+    'first ack after reload verifies persisted card overlapped; sequence content skipped, no ack write');
 });
 
 test('devices refresh acknowledges from already-read operations, write only on advance', async () => {

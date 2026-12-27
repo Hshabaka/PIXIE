@@ -594,7 +594,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 |---|---|---|---|
 | `createSyncSession` | yes | { store, deviceId, deviceName = ( | object { graphRequests: stats.graph?.requests ?? null, graphMs: stats.graph?.durationMs ?? null, authMs: stats.graph?.authMs ?? null, childrenRequests: stats.childrenReq } |
 | `(error && typeof error === 'object')` | yes | none | error |
-| `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | [...pages.values()] |
+| `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | presenceRefreshPromise |
 | `(const id of page.tags ?? [])` | yes | none | [...pages.values()] |
 | `(const id of [...locallyAuthoredUnknownTagIds])` | yes | none | [...pages.values()] |
 | `(!deferredWatermarkCheck)` | yes | none | { checked: true, watermark, advanced: false } |
@@ -610,7 +610,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(type && allocationOutcome?.status === 'fulfilled')` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
 | `(!warning)` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
 | `(pendingOps.length)` | yes | none | exported value |
-| `(clean && ackPromise && !lifecycleNeeded)` | yes | none | { |
+| `(clean && ackPromise && !lifecycleNeeded)` | yes | none | exported value |
+| `(presenceRefreshPromise)` | yes | none | { |
 | `(relationBlock.length)` | yes | none | { |
 | `(deletedTagIds.length)` | yes | none | { |
 | `(!store.listEntries)` | yes | none | store.readContent |
