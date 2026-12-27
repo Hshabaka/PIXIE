@@ -899,8 +899,8 @@ export function initApp({ store, isSignedIn, describe }) {
         `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
         `unchanged ${pull.metrics.unchanged}, held at Pull ${pull.held.length}, held remaining ${result.held.length}. ` +
         `Pushed ${result.pushed}; conflicts ${result.conflicts.length}; pending delete/restore records ${result.pendingOperations?.length ?? 0}. ` +
-        (result.tagRefresh
-          ? `Tags refreshed for unknown id(s): fetched ${result.tagRefresh.fetched}, unchanged ${result.tagRefresh.unchanged}. `
+        (result.tagRefreshScheduled
+          ? 'Tag definition refresh continuing in background; assignments are preserved. '
           : '') +
         (result.tagHeld?.length ? `Tag assignments held: ${result.tagHeld.length} (Settings > Tags). ` : '') +
         (result.tagUnknownIds?.length ? `Unknown tag id(s) preserved: ${result.tagUnknownIds.join(', ')}. ` : '') +
@@ -926,6 +926,14 @@ export function initApp({ store, isSignedIn, describe }) {
       retryAttempt = 0;
       syncActivity = null; // pill re-derives from current state
       persist();
+      if (session.status().tagRefreshPending) {
+        void session.whenTagsRefreshed().then((tagResult) => {
+          if (tagResult?.warning) {
+            setDiagnostics(`${lastMetrics} ${tagResult.warning} It will retry on the next sync.`);
+          }
+          persist(); render();
+        });
+      }
       if (session.status().ackPending) {
         // Background acknowledgement landed after this sync
         // reported: persist the cleared debt/appliedOp and show

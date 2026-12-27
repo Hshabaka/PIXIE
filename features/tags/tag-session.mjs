@@ -4,8 +4,11 @@
 // the reviewed revision, and a revision mismatch re-reviews and
 // three-way merges or conflicts visibly. Normal page sync never
 // lists tags/: definitions refresh only on explicit request or
-// when a synced page references an unknown tag id, so the warm
-// no-change sync stays exactly one pages-index request.
+// when a synced page references an unknown tag id. That display
+// refresh runs in the background after page sync returns, so a
+// remote tag/date Pull stays pages-index + page content (2) and
+// the assignment is already preserved on the fetched page; the
+// warm no-change sync stays exactly one pages-index request.
 // Budgets (Graph; direct upload PUT named separately):
 //   explicit refresh: 1 tags-index + 1 content read per changed
 //     or new definition; warm refresh with no change is 1.
@@ -39,6 +42,7 @@ export function createTagSession({
   let unresolved = new Set(); // referenced ids a refresh proved absent
   let pendingUnknown = new Set(); // fetched-page ids awaiting one refresh
   let conflicts = new Map(); // id -> { local, remote, remoteRev, conflicts }
+  let refreshQueue = Promise.resolve(); // background/explicit refreshes never race
 
   async function run(operation, action) {
     const started = performance.now();
@@ -68,7 +72,19 @@ export function createTagSession({
     return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev: stat.rev } : null;
   }
 
+  function queueRefresh(action) {
+    const queued = refreshQueue.then(action, action);
+    refreshQueue = queued.then(() => {}, () => {});
+    return queued;
+  }
+
   async function refreshInner() {
+    // A definition written while this background refresh is in
+    // flight is newer than the index/content being read. Keep it;
+    // refresh only replaces entries unchanged since it started.
+    const entryRevsAtStart = new Map(
+      [...entries.entries()].map(([id, entry]) => [id, entry.rev]),
+    );
     await store.ensureLayout();
     const index = await store.listEntries('tags/');
     const seen = new Set();
@@ -94,15 +110,23 @@ export function createTagSession({
         : await store.read(tagPath(id));
       return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev } : null;
     }));
-    for (const item of fetched) if (item) entries.set(item.tag.id, item);
+    for (const item of fetched) {
+      if (item && entries.get(item.tag.id)?.rev === entryRevsAtStart.get(item.tag.id)) {
+        entries.set(item.tag.id, item);
+        pendingUnknown.delete(item.tag.id);
+        unresolved.delete(item.tag.id);
+      }
+    }
     let removed = 0;
     for (const id of [...entries.keys()]) {
-      if (!seen.has(id)) { entries.delete(id); removed += 1; }
+      if (!seen.has(id) && entries.get(id)?.rev === entryRevsAtStart.get(id)) {
+        entries.delete(id); removed += 1;
+      }
     }
     const state = analysis();
     unresolved = new Set([
-      ...[...unresolved].filter((id) => !seen.has(id)),
-      ...state.unknownIds,
+      ...[...unresolved].filter((id) => !seen.has(id) && !entries.has(id)),
+      ...state.unknownIds.filter((id) => !entries.has(id)),
     ]);
     return {
       status: 'refreshed',
@@ -117,25 +141,30 @@ export function createTagSession({
       seenIds: [...seen],
     };
   }
-  const refresh = () => run('tag-refresh', refreshInner);
+  const refresh = () => queueRefresh(() => run('tag-refresh', refreshInner));
 
   // On-demand only: a referenced id this device has never seen
   // (and has not already proved absent) earns one scoped refresh.
   // Known definitions, tombstones, and proved-absent ids cost
   // nothing, so warm no-change sync keeps its 1-request budget.
-  async function refreshForUnknown(referencedIds = null) {
+  function noteUnknown(referencedIds = []) {
+    for (const id of referencedIds ?? []) {
+      if (!entries.has(id) && !unresolved.has(id)) pendingUnknown.add(id);
+    }
+    return [...pendingUnknown];
+  }
+
+  async function refreshForUnknownInner(referencedIds = null) {
     // Only ids that arrived on fetched cloud pages earn the
     // refresh. An unknown id this device authored itself never
     // taxes its own Push or a later unrelated sync; explicit
     // refresh remains available, and the id stays visible.
-    for (const id of referencedIds ?? []) {
-      if (!entries.has(id) && !unresolved.has(id)) pendingUnknown.add(id);
-    }
+    noteUnknown(referencedIds ?? []);
     if (!pendingUnknown.size) return null;
     // On failure this throws with pendingUnknown intact, so the
     // next sync retries the one scoped refresh instead of losing
     // the unknown definition forever.
-    const result = await refresh();
+    const result = await run('tag-refresh', refreshInner);
     const seen = new Set(result.seenIds ?? []);
     for (const id of [...pendingUnknown]) {
       if (entries.has(id)) {
@@ -156,10 +185,13 @@ export function createTagSession({
       provedAbsentIds: [...unresolved],
     };
   }
+  const refreshForUnknown = (referencedIds = null) =>
+    queueRefresh(() => refreshForUnknownInner(referencedIds));
 
   function adopt(tag, rev) {
     entries.set(tag.id, { tag: normalizeTag(tag), rev });
     unresolved.delete(tag.id);
+    pendingUnknown.delete(tag.id);
     conflicts.delete(tag.id);
     return entries.get(tag.id);
   }
@@ -293,6 +325,8 @@ export function createTagSession({
   return {
     refresh,
     refreshForUnknown,
+    noteUnknown,
+    pendingUnknownIds: () => [...pendingUnknown],
     createTag: (input) => run('tag-create', () => createInner(input)),
     updateTag: (id, fields) => run('tag-update', async () => {
       const entry = requireEntry(id);

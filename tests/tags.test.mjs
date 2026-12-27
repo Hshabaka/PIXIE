@@ -153,6 +153,7 @@ test('tag CRUD: rename propagates by id without rewriting pages', async () => {
   // refresh or unknown-id sync; the assignment resolves by id.
   await phone.syncAll();
   assert.equal(phone.getLocal(page.id).tags[0], 'tag-work');
+  await phone.whenTagsRefreshed();
   assert.equal(phone.tags.get('tag-work').name, 'Job');
 });
 
@@ -291,6 +292,7 @@ test('budgets: warm no-change 1, assign Push 3, remote assign Pull 2', async () 
   const warm = await laptop.syncAll();
   assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
     'known definitions cost nothing; tags/ is never listed on normal sync');
+  await phone.syncAll(); // registered device + unassigned page, like the live phone
 
   laptop.setLocal({ ...laptop.getLocal(page.id), tags: ['tag-a'] });
   const assigned = await laptop.syncAll();
@@ -298,7 +300,14 @@ test('budgets: warm no-change 1, assign Push 3, remote assign Pull 2', async () 
     ['device-active-stat', 'page-write-put', 'pages-index'],
     'assigning an existing tag is an ordinary 3-request page Push');
 
-  await phone.syncAll(); // first sight: page + unknown tag refresh
+  const firstSight = await phone.syncAll();
+  assert.deepEqual(firstSight.requests.ledger.map((entry) => entry.reason),
+    ['pages-index', 'page-read-content'],
+    'remote tag/date Pull returns at 2 requests; definition label refreshes in background');
+  assert.equal(firstSight.tagRefreshScheduled, true);
+  assert.deepEqual(phone.getLocal(page.id).tags, ['tag-a'],
+    'assignment is preserved before the definition label lands');
+  await phone.whenTagsRefreshed();
   assert.equal(phone.tags.get('tag-a').name, 'A');
   laptop.setLocal({ ...laptop.getLocal(page.id), tags: [] });
   await laptop.syncAll();
@@ -386,17 +395,26 @@ test('synced base unknown tag retries after refresh failure, then warm is 1', as
   await laptop.syncAll();
   failTagsOnce = true;
   const failed = await phone.syncAll();
-  assert.match(failed.tagRefreshWarning, /could not refresh/);
-  assert.equal(phone.tags.get('tag-remote'), null);
   assert.deepEqual(failed.requests.ledger.map((entry) => entry.reason),
-    ['pages-index', 'page-read-content', 'tags-index']);
+    ['pages-index', 'page-read-content'],
+    'background tag failure never taxes or fails the page Pull');
+  assert.equal(failed.tagRefreshScheduled, true);
+  const backgroundFailure = await phone.whenTagsRefreshed();
+  assert.match(backgroundFailure.warning, /could not refresh/);
+  assert.match(phone.status().tagRefreshWarning, /could not refresh/);
+  assert.equal(phone.tags.get('tag-remote'), null);
+  assert.deepEqual(phone.getLocal('page-1').tags, ['tag-remote'],
+    'assignment survives a failed definition refresh');
 
   // The page is now an unchanged synced base page. Its unknown
-  // definition still earns the pending scoped refresh.
+  // definition still earns the pending background refresh.
   const retried = await phone.syncAll();
-  assert.equal(phone.tags.get('tag-remote').name, 'Remote');
   assert.deepEqual(retried.requests.ledger.map((entry) => entry.reason),
-    ['pages-index', 'tags-index', 'tag-read-content']);
+    ['pages-index'], 'retry is background; clean page sync stays 1 request');
+  assert.equal(retried.tagRefreshScheduled, true);
+  await phone.whenTagsRefreshed();
+  assert.equal(phone.tags.get('tag-remote').name, 'Remote');
+  assert.equal(phone.status().tagRefreshWarning, '');
   const warm = await phone.syncAll();
   assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
     'known definition: warm no-change stays exactly 1 request');
@@ -412,8 +430,10 @@ test('proved-absent synced base tag is remembered; local unsynced tag is exclude
 
   const first = await phone.syncAll();
   assert.deepEqual(first.requests.ledger.map((entry) => entry.reason),
-    ['pages-index', 'page-read-content', 'tags-index']);
-  assert.deepEqual(first.tagRefresh.provedAbsentIds, ['tag-ghost']);
+    ['pages-index', 'page-read-content']);
+  assert.equal(first.tagRefreshScheduled, true);
+  const background = await phone.whenTagsRefreshed();
+  assert.deepEqual(background.provedAbsentIds, ['tag-ghost']);
   const warm = await phone.syncAll();
   assert.deepEqual(warm.requests.ledger.map((entry) => entry.reason), ['pages-index'],
     'absent definition is remembered and never refreshes repeatedly');
