@@ -509,3 +509,20 @@ in-app viewer stay with the cloud-files work. Icon and color editing
 stays in Settings > Tags; the Tags screen edits name, task flag and
 fields. Evidence level: local. Not merged and not published until
 the product owner approves.
+
+## 2026-12-28 — Page field values live in the page file (0.6.59)
+
+Values decided in 0.6.58 are built here. A value is stored at
+`values[tagId][fieldId]` inside the page record, so filling a field
+is the same one conditional page write as a word edit: no second
+sync path, no new request kind, and a conflict on a value is the
+same page conflict the user already knows. Shape is validated in
+core/field-value.mjs; whether a value matches its field definition
+is decided in core/page-values.mjs, which also owns the one mapping
+the outline depends on (first date field of the first assigned tag
+that defines one drives the row date; first checkbox of a task tag
+drives done). The page record moves to schema 4, migrate-on-read.
+Deferred on purpose: the Fields card sits under the page title at
+every width in this change; the approved clean page header and the
+desktop right-rail placement follow in the next change, so the page
+keeps its labelled form for now. Evidence level: local.
