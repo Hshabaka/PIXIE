@@ -1840,8 +1840,8 @@ and the return expressions literally found in its body.
 | 61 | `sleep` | property function | internal | none | none (side effect) |
 | 207 | `rowFor` | arrow/function value | internal | name | [...document.querySelectorAll('.field-row')] |
 | 259 | `editButton` | arrow/function value | internal | action | document.querySelector( |
-| 569 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
-| 576 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
+| 576 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
+| 583 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
 
 ## `tests/failure-evidence.test.mjs`
 
@@ -2698,7 +2698,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 43 | `createIcon` | function | yes | name, { className = '', label = '' } = {} | svg |
+| 44 | `createIcon` | function | yes | name, { className = '', label = '' } = {} | svg |
 
 ## `ui/outline/connector.mjs`
 
@@ -2822,7 +2822,7 @@ and the return expressions literally found in its body.
 | 18 | `fieldValueText` | function | yes | field, value | undefined (bare return) ; value === true ? : ; optionLabel(field, value) \\|\\| ; parsed.toLocaleDateString( , { day: , month: , year: }) |
 | 31 | `valueLine` | function | internal | field, value | line |
 | 43 | `createFieldRow` | function | yes | group, field, onValue | row |
-| 70 | `close` | function | internal | none | none (side effect) |
+| 69 | `close` | function | internal | none | none (side effect) |
 
 ## `ui/page/fields-drawer.mjs`
 
