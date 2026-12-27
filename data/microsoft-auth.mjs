@@ -44,6 +44,24 @@ function base64Url(bytes) {
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
+// Account identity comes from the id_token issued by the token
+// endpoint over TLS: oid is the stable user id and tid the tenant.
+// Local state binds to this pair so a different account signing in
+// on the same browser profile can never inherit or upload it.
+export function microsoftAccountIdFromIdToken(idToken) {
+  if (typeof idToken !== 'string') return null;
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const json = atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')
+      .padEnd(Math.ceil(parts[1].length / 4) * 4, '='));
+    const claims = JSON.parse(json);
+    if (typeof claims.oid !== 'string' || !claims.oid
+      || typeof claims.tid !== 'string' || !claims.tid) return null;
+    return `${claims.tid}:${claims.oid}`;
+  } catch { return null; }
+}
+
 function defaultStorage(kind) {
   try { return globalThis[kind] ?? null; } catch { return null; }
 }
@@ -137,11 +155,18 @@ export function createMicrosoftAuth({
       throw new AuthError('malformed-token', 'Microsoft returned a malformed token response.');
     }
     const previous = readTokens();
+    const accountId = microsoftAccountIdFromIdToken(payload.id_token)
+      ?? (body.grant_type === 'authorization_code' ? null : previous?.accountId ?? null);
+    if (body.grant_type === 'authorization_code' && !accountId) {
+      throw new AuthError('missing-identity',
+        'Microsoft sign-in did not identify the account, so PIXIE cannot bind local state safely. Sign in again.');
+    }
     const tokens = {
       accessToken: payload.access_token,
       refreshToken: payload.refresh_token ?? previous?.refreshToken ?? null,
       expiresAt: now() + Number(payload.expires_in ?? 3600) * 1000,
       scope: payload.scope ?? previous?.scope ?? '',
+      accountId,
     };
     // Same-tab generation plus a persisted tombstone: a refresh
     // in another tab completing after sign-out must not resurrect
@@ -294,6 +319,29 @@ export function createMicrosoftAuth({
     refreshIfNeeded,
     msUntilRefresh,
     isSignedIn: () => Boolean(readTokens()?.accessToken || readTokens()?.refreshToken),
+    accountId: () => readTokens()?.accountId ?? null,
+    // Sessions stored before account binding have no identity.
+    // One refresh (openid scope returns an id_token) establishes
+    // it before any sync may run; failure fails closed.
+    async verifyAccountId() {
+      const known = readTokens()?.accountId ?? null;
+      if (known) return known;
+      if (!readTokens()?.refreshToken) {
+        throw new AuthError('missing-identity', 'Sign in with Microsoft first.');
+      }
+      await tokenRequest({
+        client_id: config.clientId,
+        grant_type: 'refresh_token',
+        refresh_token: readTokens().refreshToken,
+        scope: config.scopes.join(' '),
+      });
+      const verified = readTokens()?.accountId ?? null;
+      if (!verified) {
+        throw new AuthError('missing-identity',
+          'Microsoft did not identify the account, so sync stays paused. Sign in again.');
+      }
+      return verified;
+    },
     signOut: () => {
       sessionGeneration += 1;
       clearTokens();

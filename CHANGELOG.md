@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.33 — 2026-12-27
+
+- Account binding quarantine: local state binds to the Microsoft
+  account (oid/tid from the id_token) and Dropbox account
+  (account_id). A different account on the same browser profile
+  pauses sync, automation, and the Dropbox mirror and quarantines
+  the old local state — nothing uploads or erases — until the
+  explicit choice to continue with the new account (erasing old
+  local state) or return to the previous account. Legacy sessions
+  verify identity once before any sync/mirror. Owner decision:
+  stay on free GitHub Pages; no custom domain.
+
 ## 0.6.32 — 2026-12-27
 
 - Automation decisions implemented: weekly snapshot Friday 09:00

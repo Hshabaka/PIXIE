@@ -24,6 +24,7 @@ import {
   automationDue, normalizeSettings, settingsSections, weeklySnapshotSchedule,
 } from '../features/settings/settings-model.mjs';
 import { APP_VERSION } from '../features/app-version.mjs';
+import { createAccountBinding } from '../features/account-binding.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -38,7 +39,7 @@ function stableDeviceId() {
   return id;
 }
 
-export function initApp({ store, isSignedIn, describe }) {
+export function initApp({ store, isSignedIn, describe, auth = null }) {
   const ids = [
     'sync-pill', 'install', 'sync-now', 'user-menu-button', 'user-menu',
     'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
@@ -59,7 +60,8 @@ export function initApp({ store, isSignedIn, describe }) {
     'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status',
     'auto-sync', 'sync-debounce', 'weekly-snapshot', 'cleanup-after-snapshot',
     'snapshot-retention', 'automation-run', 'automation-status',
-    'diagnostics', 'sync-history',
+    'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
+    'account-continue-new', 'account-return-previous',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['page-select']) return { refresh() {} };
@@ -73,6 +75,7 @@ export function initApp({ store, isSignedIn, describe }) {
   });
   const operationLock = createOperationLock();
   const dropboxAuth = createDropboxAuth();
+  const accountBinding = createAccountBinding();
   const dropboxStore = createDropboxStore({ auth: dropboxAuth });
   let selectedId = null;
   let activeSection = 'account';
@@ -203,6 +206,41 @@ export function initApp({ store, isSignedIn, describe }) {
     catch { restoreFailed = true; }
   }
   restore();
+
+  // Account gate: every cloud operation passes here first. A
+  // different account quarantines the old local state; nothing
+  // uploads, mirrors, or erases until the explicit choice below.
+  class AccountQuarantineError extends Error {
+    constructor(provider) {
+      super(provider === 'dropbox'
+        ? 'A different Dropbox account is connected. The mirror is paused and local state is quarantined until you choose.'
+        : 'A different Microsoft account is signed in. Sync is paused and local state is quarantined until you choose.');
+      this.code = 'account-quarantined';
+    }
+  }
+  async function ensureAccount(provider) {
+    const providerAuth = provider === 'dropbox' ? dropboxAuth : auth;
+    if (!providerAuth?.verifyAccountId) return; // simulator harness injects identity
+    const accountId = await providerAuth.verifyAccountId();
+    const result = accountBinding.observe(provider, accountId);
+    if (result.status === 'quarantined') {
+      render();
+      throw new AccountQuarantineError(provider);
+    }
+  }
+  async function guardedOperationRun(action, options, providers = ['microsoft']) {
+    for (const provider of providers) await ensureAccount(provider);
+    return operationLock.run(action, options);
+  }
+  function renderAccountQuarantine() {
+    const quarantine = accountBinding.quarantine();
+    if (!el['account-quarantine']) return;
+    el['account-quarantine'].hidden = !quarantine;
+    if (!quarantine) return;
+    el['account-quarantine-note'].textContent = quarantine.provider === 'dropbox'
+      ? 'A different Dropbox account is connected. The backup mirror is paused. Continuing erases only the old mirror state on this device; returning disconnects this Dropbox account and keeps everything as it was.'
+      : 'A different Microsoft account is signed in. Sync, automation, and the Dropbox mirror are paused, and nothing has been uploaded or erased. Continuing erases the old local PIXIE state on this device and loads the new account; returning signs this account out and keeps the old local state.';
+  }
 
   function selectedPage() { return selectedId ? session.getLocal(selectedId) : null; }
   // Header pill and Home notice derive from the same current
@@ -774,7 +812,8 @@ export function initApp({ store, isSignedIn, describe }) {
       el['conflict-cloud-use'].disabled = resolutionQueued;
       el['conflict-accept-delete'].disabled = resolutionQueued;
     }
-    el['sync-now'].disabled = !signedIn || syncing;
+    renderAccountQuarantine();
+    el['sync-now'].disabled = !signedIn || syncing || Boolean(accountBinding.quarantine());
     el['push-page'].disabled = !signedIn || !page || syncing;
     el['delete-page'].disabled = !page || syncing;
     el['refresh-devices'].disabled = !signedIn || syncing;
@@ -875,10 +914,10 @@ export function initApp({ store, isSignedIn, describe }) {
     if (explicit) el['dropbox-status'].textContent = 'Dropbox mirror running...';
     render();
     try {
-      const locked = await operationLock.run(async () => {
+      const locked = await guardedOperationRun(async () => {
         await dropboxStore.ensureLayout();
         return createMirror({ source: store, target: dropboxStore, state: mirrorState }).run();
-      }, { coalesce: !explicit });
+      }, { coalesce: !explicit }, ['microsoft', 'dropbox']);
       if (locked.status === 'coalesced') return;
       const result = locked.value;
       mirrorState = normalizeMirrorState(result.state);
@@ -923,7 +962,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const generation = beginSyncAttempt({ background: trigger !== 'manual' });
     const started = performance.now();
     try {
-      const locked = await operationLock.run(
+      const locked = await guardedOperationRun(
         () => session.syncAll(), { coalesce: trigger === 'auto' },
       );
       if (locked.status === 'coalesced') {
@@ -1041,7 +1080,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const generation = beginSyncAttempt();
     const started = performance.now();
     try {
-      const result = (await operationLock.run(() => session.pushPage(page))).value;
+      const result = (await guardedOperationRun(() => session.pushPage(page))).value;
       const pt = result.timings ?? {};
       setDiagnostics(
         `Last page Push: ${result.durationMs} ms (layout ${pt.layoutMs ?? 0}, active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${result.reviewReason ?? 'fresh-review-read'}), write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}); status ${result.status}; ` +
@@ -1176,7 +1215,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const generation = beginSyncAttempt();
     const started = performance.now();
     try {
-      const result = (await operationLock.run(() => session.resolvePage(page))).value;
+      const result = (await guardedOperationRun(() => session.resolvePage(page))).value;
       setDiagnostics(
         `Conflict resolution: ${result.durationMs} ms; status ${result.status}; ` +
         `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
@@ -1283,7 +1322,7 @@ export function initApp({ store, isSignedIn, describe }) {
     clearTimeout(syncTimer);
     const generation = beginSyncAttempt({ background: true });
     const started = performance.now();
-    try { return (await operationLock.run(action)).value; } catch (error) {
+    try { return (await guardedOperationRun(action)).value; } catch (error) {
       el['devices-status'].textContent = failureDiagnostics(label, error, started);
       setDiagnostics(failureDiagnostics(label, error, started));
       scheduleRetry(error, null, { allowRetry: false });
@@ -1325,7 +1364,7 @@ export function initApp({ store, isSignedIn, describe }) {
     setStatus(`${label} running…`);
     render();
     try {
-      const result = (await operationLock.run(action)).value;
+      const result = (await guardedOperationRun(action)).value;
       const held = ['blocked', 'partial'].includes(result.status);
       const outcomeText = describeResult(result);
       setStatus(outcomeText);
@@ -1543,7 +1582,7 @@ export function initApp({ store, isSignedIn, describe }) {
     const generation = beginSyncAttempt({ background: true });
     const started = performance.now();
     try {
-      const result = (await operationLock.run(action)).value;
+      const result = (await guardedOperationRun(action)).value;
       const held = ['blocked', 'conflict', 'partial'].includes(result.status);
       setDiagnostics(
         `Tag ${label}: status ${result.status}; ${result.durationMs} ms; ` +
@@ -1805,6 +1844,48 @@ export function initApp({ store, isSignedIn, describe }) {
       ? 'Dropbox mirror connected. It runs in the background after OneDrive sync.'
       : 'Dropbox mirror is ready to connect.'
     : 'Dropbox mirror code is prepared, but setup is not finished: register a scoped App-folder Dropbox app, add redirect https://hshabaka.github.io/PIXIE/dropbox-redirect.html, enable files.metadata.read, files.metadata.write, files.content.read, and files.content.write, then provide the public app key. No app secret is needed.';
+  el['account-continue-new']?.addEventListener('click', () => {
+    const quarantine = accountBinding.quarantine();
+    if (!quarantine) return;
+    if (!globalThis.confirm(quarantine.provider === 'dropbox'
+      ? 'Continue with the new Dropbox account? The old mirror state on this device will be erased. OneDrive pages are untouched.'
+      : 'Continue with the new Microsoft account? The old local PIXIE state on this device will be erased and the new account loaded. Cloud files of both accounts are untouched.')) return;
+    accountBinding.continueWithNewAccount(quarantine.provider, quarantine.seenId);
+    if (quarantine.provider === 'dropbox') {
+      mirrorState = { entries: {} };
+      persist();
+      el['dropbox-status'].textContent = 'Dropbox account switched by your choice; mirror state reset.';
+      render();
+      return;
+    }
+    // New Microsoft account: erase old local state, device
+    // identity, cached layout, and mirror pairs, and disconnect
+    // Dropbox so the new account never mirrors into the old
+    // account's backup without a fresh explicit connection.
+    try {
+      localStorage.removeItem(APP_KEY);
+      localStorage.removeItem(`${APP_KEY}.backup`);
+      localStorage.removeItem(DEVICE_KEY);
+    } catch { /* reload still re-reads binding */ }
+    store.clearCachedLayout?.();
+    dropboxAuth.signOut();
+    accountBinding.clearProvider('dropbox');
+    location.reload();
+  });
+  el['account-return-previous']?.addEventListener('click', () => {
+    const quarantine = accountBinding.quarantine();
+    if (!quarantine) return;
+    accountBinding.returnToPreviousAccount(quarantine.provider);
+    if (quarantine.provider === 'dropbox') {
+      dropboxAuth.signOut();
+      el['dropbox-status'].textContent = 'Disconnected the different Dropbox account. Reconnect the previous account to resume the mirror.';
+      render();
+      return;
+    }
+    auth?.signOut();
+    store.clearCachedLayout?.();
+    location.reload();
+  });
   el['dropbox-connect'].addEventListener('click', async () => {
     try { location.assign(await dropboxAuth.beginSignIn()); }
     catch (error) { el['dropbox-status'].textContent = describe(error); }
@@ -1812,9 +1893,9 @@ export function initApp({ store, isSignedIn, describe }) {
   el['dropbox-mirror'].addEventListener('click', () => { void mirrorInBackground({ explicit: true }); });
   el['dropbox-sign-out'].addEventListener('click', () => {
     dropboxAuth.signOut();
-    // Mirror revision pairs belong to the disconnected account;
-    // a different account must not inherit skip/delete state.
-    mirrorState = { entries: {} };
+    // Mirror revision pairs stay bound to their account: a
+    // different account quarantines instead of inheriting them,
+    // and reconnecting the same account resumes unchanged.
     persist();
     el['dropbox-status'].textContent = 'Dropbox disconnected on this device. OneDrive pages are untouched.';
     render();
@@ -1944,6 +2025,9 @@ export function initApp({ store, isSignedIn, describe }) {
         setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
       });
   }
+  globalThis.addEventListener('storage', (event) => {
+    if (event.key === 'pixie.account-binding.v1') render();
+  });
   globalThis.addEventListener('focus', scheduleAutomationTimer);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) scheduleAutomationTimer();

@@ -294,7 +294,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `data/dropbox-auth.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/app.test.mjs, tests/security.test.mjs, ui/app.mjs, ui/dropbox-redirect.mjs
+- Hands to: tests/account-binding.test.mjs, tests/app.test.mjs, tests/security.test.mjs, ui/app.mjs, ui/dropbox-redirect.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -309,9 +309,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!payload.scope && body.grant_type === 'authorization_code')` | yes | none | its granted scope.') |
 | `(payload.scope)` | yes | none | tokens |
 | `(excess)` | yes | none | tokens |
+| `(body.grant_type === 'authorization_code' && !accountId)` | yes | none | tokens |
 | `(!code)` | yes | none | { signedIn: true } |
 | `(!tokens?.accessToken && !tokens?.refreshToken)` | yes | none | tokens.accessToken |
 | `(!tokens.refreshToken)` | yes | none | refreshed.accessToken |
+| `()` | yes | none | known |
+| `(!response.ok || typeof payload.account_id !== 'string' || !payload.account_id)` | yes | none | payload.account_id |
 | `DropboxAuthError` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `DROPBOX_CONFIG` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 
@@ -385,11 +388,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `data/microsoft-auth.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: tests/connect.test.mjs, tests/security.test.mjs, ui/redirect.mjs, ui/sign-in.mjs
+- Hands to: tests/account-binding.test.mjs, tests/connect.test.mjs, tests/security.test.mjs, ui/redirect.mjs, ui/sign-in.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `base64Url` | internal | bytes | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
+| `microsoftAccountIdFromIdToken` | yes | idToken | null |
 | `defaultStorage` | internal | kind | globalThis[kind] ?? null |
 | `createMicrosoftAuth` | yes | { config = MICROSOFT_CONFIG, storage = defaultStorage('localStorage' | JSON.parse(storage.getItem(TOKEN_KEY) ?? 'null') |
 | `(code, message)` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
@@ -398,12 +402,15 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(dangerous)` | yes | none | storage.getItem(SIGNED_OUT_KEY) |
 | `(error?.name === 'AbortError' || controller.signal.aborted)` | yes | none | an access token.').slice(0, 300) |
 | `(!response.ok || !payload.access_token)` | yes | none | an access token.').slice(0, 300) |
+| `(body.grant_type === 'authorization_code' && !accountId)` | yes | none | tokens |
 | `(error)` | yes | none | { signedIn: true } |
 | `(!code)` | yes | none | { signedIn: true } |
 | `(!tokens?.accessToken && !tokens?.refreshToken)` | yes | none | tokens.accessToken |
 | `(!tokens.refreshToken)` | yes | none | refreshed.accessToken |
 | `(lockManager?.request)` | yes | none | lockManager.request('pixie.microsoft.refresh', () => renewLocked(withinMs, staleAccessToke |
 | `(forceRefresh)` | yes | none | ensureFresh(EXPIRY_SKEW_MS, staleAccessToken ?? readTokens()?.accessToken ?? null) |
+| `()` | yes | none | known |
+| `(!verified)` | yes | none | verified |
 | `AuthError` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `MICROSOFT_CONFIG` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `MICROSOFT_REFRESH_LEAD_MS` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
@@ -529,6 +536,25 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 - Listens to: nothing (leaf / document)
 - Hands to: entry point / reader
 - Functions: none (document / asset / markup)
+
+## `features/account-binding.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: tests/account-binding.test.mjs, ui/app.mjs, ui/sign-in.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `cleanId` | internal | value | typeof value === 'string' && value.length > 0 && value.length <= 300 |
+| `normalizeAccountBinding` | yes | raw | binding |
+| `createAccountBinding` | yes | { storage = (( | object { state: load, boundId: (provider) => load()[provider], quarantine: () => load().quarantine, // First identity seen binds the existing local state (the // upgrade } |
+| `(provider, accountId)` | yes | none | { status: 'unknown', provider } |
+| `(binding.quarantine?.provider === provider
+        && binding.quarantine.seenId !== id && binding[provider] === id)` | yes | none | { status: 'ok', provider, accountId: id } |
+| `(!binding[provider])` | yes | none | { status: 'bound', provider, accountId: id } |
+| `(binding[provider] === id)` | yes | none | { status: 'ok', provider, accountId: id } |
+| `(binding.quarantine?.provider === provider)` | yes | none | { status: 'ok', provider, accountId: id } |
+| `(provider)` | yes | none | save(binding) |
+| `ACCOUNT_BINDING_KEY` | yes | none | typeof value === 'string' && value.length > 0 && value.length <= 300 |
 
 ## `features/app-version.mjs`
 
@@ -736,6 +762,16 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `(event.request.mode === 'navigate')` | yes | none | shell |
+
+## `tests/account-binding.test.mjs`
+
+- Listens to: node:test, node:assert/strict, ../features/account-binding.mjs, ../data/microsoft-auth.mjs, ../data/dropbox-auth.mjs
+- Hands to: entry point / reader
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `memoryStorage` | internal | none | { |
+| `idToken` | internal | oid, tid | `${enc({ alg: 'none' })}.${enc({ oid, tid })}.sig` |
 
 ## `tests/app.test.mjs`
 
@@ -1079,15 +1115,17 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../core/mirror.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../features/pages/page-library.mjs, ../core/page-tree.mjs, ../features/pages/sync-session.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/app-version.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:focus, event:visibilitychange
+- Listens to: ../core/mirror.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../features/pages/page-library.mjs, ../core/page-tree.mjs, ../features/pages/sync-session.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/app-version.mjs, ../features/account-binding.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
 - Hands to: tests/e2e/harness.mjs, ui/sign-in.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `stableDeviceId` | internal | none | saved.id |
-| `initApp` | yes | { store, isSignedIn, describe } | { refresh() {} } |
-| `(restoreFailed)` | yes | none | selectedId ? session.getLocal(selectedId) : null |
-| `(text === lastPersistedText)` | yes | none | selectedId ? session.getLocal(selectedId) : null |
+| `initApp` | yes | { store, isSignedIn, describe, auth = null } | { refresh() {} } |
+| `(restoreFailed)` | yes | none | operationLock.run(action, options) |
+| `(text === lastPersistedText)` | yes | none | operationLock.run(action, options) |
+| `(provider)` | yes | none | operationLock.run(action, options) |
+| `(result.status === 'quarantined')` | yes | none | operationLock.run(action, options) |
 | `(queuedExplicitOperations.length)` | yes | none | item |
 | `(queuedResolvePage)` | yes | none | item |
 | `(queuedSyncTrigger)` | yes | none | item |
@@ -1130,6 +1168,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(result.status === 'partial')` | yes | none | `Unassign hit a page conflict |
 | `(tagHeldAction === 'restore')` | yes | none | exported value |
 | `(!settings.autoSync)` | yes | none | exported value |
+| `(quarantine.provider === 'dropbox')` | yes | none | exported value |
 | `(error)` | yes | none | exported value |
 | `(worker)` | yes | none | registration.update() |
 | `(response.ok)` | yes | none | registration.update() |
@@ -1151,7 +1190,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/sign-in.mjs`
 
-- Listens to: ../data/microsoft-auth.mjs, ../data/graph-client.mjs, ../data/onedrive-store.mjs, ./app.mjs, #connection-status, #sign-in, #connect, #verify, #sign-out, event:visibilitychange, event:focus, event:online, event:input, event:click
+- Listens to: ../data/microsoft-auth.mjs, ../data/graph-client.mjs, ../data/onedrive-store.mjs, ./app.mjs, ../features/account-binding.mjs, #connection-status, #sign-in, #connect, #verify, #sign-out, event:visibilitychange, event:focus, event:online, event:input, event:click
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |

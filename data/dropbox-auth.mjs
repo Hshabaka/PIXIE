@@ -110,11 +110,19 @@ export function createDropboxAuth({
       throw new DropboxAuthError('sign-in-required', 'Disconnected on this device.');
     }
     const previous = readTokens();
+    const accountId = typeof payload.account_id === 'string' && payload.account_id
+      ? payload.account_id
+      : (body.grant_type === 'authorization_code' ? null : previous?.accountId ?? null);
+    if (body.grant_type === 'authorization_code' && !accountId) {
+      throw new DropboxAuthError('missing-identity',
+        'Dropbox did not identify the account, so PIXIE cannot bind the mirror safely. Connect again.');
+    }
     const tokens = {
       accessToken: payload.access_token,
       refreshToken: payload.refresh_token ?? previous?.refreshToken ?? null,
       expiresAt: now() + Number(payload.expires_in ?? 14400) * 1000,
       scope: payload.scope ?? previous?.scope ?? '',
+      accountId,
     };
     storage.setItem(TOKEN_KEY, JSON.stringify(tokens));
     try { storage.removeItem(SIGNED_OUT_KEY); } catch { /* ignore */ }
@@ -194,6 +202,34 @@ export function createDropboxAuth({
     handleRedirect,
     getAccessToken,
     isSignedIn: () => configured && Boolean(readTokens()?.accessToken || readTokens()?.refreshToken),
+    accountId: () => readTokens()?.accountId ?? null,
+    // Sessions stored before account binding have no identity;
+    // ask Dropbox who this token belongs to before any mirror.
+    async verifyAccountId() {
+      const known = readTokens()?.accountId ?? null;
+      if (known) return known;
+      const accessToken = await getAccessToken();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6_000);
+      let response;
+      try {
+        response = await fetchFn('https://api.dropboxapi.com/2/users/get_current_account', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: controller.signal,
+        });
+      } catch (error) {
+        throw new DropboxAuthError('network', `Could not identify the Dropbox account: ${error.message}`);
+      } finally { clearTimeout(timer); }
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || typeof payload.account_id !== 'string' || !payload.account_id) {
+        throw new DropboxAuthError('missing-identity',
+          'Dropbox did not identify the account, so the mirror stays paused. Connect again.');
+      }
+      const tokens = readTokens();
+      if (tokens) storage.setItem(TOKEN_KEY, JSON.stringify({ ...tokens, accountId: payload.account_id }));
+      return payload.account_id;
+    },
     signOut: () => {
       sessionGeneration += 1;
       storage?.removeItem(TOKEN_KEY);
