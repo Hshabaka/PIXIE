@@ -222,11 +222,15 @@ function renderViewChrome(status = session.status()) {
   });
   el['home-view'].hidden = S.activeView !== 'home';
   el['settings-view'].hidden = S.activeView !== 'settings';
+  el['tags-view'].hidden = S.activeView !== 'tags';
   el['user-menu'].hidden = !S.userMenuOpen;
   el['user-menu-button'].disabled = false;
   el['open-settings'].disabled = false;
   el['update-app'].disabled = false;
   el['close-settings'].disabled = false;
+  el['open-tags'].disabled = false;
+  el['close-tags'].disabled = false;
+  el['tags-new'].disabled = false;
   el['advanced-update'].disabled = false;
   el['focused-back'].disabled = false;
   el['user-menu-button'].setAttribute('aria-expanded', String(S.userMenuOpen));

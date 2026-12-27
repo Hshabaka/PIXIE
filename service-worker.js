@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.57';
+const CACHE = 'pixie-shell-v0.6.58';
 const SHELL = [
   './',
   './index.html',
@@ -16,10 +16,13 @@ const SHELL = [
   './app/registry.mjs',
   './ui/app.mjs',
   './ui/app/persistence.mjs', './ui/app/status.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/outline.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings-actions.mjs', './ui/app/settings-device-actions.mjs', './ui/app/settings-deleted-actions.mjs', './ui/app/settings-automation-actions.mjs', './ui/app/settings-advanced-actions.mjs', './ui/app/settings-tags-render.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs', './ui/app/external-state.mjs',
+  './ui/app/tags-screen-actions.mjs',
   './ui/outline/home-outline.mjs', './ui/outline/outline-row.mjs',
   './ui/outline/connector.mjs', './ui/outline/row-dot.mjs',
   './ui/outline/row-arrow.mjs', './ui/outline/selection-circle.mjs',
-  './ui/icons.mjs', './ui/outline/row-tag.mjs', './ui/outline/row-meta.mjs', './ui/outline/edit-bar.mjs',
+  './ui/icons.mjs', './ui/tags/tags-screen.mjs', './ui/tags/tag-detail.mjs',
+  './ui/tags/tag-field-editor.mjs', './ui/tags/tag-visuals.mjs', './ui/tags/field-types.mjs',
+  './ui/outline/row-tag.mjs', './ui/outline/row-meta.mjs', './ui/outline/edit-bar.mjs',
   './features/pages/outline-model.mjs', './features/pages/outline-actions.mjs',
   './features/pages/deleted-pages-model.mjs', './ui/settings/deleted-pages.mjs',
   './app/redirect.mjs',
@@ -39,11 +42,11 @@ const SHELL = [
   './features/settings/settings-model.mjs',
   './features/settings/automation-controller.mjs',
   './features/local-state/local-state.mjs',
-  './features/tags/tag-session.mjs', './features/tags/session/state.mjs', './features/tags/session/refresh.mjs', './features/tags/session/write.mjs', './features/tags/session/delete.mjs', './features/tags/session/api.mjs',
+  './features/tags/tag-session.mjs', './features/tags/session/fields.mjs', './features/tags/tag-options.mjs', './features/tags/session/state.mjs', './features/tags/session/refresh.mjs', './features/tags/session/write.mjs', './features/tags/session/delete.mjs', './features/tags/session/api.mjs',
   './core/schema-registry.mjs',
   './core/page.mjs', './core/bounded-map.mjs', './core/visual-tokens.mjs',
   './core/page-tree.mjs',
-  './core/tag.mjs',
+  './core/tag.mjs', './core/tag-field.mjs', './core/field-merge.mjs',
   './core/merge.mjs', './core/version-fence.mjs',
   './core/deletion-log.mjs',
   './core/lifecycle.mjs',

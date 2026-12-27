@@ -5,7 +5,7 @@
 // copied/renamed file can never impersonate another record.
 
 export const PAGE_SCHEMA = 3;
-export const TAG_SCHEMA = 1;
+export const TAG_SCHEMA = 2;
 export const PRESENCE_SCHEMA = 1;
 export const OPERATION_SCHEMA = 1;
 export const SEQUENCE_SCHEMA = 1;
@@ -27,7 +27,7 @@ export const RECORD_SCHEMAS = Object.freeze({
   }),
   tag: Object.freeze({
     kind: 'tag', folder: 'tags', current: TAG_SCHEMA,
-    readable: Object.freeze([TAG_SCHEMA]), idField: 'id',
+    readable: Object.freeze([1, TAG_SCHEMA]), idField: 'id',
     filename: '<stable-id>.json',
   }),
   presence: Object.freeze({

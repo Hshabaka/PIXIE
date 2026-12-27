@@ -16,7 +16,8 @@
 // persistence, status, settings-render, settings-tags-render,
 // home-render, sync-operations, settings-actions,
 // settings-device/deleted/automation/advanced-actions,
-// tag-actions, settings-events, quarantine, update. Each
+// tag-actions, tags-screen-actions, settings-events, quarantine,
+// update. Each
 // module registers
 // its functions on ctx; cross-module calls go through ctx, so
 // changing one responsibility touches one file.
@@ -40,6 +41,7 @@ import { installSettingsEvents } from './app/settings-events.mjs';
 import { installQuarantine } from './app/quarantine.mjs';
 import { installUpdate } from './app/update.mjs';
 import { installExternalState } from './app/external-state.mjs';
+import { installTagsScreen } from './app/tags-screen-actions.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -77,6 +79,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'tag-create', 'tag-save', 'tag-delete', 'tag-unassign-delete',
     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
     'tag-conflict-mine', 'tag-conflict-cloud',
+    'open-tags', 'open-tags-icon', 'tags-view', 'close-tags', 'tags-new',
+    'tags-list', 'tag-detail', 'tags-screen-status',
     'page-state',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
@@ -95,6 +99,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['home-outline']) return { refresh() {} };
   el['user-icon-slot']?.replaceChildren(createIcon('user', { className: 'user-icon' }));
+  el['open-tags-icon']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
 
   const deviceId = stableDeviceId();
   // The one mutable UI state object. Modules read/write S.<field>;
@@ -107,6 +112,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     focusedPageId: null,
     activeSection: 'account',
     activeView: 'home',
+    tagsSelectedId: null,
     userMenuOpen: false,
     cards: [],
     selectedTagId: null,
@@ -184,6 +190,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installSettingsAutomationActions(ctx);
   installSettingsAdvancedActions(ctx);
   installTagActions(ctx);
+  installTagsScreen(ctx);
   installSettingsEvents(ctx);
   installQuarantine(ctx);
   installUpdate(ctx);

@@ -126,6 +126,28 @@ async function run() {
   $('sync-now').click();
   await synced('tag assign sync');
   check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
+
+  // Tags screen and Fields drawer: the definition gains a typed field
+  // from the Tags screen, and the page that carries the tag fills it.
+  $('open-tags').click();
+  check('tags screen opens', !$('tags-view').hidden && $('home-view').hidden);
+  const tagRow = document.querySelector('.tag-row[data-tag-id]');
+  check('tags screen lists the definition', tagRow && tagRow.textContent.includes('Task'));
+  tagRow.click();
+  check('tag detail shows the selected definition',
+    document.querySelector('.tag-detail-name')?.value === 'Task');
+  const addName = document.querySelector('.tag-add-name');
+  const addType = document.querySelector('.tag-add-type');
+  addName.value = 'Due';
+  addType.value = 'date';
+  document.querySelector('.tag-add-submit').click();
+  await waitFor('tag field added', () => document.querySelectorAll('.tag-field-chip').length === 1);
+  check('definition keeps the added field',
+    JSON.parse(simulator.readPath(`tags/${tagRow.dataset.tagId}.json`)).fields[0].name === 'Due');
+  $('close-tags').click();
+  check('tags screen closes back to home', $('tags-view').hidden && !$('home-view').hidden);
+  check('tag detail lists the field type',
+    /Date/.test(document.querySelector('.tag-field-chip-type')?.textContent ?? ''));
   // Outline design: elbow connector parts, tag-colored dot,
   // hollow selection circle, arrow, text opens focused page.
   const childRow = document.querySelector(`.outline-row[data-page-id="${childId}"]`);

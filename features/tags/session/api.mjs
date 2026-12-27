@@ -22,6 +22,16 @@ return {
       return ctx.writeDefinition(entry, proposed);
     }),
     deleteTag: (id, options) => ctx.run('tag-delete', () => ctx.deleteInner(id, options)),
+    // Definition fields: one conditional definition write each,
+    // reported through the same measured tag operation.
+    addField: (id, field) => ctx.run('tag-field-add', () => ctx.addFieldInner(id, field)),
+    updateField: (id, fieldId, changes) =>
+      ctx.run('tag-field-update', () => ctx.updateFieldInner(id, fieldId, changes)),
+    removeField: (id, fieldId) =>
+      ctx.run('tag-field-remove', () => ctx.removeFieldInner(id, fieldId)),
+    moveField: (id, fieldId, offset) =>
+      ctx.run('tag-field-move', () => ctx.moveFieldInner(id, fieldId, offset)),
+    setTask: (id, task) => ctx.run('tag-task', () => ctx.setTaskInner(id, task)),
     restoreTag: (id) => ctx.run('tag-restore', async () => {
       const entry = ctx.requireEntry(id);
       return ctx.writeDefinition(entry, { ...entry.tag, deleted: false });

@@ -2,11 +2,16 @@
 // A tag definition is one plain JSON file under the organized
 // tags/ scope, named by its stable id (tags/<stable-id>.json).
 // Pages store only tag ids in their tags array, so renaming a
-// definition never rewrites any page. Deleting a definition
+// definition never rewrites any page. A definition also carries
+// whether it marks a task and its typed field list; field ids are
+// stable, so renaming or retyping a field never rewrites a page
+// either, and the values themselves live on the page. Deleting a definition
 // writes a tombstone (deleted: true) in the same file instead of
 // removing it: a concurrent assignment on another device then
 // meets a visible held state, never a silent orphan or cascade.
 import { TAG_SCHEMA, RECORD_SCHEMAS, isStableId } from './schema-registry.mjs';
+import { normalizeFieldList } from './tag-field.mjs';
+import { mergeFieldLists } from './field-merge.mjs';
 import { assertRegisteredVisualTokens, normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
 
 export { TAG_SCHEMA };
@@ -31,7 +36,8 @@ function normalizeToken(value, label, { required = false, max = 80 } = {}) {
 export function normalizeTag(tag) {
   const id = normalizeToken(tag?.id, 'id', { required: true, max: 128 });
   if (!isStableId(id)) throw tagError('malformed-tag', 'malformed tag id');
-  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'deleted']);
+  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'task',
+    'fields', 'deleted']);
   const extras = Object.fromEntries(
     Object.entries(tag).filter(([key]) => !known.has(key)));
   return {
@@ -41,20 +47,22 @@ export function normalizeTag(tag) {
     name: normalizeToken(tag.name, 'name', { required: true }),
     icon: normalizeIconToken(tag.icon ?? null, (m) => tagError('malformed-tag', m)),
     color: normalizeColorToken(tag.color ?? null, (m) => tagError('malformed-tag', m)),
+    task: tag.task === true,
+    fields: normalizeFieldList(tag.fields ?? []),
     deleted: tag.deleted === true,
   };
 }
 
-export function createTag({ id, name, icon = null, color = null }) {
+export function createTag({ id, name, icon = null, color = null, task = false, fields = [] }) {
   assertRegisteredVisualTokens({ icon, color }, (m) => tagError('malformed-tag', m));
-  return normalizeTag({ id, name, icon, color, deleted: false });
+  return normalizeTag({ id, name, icon, color, task, fields, deleted: false });
 }
 
 export function serializeTag(tag) {
   const normalized = normalizeTag(tag);
-  const { schema, id, name, icon, color, deleted, ...extras } = normalized;
+  const { schema, id, name, icon, color, task, fields, deleted, ...extras } = normalized;
   return JSON.stringify({
-    ...extras, schema, id, name, icon, color, deleted,
+    ...extras, schema, id, name, icon, color, task, fields, deleted,
   }, null, 2) + '\n';
 }
 
@@ -85,8 +93,9 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
   const base = normalizeTag(baseInput);
   const local = normalizeTag(localInput);
   const remote = normalizeTag(remoteInput);
-  const fieldsChanged = (tag) => ['name', 'icon', 'color']
-    .some((field) => tag[field] !== base[field]);
+  const fieldsChanged = (tag) => ['name', 'icon', 'color', 'task']
+    .some((field) => tag[field] !== base[field])
+    || JSON.stringify(tag.fields) !== JSON.stringify(base.fields);
   if (local.deleted !== remote.deleted && !base.deleted) {
     const deleter = local.deleted ? local : remote;
     const editor = local.deleted ? remote : local;
@@ -103,7 +112,16 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
     ...local,
     deleted: local.deleted === remote.deleted ? local.deleted : false,
   };
-  for (const field of ['name', 'icon', 'color']) {
+  const mergedFields = mergeFieldLists(base.fields, local.fields, remote.fields);
+  if (!mergedFields.ok) {
+    return {
+      ok: false, local, remote,
+      conflicts: mergedFields.conflicts.map((conflict) => ({
+        field: 'fields', reason: conflict.reason, fieldId: conflict.fieldId,
+      })),
+    };
+  }
+  for (const field of ['name', 'icon', 'color', 'task']) {
     if (local[field] === remote[field]) merged[field] = local[field];
     else if (local[field] === base[field]) merged[field] = remote[field];
     else if (remote[field] === base[field]) merged[field] = local[field];
@@ -115,7 +133,7 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
     }
   }
   if (conflicts.length) return { ok: false, conflicts, local, remote };
-  return { ok: true, tag: normalizeTag(merged) };
+  return { ok: true, tag: normalizeTag({ ...merged, fields: mergedFields.fields }) };
 }
 
 // Assignment analysis over known pages and known definitions.

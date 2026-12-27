@@ -20,6 +20,9 @@
     <div class="header-actions">
       <button disabled id="install" type="button" hidden>Install</button>
       <button disabled id="sync-now" class="primary" type="button">Sync now</button>
+      <button disabled id="open-tags" class="icon-button" type="button" aria-label="Tags">
+        <span id="open-tags-icon" aria-hidden="true"></span>
+      </button>
       <div class="user-menu-wrap">
         <button disabled id="user-menu-button" class="icon-button" type="button" aria-label="User and connection status" aria-expanded="false" aria-controls="user-menu">
           <span id="user-icon-slot" aria-hidden="true"></span>
@@ -87,6 +90,17 @@
     </section>
   </section>
 
+  <section id="tags-view" class="tags-view" aria-labelledby="tags-screen-h" hidden>
+    <div class="tags-heading">
+      <button disabled id="close-tags" type="button">Back</button>
+      <h2 id="tags-screen-h">Tags</h2>
+      <button disabled id="tags-new" class="primary" type="button">New tag</button>
+    </div>
+    <p id="tags-screen-status" class="notification" role="status" aria-live="polite"></p>
+    <ul id="tags-list" class="tags-list" aria-label="Tag definitions"></ul>
+    <div id="tag-detail" class="tag-detail"></div>
+  </section>
+
   <section id="settings-view" class="settings-view" aria-labelledby="settings-h" hidden>
     <div class="settings-heading">
       <div>
@@ -117,8 +131,8 @@
           <div class="settings-row settings-row-stack"><div class="settings-row-text"><h4>Tag list</h4><p>Renaming a tag never rewrites pages</p></div><label><span class="settings-sr">Tag list</span><select id="tag-select"></select></label>
             <div class="editor-fields editor-fields-tag" role="group" aria-label="Tag definition">
               <label>Name <input id="tag-name" type="text" placeholder="Tag name" autocomplete="off" aria-describedby="tags-status"></label>
-              <label>Icon <select id="tag-icon"><option value="">None</option><option value="star">star</option><option value="moon">moon</option><option value="heart">heart</option><option value="briefcase">briefcase</option><option value="check">check</option><option value="dot">dot</option><option value="tag">tag</option><option value="date">date</option><option value="reminder">reminder</option><option value="device">device</option><option value="sync">sync</option><option value="automation">automation</option><option value="advanced">advanced</option><option value="repeat">repeat</option><option value="user">user</option><option value="move">move</option><option value="delete">delete</option><option value="up">up</option><option value="down">down</option><option value="indent">indent</option><option value="outdent">outdent</option></select></label>
-              <label>Color <select id="tag-color"><option value="">None</option><option value="accent">accent</option><option value="green">green</option><option value="violet">violet</option><option value="amber">amber</option><option value="rose">rose</option><option value="blue">blue</option><option value="teal">teal</option><option value="red">red</option><option value="neutral">neutral</option></select></label>
+              <label>Icon <select id="tag-icon"><option value="">None</option></select></label>
+              <label>Color <select id="tag-color"><option value="">None</option></select></label>
             </div>
             <div class="actions settings-row-actions"><button disabled id="tag-refresh" type="button">Refresh tags</button><button disabled id="tag-create" type="button">Create tag</button><button disabled id="tag-save" type="button">Edit</button><button disabled id="tag-delete" type="button">Delete tag</button><button disabled id="tag-unassign-delete" type="button" hidden>Unassign all, then delete</button></div>
             <p id="tags-status" role="status" aria-live="polite"></p><div id="tag-held" class="tag-held"></div>

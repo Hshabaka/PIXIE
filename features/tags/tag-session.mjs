@@ -19,6 +19,9 @@
 //   merge after a concurrent edit: + failed PUT + tag-stat +
 //     tag-read-content + merged PUT (5 total); a same-field or
 //     delete-vs-edit conflict stops at 4 with no overwrite.
+//   field edit (add/rename/retype/remove/reorder, task flag): the
+//     same definition write path, so the same budget as edit above;
+//     a removed field rewrites no page and touches no value.
 //   delete while assigned: blocked, 0 requests, count shown.
 //   unassign-all then delete: active guard overlapped with Pull,
 //     bounded-parallel (4) conditional page PUTs, then tombstone
@@ -31,6 +34,7 @@ import { installTagState } from './session/state.mjs';
 import { installTagRefresh } from './session/refresh.mjs';
 import { installTagWrite } from './session/write.mjs';
 import { installTagDelete } from './session/delete.mjs';
+import { installTagFields } from './session/fields.mjs';
 import { createTagApi } from './session/api.mjs';
 
 export function createTagSession({
@@ -55,5 +59,6 @@ export function createTagSession({
   installTagRefresh(ctx);
   installTagWrite(ctx);
   installTagDelete(ctx);
+  installTagFields(ctx);
   return createTagApi(ctx);
 }
