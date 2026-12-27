@@ -327,15 +327,17 @@ if (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_EVENT
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
     const baseRef = event.pull_request.base.ref;
-    execFileSync('git', ['fetch', '--no-tags', '--depth=50', 'origin', baseRef],
-      { cwd: root, stdio: 'pipe' });
-    const diff = execFileSync('git', ['diff', '--name-status', 'FETCH_HEAD...HEAD'],
-      { cwd: root, encoding: 'utf8' });
+    const headRef = event.pull_request.head.ref;
+    execFileSync('git', ['fetch', '--no-tags', '--depth=50', 'origin',
+      `${baseRef}:refs/prgate/base`, `${headRef}:refs/prgate/head`],
+    { cwd: root, stdio: 'pipe' });
+    const diff = execFileSync('git', ['diff', '--name-status',
+      'refs/prgate/base...refs/prgate/head'], { cwd: root, encoding: 'utf8' });
     const changed = diff.trim().split('\n').filter(Boolean).map((line) => {
       const [status, ...rest] = line.split('\t');
       return { status: status[0], path: rest[rest.length - 1] };
     });
-    const basePkg = JSON.parse(execFileSync('git', ['show', 'FETCH_HEAD:package.json'],
+    const basePkg = JSON.parse(execFileSync('git', ['show', 'refs/prgate/base:package.json'],
       { cwd: root, encoding: 'utf8' }));
     problems.push(...analyzePr({
       body: event.pull_request.body ?? '', changed,
