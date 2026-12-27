@@ -544,3 +544,18 @@ sets `page.date` in core/page-values.mjs. Deferred on purpose: the
 left outliner tree on desktop, which belongs to the graph change, and
 the add-a-line control, which needs the create-child action from that
 same change. Evidence level: local.
+
+## 2026-12-28 — The PR gate deepens its own checkout
+
+The enforced gate reads a pull request's own work with a three-dot
+diff, and the required CI check starts from a depth-1 clone. On a
+branch far enough ahead of its base (92 commits on PR 73) neither
+side of a shallow fetch reaches the fork point, so the comparison
+reports no merge base and the gate fails with a git error instead of
+a finding about the change. The gate now deepens a shallow clone
+before it fetches the two refs whole, and leaves a full clone alone.
+Nothing is removed or relaxed: the same diff, the same clauses, the
+same anti-tamper rules, now reachable on a long branch. Evidence:
+local, with the failure reproduced in a depth-1 clone of the branch
+and the fix verified on that same clone. Gate change:
+`tools/pr-gate.mjs` and `tools/check.mjs`.
