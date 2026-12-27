@@ -446,6 +446,38 @@ test('remote delete and restore Pull pay only named lifecycle requests', async (
   );
 });
 
+test('fetched Pull hiding net-zero ops refreshes sequence before explicit delete', async () => {
+  const fake = fakeGraph();
+  const storage = memoryStorage();
+  const phoneStore = connectedStore(fake, storage);
+  await phoneStore.ensureLayout();
+  const phone = createSyncSession({ store: phoneStore, deviceId: 'device-phone', deviceName: () => 'Phone' });
+  const laptopStore = connectedStore(fake, storage);
+  const laptop = createSyncSession({ store: laptopStore, deviceId: 'device-laptop', deviceName: () => 'Home PC' });
+  const page = phone.createLocalPage({ id: 'page-netzero', title: 'Net', lines: ['one'] });
+  const other = phone.createLocalPage({ id: 'page-other', title: 'Other', lines: ['x'] });
+  await phone.syncAll();
+  await laptop.syncAll();
+  phone.setLocal({ ...other, deleted: true }); await phone.syncAll();
+  await laptop.pull(); // appliedOp 1, sequence cache warm
+  phone.setLocal({ ...page, deleted: true }); await phone.syncAll();
+  phone.setLocal({ ...page, deleted: false, lines: ['one', 'back'] }); await phone.syncAll();
+  const pulled = await laptop.syncAll();
+  assert.equal(pulled.pull.metrics.fetched, 1);
+  assert.deepEqual(pulled.requests.ledger.map((e) => e.reason),
+    ['pages-index', 'page-read-content'], 'ordinary fetched Pull stays lean');
+  const before = laptopStore.stats().graph.ledger.length;
+  laptop.setLocal({ ...laptop.getLocal(page.id), deleted: true });
+  const deleted = await laptop.pushPage(laptop.getLocal(page.id));
+  assert.equal(deleted.status, 'synced');
+  const ledger = laptopStore.stats().graph.ledger.slice(before);
+  assert.ok(ledger.every((e) => e.status < 300), 'no stale-sequence 412 recovery');
+  assert.deepEqual(ledger.map((e) => e.reason).sort(), [
+    'device-active-stat', 'operation-sequence-content', 'operation-sequence-write-put',
+    'operation-write-put', 'page-write-put', 'trash-index',
+  ]);
+});
+
 test('newly absent page acknowledges once; next Pull is one index request', async () => {
   const fake = fakeGraph();
   const storage = memoryStorage();
