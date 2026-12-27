@@ -472,3 +472,40 @@ it now fails when CSP connect-src loses a required Graph content
 host, proved by seeded removals. Gate change approved: owner
 ordered the live defect fixed and published under the written
 QA/QC rules; approval is recorded here and on the pull request.
+
+## 2026-12-28 — Tag fields are a definition, not a page shape (0.6.58)
+
+Product direction: a tag is dynamic. It defines, once, what it
+collects, and every page carrying it shows those inputs. The
+reference behaviour is a tag with a name, a color, a task flag and
+typed fields; PIXIE recreates the behaviour in its own layers
+rather than importing another codebase.
+
+Decision, in two parts now and one part recorded for the next
+change.
+1. A field is a definition record: `{ id, name, type, options }`
+   with a stable id and one of ten registered types (text, number,
+   date, options, checkbox, link to page, URL, file, OneDrive link,
+   Dropbox link). Renaming or retyping a field rewrites no page,
+   because a page stores only the field id it carries through its
+   tag. Field order is the definition order, the only order.
+2. Field-list merge is three-way like every other definition
+   property: independent additions, renames and retypes merge; a
+   divergent property, or a field removed on one side while edited
+   on the other, conflicts visibly. Nothing is silently chosen.
+3. Recorded for the page side, not built in this change: values
+   would live on the page as `values[tagId][fieldId]`, so filling a
+   field is the same one conditional page write as a word edit, with
+   no second sync path and no new request; and one rule would own
+   the mapping the outline already depends on, the first date field
+   of the first assigned tag driving the page date and the first
+   checkbox of a task tag driving task done. The page-side design is
+   still under review, so no page schema changes and no value is
+   stored in this change.
+
+Limits, recorded rather than hidden. A file, OneDrive or Dropbox
+field will store a reference the user types; uploading and the
+in-app viewer stay with the cloud-files work. Icon and color editing
+stays in Settings > Tags; the Tags screen edits name, task flag and
+fields. Evidence level: local. Not merged and not published until
+the product owner approves.
