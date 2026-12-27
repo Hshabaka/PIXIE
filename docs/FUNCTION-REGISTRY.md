@@ -2824,7 +2824,7 @@ and the return expressions literally found in its body.
 | 13 | `fieldValueText` | function | yes | field, value | undefined (bare return) ; value === true ? : ; optionLabel(field, value) \\|\\| ; parsed.toLocaleDateString( , { day: , month: , year: }) |
 | 26 | `valueLine` | function | internal | field, value | line |
 | 35 | `createFieldRow` | function | yes | group, field, onValue | row |
-| 61 | `close` | function | internal | none | none (side effect) |
+| 60 | `close` | function | internal | none | none (side effect) |
 
 ## `ui/page/fields-drawer.mjs`
 
