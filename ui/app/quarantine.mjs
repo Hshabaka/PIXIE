@@ -146,6 +146,7 @@ globalThis.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   S.installPrompt = event;
   el.install.hidden = false;
+  el.install.disabled = false;
 });
 el.install.addEventListener('click', async () => {
   if (!S.installPrompt) return;

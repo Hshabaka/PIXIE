@@ -59,21 +59,24 @@ async function pruneSnapshotRetention(options = {}) {
       await ctx.store.remove(entry.path, entry.rev, { verify: false });
       removed.push(entry);
     } catch (error) {
-      if (isRevMismatch(error)) {
-        failed.push({ ...entry, reason: 'revision-moved-keep' });
-        return;
-      }
-      throw error;
+      failed.push({
+        ...entry,
+        reason: isRevMismatch(error)
+          ? 'revision-moved-keep'
+          : `delete-failed-keep: ${error?.code ?? error?.message ?? String(error)}`,
+      });
     }
   }, 8);
   if (removed.length) {
     const remaining = new Set((await ctx.listEntries('backups/'))
       .map((entry) => entry.path));
     const unverified = removed.filter((entry) => remaining.has(entry.path));
-    if (unverified.length) {
-      throw new Error(
-        `snapshot retention delete unverified: ${unverified.map((e) => e.path).join(', ')}`);
+    for (const entry of unverified) {
+      failed.push({ ...entry, reason: 'delete-unverified-keep' });
     }
+    const verifiedRemoved = removed.filter((entry) => !remaining.has(entry.path));
+    removed.length = 0;
+    removed.push(...verifiedRemoved);
     const removedPaths = new Set(removed.map((entry) => entry.path));
     for (const path of removedPaths) S.snapshotCache.delete(path);
     if (S.snapshotIndexCache) {

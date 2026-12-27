@@ -56,8 +56,17 @@ async function readSnapshots({ verifyAll = false, index: prefetchedIndex = null 
       ? cached.snapshot : null;
     let rev = candidate.rev;
     if (!snapshot) {
-      const entry = await ctx.readListed(candidate.path, 'snapshot', candidate.rev);
-      if (!entry) { byPath.delete(candidate.path); return; }
+      let entry;
+      try {
+        entry = await ctx.readListed(candidate.path, 'snapshot', candidate.rev);
+      } catch (error) {
+        if (error?.code !== 'listed-vanished') throw error;
+        byPath.set(candidate.path, {
+          path: candidate.path, rev: candidate.rev,
+          snapshot: { kind: 'proof-snapshot', throughSeq: 0, createdAt: candidate.createdAt, indexed: true, vanished: true },
+        });
+        return;
+      }
       rev = entry.rev;
       try {
         snapshot = parseSnapshot(entry.text);

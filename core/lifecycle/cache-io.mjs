@@ -1,4 +1,5 @@
 // PIXIE core/lifecycle/cache-io: Revision-cache pruning, bounded parallel map, and scoped listing/content reads.
+import { mapBounded } from '../bounded-map.mjs';
 // Installed by lifecycle.mjs on the shared ctx and S (the one
 // mutable lifecycle state object). Cross-module calls go through
 // ctx; cleanup guards are unchanged by this division.
@@ -14,19 +15,6 @@ function pruneCache(cache, livePaths) {
   for (const path of cache.keys()) if (!livePaths.has(path)) cache.delete(path);
 }
 
-async function mapBounded(items, worker, limit = 4) {
-  const results = new Array(items.length);
-  let cursor = 0;
-  async function run() {
-    while (cursor < items.length) {
-      const index = cursor++;
-      results[index] = await worker(items[index]);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
-  return results;
-}
-
 async function listEntries(prefix) {
   return ctx.store.listEntries
     ? ctx.store.listEntries(prefix)
@@ -35,9 +23,18 @@ async function listEntries(prefix) {
 async function readListed(path, reason, knownRev = null) {
   // A scoped listing moments ago carries id+revision, so the
   // following read is content-only, never content+metadata.
-  return ctx.store.readContent
-    ? ctx.store.readContent(path, { reason, knownRev })
-    : ctx.store.read(path, { reason });
+  // A listed proof record that vanishes before its read is an
+  // explicit failure, never a silently shorter log/card list
+  // that could unblock cleanup.
+  const entry = ctx.store.readContent
+    ? await ctx.store.readContent(path, { reason, knownRev })
+    : await ctx.store.read(path, { reason });
+  if (!entry) {
+    const error = new Error(`listed file vanished before read: ${path}`);
+    error.code = 'listed-vanished';
+    throw error;
+  }
+  return entry;
 }
   Object.assign(ctx, { pruneCache, mapBounded, listEntries, readListed });
 }

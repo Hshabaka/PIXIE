@@ -170,7 +170,7 @@ test('large upload resumes the same session after chunk failures', async () => {
   let secondChunkAttempts = 0;
   const fetchFn = async (url, options = {}) => {
     const range = options.headers?.['Content-Range'] ?? '';
-    if (String(url).includes('upload.example') && range.startsWith('bytes 3276800-')) {
+    if (String(url).includes('upload.sharepoint.com') && range.startsWith('bytes 3276800-')) {
       secondChunkAttempts += 1;
       if (failSecondChunk) throw new TypeError('Failed to fetch');
     }
@@ -201,7 +201,7 @@ test('large concurrent update is detected before the final chunk', async () => {
     fetchFn: async (url, options = {}) => {
       const response = await fake.fetchFn(url, options);
       const range = options.headers?.['Content-Range'] ?? '';
-      if (String(url).includes('upload.example') && range.startsWith('bytes 0-')) {
+      if (String(url).includes('upload.sharepoint.com') && range.startsWith('bytes 0-')) {
         fake.seed('media/large.txt', 'concurrent writer wins visibly');
       }
       return response;
@@ -223,7 +223,7 @@ test('lost final-chunk response verifies stored bytes instead of duplicating', a
     fetchFn: async (url, options = {}) => {
       const response = await fake.fetchFn(url, options);
       const range = options.headers?.['Content-Range'] ?? '';
-      if (loseFinal && String(url).includes('upload.example')
+      if (loseFinal && String(url).includes('upload.sharepoint.com')
           && range.startsWith('bytes 3276800-')) {
         loseFinal = false;
         throw new TypeError('response lost after landing');

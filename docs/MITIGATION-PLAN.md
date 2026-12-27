@@ -1,6 +1,6 @@
 # PIXIE — Mandatory mitigation plan
 
-This plan is binding on Jarvis, every other AI, and every human
+This plan is binding on the maintaining agent, every other AI, and every human
 maintainer. No change is complete, mergeable, or publishable while
 it violates this plan. "The tests were green" is never a defence:
 a green gate that cannot catch the failure is itself a failure to

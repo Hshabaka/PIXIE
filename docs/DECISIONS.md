@@ -272,7 +272,7 @@ sync, features, or sibling components.
 Owner ordered a full mitigation plan after stacked Settings
 styling, static status claims, and scattered responsibilities
 passed green gates. `docs/MITIGATION-PLAN.md` (M01-M17 plus the
-unknown-case protocol) is binding on Jarvis, any other AI, and
+unknown-case protocol) is binding on the maintaining agent, any other AI, and
 every maintainer. Guards must be seeded to prove they fail;
 waivers require code, reason, expiry, and product approval;
 data loss, silent overwrite/resurrection, secret exposure, and
@@ -303,3 +303,23 @@ never weakened, in the same change that fixes the product defects
 it missed. Browser E2E remains local evidence until the owner
 uploads the workflow step; no document may claim it runs in CI
 before that.
+
+## 2026-12-27 — QA/QC audit closure and gate strengthening
+
+- Deletion acknowledgement requires an appended operation record
+  or a snapshot whose embedded operation index proves the claimed
+  sequence; sequence allocation alone never acknowledges.
+- Service-worker activation and reload are explicit-only through
+  Check for updates; install never skips waiting.
+- Stored colors are registered tokens; stored icons are
+  registered names or one symbol grapheme.
+- The mirror may use one scoped recursive index per provider
+  (OneDrive app-folder delta, Dropbox app-folder recursive list);
+  normal sync keeps its single pages index and Dropbox remains a
+  one-way mirror, never a sync reference.
+- Enforcement strengthened: M08/M12/M13/M14 tripwires, canonical
+  QA/QC PR clauses, structured M15 unknown-case fields, waiver
+  DECISIONS references, changelog template, SPEC row quality.
+  E2E-in-CI is the workflow change to Node 22 plus `npm run e2e`;
+  if the connector cannot write workflow files, that exact owner
+  step is declared and CI enforcement is not claimed until it lands.

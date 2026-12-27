@@ -335,7 +335,7 @@ test('request audit: cold session snapshot then cleanup index-only (live 21 + 12
   ], 'cleanup revalidates verified coverage with one backups index; marker proof reads eligible op bodies');
 });
 
-test('request audit: returning edit after permanent cleanup conflicts in 5, accepts in 2', async () => {
+test('request audit: returning edit after permanent cleanup conflicts, accepts with proof recheck', async () => {
   const fake = fakeGraph();
   const storage = memoryStorage();
   const phoneStore = connectedStore(fake, storage);
@@ -362,8 +362,8 @@ test('request audit: returning edit after permanent cleanup conflicts in 5, acce
   assert.equal(laptop.getLocal(page.id).lines[0], 'offline edit');
   assert.deepEqual(ledgerReasons(conflicted).sort(),
     [
-      'device-active-stat', 'operation-sequence-content', 'pages-index',
-      'presence-refresh-content', 'trash-index',
+      'backups-index', 'device-active-stat', 'operation-sequence-content',
+      'pages-index', 'presence-refresh-content', 'snapshot-content', 'trash-index',
     ],
     'absent page + card refresh + sequence-cache refresh, no acknowledgement while held');
 
@@ -371,7 +371,7 @@ test('request audit: returning edit after permanent cleanup conflicts in 5, acce
   await laptop.resolvePage({ ...laptop.getLocal(page.id), deleted: true });
   assert.deepEqual(
     laptopStore.stats().graph.ledger.slice(ledgerBefore).map((entry) => entry.reason).sort(),
-    ['presence-write-put', 'trash-index'],
+    ['backups-index', 'presence-write-put', 'trash-index'],
     'explicit acceptance writes no page; cached watermark fingerprint acknowledges',
   );
   assert.equal(laptop.status().appliedOp, 1);
@@ -592,14 +592,14 @@ test('tag definition ledger budgets: create, rename, assign, refresh, delete gua
   // Inside the fresh active window a create is one small
   // create-only PUT; outside it the fresh
   // device-active-stat returns (asserted on the second create).
-  const directBefore = fake.calls.filter((call) => call.url.includes('upload.example')).length;
+  const directBefore = fake.calls.filter((call) => call.url.includes('upload.sharepoint.com')).length;
   const created = await laptop.tags.createTag({
     id: 'tag-work', name: 'Work', icon: 'briefcase', color: 'blue',
   });
   assert.equal(created.status, 'created');
   assert.deepEqual(ledgerReasons(created), ['tag-write-put']);
   assert.equal(
-    fake.calls.filter((call) => call.url.includes('upload.example')).length,
+    fake.calls.filter((call) => call.url.includes('upload.sharepoint.com')).length,
     directBefore, 'small tag create pays no direct upload',
   );
 
@@ -673,7 +673,7 @@ test('operation create-only PUT contract: 409 reconcile, hash verify, lost respo
   );
   const createCall = fake.calls.slice(callsBefore).find((call) => call.method === 'PUT');
   assert.match(createCall.url, /@microsoft\.graph\.conflictBehavior=fail/);
-  assert.equal(fake.calls.slice(callsBefore).some((call) => call.url.includes('upload.example')), false);
+  assert.equal(fake.calls.slice(callsBefore).some((call) => call.url.includes('upload.sharepoint.com')), false);
 
   // 409 with identical bytes adopts the existing record.
   const adopted = await store.write(

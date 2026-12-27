@@ -18,10 +18,10 @@
     <h1>PIXIE</h1>
     <p id="sync-pill" role="status" aria-live="polite">Checking…</p>
     <div class="header-actions">
-      <button id="install" type="button" hidden>Install</button>
-      <button id="sync-now" class="primary" type="button">Sync now</button>
+      <button disabled id="install" type="button" hidden>Install</button>
+      <button disabled id="sync-now" class="primary" type="button">Sync now</button>
       <div class="user-menu-wrap">
-        <button id="user-menu-button" class="icon-button" type="button" aria-label="User and connection status" aria-expanded="false" aria-controls="user-menu">
+        <button disabled id="user-menu-button" class="icon-button" type="button" aria-label="User and connection status" aria-expanded="false" aria-controls="user-menu">
           <span id="user-icon-slot" aria-hidden="true"></span>
           <span id="user-connection-dot" class="connection-dot" aria-hidden="true"></span>
         </button>
@@ -31,9 +31,9 @@
           <p id="menu-dropbox-status" class="connection-line" role="status">Dropbox: checking…</p>
           <p id="menu-device-status" class="connection-line">Device: checking…</p>
           <p id="menu-app-version" class="connection-line">Version: checking…</p>
-          <button id="update-app" type="button">Check for updates</button>
+          <button disabled id="update-app" type="button">Check for updates</button>
           <p id="update-status" class="connection-line" role="status"></p>
-          <button id="open-settings" type="button">Settings</button>
+          <button disabled id="open-settings" type="button">Settings</button>
         </section>
       </div>
     </div>
@@ -43,15 +43,15 @@
     <h2 id="account-quarantine-h">Different account — local state quarantined</h2>
     <p id="account-quarantine-note" role="alert"></p>
     <div class="actions">
-      <button id="account-continue-new" class="primary" type="button">Continue with new account and erase local state</button>
-      <button id="account-return-previous" type="button">Return to previous account</button>
+      <button disabled id="account-continue-new" class="primary" type="button">Continue with new account and erase local state</button>
+      <button disabled id="account-return-previous" type="button">Return to previous account</button>
     </div>
   </section>
 
   <section id="home-view" class="home-view" aria-labelledby="home-h">
     <h2 id="home-h">Home</h2>
     <div id="focused-page-bar" class="focused-page-bar" hidden>
-      <button id="focused-back" type="button">All pages</button>
+      <button disabled id="focused-back" type="button">All pages</button>
       <p id="focused-page-title" role="status"></p>
     </div>
     <section id="focused-editor" class="focused-editor" aria-label="Focused page editor" hidden>
@@ -80,9 +80,9 @@
       <p><strong>Your version:</strong> <span id="conflict-local"></span></p>
       <p><strong>Cloud version:</strong> <span id="conflict-cloud"></span></p>
       <div class="actions">
-        <button id="conflict-mine" class="primary" type="button">Use edited page as final</button>
-        <button id="conflict-cloud-use" type="button">Use cloud version</button>
-        <button id="conflict-accept-delete" type="button" hidden>Accept permanent deletion</button>
+        <button disabled id="conflict-mine" class="primary" type="button">Use edited page as final</button>
+        <button disabled id="conflict-cloud-use" type="button">Use cloud version</button>
+        <button disabled id="conflict-accept-delete" type="button" hidden>Accept permanent deletion</button>
       </div>
     </section>
   </section>
@@ -93,7 +93,7 @@
         <h2 id="settings-h">Settings</h2>
         <p>Daily controls first · automatic protection stays visible <span id="settings-app-version" class="settings-version"></span></p>
       </div>
-      <button id="close-settings" type="button">Back to Home</button>
+      <button disabled id="close-settings" type="button">Back to Home</button>
     </div>
     <div class="settings-shell">
       <nav id="settings-list" class="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical"></nav>
@@ -102,14 +102,14 @@
           <div class="settings-panel-head"><h3 id="account-h">Account</h3><span class="settings-kind">Daily</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Microsoft account</h4><p id="account-status" role="status" aria-live="polite">Checking…</p></div><span id="account-pill" class="settings-status">● Checking</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>OneDrive</h4><p>Single sync reference · app folder only</p><p id="connection-status" role="status" aria-live="polite"></p></div><span id="onedrive-pill" class="settings-status">● Checking</span></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>Dropbox backup</h4><p>One-way mirror · never a second sync reference</p><p id="dropbox-account-status" role="status" aria-live="polite"></p></div><span id="dropbox-pill" class="settings-status">● Checking</span><div class="actions settings-row-actions"><button id="sign-in" type="button">Sign in with Microsoft</button><button id="sign-out" type="button">Sign out</button><button id="dropbox-connect" type="button">Connect Dropbox</button><button id="dropbox-sign-out" type="button">Disconnect</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Dropbox backup</h4><p>One-way mirror · never a second sync reference</p><p id="dropbox-account-status" role="status" aria-live="polite"></p></div><span id="dropbox-pill" class="settings-status">● Checking</span><div class="actions settings-row-actions"><button disabled id="sign-in" type="button">Sign in with Microsoft</button><button disabled id="sign-out" type="button">Sign out</button><button disabled id="dropbox-connect" type="button">Connect Dropbox</button><button disabled id="dropbox-sign-out" type="button">Disconnect</button></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Account protection</h4><p>A different account is quarantined before sync</p></div><span class="settings-status">Automatic</span></div>
         </section>
         <section class="settings-panel" id="settings-panel-device" data-settings-panel="device" role="tabpanel" tabindex="0" aria-labelledby="device-h" hidden>
           <div class="settings-panel-head"><h3 id="device-h">Device</h3><span class="settings-kind">Daily</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Device name</h4><p>Name shown in the device list</p></div><label class="settings-row-field"><span class="settings-sr">Device name</span><input id="device-name" type="text" placeholder="Phone / Laptop" autocomplete="off"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>This device</h4><p id="devices-status" role="status" aria-live="polite">Checking…</p></div><span id="device-pill" class="settings-status">● Checking</span></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>Your devices</h4><p>Manage presence cards</p></div><div class="settings-row-control"><label><span class="settings-sr">Your devices</span><select id="device-list"></select></label><div class="actions settings-row-actions"><button id="refresh-devices" type="button">Manage</button><button id="deactivate" type="button">Deactivate selected</button><button id="reactivate" type="button">Reactivate selected</button></div></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Your devices</h4><p>Manage presence cards</p></div><div class="settings-row-control"><label><span class="settings-sr">Your devices</span><select id="device-list"></select></label><div class="actions settings-row-actions"><button disabled id="refresh-devices" type="button">Manage</button><button disabled id="deactivate" type="button">Deactivate selected</button><button disabled id="reactivate" type="button">Reactivate selected</button></div></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Device acknowledgement</h4><p>Applied automatically after a clean sync</p></div><span class="settings-status">Automatic</span></div>
         </section>
         <section class="settings-panel" id="settings-panel-tags" data-settings-panel="tags" role="tabpanel" tabindex="0" aria-labelledby="tags-h" hidden>
@@ -117,12 +117,12 @@
           <div class="settings-row settings-row-stack"><div class="settings-row-text"><h4>Tag list</h4><p>Renaming a tag never rewrites pages</p></div><label><span class="settings-sr">Tag list</span><select id="tag-select"></select></label>
             <div class="editor-fields editor-fields-tag" role="group" aria-label="Tag definition">
               <label>Name <input id="tag-name" type="text" placeholder="Tag name" autocomplete="off" aria-describedby="tags-status"></label>
-              <label>Icon <input id="tag-icon" type="text" placeholder="Icon name or symbol" autocomplete="off"></label>
-              <label>Color <input id="tag-color" type="text" placeholder="Color token" autocomplete="off"></label>
+              <label>Icon <select id="tag-icon"><option value="">None</option><option value="star">star</option><option value="moon">moon</option><option value="heart">heart</option><option value="briefcase">briefcase</option><option value="check">check</option><option value="dot">dot</option><option value="tag">tag</option><option value="date">date</option><option value="reminder">reminder</option><option value="device">device</option><option value="sync">sync</option><option value="automation">automation</option><option value="advanced">advanced</option><option value="repeat">repeat</option><option value="user">user</option><option value="move">move</option><option value="delete">delete</option><option value="up">up</option><option value="down">down</option><option value="indent">indent</option><option value="outdent">outdent</option></select></label>
+              <label>Color <select id="tag-color"><option value="">None</option><option value="accent">accent</option><option value="green">green</option><option value="violet">violet</option><option value="amber">amber</option><option value="rose">rose</option><option value="blue">blue</option><option value="teal">teal</option><option value="red">red</option><option value="neutral">neutral</option></select></label>
             </div>
-            <div class="actions settings-row-actions"><button id="tag-refresh" type="button">Refresh tags</button><button id="tag-create" type="button">Create tag</button><button id="tag-save" type="button">Edit</button><button id="tag-delete" type="button">Delete tag</button><button id="tag-unassign-delete" type="button" hidden>Unassign all, then delete</button></div>
+            <div class="actions settings-row-actions"><button disabled id="tag-refresh" type="button">Refresh tags</button><button disabled id="tag-create" type="button">Create tag</button><button disabled id="tag-save" type="button">Edit</button><button disabled id="tag-delete" type="button">Delete tag</button><button disabled id="tag-unassign-delete" type="button" hidden>Unassign all, then delete</button></div>
             <p id="tags-status" role="status" aria-live="polite"></p><div id="tag-held" class="tag-held"></div>
-            <div id="tag-conflict" class="tag-held" hidden><p id="tag-conflict-note" role="status" aria-live="polite"></p><div class="actions"><button id="tag-conflict-mine" class="primary" type="button">Use my tag edit</button><button id="tag-conflict-cloud" type="button">Use cloud tag</button></div></div>
+            <div id="tag-conflict" class="tag-held" hidden><p id="tag-conflict-note" role="status" aria-live="polite"></p><div class="actions"><button disabled id="tag-conflict-mine" class="primary" type="button">Use my tag edit</button><button disabled id="tag-conflict-cloud" type="button">Use cloud tag</button></div></div>
           </div>
           <div class="settings-row"><div class="settings-row-text"><h4>New tag</h4><p>Name, icon and color in one place</p></div><span class="settings-status">Create tag</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Tag definitions</h4><p>New definitions arrive in the background</p></div><span class="settings-status">Automatic</span></div>
@@ -137,7 +137,7 @@
           <div class="settings-panel-head"><h3 id="sync-h">Sync &amp; backup</h3><span class="settings-kind">Daily</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Auto sync</h4><p>Sync shortly after every edit</p></div><label class="settings-switch"><span>Checking</span><input id="auto-sync" type="checkbox" role="switch" aria-label="Auto sync"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Dropbox mirror</h4><p>Mirror after each successful sync</p><p id="dropbox-status" role="status" aria-live="polite"></p></div><label class="settings-switch"><span>Checking</span><input id="mirror-after-sync" type="checkbox" role="switch" aria-label="Dropbox mirror"></label></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>Sync now</h4><p>Manual sync when you want it immediately</p></div><div class="actions settings-row-actions"><button id="dropbox-mirror" type="button">Mirror now</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Sync now</h4><p>Manual sync when you want it immediately</p></div><div class="actions settings-row-actions"><button disabled id="dropbox-mirror" type="button">Mirror now</button></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Session renewal</h4><p>Renews before expiry and when you return</p></div><span class="settings-status">Automatic</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Conflict protection</h4><p id="sync-protection-status" role="status" aria-live="polite">No silent overwrite or deletion choice</p></div><span class="settings-status">Automatic</span></div>
         </section>
@@ -146,7 +146,7 @@
           <div class="settings-row"><div class="settings-row-text"><h4>Weekly snapshot</h4><p>Every Friday at 09:00 local time</p></div><label class="settings-switch"><span>Checking</span><input id="weekly-snapshot" type="checkbox" role="switch" aria-label="Weekly snapshot"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Cleanup after snapshot</h4><p>Only after every active device applies deletions</p></div><label class="settings-switch"><span>Checking</span><input id="cleanup-after-snapshot" type="checkbox" role="switch" aria-label="Cleanup after snapshot"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Snapshot retention</h4><p>Latest 4 weekly, then monthly for 6 months</p></div><label class="settings-switch"><span>Checking</span><input id="snapshot-retention" type="checkbox" role="switch" aria-label="Snapshot retention"></label></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>Next run</h4><p id="automation-status" role="status" aria-live="polite"></p></div><div class="actions settings-row-actions"><button id="automation-run" type="button">Run automation now</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Next run</h4><p id="automation-status" role="status" aria-live="polite"></p></div><div class="actions settings-row-actions"><button disabled id="automation-run" type="button">Run automation now</button></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Catch-up</h4><p>Runs on first open if the app was closed</p></div><span class="settings-status">Automatic</span></div>
         </section>
         <section class="settings-panel" id="settings-panel-advanced" data-settings-panel="advanced" role="tabpanel" tabindex="0" aria-labelledby="advanced-h" hidden>
@@ -154,10 +154,10 @@
           <p class="settings-advanced-note">Testing tools in one removable tab — remove after the app is complete.</p>
           <div class="settings-row settings-row-stack"><div class="settings-row-text"><h4>Diagnostics</h4><p id="diagnostics">Checking…</p></div></div>
           <div class="settings-row settings-row-stack"><div class="settings-row-text"><h4>Recent syncs (last 5)</h4><p>Timing, requests and result history</p></div><ol id="sync-history"></ol></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>Manual checks</h4><p>Check app folder · Verify write</p><p id="snapshot-status" role="status" aria-live="polite"></p></div><div class="actions settings-row-actions"><button id="connect" type="button">Check app folder</button><button id="verify" type="button">Verify write</button></div></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>Manual maintenance</h4><p>Create snapshot · Clean log · Run automation now</p></div><div class="actions settings-row-actions"><button id="snapshot" type="button">Create snapshot</button><button id="cleanup" type="button">Clean up deletion log</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Manual checks</h4><p>Check app folder · Verify write</p><p id="snapshot-status" role="status" aria-live="polite"></p></div><div class="actions settings-row-actions"><button disabled id="connect" type="button">Check app folder</button><button disabled id="verify" type="button">Verify write</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Manual maintenance</h4><p>Create snapshot · Clean log · Run automation now</p></div><div class="actions settings-row-actions"><button disabled id="snapshot" type="button">Create snapshot</button><button disabled id="cleanup" type="button">Clean up deletion log</button></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Sync delay</h4><p>Testing control · seconds after edit</p></div><label class="settings-row-field"><span class="settings-sr">Auto-sync delay</span><select id="sync-debounce"><option value="1">1 sec</option><option value="2">2 sec</option><option value="5">5 sec</option><option value="15">15 sec</option><option value="30">30 sec</option></select></label></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>App version</h4><p id="advanced-update-status" role="status" aria-live="polite">Update check</p></div><div class="actions settings-row-actions"><button id="advanced-update" type="button">Check</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>App version</h4><p id="advanced-update-status" role="status" aria-live="polite">Update check</p></div><div class="actions settings-row-actions"><button disabled id="advanced-update" type="button">Check</button></div></div>
         </section>
       </div>
     </div>

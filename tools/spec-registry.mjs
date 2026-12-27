@@ -10,7 +10,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SKIP = new Set(['.git', 'node_modules']);
-const CONTROL = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'typeof', 'new']);
+const CONTROL = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'typeof', 'new', 'await', 'yield', 'else', 'do']);
 export function listRepoFiles(root) {
   const walk = (dir) => readdirSync(dir, { withFileTypes: true })
     .filter((entry) => !SKIP.has(entry.name))
@@ -21,8 +21,33 @@ export function listRepoFiles(root) {
 }
 
 export function importSpecifiers(text) {
-  return [...text.matchAll(/(?:from\s*|import\s*\(\s*|import\s+|export\s+[^'";]*?from\s*)['"]([^'"]+)['"]/g)]
-    .map((match) => match[1]);
+  return [...new Set([...text.matchAll(/(?:from\s*|import\s*\(\s*|import\s+|export\s+[^'";]*?from\s*)['"]([^'"]+)['"]/g)]
+    .map((match) => match[1]))];
+}
+// Blank comments and string/template contents (same length) so
+// return scanning never reports comment or string fragments.
+function maskNonCode(text) {
+  const out = [...text];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]; const next = text[i + 1];
+    if (ch === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') { out[i] = ' '; i += 1; }
+    } else if (ch === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      for (; i < stop; i += 1) if (text[i] !== '\n') out[i] = ' ';
+      i -= 1;
+    } else if (ch === "'" || ch === '"' || ch === '`') {
+      out[i] = ' '; i += 1;
+      while (i < text.length && text[i] !== ch) {
+        if (text[i] === '\\') { out[i] = ' '; i += 1; }
+        if (i < text.length && text[i] !== '\n') out[i] = ' ';
+        i += 1;
+      }
+      if (i < text.length) out[i] = ' ';
+    }
+  }
+  return out.join('');
 }
 function clean(value, limit = 220) {
   const out = String(value ?? '').replaceAll('|', '\\|').replace(/\s+/g, ' ').trim() || '—';
@@ -56,15 +81,36 @@ function paramsAt(text, openIndex) {
   const end = scanBalanced(text, openIndex, '(', ')');
   return { inputs: clean(text.slice(openIndex + 1, end - 1) || 'none', 300), end };
 }
-// Return expressions inside a body, bounded and de-duplicated.
-// Nested callbacks are included and labelled as found returns, so
-// the column never claims more than the code literally returns.
+// Return expressions belonging to this body only: comments and
+// strings are masked, and nested function/arrow bodies are
+// skipped so a callback return is never claimed by its parent.
 function returnsIn(body) {
+  const masked = maskNonCode(body);
   const found = [];
-  for (const match of body.matchAll(/\breturn\b\s*([^;\n]{0,140})?/g)) {
-    const value = clean(match[1] || 'undefined (bare return)', 140);
-    if (!found.includes(value)) found.push(value);
-    if (found.length >= 4) break;
+  let depth = 0;
+  for (let i = 0; i < masked.length; i += 1) {
+    const ch = masked[i];
+    if (ch === '{') { depth += 1; continue; }
+    if (ch === '}') { depth -= 1; continue; }
+    const nested = /^\bfunction\b/.test(masked.slice(i, i + 9))
+      || masked.startsWith('=>', i);
+    if (nested && depth >= 1) {
+      const brace = masked.indexOf('{', i);
+      const semi = masked.indexOf(';', i);
+      if (brace >= 0 && (semi < 0 || brace < semi)) {
+        i = scanBalanced(masked, brace, '{', '}') - 1;
+        continue;
+      }
+    }
+    if (/^return\b/.test(masked.slice(i, i + 7))
+        && !/[\w$]/.test(masked[i - 1] ?? '')) {
+      const rest = masked.slice(i + 6);
+      const value = clean(/^\s*([^;\n]{0,140})?/.exec(rest)?.[1]
+        || 'undefined (bare return)', 140);
+      if (!found.includes(value)) found.push(value);
+      if (found.length >= 4) break;
+      i += 6;
+    }
   }
   return found.length ? found.join(' ; ') : 'none (side effect)';
 }
@@ -135,10 +181,20 @@ export function functionsIn(text) {
   for (const match of text.matchAll(/^[ \t]{2,}([A-Za-z_$][\w$]*)\s*:\s*(?:async\s*)?\(/gm)) {
     const open = text.indexOf('(', match.index);
     const { inputs, end } = paramsAt(text, open);
+    const after = text.slice(end, end + 40);
+    const arrowAt = after.indexOf('=>');
+    let output;
+    if (arrowAt >= 0 && !/^\s*\{/.test(after.slice(arrowAt + 2))) {
+      const exprStart = end + arrowAt + 2;
+      const lineEnd = text.indexOf('\n', exprStart);
+      output = clean(text.slice(exprStart, lineEnd < 0 ? text.length : lineEnd)
+        .replace(/,\s*$/, ''), 160);
+    } else {
+      output = returnsIn(bodyAfter(text, end));
+    }
     add({
       name: match[1], kind: 'property function', exported: false, index: match.index,
-      line: lineAt(text, match.index), inputs,
-      output: returnsIn(bodyAfter(text, end)),
+      line: lineAt(text, match.index), inputs, output,
     });
   }
   for (const match of text.matchAll(/^[ \t]*(export\s+(?:default\s+)?)?class\s+([A-Za-z_$][\w$]*)/gm)) {
@@ -208,7 +264,7 @@ export function buildFunctionRegistry(root) {
     for (const specifier of imports) {
       if (!specifier.startsWith('.')) continue;
       const target = normalizePath(join(file, '..', specifier));
-      if (importedBy.has(target)) importedBy.get(target).push(file);
+      if (importedBy.has(target) && !importedBy.get(target).includes(file)) importedBy.get(target).push(file);
     }
   }
   let functionCount = 0;

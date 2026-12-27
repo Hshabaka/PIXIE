@@ -263,6 +263,30 @@ export function createDropboxStore({
   async function list(prefix) {
     return (await listEntries(prefix)).map((entry) => entry.path);
   }
+  // One recursive app-folder listing for the mirror, filtered to
+  // the known folders, instead of one listing per folder.
+  async function listMirrorEntries(folders) {
+    const allowed = new Set(folders);
+    const entries = [];
+    let page = await rpc('files/list_folder', {
+      path: '', recursive: true, include_deleted: false, limit: 2000,
+    });
+    while (page) {
+      for (const entry of page.entries ?? []) {
+        if (entry['.tag'] !== 'file') continue;
+        const path = String(entry.path_display ?? '').replace(/^\//, '');
+        const parts = path.split('/');
+        if (parts.length !== 2 || !allowed.has(parts[0])) continue;
+        entries.push({
+          path, rev: entry.rev ?? null, id: entry.id ?? null,
+          ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
+        });
+      }
+      if (!page.has_more) break;
+      page = await rpc('files/list_folder/continue', { cursor: page.cursor });
+    }
+    return entries.sort((a, b) => a.path.localeCompare(b.path));
+  }
   async function read(path) {
     const meta = await metadata(path);
     if (!meta) return null;
@@ -387,5 +411,5 @@ export function createDropboxStore({
     if (after) throw new DropboxError('delete-unverified', `${path} still exists in Dropbox after delete.`);
     return { removed: true, verified: true };
   }
-  return { ensureLayout, read, readContent, stat, write, list, listEntries, remove, stats: () => ({ ...stats }) };
+  return { ensureLayout, read, readContent, stat, write, list, listEntries, listMirrorEntries, remove, stats: () => ({ ...stats }) };
 }

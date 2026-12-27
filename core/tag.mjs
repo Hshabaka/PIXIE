@@ -7,6 +7,7 @@
 // removing it: a concurrent assignment on another device then
 // meets a visible held state, never a silent orphan or cascade.
 import { TAG_SCHEMA, RECORD_SCHEMAS, isStableId } from './schema-registry.mjs';
+import { normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
 
 export { TAG_SCHEMA };
 
@@ -38,8 +39,8 @@ export function normalizeTag(tag) {
     schema: TAG_SCHEMA,
     id,
     name: normalizeToken(tag.name, 'name', { required: true }),
-    icon: normalizeToken(tag.icon ?? null, 'icon', { max: 64 }),
-    color: normalizeToken(tag.color ?? null, 'color', { max: 64 }),
+    icon: normalizeIconToken(tag.icon ?? null, (m) => tagError('malformed-tag', m)),
+    color: normalizeColorToken(tag.color ?? null, (m) => tagError('malformed-tag', m)),
     deleted: tag.deleted === true,
   };
 }

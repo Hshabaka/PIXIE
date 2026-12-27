@@ -12,8 +12,11 @@ function checkedUploadUrl(uploadUrl) {
   try { url = new URL(uploadUrl); } catch {
     throw new OneDriveError('bad-upload-url', 'Microsoft returned an unreadable upload address.');
   }
+  const host = url.hostname.toLowerCase();
+  const allowedHost = host === 'graph.microsoft.com'
+    || host.endsWith('.sharepoint.com') || host.endsWith('.1drv.com');
   if (url.protocol !== 'https:' || url.username || url.password || url.hash
-    || (url.port && url.port !== '443')) {
+    || (url.port && url.port !== '443') || !allowedHost) {
     throw new OneDriveError('bad-upload-url', 'Refused an unsafe upload address from Microsoft.');
   }
   return url.toString();

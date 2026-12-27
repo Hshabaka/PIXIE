@@ -114,9 +114,8 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     if (file.startsWith('features/') && /\b(document|window)\b/.test(bare)) {
       add('M01', file, 'Features must not own DOM access; UI renders feature state');
     }
-    if (file.startsWith('ui/') && /\bfetch\s*\(/.test(bare)
-      && !text.includes("fetch(\n        `./app/app-version.mjs")) {
-      add('M01', file, 'UI must not call the network directly (same-origin version check excepted)');
+    if (file.startsWith('ui/') && /\bfetch\s*\(/.test(bare)) {
+      add('M01', file, 'UI must not call the network directly; Data owns fetch');
     }
     if (file.startsWith('data/') && /\b(document|window)\b/.test(bare)) {
       add('M01', file, 'Data must not own DOM access');
@@ -356,6 +355,93 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     for (const match of text.matchAll(/<a\b([^>]*)>/g)) {
       if (/target="_blank"/.test(match[1]) && !/rel="[^"]*noopener/.test(match[1])) {
         add('M17', file, 'target=_blank without rel=noopener');
+      }
+    }
+  }
+
+
+  // M08 sync/deletion tripwires (behavioral tests remain primary).
+  for (const [file, text] of texts) {
+    if (!PRODUCTION.test(file) || !CODE.test(file)) continue;
+    if (/\.(?:list|listEntries)\(\s*['"]\/?['"]\s*\)/.test(text)) {
+      add('M08', file, 'root/full listing in production sync; scope to known folders');
+    }
+    if (/recursive:\s*true/.test(text) && file !== 'data/dropbox-store.mjs') {
+      add('M08', file, 'recursive listing outside the Dropbox mirror index');
+    }
+    if (/\/delta\b/.test(text) && file !== 'data/onedrive/read.mjs') {
+      add('M08', file, 'delta listing outside the OneDrive mirror index');
+    }
+    if (/^(core|features)\//.test(file) && /sync/.test(file)
+      && /from\s+['"][^'"]*core\/mirror\.mjs['"]/.test(text)) {
+      add('M08', file, 'mirror must never become a sync source/reference');
+    }
+  }
+  const cleanupText = texts.get('core/lifecycle/cleanup.mjs') ?? '';
+  if (cleanupText && !(/snapshot/i.test(cleanupText)
+      && /(appliedOp|coverage|throughSeq)/.test(cleanupText))) {
+    add('M08', 'core/lifecycle/cleanup.mjs',
+      'cleanup path lacks snapshot + applied/coverage guard vocabulary');
+  }
+
+  // M12 duplicate visible actions / ownership / automatic controls.
+  for (const [file, text] of texts) {
+    if (!file.endsWith('.html')) continue;
+    const labels = [...text.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)]
+      .map((m) => m[1].replace(/<[^>]+>/g, '').trim()).filter(Boolean);
+    for (const label of new Set(labels.filter((v, i) => labels.indexOf(v) !== i))) {
+      add('M12', file, `duplicate visible button label: ${label}`);
+    }
+    if (/data-automatic[^>]*>[\s\S]{0,400}?<button\b/.test(text)) {
+      add('M12', file, 'automatic/status-only control is interactive');
+    }
+  }
+  const specRows = [...(texts.get('SPEC.md') ?? '').matchAll(/^\| `([^`]+)` \|/gm)]
+    .map((m) => m[1]);
+  for (const row of new Set(specRows.filter((v, i) => specRows.indexOf(v) !== i))) {
+    add('M12', 'SPEC.md', `duplicate SPEC ownership row: ${row}`);
+  }
+
+  // M13 persisted-state tripwires.
+  for (const [file, text] of texts) {
+    if (!PRODUCTION.test(file) || !CODE.test(file)) continue;
+    for (const match of text.matchAll(/setItem\(\s*['"](pixie\.[^'"]+)['"]/g)) {
+      if (!/\.v\d+$/.test(match[1])) {
+        add('M13', file, `unversioned persisted key: ${match[1]}`);
+      }
+    }
+    if (/setItem\([^)]*quarantine/i.test(text) && !/getItem\([^)]*quarantine/i.test(text)) {
+      add('M13', file, 'quarantine state overwritten without reading prior state');
+    }
+    if (/removeItem\([^)]*(?:quarantine|corrupt|backup)/i.test(text)
+      && !/(explicit|user|choice|resolve)/i.test(text)) {
+      add('M13', file, 'corrupt/quarantine state removed without explicit choice');
+    }
+  }
+
+  // M14 version/cache/shell coherence.
+  if (texts.has('package.json') && texts.has('service-worker.js')) {
+    const pkgVersion = JSON.parse(texts.get('package.json')).version;
+    const appVersion = /APP_VERSION = '([^']+)'/.exec(texts.get('app/app-version.mjs') ?? '')?.[1];
+    const cache = /pixie-shell-v([0-9.]+)/.exec(texts.get('service-worker.js'))?.[1];
+    if (appVersion !== pkgVersion || cache !== pkgVersion) {
+      add('M14', 'service-worker.js',
+        `version mismatch package=${pkgVersion} app=${appVersion} cache=${cache}`);
+    }
+    const shellBlock = /const SHELL = \[([\s\S]*?)\];/.exec(texts.get('service-worker.js'))?.[1] ?? '';
+    const shell = [...shellBlock.matchAll(/'\.\/([^']+)'/g)]
+      .map((m) => m[1]).filter((entry) => entry && !entry.includes('?'));
+    for (const entry of new Set(shell.filter((v, i) => shell.indexOf(v) !== i))) {
+      add('M14', 'service-worker.js', `duplicate shell entry: ${entry}`);
+    }
+    for (const file of files) {
+      if (!PRODUCTION.test(file) || !file.endsWith('.mjs')) continue;
+      if (file === 'data/memory-store.mjs') continue;
+      if (!shell.includes(file)) add('M14', 'service-worker.js', `production module missing from shell: ${file}`);
+    }
+    for (const entry of shell) {
+      if (/\.(?:mjs|js|css|html|svg|webmanifest)$/.test(entry) && !texts.has(entry)) {
+        add('M14', 'service-worker.js', `shell entry does not exist: ${entry}`);
       }
     }
   }

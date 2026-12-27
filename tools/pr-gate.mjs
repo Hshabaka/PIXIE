@@ -6,6 +6,7 @@
 const PRODUCTION = /^(app|core|data|features|ui|theme|assets)\/|^index\.html$|^service-worker\.js$|^manifest\.webmanifest$|^(auth|dropbox)-redirect\.html$/;
 const ENFORCEMENT = /^tools\/(check|mitigation-gate|pr-gate|spec-registry|contracts)\.mjs$|^\.github\/|^package\.json$|^docs\/(MITIGATION-PLAN|QA-QC)\.md$|^AGENTS\.md$/;
 const SOURCE = /\.(mjs|js|css|html)$/;
+export const QA_QC_LABELS = Object.freeze(["`npm run verify` green", "Registry, structure, placement, and file responsibility reviewed; every part in its file", "Icons only in the single icon registry; visuals only in Theme", "No duplication, dead code, stacked styling, or false static state", "`SPEC.md` registry updated in this change", "Function registry and contracts regenerated in this change", "`CHANGELOG.md` updated and version bumped in this change", "Accompanying test added/adjusted; regression test for any bug fix", "Seeded guard proves any new check can fail", "Sync/delete/account safety and request budgets re-verified or N/A with reason", "Laptop, mobile, and small-mobile E2E checked or N/A with reason", "Design sample-vs-live image comparison attached or N/A with reason", "Empty, error, offline, and conflict states checked or N/A with reason", "Accessibility: names, focus, contrast, touch targets checked or N/A with reason", "Line-by-line review done; findings and fixes listed below", "What this replaces is removed in this change", "One layer named; multi-layer scope approved in DECISIONS.md if applicable", "Mitigation classification (M01-M17) named; unknown case", "Existing responsibility/literal/selector/state searched", "Sibling sweep done; seeded guard added for any new failure", "Evidence level stated: simulation / local / live"]);
 
 function versionParts(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version ?? ''));
@@ -42,11 +43,26 @@ export function analyzePr({ body = '', changed = [], baseVersion = '', headVersi
     problems.push('PR body: "Evidence: simulation|local|live" line is missing');
   }
   const boxes = [...text.matchAll(/^\s*[-*]\s*\[( |x|X)\]\s*(.+)$/gm)];
-  if (boxes.length < 10) problems.push(`PR body: QA/QC checklist has ${boxes.length} boxes, at least 10 required`);
-  for (const [, mark, label] of boxes) {
-    if (mark === ' ' && !/N\/A:\s*\S.{2,}/.test(label)) {
-      problems.push(`PR body: unchecked QA/QC box without N/A reason: ${label.trim().slice(0, 80)}`);
+  for (const required of QA_QC_LABELS) {
+    const box = boxes.find(([, , label]) => label.trim().startsWith(required));
+    if (!box) {
+      problems.push(`PR body: canonical QA/QC clause missing: ${required}`);
+    } else if (box[1] === ' ' && !/N\/A:\s*\S.{2,}/.test(box[2])) {
+      problems.push(`PR body: unchecked QA/QC box without N/A reason: ${required}`);
     }
+  }
+  if (/Mitigation:\s*M15\b/.test(text)) {
+    for (const label of ['Unknown provisional', 'Why existing categories do not cover it',
+      'Root cause', 'Sibling sweep', 'Permanent guard', 'Promote or fold',
+      'Live confirmation remaining']) {
+      if (field(text, label).length < 3) {
+        problems.push(`PR body: M15 unknown-case field missing: ${label}`);
+      }
+    }
+  }
+  if (new RegExp('mitigation-' + 'waiver:').test(text)
+      && !/Waiver decision:\s*docs\/DECISIONS\.md\s+\S+/.test(text)) {
+    problems.push('PR body: waiver without matching DECISIONS.md reference');
   }
   const paths = changed.map((entry) => entry.path);
   const has = (pattern) => paths.some((path) => pattern.test(path));
@@ -71,7 +87,7 @@ export function analyzePr({ body = '', changed = [], baseVersion = '', headVersi
     if (!paths.includes('docs/DECISIONS.md')) {
       problems.push('enforcement-chain change without a DECISIONS.md entry');
     }
-    if (!/^[-*]?\s*Gate change:\s*\S.{2,}/im.test(text)) {
+    if (!/^[-*]?\s*Gate change:\s*(?!N\/A\b)\S.{2,}/im.test(text)) {
       problems.push('enforcement-chain change without a "Gate change:" line in the PR body');
     }
     const realProduction = production.filter((entry) => entry.path !== 'app/app-version.mjs'

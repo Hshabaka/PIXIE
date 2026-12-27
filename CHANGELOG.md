@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.51 — 2026-12-27
+
+- What: QA/QC audit gaps closed: shared OAuth and bounded-map
+  machinery; snapshot/watermark proof narrowed to appended or
+  embedded-proved operations; retention partial failures named;
+  cleanup reads only eligible markers; upload hosts allowlisted;
+  listed proof records never vanish silently; mirror uses one
+  recursive index per provider; update fetch moved to Data;
+  explicit-only service-worker activation; sign-in and cross-tab
+  responsibilities split; registered color/icon tokens with
+  selects; static buttons disabled until render; contrast, touch
+  targets, rem fonts, and 200% root-font E2E; registry generator
+  accuracy; SPEC contracts shortened and layer-ordered; M08/M12/
+  M13/M14 tripwires; canonical PR clauses and M15 fields.
+  Why: green gates had left declared structural, sync-proof,
+  screen, and enforcement gaps. Layer: Data/Core/Features/UI/
+  Theme/app/tools/docs (owner-ordered audit closure).
+  User impact: safer deletion acknowledgement, fewer mirror
+  listings, no surprise reload, larger-font and touch behavior;
+  OneDrive remains the only sync reference and Dropbox a mirror.
+  Tests/QA: targeted cluster tests, seeded gate tests, full
+  verify, and browser E2E at three sizes recorded in the PR.
+  Evidence level: simulation/local browser; one live confirmation
+  remaining. E2E runs in CI (Node 22); if the workflow write is
+  blocked, that exact owner step is declared in the PR.
+
 ## 0.6.50 — 2026-12-27
 
 - Line-by-line QA/QC audit fixes. What: account-quarantine
@@ -42,7 +68,7 @@
 
 ## 0.6.47 — 2026-12-27
 
-- Mandatory mitigation plan for Jarvis, every AI, and every
+- Mandatory mitigation plan for the maintaining agent, every AI, and every
   maintainer: exhaustive M01-M17 taxonomy (wrong place,
   duplication, dead code, stacked styling, false state, security,
   error/async, sync/data, test evidence, registry/docs, size,
@@ -818,7 +844,7 @@
   offline-edit persist stays synchronous. Snapshot retention is
   preview-only: latest + cleanup-coverage + daily/weekly/monthly
   buckets are named keep/candidates with requiresApproval, and
-  nothing is deleted without Hossam's explicit policy approval.
+  nothing is deleted without the owner's explicit policy approval.
   Large uploads report progress, retain an in-process resumable
   session keyed by exact path/digest/length/expected revision
   (preauthenticated URL never persisted), resume from the

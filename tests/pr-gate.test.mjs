@@ -2,9 +2,9 @@
 // pull-request gate; every guard must be able to fail.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzePr, versionGreater } from '../tools/pr-gate.mjs';
+import { analyzePr, versionGreater, QA_QC_LABELS } from '../tools/pr-gate.mjs';
 
-const boxes = Array.from({ length: 12 }, (_, i) => `- [x] clause ${i + 1}`).join('\n');
+const boxes = QA_QC_LABELS.map((label) => `- [x] ${label}`).join('\n');
 const goodBody = `## What changed
 Enforced QA/QC gate for every merge.
 ## Impact analysis (user terms)
@@ -33,9 +33,9 @@ test('clean PR passes the enforced QA/QC gate', () => {
 });
 test('empty or unchecked PR body fails', () => {
   assert.ok(run({ body: '' }).length >= 4);
-  assert.ok(run({ body: goodBody.replace('- [x] clause 3', '- [ ] clause 3') })
+  assert.ok(run({ body: goodBody.replace(`- [x] ${QA_QC_LABELS[2]}`, `- [ ] ${QA_QC_LABELS[2]}`) })
     .some((p) => p.includes('unchecked QA/QC box')));
-  assert.deepEqual(run({ body: goodBody.replace('- [x] clause 3', '- [ ] clause 3 N/A: docs only change') }), []);
+  assert.deepEqual(run({ body: goodBody.replace(`- [x] ${QA_QC_LABELS[2]}`, `- [ ] ${QA_QC_LABELS[2]} N/A: docs only change`) }), []);
   assert.ok(run({ body: goodBody.replace('M09', 'none') })
     .some((p) => p.includes('mitigation classification')));
 });
@@ -58,4 +58,16 @@ test('enforcement tampering without record fails', () => {
     body: `${goodBody}\n- Gate change: strengthen gate\n- Gate change approved: owner ordered enforced QA/QC`,
   });
   assert.deepEqual(recorded, []);
+});
+
+test('generic clauses, bare M15, and template gate N/A fail', () => {
+  assert.ok(run({ body: goodBody.replace(boxes, '- [x] clause 1') })
+    .some((p) => p.includes('canonical QA/QC clause missing')));
+  assert.ok(run({ body: goodBody.replace('Mitigation: M09', 'Mitigation: M15') })
+    .some((p) => p.includes('M15 unknown-case field missing')));
+  const tamper = [...goodChanged, { path: 'tools/check.mjs', status: 'M' },
+    { path: 'docs/DECISIONS.md', status: 'M' }];
+  assert.ok(run({ changed: tamper,
+    body: `${goodBody}\n- Gate change: N/A: enforcement chain untouched\n- Gate change approved: owner` })
+    .some((p) => p.includes('Gate change:')));
 });

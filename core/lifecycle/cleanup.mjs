@@ -131,13 +131,23 @@ async function cleanup({ knownSnapshotSeq = null, knownPages = [] } = {}) {
     const speculative = await pagesIndexPromise;
     if (speculative.error) throw speculative.error;
     const pageEntries = speculative.entries ?? await ctx.listEntries('pages/');
-    const deleted = (await ctx.mapBounded(pageEntries, async ({ path, rev }) => {
+    const eligibleDeleteIds = new Set(eligibleBodies
+      .filter((op) => op?.type === 'delete').map((op) => op.pageId));
+    const candidateEntries = pageEntries.filter(({ path }) =>
+      eligibleDeleteIds.has(path.slice('pages/'.length, -'.json'.length)));
+    const deleted = (await ctx.mapBounded(candidateEntries, async ({ path, rev }) => {
       const cached = S.markerCache.get(path);
       if (cached && rev && cached.rev === rev) {
         return cached.deleted ? { path, rev, pageId: cached.pageId } : null;
       }
-      const entry = await ctx.readListed(path, 'page', rev);
-      if (!entry) { S.markerCache.delete(path); return null; }
+      let entry;
+      try {
+        entry = await ctx.readListed(path, 'page', rev);
+      } catch (error) {
+        if (error?.code !== 'listed-vanished') throw error;
+        S.markerCache.delete(path);
+        return null; // marker already absent: final deletion proof
+      }
       const page = parsePage(entry.text);
       S.markerCache.set(path, { rev: entry.rev, deleted: page.deleted, pageId: page.id });
       return page.deleted && pagePath(page.id) === path
