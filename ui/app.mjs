@@ -11,6 +11,8 @@
 // runner, and the app version are injected by the composition
 // root (app/registry) through deps.
 import { newPageId, pageTitle, partitionVisiblePages } from '../features/pages/page-library.mjs';
+import { buildOutlineRows } from '../features/pages/outline-model.mjs';
+import { renderHomeOutline } from './outline/home-outline.mjs';
 import {
   deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync,
 } from '../features/pages/sync-status.mjs';
@@ -57,7 +59,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
     'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
-    'close-settings', 'page-select', 'page-title', 'page-text', 'page-icon', 'page-parent', 'page-order',
+    'close-settings', 'home-outline', 'focused-page-bar', 'focused-back',
+    'focused-page-title', 'page-select', 'page-title', 'page-text', 'page-icon', 'page-parent', 'page-order',
     'page-date', 'page-reminder', 'page-tags', 'page-tags-note',
     'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
     'tag-create', 'tag-save', 'tag-delete', 'tag-unassign-delete',
@@ -88,6 +91,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     onBackgroundSettled: () => { persist(); render(); },
   });
   let selectedId = null;
+  let outlineSelectedId = null;
+  let focusedPageId = null;
   let activeSection = 'account';
   let activeView = 'home';
   let userMenuOpen = false;
@@ -749,6 +754,31 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     setValue(el['page-select'], selectedId ?? '');
     el['page-select'].disabled = !pages.length;
     const page = selectedPage();
+    if (focusedPageId && !localPages.some(
+      (candidate) => candidate.id === focusedPageId && !candidate.deleted)) {
+      focusedPageId = null;
+    }
+    el['focused-page-bar'].hidden = !focusedPageId;
+    if (focusedPageId) {
+      const focused = localPages.find((candidate) => candidate.id === focusedPageId);
+      setText(el['focused-page-title'], focused ? pageTitle(focused) : '');
+    }
+    renderHomeOutline(el['home-outline'],
+      buildOutlineRows(localPages, session.listTags(), { focusId: focusedPageId }), {
+        selectedId: outlineSelectedId,
+        focusedId: focusedPageId,
+        onSelect: (id) => {
+          outlineSelectedId = outlineSelectedId === id ? null : id;
+          render();
+        },
+        onOpen: (id) => {
+          selectedId = id;
+          focusedPageId = id;
+          render();
+          el['page-title'].focus();
+        },
+        onClearSelection: () => { outlineSelectedId = null; render(); },
+      });
     const descendants = page ? descendantIds(localPages, page.id) : new Set();
     const parentOptions = [
       { id: '', title: 'Root (no parent)' },
@@ -1187,6 +1217,10 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     }
   }
 
+  el['focused-back'].addEventListener('click', () => {
+    focusedPageId = null;
+    render();
+  });
   el['user-menu-button'].addEventListener('click', (event) => {
     event.stopPropagation();
     userMenuOpen = !userMenuOpen;

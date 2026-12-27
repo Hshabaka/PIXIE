@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.35 — 2026-12-27
+
+- First shape step: Settings/Home near-black minimal design test.
+  Home gains a real outline over live pages: straight vertical
+  connector, quarter-circle elbow, straight horizontal into a
+  dot colored by the first live assigned tag (never random),
+  hollow selection circle right of each row for settings/actions,
+  arrow beside the circle for parents, and text tap opening the
+  focused page with all children below it.
+- Strict division for tomorrow's tweaks: connector color/elbow,
+  dot/tag palette, selection icon, and arrow are each one Theme
+  token or one `ui/outline/` component; the row model lives in
+  `features/pages/outline-model.mjs`. No sync behavior changed.
+
 ## 0.6.34 — 2026-12-27
 
 - Foundation audit before shape: restore against a deleted base now

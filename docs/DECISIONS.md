@@ -251,3 +251,17 @@ test is required once it exists — this is the recorded exception to
 the release restore-test wording until then, expiring when restore
 ships. Shape (outliner primary, graph secondary) is next; Android
 and local HTML remain last.
+
+## 2026-12-27 — Outline connector, dot, selection division
+
+Owner design direction: near-black minimal. The parent-child
+connector is a straight vertical line joined by a quarter-circle
+elbow to a straight horizontal line into the row dot — not a
+free curve. The dot before each row carries the color of that
+row's tag, never a random color. A hollow circle right of each
+row selects it for settings/actions; tapping the text opens the
+focused page with all children below it. Division is binding:
+connector color, elbow radius, tag palette, selection icon, and
+row arrow are each one Theme token or one `ui/outline/`
+component, so any of them changes in seconds without touching
+sync, features, or sibling components.

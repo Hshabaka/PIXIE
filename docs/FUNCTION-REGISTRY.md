@@ -287,7 +287,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `core/page-tree.mjs`
 
 - Listens to: ./page.mjs
-- Hands to: app/registry.mjs, features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
+- Hands to: app/registry.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -886,10 +886,27 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(action, { providers = ['microsoft'] } = {})` | yes | none | action() |
 | `(action, { coalesce = false } = {})` | yes | none | operationLock.run(action, { coalesce }) |
 
+## `features/pages/outline-model.mjs`
+
+- Listens to: ../../core/page-tree.mjs, ./page-library.mjs
+- Hands to: tests/outline.test.mjs, ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `tagColorToken` | yes | color | token |
+| `rowFor` | internal | page, tagsById, depth, guides, hasChildren | { |
+| `buildOutlineRows` | yes | pagesInput, tagsInput = [], { focusId = null } = {} | rows |
+| `byOrder` | internal | a, b | rows |
+| `(const page of pages)` | yes | none | rows |
+| `(parentId)` | yes | none | rows |
+| `(stack.length)` | yes | none | rows |
+| `(let index = kids.length - 1; index >= 0; index -= 1)` | yes | none | rows |
+| `TAG_COLOR_TOKENS` | yes | none | token |
+
 ## `features/pages/page-library.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app.mjs
+- Hands to: features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1352,6 +1369,16 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `memoryStorage` | internal | none | { |
 | `tab` | internal | storage, id | side effect / none |
 
+## `tests/outline.test.mjs`
+
+- Listens to: node:test, node:assert/strict, node:fs, ../features/pages/outline-model.mjs
+- Hands to: entry point / reader
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `page` | internal | id, extra = {} | side effect / none |
+| `(const file of ['connector', 'row-dot', 'selection-circle', 'row-arrow', 'outline-row', 'home-outline'])` | yes | none | exported value |
+
 ## `tests/security.test.mjs`
 
 - Listens to: node:test, node:assert/strict, node:fs, ../data/microsoft-auth.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ../data/graph-client.mjs, ../features/pages/sync-history.mjs
@@ -1601,7 +1628,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../features/pages/page-library.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ./outline/home-outline.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
 - Hands to: app/sign-in.mjs, tests/e2e/harness.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1697,6 +1724,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
         ])` | yes | none | item |
 | `(conflict)` | yes | none | option |
 | `(nextPageSelectSignature !== pageSelectSignature)` | yes | none | option |
+| `(focusedPageId)` | yes | none | option |
 | `(nextParentSelectSignature !== parentSelectSignature)` | yes | none | option |
 | `(page)` | yes | none | exported value |
 | `(document.activeElement !== el['page-parent'])` | yes | none | exported value |
@@ -1743,3 +1771,63 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(syncing || mirrorRunning || quarantineResolving)` | yes | none | { refresh: render, syncNow } |
 | `(event.key === ACCOUNT_BINDING_KEY)` | yes | none | { refresh: render, syncNow } |
 | `(!event.newValue)` | yes | none | { refresh: render, syncNow } |
+
+## `ui/outline/connector.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: ui/outline/outline-row.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createConnector` | yes | row | connector |
+| `(const part of ['vertical', 'elbow', 'horizontal'])` | yes | none | connector |
+
+## `ui/outline/home-outline.mjs`
+
+- Listens to: ./outline-row.mjs, event:click
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `renderHomeOutline` | yes | container, rows, { selectedId, focusedId, onSelect, onOpen, onClearSelection, } | exported value |
+| `(!rows.length)` | yes | none | exported value |
+| `(const row of rows)` | yes | none | exported value |
+| `(row.id === selectedId)` | yes | none | exported value |
+
+## `ui/outline/outline-row.mjs`
+
+- Listens to: ./connector.mjs, ./row-dot.mjs, ./row-arrow.mjs, ./selection-circle.mjs, event:click
+- Hands to: ui/outline/home-outline.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `metaText` | internal | row | parts.join(' · ') |
+| `createOutlineRow` | yes | row, { selected, focused, onSelect, onOpen } | item |
+| `(meta)` | yes | none | item |
+
+## `ui/outline/row-arrow.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: ui/outline/outline-row.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createRowArrow` | yes | row, { expanded } | arrow |
+
+## `ui/outline/row-dot.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: ui/outline/outline-row.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createRowDot` | yes | row | dot |
+
+## `ui/outline/selection-circle.mjs`
+
+- Listens to: event:click
+- Hands to: ui/outline/outline-row.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createSelectionCircle` | yes | row, { selected, onSelect } | button |
