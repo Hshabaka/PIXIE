@@ -97,11 +97,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!snapshot)` | yes | none | [...byPath.values()] |
 | `(!entry)` | yes | none | [...byPath.values()] |
 | `(sequenceListed && sequenceListed.rev !== sequenceCache?.rev)` | yes | none | { operations, watermark, sequenceListed: Boolean(sequenceListed), entries } |
-| `(!ops || !cards)` | yes | none | { |
-| `(opIndex)` | yes | none | { |
-| `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | { |
+| `(!ops || !cards)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
+| `(opIndex)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
+| `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
+| `(cachedCoverage > 0)` | yes | none | { |
 | `(!stored || stored.throughSeq !== throughSeq
           || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
+| `(snapshotIndexCache)` | yes | none | { |
 | `(const known of knownPages ?? [])` | yes | none | watermark > 0 && coverage >= watermark |
 | `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | watermark > 0 && coverage >= watermark |
 | `(operations.length && !eligible.length)` | yes | none | { |
@@ -109,6 +111,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!operations.length && !markers.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
 | `(unverified.length)` | yes | none | { |
 | `(const op of operations ?? [])` | yes | none | [...operationCache.entries()].map(([path, entry]) => ({ |
+| `(const entry of state?.coverage ?? [])` | yes | none | { |
 | `SEQUENCE_PATH` | yes | none | { |
 
 ## `core/merge.mjs`

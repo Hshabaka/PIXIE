@@ -134,6 +134,7 @@ export function createLifecycle({
   let sequenceCache = null; // { id, nextSeq, rev } allocation point
   const operationCache = new Map(); // path -> { rev, op }
   const snapshotCache = new Map(); // path -> { rev, snapshot }
+  let snapshotIndexCache = null; // last scoped backups/ index entries
   const markerCache = new Map(); // page path -> { rev, deleted }
   // Revision caches are exact only for paths in the latest scoped
   // listing. Prune vanished paths after every listing so a long
@@ -538,6 +539,7 @@ export function createLifecycle({
       .filter((entry) => SNAPSHOT_PATH.test(entry.path))
       .map((entry) => snapshotIndexEntry(entry));
     pruneCache(snapshotCache, new Set(entries.map((entry) => entry.path)));
+    snapshotIndexCache = entries;
     return entries.sort((a, b) => (a.throughSeq ?? -1) - (b.throughSeq ?? -1)
       || String(a.path).localeCompare(String(b.path)));
   }
@@ -651,7 +653,12 @@ export function createLifecycle({
     if (!ops || !cards) {
       const [opIndex, snapshotIndex, readCards] = await Promise.all([
         ops ? null : readOperationIndex(),
-        ops ? null : readSnapshotIndex(),
+        // A persisted backups/ index is enough for the embedded
+        // prior-snapshot list: coverage comes from the fresh trash
+        // index plus this snapshot's own readback, never from a
+        // filename claim. Cleanup still lists backups/ fresh and
+        // matches the verified coverage revision before trusting it.
+        ops ? null : (snapshotIndexCache ?? readSnapshotIndex()),
         cards ? null : readPresenceCards(),
       ]);
       if (opIndex) {
@@ -660,11 +667,21 @@ export function createLifecycle({
         indexWatermark = opIndex.watermark;
         if (!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length) {
           // No sequence and no log left: prior coverage is the
-          // only watermark source, so verify the highest claim's
-          // content once instead of trusting its filename or
-          // regressing coverage to zero.
-          const verified = await readSnapshots();
-          indexWatermark = verified.at(-1)?.snapshot.throughSeq ?? 0;
+          // only watermark source. Persisted content-verified
+          // coverage (exact path+revision) may supply it without a
+          // read; otherwise verify the highest claim's content once
+          // instead of trusting its filename or regressing to zero.
+          const cachedCoverage = Math.max(0, ...snapshotIndex.map((entry) => {
+            const cached = snapshotCache.get(entry.path);
+            return cached && entry.rev && cached.rev === entry.rev
+              ? cached.snapshot.throughSeq ?? 0 : 0;
+          }));
+          if (cachedCoverage > 0) {
+            indexWatermark = cachedCoverage;
+          } else {
+            const verified = await readSnapshots();
+            indexWatermark = verified.at(-1)?.snapshot.throughSeq ?? 0;
+          }
         }
       }
       cards ??= readCards;
@@ -710,6 +727,10 @@ export function createLifecycle({
           throw new Error(`snapshot readback verification failed: ${path}`);
         }
         snapshotCache.set(path, { rev: readback.rev ?? rev, snapshot: stored });
+        if (snapshotIndexCache) {
+          snapshotIndexCache = [...snapshotIndexCache.filter((entry) => entry.path !== path),
+            snapshotIndexEntry({ path, rev: readback.rev ?? rev })];
+        }
         return {
           path, rev: readback.rev ?? rev, snapshot: stored, verified: true,
           // Index state reviewed for this snapshot, so a following
@@ -946,6 +967,45 @@ export function createLifecycle({
     }
     return { deviceId, path: entry.path, rev: entry.rev, id: entry.id ?? null };
   }
+  // Persisted snapshot index + content-verified coverage. The
+  // index lets a later snapshot skip the backups/ listing; the
+  // coverage lets cleanup skip snapshot content only when a fresh
+  // backups/ listing proves the same path at the same revision.
+  // A moved/deleted snapshot therefore forces a fresh read and can
+  // never inflate cleanup coverage.
+  function seedSnapshotState(state) {
+    if (Array.isArray(state?.index)) {
+      const entries = state.index
+        .filter((entry) => typeof entry?.path === 'string' && SNAPSHOT_PATH.test(entry.path))
+        .map((entry) => snapshotIndexEntry(entry));
+      if (entries.length) snapshotIndexCache = entries;
+    }
+    for (const entry of state?.coverage ?? []) {
+      if (typeof entry?.path === 'string' && SNAPSHOT_PATH.test(entry.path)
+          && typeof entry.rev === 'string' && entry.rev
+          && Number.isInteger(entry.throughSeq) && entry.throughSeq >= 0) {
+        snapshotCache.set(entry.path, {
+          rev: entry.rev,
+          snapshot: {
+            kind: 'proof-snapshot', throughSeq: entry.throughSeq,
+            createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : null,
+          },
+        });
+      }
+    }
+  }
+  function exportSnapshotState() {
+    return {
+      index: (snapshotIndexCache ?? []).map(({ path, rev, throughSeq, createdAt }) => (
+        { path, rev, throughSeq, createdAt }
+      )),
+      coverage: [...snapshotCache.entries()].map(([path, entry]) => ({
+        path, rev: entry.rev,
+        throughSeq: entry.snapshot.throughSeq ?? 0,
+        createdAt: entry.snapshot.createdAt ?? null,
+      })),
+    };
+  }
   function seedSequence(sequence) {
     if (Number.isInteger(sequence?.nextSeq) && sequence.nextSeq >= 1 && sequence.rev) {
       sequenceCache = {
@@ -966,6 +1026,8 @@ export function createLifecycle({
     seedOperations,
     exportOperations,
     resolvePresenceIdentity,
+    seedSnapshotState,
+    exportSnapshotState,
     seedSequence,
     exportSequence,
     readPresenceCards,

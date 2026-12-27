@@ -382,6 +382,48 @@ test('persisted presence cards seed a cold snapshot without card contents', asyn
   assert.deepEqual(reads, [snapshot.path], 'only snapshot readback content');
 });
 
+test('persisted snapshot coverage skips backups index on snapshot and content on cleanup', async () => {
+  const base = createMemoryStore();
+  const seed = lifecycle(base);
+  const { op } = await seedDeletedPage(base, seed);
+  await seed.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: op.seq });
+  await seed.upsertPresence({ deviceId: LAPTOP, name: 'Laptop', appliedOp: op.seq });
+  await seed.createSnapshot({ deviceId: PHONE });
+
+  const reads = [];
+  const lists = [];
+  const store = {
+    ...base,
+    read: async (path, options) => { reads.push(path); return base.read(path, options); },
+    readContent: async (path, options) => { reads.push(path); return base.readContent(path, options); },
+    listEntries: async (prefix) => { lists.push(prefix); return base.listEntries(prefix); },
+  };
+  const cold = lifecycle(store);
+  cold.seedPresenceCards(seed.exportPresenceCards());
+  cold.seedSnapshotState(seed.exportSnapshotState());
+  cold.seedSequence(seed.exportSequence());
+  const snapshot = await cold.createSnapshot({ deviceId: PHONE });
+  assert.equal(snapshot.verified, true);
+  assert.ok(!lists.includes('backups/'),
+    'persisted snapshot index skips the backups listing on snapshot create');
+  assert.deepEqual(reads, [snapshot.path],
+    'unchanged presence cards and prior snapshot are not re-read');
+
+  reads.length = 0;
+  lists.length = 0;
+  const reloaded = lifecycle(store);
+  reloaded.seedPresenceCards(cold.exportPresenceCards());
+  reloaded.seedSnapshotState(cold.exportSnapshotState());
+  const cleaned = await reloaded.cleanup();
+  assert.equal(cleaned.status, 'cleaned');
+  assert.ok(lists.includes('backups/'),
+    'cleanup still lists backups fresh to prove coverage exists');
+  assert.deepEqual(reads.filter((path) => path.startsWith('backups/')), [],
+    'exact revision match reuses verified snapshot coverage');
+  assert.deepEqual(reads.filter((path) => path.startsWith('devices/')), [],
+    'unchanged presence cards are not re-read');
+});
+
 test('pull signals likely restore from the index before fetching page content', async () => {
   const base = createMemoryStore();
   const deleted = { ...createPage({ id: 'restore-page', lines: ['one'] }), deleted: true };

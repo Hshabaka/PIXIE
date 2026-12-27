@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.27 — 2026-12-27
+
+- Live evidence: mobile acknowledgement repaired to applied op
+  27 in 1873ms/4 Graph; laptop cleanup then removed operations
+  23, 24, 26, and 27 in 2656ms/11 Graph. Snapshot before it
+  paid 3783ms/6 Graph.
+- Fix: snapshot index and content-verified coverage persist by
+  exact path+revision. A later snapshot reuses the persisted
+  backups index (coverage still comes from the fresh trash index
+  plus its own readback), and cleanup after reload lists backups
+  fresh but reuses coverage without a snapshot-content read when
+  the revision matches. A moved or deleted snapshot forces a
+  fresh read; presence cards likewise re-read only on revision
+  change. Cleanup guards are unchanged.
+
 ## 0.6.26 — 2026-12-27
 
 - Live evidence: mobile local applied op reached 27 while its
