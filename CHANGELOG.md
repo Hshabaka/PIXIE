@@ -1,22 +1,5 @@
 # Changelog
 
-## 0.6.54 — 2026-12-27
-
-- What: division only, no behaviour change. `data/onedrive/write.mjs`
-  writeOnce (211 lines) is now the decision path, with each branch it
-  can take in its own named function: writeWarmSequence,
-  resolveWriteTarget, putSmallEdit, putResumableUpload. Why: the
-  independent review of 0.6.52 named it among four functions over 200
-  lines, against the repository's own one-responsibility rule. Layer:
-  Data. User impact: none; same requests, same guards, same bytes.
-  Tests/QA: full verify green (237 unit tests unchanged), three-size
-  E2E green, contracts and function registry regenerated.
-  Evidence level: local. The other three functions named by the review
-  (core/lifecycle/cleanup.mjs cleanup, features/pages/sync/push.mjs
-  pushOnePageInner, features/pages/sync/pull.mjs pullInner) carry
-  overlapped request ordering that the request-budget tests measure;
-  they are left for their own change rather than mixed into this one.
-
 ## 0.6.53 — 2026-12-27
 
 - What: the browser E2E now runs in CI after `npm run verify` on
