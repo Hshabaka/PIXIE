@@ -2,12 +2,19 @@
 
 ## 0.6.57 — 2026-12-27
 
-- What: PIXIE now keeps an old-build write fence. Every upload
-  records the app version that wrote it in a small `fence.json` in
-  the app folder, and a build older than that record cannot upload
-  until it updates: it is told to update, its unsynced edits stay
-  local and dirty, and Pull still works so it can read. A newer
-  build raises the floor; nothing lowers it. Why: the independent
+- What: PIXIE now keeps an old-build write fence. Every data upload
+  records the app version that wrote it in a small
+  `records/fence.json`, and a build older than that record cannot
+  upload until it updates: it is told to update, its unsynced edits
+  stay local and dirty, and Pull still works so it can read. The
+  verdict holds for the whole session, so the second and third push
+  from an old build are blocked too, not only the first. A newer
+  build raises the floor; nothing lowers it. Presence and watermark
+  writes are not fenced: the fence covers pages, tag definitions,
+  delete/restore operations and snapshots, the writes that carry
+  user data. A session that already proved itself keeps writing if
+  the floor rises while it is open; the next reload or session picks
+  the new floor up. Why: the independent
   review found that an old cached build can still write, because
   every write is only conditional on the revision last read, and a
   fresh read then lets old code write over newer content. Layer:
@@ -19,9 +26,13 @@
   every device should be updated once after this publish.
   Tests/QA: new `tests/version-fence.test.mjs` covers the version
   comparison, the decision table, a damaged record, the first
-  upload recording the floor, an older build being blocked while
-  keeping its edit and still pulling, and the retained edit landing
-  after the device updates. The suite is 245 unit tests, full verify
+  upload recording the floor, an older build being blocked on every
+  push in its session while keeping its edits and still pulling, and
+  the retained edit landing after the device updates. Seeded guard,
+  stated honestly: the new test file cannot even import against the
+  previous tree, so the guard was proved by bypassing the fence check
+  in this tree and watching four of the seven tests fail, including
+  the blocked-push one. The suite is 246 unit tests, full verify
   and the three-size browser E2E are green. Cost, stated rather than
   hidden: the first upload of an app session pays one fence read
   (resolve plus content, two requests) and the first session after
