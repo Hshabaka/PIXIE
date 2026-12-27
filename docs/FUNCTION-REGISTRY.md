@@ -102,13 +102,11 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | { |
 | `(!stored || stored.throughSeq !== throughSeq
           || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
-| `(const known of knownPages ?? [])` | yes | none | latest > 0 && coverage >= latest |
-| `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | latest > 0 && coverage >= latest |
-| `(!operations.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
-| `(!eligible.length)` | yes | none | { |
-| `(eligible.length === operations.length && uncachedOps > 0)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
-| `(pageEntries && pageEntries.length <= uncachedOps)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
-| `(!pageEntries && markerOps.length)` | yes | none | null |
+| `(const known of knownPages ?? [])` | yes | none | watermark > 0 && coverage >= watermark |
+| `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | watermark > 0 && coverage >= watermark |
+| `(operations.length && !eligible.length)` | yes | none | { |
+| `(fullCleanup && watermark > 0)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
+| `(!operations.length && !markers.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
 | `(unverified.length)` | yes | none | { |
 | `(const op of operations ?? [])` | yes | none | [...operationCache.entries()].map(([path, entry]) => ({ |
 | `SEQUENCE_PATH` | yes | none | { |
@@ -597,7 +595,6 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | presenceRefreshPromise |
 | `(const id of page.tags ?? [])` | yes | none | [...pages.values()] |
 | `(const id of [...locallyAuthoredUnknownTagIds])` | yes | none | [...pages.values()] |
-| `(!deferredWatermarkCheck)` | yes | none | { checked: true, watermark, advanced: false } |
 | `(!presenceEnsurePromise)` | yes | none | syncPresence({ |
 | `(!card)` | yes | none | syncPresence({ |
 | `(requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName)` | yes | none | syncPresence({ knownExisting: card }) |
@@ -609,6 +606,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!remoteBefore)` | yes | none | !hadBaseBefore && !engine.isAbsent(page.id) && local.deleted |
 | `(type && allocationOutcome?.status === 'fulfilled')` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
 | `(!warning)` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
+| `(ownAppendDeferred)` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
 | `(pendingOps.length)` | yes | none | exported value |
 | `(clean && ackPromise && !lifecycleNeeded)` | yes | none | exported value |
 | `(presenceRefreshPromise)` | yes | none | { |

@@ -42,6 +42,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let ackPromise = null; // background deferred-watermark acknowledgement
   let ownCardVerified = false; // persisted card rev trusted only after fresh check/write this session
   let presenceRefreshPromise = null;
+  let ownAppendAckDebt = false; // own append in this sync earns background ack
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
@@ -122,6 +123,16 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
 
   function dirtyPageIds() {
     return engine.dirtyIds(PROOF_PAGE_ID);
+  }
+  // Local appliedOp ahead of the persisted own presence card is
+  // itself acknowledgement debt, even when the flag was never set
+  // (own delete/restore appends defer their presence write; live
+  // mobile reached local op 27 while its card stayed at 22 and
+  // clean syncs paid one pages-index with no ack). Deriving the
+  // debt from that gap repairs already-persisted state on reload.
+  function acknowledgementDebt() {
+    return deferredWatermarkCheck
+      || (ownCard !== null && appliedOp > (ownCard.appliedOp ?? 0));
   }
   function cleanForAcknowledgement(held = heldIds) {
     return !pendingOps.length && !held.length && !conflicts.size
@@ -257,7 +268,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // later. One ack at a time; a later clean Pull awaits the
   // in-flight ack instead of reading trash/ a second time.
   function scheduleBackgroundAck() {
-    if (ackPromise || !deferredWatermarkCheck) return ackPromise;
+    if (ackPromise || !acknowledgementDebt()) return ackPromise;
     ackPromise = (async () => {
       // Start after the scheduling sync has returned and taken
       // its ledger snapshot, so background requests are never
@@ -271,7 +282,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         const refreshed = refreshPromise ? await refreshPromise : null;
         if (refreshed?.error) throw refreshed.error;
         if (!ownActive) return { checked: false, skipped: true, watermark, deactivated: true };
-        if (!deferredWatermarkCheck) {
+        if (!acknowledgementDebt()) {
           return { checked: true, watermark, advanced: false };
         }
         if (!cleanForAcknowledgement()) {
@@ -496,6 +507,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // pending, never acknowledge the allocated watermark: the
     // record has not landed, so no device may look applied.
     const ownAppendDeferred = appended.length && !warning;
+    if (ownAppendDeferred) { deferredWatermarkCheck = true; ownAppendAckDebt = true; }
     if (cleanForAcknowledgement() && !ownAppendDeferred && (type || warning || acknowledgeWatermark
         || (finalPage.deleted && (!remoteBefore || remoteBefore.page.deleted)))) {
       await syncPresence({ acknowledgeWatermark: true });
@@ -550,7 +562,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // reading trash/ here would only tax the ordinary edit sync;
     // the background ack after the push reads it instead. An
     // in-flight background ack is likewise never duplicated.
-    if (deferredWatermarkCheck && !dirtyPageIds().length && !ackPromise) {
+    if (acknowledgementDebt() && !dirtyPageIds().length && !ackPromise) {
       startWatermark();
     }
     const result = await engine.pull({
@@ -578,7 +590,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     const nameChanged = presenceKnown && requestedName
       && requestedName !== 'Unnamed device' && ownName && requestedName !== ownName;
     const clean = cleanForAcknowledgement(result.held);
-    const deferredBefore = deferredWatermarkCheck;
+    const deferredBefore = acknowledgementDebt();
     let watermarkCheck = {
       deferred: deferredBefore, checked: false, watermark: null, advanced: false,
     };
@@ -588,7 +600,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       // again. If it skipped or failed, the debt remains and the
       // inline path below retries it in this clean Pull.
       const ack = await ackPromise;
-      if (!deferredWatermarkCheck) {
+      if (!acknowledgementDebt()) {
         watermarkCheck = {
           deferred: true, checked: true, background: true,
           watermark: ack?.watermark ?? appliedOp,
@@ -687,7 +699,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
       watermarkCheck,
-      deferredWatermarkCheck,
+      deferredWatermarkCheck: acknowledgementDebt(),
     };
   }
 
@@ -1063,7 +1075,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // serial phases. No dirty page = no active check at all, so
     // warm no-change sync stays exactly one scoped index request.
     rememberLocallyAuthoredUnknownTags();
-    const deferredBeforeSync = deferredWatermarkCheck;
+    const deferredBeforeSync = acknowledgementDebt();
+    ownAppendAckDebt = false;
     const dirtyBefore = engine.dirtyIds(PROOF_PAGE_ID).length > 0;
     const activeStarted = performance.now();
     let activeMs = 0;
@@ -1125,7 +1138,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     // returns at its ordinary budget; cleanup remains guarded
     // until the ack actually lands.
     let postPushWatermark = null;
-    if (deferredBeforeSync && deferredWatermarkCheck && cleanForAcknowledgement()
+    if ((deferredBeforeSync || ownAppendAckDebt) && acknowledgementDebt() && cleanForAcknowledgement()
         && !pushes.some((result) => ['conflict', 'held', 'pending-operation'].includes(result.status))) {
       scheduleBackgroundAck();
       postPushWatermark = { checked: false, scheduled: true };
@@ -1168,7 +1181,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
       postPushWatermark,
-      deferredWatermarkCheck,
+      deferredWatermarkCheck: acknowledgementDebt(),
     };
   }
 
@@ -1444,7 +1457,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       dirty: engine.dirtyIds(PROOF_PAGE_ID),
       relationIssues: relationIssues(),
       pendingOps: pendingOps.map((op) => ({ ...op })),
-      deferredWatermarkCheck,
+      deferredWatermarkCheck: acknowledgementDebt(),
       tagHeld: tagSession.heldIssues(),
       tagUnknownIds: tagSession.unknownIds(),
       tagConflicts: tagSession.conflicts().map((conflict) => conflict.id),
@@ -1463,7 +1476,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       presenceCards: lifecycle.exportPresenceCards?.() ?? [],
       operations: lifecycle.exportOperations?.() ?? [],
       sequence: lifecycle.exportSequence?.() ?? null,
-      deferredWatermarkCheck,
+      deferredWatermarkCheck: acknowledgementDebt(),
       sequenceRefreshNeeded,
       locallyAuthoredUnknownTagIds: [...locallyAuthoredUnknownTagIds],
       tags: tagSession.exportState(),
@@ -1483,7 +1496,8 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       lifecycle.seedPresenceCards?.(state?.presenceCards);
       lifecycle.seedOperations?.(state?.operations);
       lifecycle.seedSequence?.(state?.sequence);
-      deferredWatermarkCheck = state?.deferredWatermarkCheck === true;
+      deferredWatermarkCheck = state?.deferredWatermarkCheck === true
+        || (ownCard !== null && appliedOp > (ownCard.appliedOp ?? 0));
       sequenceRefreshNeeded = state?.sequenceRefreshNeeded === true;
       locallyAuthoredUnknownTagIds = new Set(
         Array.isArray(state?.locallyAuthoredUnknownTagIds)
@@ -1491,7 +1505,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       );
       tagSession.importState(state?.tags);
     },
-    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), deferredWatermarkCheck, ackPending: ackPromise !== null, tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
+    status: () => ({ appliedOp, ownActive, ownName, presenceKnown, pendingOps: [...pendingOps], held: [...heldIds], relationIssues: relationIssues(), deferredWatermarkCheck: acknowledgementDebt(), ackPending: ackPromise !== null, tagHeld: tagSession.heldIssues(), tagUnknownIds: tagSession.unknownIds() }),
     // Settles when a scheduled background acknowledgement lands
     // (or immediately when none is in flight). The UI persists
     // and re-renders on settle; tests await it for the ack proof.

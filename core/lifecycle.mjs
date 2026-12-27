@@ -781,7 +781,8 @@ export function createLifecycle({
         const coverage = knownSnapshotSeq
           ?? snaps?.at(-1)?.snapshot.throughSeq ?? 0;
         const latest = index.operations.at(-1)?.seq ?? 0;
-        return latest > 0 && coverage >= latest
+        const watermark = Math.max(latest, index.watermark ?? 0);
+        return watermark > 0 && coverage >= watermark
           ? listEntries('pages/') : null;
       })
       .then((entries) => ({ entries }), (error) => ({ error }));
@@ -792,26 +793,24 @@ export function createLifecycle({
     const snapshotSeq = knownSnapshotSeq
       ?? snapshots.at(-1)?.snapshot.throughSeq ?? 0;
     const latestSeq = operations.at(-1)?.seq ?? 0;
+    const watermark = Math.max(latestSeq, opIndex.watermark ?? 0);
     const active = presenceCards.filter((card) => card.active !== false);
     const lagging = active
-      .filter((card) => card.appliedOp < latestSeq)
+      .filter((card) => card.appliedOp < (latestSeq || watermark))
       .map((card) => ({
         deviceId: card.deviceId, name: card.name,
-        appliedOp: card.appliedOp, latestSeq,
+        appliedOp: card.appliedOp, latestSeq: latestSeq || watermark,
       }));
     const blockers = {
       noActiveDevices: active.length === 0,
       lagging,
       snapshotSeq,
       latestSeq,
-      snapshotMissing: latestSeq > 0 && snapshotSeq < latestSeq,
+      snapshotMissing: watermark > 0 && snapshotSeq < watermark,
     };
-    if (!operations.length) {
-      await pagesIndexPromise; // settle speculative index for a complete ledger
-      return { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers };
-    }
-    const eligible = cleanupEligible(operations, presenceCards, snapshotSeq);
-    if (!eligible.length) {
+    const eligible = operations.length
+      ? cleanupEligible(operations, presenceCards, snapshotSeq) : [];
+    if (operations.length && !eligible.length) {
       await pagesIndexPromise; // settle speculative index for a complete ledger
       return {
         status: 'blocked', cleanedSeqs: [],
@@ -820,33 +819,26 @@ export function createLifecycle({
       };
     }
     const eligibleSeqs = new Set(eligible.map((op) => op.seq));
+    const fullCleanup = eligible.length === operations.length
+      && active.length > 0 && !lagging.length && !blockers.snapshotMissing;
 
-    // Marker removal: a deleted page file goes only when its
-    // latest operation is an eligible delete; a later restore,
-    // eligible or not, keeps it. Two ways to prove that, chosen
-    // by request cost:
-    // - Every operation eligible: any cloud page still marked
-    //   deleted has an eligible delete as its latest transition
-    //   (a later restore would have made it live), so a pages/
-    //   index plus page contents for uncached revisions proves
-    //   markers without reading operation bodies.
-    // - Partial eligibility: latest-per-page needs operation
-    //   bodies (revision-cached, parallel), then only candidate
-    //   marker pages are read.
+    // Marker removal is final deletion, so it waits for a full
+    // cleanup: every operation eligible, every active device at
+    // the watermark, and snapshot coverage. Then any cloud page
+    // still marked deleted has an eligible delete as its latest
+    // transition (a later restore would have made it live), so a
+    // pages/ index plus contents for uncached revisions proves
+    // markers with zero operation-body reads. Partial cleanup
+    // removes only eligible operation records and leaves deleted
+    // page markers in place (live partial cleanup paid six
+    // operation-content reads merely to prove markers early);
+    // a retained marker is safe, and the later full cleanup — or
+    // the empty-log sweep below — removes it under the same guard.
     let markers = [];
-    const uncachedOps = operations.filter((op) => {
-      const cached = operationCache.get(op.path);
-      return !(cached && op.rev && cached.rev === op.rev);
-    }).length;
-    let pageEntries = null;
-    if (eligible.length === operations.length && uncachedOps > 0) {
+    if (fullCleanup && watermark > 0) {
       const speculative = await pagesIndexPromise;
       if (speculative.error) throw speculative.error;
-      pageEntries = speculative.entries ?? await listEntries('pages/');
-    } else {
-      await pagesIndexPromise; // settle speculative index for a complete ledger
-    }
-    if (pageEntries && pageEntries.length <= uncachedOps) {
+      const pageEntries = speculative.entries ?? await listEntries('pages/');
       markers = (await mapBounded(pageEntries, async ({ path, rev }) => {
         const cached = markerCache.get(path);
         if (cached && rev && cached.rev === rev) {
@@ -860,32 +852,10 @@ export function createLifecycle({
           ? { path, rev: entry.rev, pageId: page.id } : null;
       }, 8)).filter(Boolean);
     } else {
-      const fullOps = await readOperations(opIndex.entries);
-      const latestByPage = new Map();
-      for (const op of fullOps) latestByPage.set(op.pageId, op);
-      const markerOps = [...latestByPage.values()]
-        .filter((op) => op.type === 'delete' && eligibleSeqs.has(op.seq));
-      if (!pageEntries && markerOps.length) {
-        const speculative = await pagesIndexPromise;
-        if (speculative.error) throw speculative.error;
-        pageEntries = speculative.entries ?? await listEntries('pages/');
-      }
-      pageEntries ??= [];
-      const pageRevByPath = new Map(pageEntries.map((entry) => [entry.path, entry.rev]));
-      markers = (await mapBounded(markerOps, async (op) => {
-        const path = pagePath(op.pageId);
-        if (!pageRevByPath.has(path)) return null;
-        const rev = pageRevByPath.get(path);
-        const cached = markerCache.get(path);
-        if (cached && rev && cached.rev === rev) {
-          return cached.deleted ? { path, rev, pageId: op.pageId } : null;
-        }
-        const entry = await readListed(path, 'page', rev);
-        if (!entry) { markerCache.delete(path); return null; }
-        const deleted = parsePage(entry.text).deleted;
-        markerCache.set(path, { rev: entry.rev, deleted, pageId: op.pageId });
-        return deleted ? { path, rev: entry.rev, pageId: op.pageId } : null;
-      }, 8)).filter(Boolean);
+      await pagesIndexPromise; // settle speculative index for a complete ledger
+    }
+    if (!operations.length && !markers.length) {
+      return { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers };
     }
     const removals = [
       ...markers.map((marker) => ({ path: marker.path, rev: marker.rev, pageId: marker.pageId })),
@@ -903,7 +873,7 @@ export function createLifecycle({
     }, 8);
     const [remainingPages, remainingTrash] = await Promise.all([
       markers.length ? listEntries('pages/') : [],
-      listEntries('trash/'),
+      eligible.length ? listEntries('trash/') : [],
     ]);
     const stillListed = new Set([
       ...remainingPages.map((entry) => entry.path),
