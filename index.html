@@ -55,6 +55,7 @@
     <h2 id="home-h">Home</h2>
     <div id="focused-page-bar" class="focused-page-bar" hidden>
       <button disabled id="focused-back" type="button">All pages</button>
+      <button disabled id="open-fields" type="button" aria-label="Tag fields" aria-expanded="false" hidden>Fields</button>
       <p id="focused-page-title" role="status"></p>
     </div>
     <section id="focused-editor" class="focused-editor" aria-label="Focused page editor" hidden>
@@ -74,6 +75,14 @@
           <input id="page-reminder" type="datetime-local">
         </label>
       </div>
+    </section>
+    <section id="fields-drawer" class="fields-drawer" aria-label="Tag fields" hidden>
+      <div class="fields-drawer-head">
+        <h3 id="fields-drawer-h">Fields</h3>
+        <button disabled id="close-fields" type="button">Close</button>
+      </div>
+      <div id="fields-drawer-body" class="fields-drawer-body"></div>
+      <p id="fields-status" class="notification" role="status" aria-live="polite"></p>
     </section>
     <section id="home-outline" class="home-outline" aria-label="Pages outline"></section>
     <p id="page-state" class="notification" tabindex="-1"></p>
