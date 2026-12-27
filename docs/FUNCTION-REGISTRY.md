@@ -287,7 +287,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `core/page-tree.mjs`
 
 - Listens to: ./page.mjs
-- Hands to: app/registry.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
+- Hands to: app/registry.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -886,10 +886,33 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(action, { providers = ['microsoft'] } = {})` | yes | none | action() |
 | `(action, { coalesce = false } = {})` | yes | none | operationLock.run(action, { coalesce }) |
 
+## `features/pages/outline-actions.mjs`
+
+- Listens to: ../../core/page-tree.mjs, ./page-library.mjs, ./outline-model.mjs
+- Hands to: tests/outline.test.mjs, ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `livePages` | internal | pagesInput | (pagesInput ?? []).filter( |
+| `context` | internal | pagesInput, pageId | { pages, tree, byId, page, parentId, siblings, index } |
+| `childrenOf` | internal | ctx, parentId | ctx.pages |
+| `spacedUpdates` | internal | orderedPages | orderedPages |
+| `insertionUpdates` | internal | page, siblings, insertIndex, parentId | [{ ...page, parentId, order }] |
+| `buildOutlineActionState` | yes | pagesInput, pageId, tagsInput = [] | null |
+| `planOutlineAction` | yes | pagesInput, pageId, action, argument = null, tagsInput = [] | null |
+| `(beforeOrder !== null && afterOrder !== null
+    && afterOrder - beforeOrder > EPSILON)` | yes | none | [{ ...page, parentId, order }] |
+| `(action === 'outdent')` | yes | none | null |
+| `(action === 'indent')` | yes | none | null |
+| `(action === 'move')` | yes | none | null |
+| `(targetParentId)` | yes | none | null |
+| `(action === 'tag')` | yes | none | null |
+| `(action === 'up' || action === 'down')` | yes | none | null |
+
 ## `features/pages/outline-model.mjs`
 
 - Listens to: ../../core/page-tree.mjs, ./page-library.mjs
-- Hands to: tests/outline.test.mjs, ui/app.mjs
+- Hands to: features/pages/outline-actions.mjs, tests/outline.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -906,7 +929,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/page-library.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app.mjs
+- Hands to: features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1271,6 +1294,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `$` | internal | id | side effect / none |
 | `sleep` | internal | ms | side effect / none |
 | `makeStore` | internal | none | side effect / none |
+| `editButton` | internal | action | side effect / none |
 | `noOverflow` | internal | none | to previous account lifts quarantine', |
 
 ## `tests/failure-evidence.test.mjs`
@@ -1371,13 +1395,14 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/outline.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../features/pages/outline-model.mjs
+- Listens to: node:test, node:assert/strict, node:fs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `page` | internal | id, extra = {} | side effect / none |
-| `(const file of ['connector', 'row-dot', 'selection-circle', 'row-arrow', 'outline-row', 'home-outline'])` | yes | none | exported value |
+| `(const file of ['connector', 'row-dot', 'row-tag', 'selection-circle', 'row-arrow',
+      'outline-row', 'edit-bar', 'home-outline'])` | yes | none | exported value |
 
 ## `tests/security.test.mjs`
 
@@ -1628,7 +1653,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ./outline/home-outline.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:change, event:input, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
 - Hands to: app/sign-in.mjs, tests/e2e/harness.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1667,11 +1692,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `renderTagsPanel` | internal | none | option |
 | `render` | internal | none | option |
 | `currentEditedPage` | internal | none | null |
+| `scheduleAutoSync` | internal | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `saveLocal` | internal | { schedule = true } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `applyOutlineAction` | internal | pageId, action, argument | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `scheduleSave` | internal | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `mirrorInBackground` | internal | { explicit = false } = {} | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `syncNow` | internal | { trigger = 'manual' } = {} | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
-| `pushSelected` | internal | none | side effect / none |
+| `pushSelected` | internal | pageOverride = null | side effect / none |
 | `resolve` | internal | page | side effect / none |
 | `renderDevices` | internal | result | option |
 | `refreshDevices` | internal | none | renderDevices(await session.refreshDevices()) |
@@ -1725,6 +1752,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(conflict)` | yes | none | option |
 | `(nextPageSelectSignature !== pageSelectSignature)` | yes | none | option |
 | `(focusedPageId)` | yes | none | option |
+| `(outlineSelectedId)` | yes | none | option |
 | `(nextParentSelectSignature !== parentSelectSignature)` | yes | none | option |
 | `(page)` | yes | none | exported value |
 | `(document.activeElement !== el['page-parent'])` | yes | none | exported value |
@@ -1732,6 +1760,10 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(conflict)` | yes | none | exported value |
 | `(focusTargetId)` | yes | none | null |
 | `(!navigator.onLine)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `(action === 'move' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `(action === 'tag' && argument === undefined)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `(!plan)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
+| `(plan.delete)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `(quarantineResolving)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `(mirrorRunning)` | yes | none | createMirror({ source: store, target: dropboxStore, state: mirrorState }).run() |
 | `(error?.state)` | yes | none | `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-re |
@@ -1782,21 +1814,38 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `createConnector` | yes | row | connector |
 | `(const part of ['vertical', 'elbow', 'horizontal'])` | yes | none | connector |
 
+## `ui/outline/edit-bar.mjs`
+
+- Listens to: event:click
+- Hands to: ui/outline/home-outline.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `icon` | internal | name | svg |
+| `actionButton` | internal | action, label, enabled, onAction, panel | button |
+| `movePanel` | internal | state, onAction | panel |
+| `tagPanel` | internal | state, onAction | panel |
+| `createOutlineEditBar` | yes | row, state, { panel, onAction } | item |
+| `(const d of ICONS[name])` | yes | none | svg |
+| `(action === 'move' || action === 'tag')` | yes | none | button |
+| `(const target of state.moveTargets)` | yes | none | panel |
+| `(const tag of state.tagOptions)` | yes | none | panel |
+
 ## `ui/outline/home-outline.mjs`
 
-- Listens to: ./outline-row.mjs, event:click
+- Listens to: ./outline-row.mjs, ./edit-bar.mjs
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `renderHomeOutline` | yes | container, rows, { selectedId, focusedId, onSelect, onOpen, onClearSelection, } | exported value |
+| `renderHomeOutline` | yes | container, rows, { selectedId, focusedId, actionState, panel, onSelect, onOpen, onAction, } | exported value |
 | `(!rows.length)` | yes | none | exported value |
 | `(const row of rows)` | yes | none | exported value |
-| `(row.id === selectedId)` | yes | none | exported value |
+| `(row.id === selectedId && actionState)` | yes | none | exported value |
 
 ## `ui/outline/outline-row.mjs`
 
-- Listens to: ./connector.mjs, ./row-dot.mjs, ./row-arrow.mjs, ./selection-circle.mjs, event:click
+- Listens to: ./connector.mjs, ./row-dot.mjs, ./row-tag.mjs, ./row-arrow.mjs, ./selection-circle.mjs, event:click
 - Hands to: ui/outline/home-outline.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1822,6 +1871,15 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `createRowDot` | yes | row | dot |
+
+## `ui/outline/row-tag.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: ui/outline/outline-row.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `createRowTag` | yes | tag | pill |
 
 ## `ui/outline/selection-circle.mjs`
 

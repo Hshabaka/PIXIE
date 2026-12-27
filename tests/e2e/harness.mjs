@@ -135,8 +135,48 @@ async function run() {
     && parentRow.querySelector('.outline-select-ring'));
   childRow.querySelector('.outline-select').click();
   check('selection circle selects without opening',
-    document.querySelector('.outline-actions')
+    document.querySelector('.outline-edit-bar')
     && $('focused-page-bar').hidden);
+  check('edit bar action order',
+    [...document.querySelectorAll('.outline-edit-button')]
+      .map((button) => button.dataset.outlineAction).join(',')
+      === 'outdent,indent,move,delete,tag,up,down');
+  const editButton = (action) => document.querySelector(
+    `.outline-edit-button[data-outline-action="${action}"]`);
+  check('edit bar availability for only child',
+    !editButton('outdent').disabled && editButton('indent').disabled
+    && !editButton('move').disabled && !editButton('delete').disabled
+    && !editButton('tag').disabled && editButton('up').disabled
+    && editButton('down').disabled);
+  editButton('tag').click();
+  const tagToggle = document.querySelector('.outline-tag-toggle');
+  check('tag panel shows assigned tag',
+    tagToggle && tagToggle.getAttribute('aria-pressed') === 'true');
+  tagToggle.click();
+  check('tag toggle off recolors dot neutral',
+    document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-dot`)
+      .dataset.tagColor === 'neutral');
+  document.querySelector('.outline-tag-toggle').click();
+  check('tag toggle on restores tag dot',
+    document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-dot`)
+      .dataset.tagColor === 'accent');
+  editButton('move').click();
+  check('move panel marks current parent',
+    document.querySelector(`.outline-move-target[data-move-target="${parentId}"]`)
+      ?.disabled === true);
+  editButton('outdent').click();
+  check('outdent moves row to root depth',
+    document.querySelector(`.outline-row[data-page-id="${childId}"]`)
+      .classList.contains('outline-depth-0'));
+  editButton('indent').click();
+  check('indent returns row under previous sibling',
+    document.querySelector(`.outline-row[data-page-id="${childId}"]`)
+      .classList.contains('outline-depth-1'));
+  $('sync-now').click();
+  await synced('outline edit bar sync');
+  check('edit bar structure and tag stored',
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId
+    && JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
   parentRow.querySelector('.outline-text').click();
   check('text tap opens focused page with children',
     !$('focused-page-bar').hidden

@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.35",
-    "appVersion": "0.6.35",
-    "serviceWorkerCache": "pixie-shell-v0.6.35",
-    "expectedCache": "pixie-shell-v0.6.35"
+    "package": "0.6.36",
+    "appVersion": "0.6.36",
+    "serviceWorkerCache": "pixie-shell-v0.6.36",
+    "expectedCache": "pixie-shell-v0.6.36"
   },
   "registry": {
     "specRows": [
@@ -40,8 +40,11 @@
       "features/settings/settings-model.mjs",
       "features/settings/automation-controller.mjs",
       "features/pages/outline-model.mjs",
+      "features/pages/outline-actions.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/row-dot.mjs",
+      "ui/outline/row-tag.mjs",
+      "ui/outline/edit-bar.mjs",
       "ui/outline/selection-circle.mjs",
       "ui/outline/row-arrow.mjs",
       "ui/outline/outline-row.mjs",
@@ -106,6 +109,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
+      "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -141,10 +145,12 @@
       "tools/spec-registry.mjs",
       "ui/app.mjs",
       "ui/outline/connector.mjs",
+      "ui/outline/edit-bar.mjs",
       "ui/outline/home-outline.mjs",
       "ui/outline/outline-row.mjs",
       "ui/outline/row-arrow.mjs",
       "ui/outline/row-dot.mjs",
+      "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs"
     ]
   },
@@ -192,6 +198,7 @@
     "features/local-state/local-state.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/operation-lock.mjs": "features",
+    "features/pages/outline-actions.mjs": "features",
     "features/pages/outline-model.mjs": "features",
     "features/pages/page-library.mjs": "features",
     "features/pages/sync-history.mjs": "features",
@@ -228,10 +235,12 @@
     "tools/spec-registry.mjs": "tools",
     "ui/app.mjs": "ui",
     "ui/outline/connector.mjs": "ui",
+    "ui/outline/edit-bar.mjs": "ui",
     "ui/outline/home-outline.mjs": "ui",
     "ui/outline/outline-row.mjs": "ui",
     "ui/outline/row-arrow.mjs": "ui",
     "ui/outline/row-dot.mjs": "ui",
+    "ui/outline/row-tag.mjs": "ui",
     "ui/outline/selection-circle.mjs": "ui"
   },
   "dependencies": {
@@ -303,6 +312,11 @@
     "features/local-state/local-state.mjs": [],
     "features/pages/conflict-summary.mjs": [],
     "features/pages/operation-lock.mjs": [],
+    "features/pages/outline-actions.mjs": [
+      "core/page-tree.mjs",
+      "features/pages/outline-model.mjs",
+      "features/pages/page-library.mjs"
+    ],
     "features/pages/outline-model.mjs": [
       "core/page-tree.mjs",
       "features/pages/page-library.mjs"
@@ -415,6 +429,7 @@
       "features/local-state/local-state.mjs"
     ],
     "tests/outline.test.mjs": [
+      "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs"
     ],
     "tests/security.test.mjs": [
@@ -475,6 +490,7 @@
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
+      "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -484,17 +500,21 @@
       "ui/outline/home-outline.mjs"
     ],
     "ui/outline/connector.mjs": [],
+    "ui/outline/edit-bar.mjs": [],
     "ui/outline/home-outline.mjs": [
+      "ui/outline/edit-bar.mjs",
       "ui/outline/outline-row.mjs"
     ],
     "ui/outline/outline-row.mjs": [
       "ui/outline/connector.mjs",
       "ui/outline/row-arrow.mjs",
       "ui/outline/row-dot.mjs",
+      "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs"
     ],
     "ui/outline/row-arrow.mjs": [],
     "ui/outline/row-dot.mjs": [],
+    "ui/outline/row-tag.mjs": [],
     "ui/outline/selection-circle.mjs": []
   },
   "shell": {
@@ -515,7 +535,10 @@
       "./ui/outline/row-dot.mjs",
       "./ui/outline/row-arrow.mjs",
       "./ui/outline/selection-circle.mjs",
+      "./ui/outline/row-tag.mjs",
+      "./ui/outline/edit-bar.mjs",
       "./features/pages/outline-model.mjs",
+      "./features/pages/outline-actions.mjs",
       "./app/redirect.mjs",
       "./app/dropbox-redirect.mjs",
       "./features/account/account-binding.mjs",
@@ -574,6 +597,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
+      "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -587,10 +611,12 @@
       "theme/pixie-theme.css",
       "ui/app.mjs",
       "ui/outline/connector.mjs",
+      "ui/outline/edit-bar.mjs",
       "ui/outline/home-outline.mjs",
       "ui/outline/outline-row.mjs",
       "ui/outline/row-arrow.mjs",
       "ui/outline/row-dot.mjs",
+      "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs"
     ]
   },
@@ -621,7 +647,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.35",
+      "name": "pixie-shell-v0.6.36",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

@@ -1,12 +1,16 @@
 // PIXIE ui/outline: Home outline list plus selected-row
-// action bar. Rendering only: rows and callbacks come from
-// ui/app through the pages feature model.
+// edit bar. Rendering only: rows, action state, and callbacks
+// come from ui/app through the pages feature models.
 import { createOutlineRow } from './outline-row.mjs';
+import { createOutlineEditBar } from './edit-bar.mjs';
 
 export function renderHomeOutline(container, rows, {
-  selectedId, focusedId, onSelect, onOpen, onClearSelection,
+  selectedId, focusedId, actionState, panel,
+  onSelect, onOpen, onAction,
 }) {
-  const signature = JSON.stringify([rows, selectedId, focusedId]);
+  const signature = JSON.stringify([
+    rows, selectedId, focusedId, actionState, panel,
+  ]);
   if (container.dataset.signature === signature) return;
   container.dataset.signature = signature;
   if (!rows.length) {
@@ -26,19 +30,8 @@ export function renderHomeOutline(container, rows, {
       focused: row.id === focusedId,
       onSelect, onOpen,
     }));
-    if (row.id === selectedId) {
-      const actions = document.createElement('li');
-      actions.className = 'outline-actions';
-      const open = document.createElement('button');
-      open.type = 'button';
-      open.textContent = 'Open page';
-      open.addEventListener('click', () => onOpen(row.id));
-      const clear = document.createElement('button');
-      clear.type = 'button';
-      clear.textContent = 'Clear selection';
-      clear.addEventListener('click', onClearSelection);
-      actions.append(open, clear);
-      list.append(actions);
+    if (row.id === selectedId && actionState) {
+      list.append(createOutlineEditBar(row, actionState, { panel, onAction }));
     }
   }
   container.replaceChildren(list);

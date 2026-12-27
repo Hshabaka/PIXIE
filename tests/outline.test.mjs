@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildOutlineRows, tagColorToken } from '../features/pages/outline-model.mjs';
+import {
+  buildOutlineActionState, planOutlineAction,
+} from '../features/pages/outline-actions.mjs';
 
 const page = (id, extra = {}) => ({
   id, title: id, lines: [], tags: [], parentId: null, order: 0,
@@ -57,10 +60,84 @@ test('theme owns one-token outline changes; UI holds no visual values', () => {
     '--pixie-row-dot-size', '--pixie-tag-green', '--pixie-tag-violet',
     '--pixie-select-circle-size', '--pixie-select-icon',
     '--pixie-row-arrow-size', '--pixie-row-arrow-color',
+    '--pixie-row-dot-root-size', '--pixie-edit-bar-bg',
+    '--pixie-edit-button-radius', '--pixie-edit-icon-size',
   ]) assert.ok(theme.includes(token), token);
   assert.match(theme, /border-bottom-left-radius: var\(--pixie-connector-elbow-radius\)/);
-  for (const file of ['connector', 'row-dot', 'selection-circle', 'row-arrow', 'outline-row', 'home-outline']) {
+  for (const file of ['connector', 'row-dot', 'row-tag', 'selection-circle', 'row-arrow',
+      'outline-row', 'edit-bar', 'home-outline']) {
     const text = readFileSync(new URL(`../ui/outline/${file}.mjs`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?px\b|style\s*=/, file);
   }
+});
+
+test('outline edit bar state: availability, move targets, tag options', () => {
+  const pages = [
+    page('root-a', { order: 1 }),
+    page('child-1', { parentId: 'root-a', order: 1, tags: ['tag-task'] }),
+    page('child-2', { parentId: 'root-a', order: 2 }),
+    page('root-b', { order: 2 }),
+  ];
+  const tags = [
+    { id: 'tag-task', name: 'Task', icon: 'check', color: 'green', deleted: false },
+    { id: 'tag-old', name: 'Old', color: 'red', deleted: true },
+  ];
+  const state = buildOutlineActionState(pages, 'child-2', tags);
+  assert.equal(state.canOutdent, true);
+  assert.equal(state.canIndent, true);
+  assert.equal(state.canUp, true);
+  assert.equal(state.canDown, false);
+  assert.equal(state.canDelete, true);
+  assert.deepEqual(state.moveTargets.map((target) => target.id),
+    [null, 'root-a', 'child-1', 'root-b']);
+  assert.equal(state.moveTargets.find((target) => target.id === 'root-a').current, true);
+  assert.deepEqual(state.tagOptions.map((tag) => [tag.id, tag.assigned]),
+    [['tag-task', false]]);
+  const first = buildOutlineActionState(pages, 'child-1', tags);
+  assert.equal(first.canIndent, false);
+  assert.equal(first.canUp, false);
+  assert.equal(first.tagOptions[0].assigned, true);
+  assert.equal(buildOutlineActionState(pages, 'root-a', tags).canOutdent, false);
+});
+
+test('outline actions: outdent, indent, move, up/down, tag, delete', () => {
+  const pages = [
+    page('root-a', { order: 1 }),
+    page('child-1', { parentId: 'root-a', order: 1 }),
+    page('child-2', { parentId: 'root-a', order: 2, tags: ['tag-old'] }),
+    page('root-b', { order: 2 }),
+  ];
+  const tags = [
+    { id: 'tag-task', name: 'Task', color: 'green', deleted: false },
+  ];
+  const outdent = planOutlineAction(pages, 'child-2', 'outdent');
+  assert.equal(outdent.updates[0].parentId, null);
+  assert.ok(outdent.updates[0].order > 1 && outdent.updates[0].order < 2);
+  const indent = planOutlineAction(pages, 'child-2', 'indent');
+  assert.equal(indent.updates[0].parentId, 'child-1');
+  assert.equal(planOutlineAction(pages, 'child-1', 'indent'), null);
+  const move = planOutlineAction(pages, 'child-2', 'move', 'root-b');
+  assert.equal(move.updates[0].parentId, 'root-b');
+  assert.equal(planOutlineAction(pages, 'root-a', 'move', 'child-1'), null);
+  assert.equal(planOutlineAction(pages, 'child-2', 'move', 'root-a'), null);
+  const up = planOutlineAction(pages, 'child-2', 'up');
+  assert.deepEqual(up.updates.map((update) => [update.id, update.order]),
+    [['child-2', 1], ['child-1', 2]]);
+  assert.equal(planOutlineAction(pages, 'child-2', 'down'), null);
+  const tagged = planOutlineAction(pages, 'child-2', 'tag', 'tag-task', tags);
+  assert.deepEqual(tagged.updates[0].tags, ['tag-old', 'tag-task']);
+  const untagged = planOutlineAction(
+    [{ ...pages[2], tags: ['tag-old', 'tag-task'] }], 'child-2', 'tag', 'tag-task', tags);
+  assert.deepEqual(untagged.updates[0].tags, ['tag-old']);
+  assert.deepEqual(planOutlineAction(pages, 'child-2', 'delete'),
+    { delete: true, updates: [] });
+});
+
+test('outline actions: equal orders renumber only the sibling group', () => {
+  const pages = [
+    page('a', { order: 0 }), page('b', { order: 0 }), page('c', { order: 0 }),
+  ];
+  const down = planOutlineAction(pages, 'a', 'down');
+  assert.deepEqual(down.updates.map((update) => [update.id, update.order]),
+    [['b', 1], ['a', 2], ['c', 3]]);
 });

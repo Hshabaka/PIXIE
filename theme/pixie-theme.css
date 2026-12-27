@@ -44,13 +44,19 @@
   /* Outline division: each future tweak is one token here or
      one component in ui/outline/. Connector color, elbow,
      dot, selection icon, and arrow never scatter. */
-  --pixie-outline-indent: 26px;
-  --pixie-outline-row-min-height: 52px;
-  --pixie-connector-color: #4b5578;
+  --pixie-outline-indent: 36px;
+  --pixie-outline-row-min-height: 64px;
+  --pixie-outline-row-pad-block: 10px;
+  --pixie-outline-title-size: 19px;
+  --pixie-outline-meta-size: 14px;
+  --pixie-connector-color: #3d465e;
   --pixie-connector-width: 1px;
-  --pixie-connector-elbow-radius: 10px;
-  --pixie-row-dot-size: 7px;
-  --pixie-row-dot-glow: 8px;
+  --pixie-connector-elbow-radius: 16px;
+  --pixie-row-dot-size: 6px;
+  --pixie-row-dot-root-size: 11px;
+  --pixie-row-dot-offset: 19px;
+  --pixie-row-dot-glow: 7px;
+  --pixie-row-dot-root-glow: 12px;
   --pixie-tag-neutral: #e8eaf2;
   --pixie-tag-accent: #a78bfa;
   --pixie-tag-green: #34d399;
@@ -61,15 +67,29 @@
   --pixie-tag-teal: #2dd4bf;
   --pixie-tag-red: #f87171;
   --pixie-select-circle-size: 18px;
-  --pixie-select-circle-border: #6b7394;
-  --pixie-select-circle-selected: #a78bfa;
+  --pixie-select-circle-border: #565e78;
+  --pixie-select-circle-selected: #8f96ad;
   --pixie-select-icon: "";
   --pixie-select-icon-size: 10px;
   --pixie-select-icon-color: #ffffff;
   --pixie-row-arrow-size: 7px;
   --pixie-row-arrow-color: #8b93ad;
   --pixie-row-arrow-offset: 2px;
-  --pixie-row-selected-bg: #121627;
+  --pixie-row-selected-bg: transparent;
+  --pixie-outline-tag-pad-block: 3px;
+  --pixie-outline-tag-pad-inline: 11px;
+  --pixie-outline-tag-size: 14px;
+  --pixie-edit-bar-max: 560px;
+  --pixie-edit-bar-bg: #10131f;
+  --pixie-edit-bar-border: #2b3048;
+  --pixie-edit-bar-radius: 18px;
+  --pixie-edit-bar-pad: 8px;
+  --pixie-edit-button-radius: 13px;
+  --pixie-edit-button-bg: #171b2c;
+  --pixie-edit-button-border: #2e3350;
+  --pixie-edit-icon-size: 26px;
+  --pixie-edit-icon-stroke: 1.7;
+  --pixie-edit-panel-bg: #0c0f18;
 }
 * { box-sizing: border-box; }
 html {
@@ -278,13 +298,17 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 
 /* Home outline: vertical line + quarter-circle elbow +
    horizontal line into the tag-colored dot. Depth classes set
-   --row-depth only; all geometry derives from tokens above. */
+   --row-depth only; all geometry derives from tokens above.
+   Proportions from the direction screenshots: larger glowing
+   root dot, tiny child dots, generous row rhythm, tag pill
+   beside the title, date meta under it, hollow circle right. */
 .home-outline { margin: var(--pixie-space-4) 0; }
 .outline-list { list-style: none; margin: 0; padding: 0; }
 .outline-row {
   --row-depth: 0;
-  position: relative; display: flex; align-items: center;
-  gap: var(--pixie-space-2); min-height: var(--pixie-outline-row-min-height);
+  position: relative; display: flex; align-items: flex-start;
+  gap: var(--pixie-space-3); min-height: var(--pixie-outline-row-min-height);
+  padding-block: var(--pixie-outline-row-pad-block);
   padding-inline-start: calc(var(--row-depth) * var(--pixie-outline-indent));
   border-radius: var(--pixie-radius);
 }
@@ -300,20 +324,34 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   position: absolute; top: 0; bottom: 0;
   border-inline-start: var(--pixie-connector-width) solid var(--pixie-connector-color);
 }
-.outline-guide-0 { inset-inline-start: calc(var(--pixie-row-dot-size) / 2); }
+.outline-guide-0 { inset-inline-start: calc(var(--pixie-row-dot-root-size) / 2); }
 .outline-guide-1 { inset-inline-start: calc(var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
 .outline-guide-2 { inset-inline-start: calc(2 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
 .outline-guide-3 { inset-inline-start: calc(3 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
 .outline-guide-4 { inset-inline-start: calc(4 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
 .outline-guide-5 { inset-inline-start: calc(5 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-6 { inset-inline-start: calc(6 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-7 { inset-inline-start: calc(7 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-8 { inset-inline-start: calc(8 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-9 { inset-inline-start: calc(9 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-10 { inset-inline-start: calc(10 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-11 { inset-inline-start: calc(11 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
 .outline-connector-vertical {
   inset-inline-start: calc((var(--row-depth) - 1) * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2);
 }
+.outline-depth-1 .outline-connector-vertical,
+.outline-depth-1 .outline-connector-elbow {
+  inset-inline-start: calc(var(--pixie-row-dot-root-size) / 2);
+}
+.outline-connector[data-first="true"] .outline-connector-vertical {
+  top: calc(-1 * var(--pixie-outline-row-min-height) / 2);
+}
 .outline-connector[data-last="true"] .outline-connector-vertical {
-  bottom: calc(50% - var(--pixie-connector-elbow-radius));
+  bottom: calc(100% - var(--pixie-outline-row-pad-block) - var(--pixie-row-dot-offset) + var(--pixie-connector-elbow-radius));
 }
 .outline-connector-elbow {
-  position: absolute; top: calc(50% - var(--pixie-connector-elbow-radius));
+  position: absolute;
+  top: calc(var(--pixie-outline-row-pad-block) + var(--pixie-row-dot-offset) - var(--pixie-connector-elbow-radius));
   inset-inline-start: calc((var(--row-depth) - 1) * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2);
   width: var(--pixie-connector-elbow-radius);
   height: var(--pixie-connector-elbow-radius);
@@ -322,17 +360,28 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   border-bottom-left-radius: var(--pixie-connector-elbow-radius);
 }
 .outline-connector-horizontal {
-  position: absolute; top: 50%;
+  position: absolute;
+  top: calc(var(--pixie-outline-row-pad-block) + var(--pixie-row-dot-offset));
   inset-inline-start: calc((var(--row-depth) - 1) * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2 + var(--pixie-connector-elbow-radius));
-  width: calc(var(--pixie-outline-indent) - var(--pixie-connector-elbow-radius) - var(--pixie-space-2));
+  width: calc(var(--pixie-outline-indent) - var(--pixie-row-dot-size) / 2 - var(--pixie-connector-elbow-radius));
   border-top: var(--pixie-connector-width) solid var(--pixie-connector-color);
+}
+.outline-depth-1 .outline-connector-horizontal {
+  inset-inline-start: calc(var(--pixie-row-dot-root-size) / 2 + var(--pixie-connector-elbow-radius));
+  width: calc(var(--pixie-outline-indent) - var(--pixie-row-dot-root-size) / 2 - var(--pixie-connector-elbow-radius));
 }
 .outline-dot {
   position: relative; z-index: 1; flex: none;
   width: var(--pixie-row-dot-size); height: var(--pixie-row-dot-size);
+  margin-top: calc(var(--pixie-row-dot-offset) - var(--pixie-row-dot-size) / 2);
   border-radius: 50%; background: var(--pixie-tag-neutral);
   box-shadow: 0 0 var(--pixie-row-dot-glow) currentColor;
   color: var(--pixie-tag-neutral);
+}
+.outline-depth-0 .outline-dot {
+  width: var(--pixie-row-dot-root-size); height: var(--pixie-row-dot-root-size);
+  margin-top: calc(var(--pixie-row-dot-offset) - var(--pixie-row-dot-root-size) / 2);
+  box-shadow: 0 0 var(--pixie-row-dot-root-glow) currentColor;
 }
 .outline-dot[data-tag-color="accent"] { background: var(--pixie-tag-accent); color: var(--pixie-tag-accent); }
 .outline-dot[data-tag-color="green"] { background: var(--pixie-tag-green); color: var(--pixie-tag-green); }
@@ -343,13 +392,39 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .outline-dot[data-tag-color="teal"] { background: var(--pixie-tag-teal); color: var(--pixie-tag-teal); }
 .outline-dot[data-tag-color="red"] { background: var(--pixie-tag-red); color: var(--pixie-tag-red); }
 .outline-text {
-  flex: 1; min-width: 0; display: grid; gap: 2px; text-align: start;
-  border: 0; border-radius: var(--pixie-radius); padding: var(--pixie-space-2);
+  flex: 1; min-width: 0; min-height: var(--pixie-touch-target);
+  display: grid; gap: 3px; align-content: start; text-align: start;
+  border: 0; border-radius: var(--pixie-radius); padding: 2px var(--pixie-space-1);
 }
-.outline-title { overflow-wrap: anywhere; }
-.outline-meta { color: var(--pixie-muted); font-size: .88em; overflow-wrap: anywhere; }
+.outline-title-line {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--pixie-space-2) var(--pixie-space-3); min-width: 0;
+}
+.outline-title {
+  font-size: var(--pixie-outline-title-size); line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.outline-tag, .outline-tag-toggle {
+  border: var(--pixie-connector-width) solid currentColor; border-radius: 999px;
+  padding: var(--pixie-outline-tag-pad-block) var(--pixie-outline-tag-pad-inline);
+  font-size: var(--pixie-outline-tag-size); line-height: 1.35;
+  color: var(--pixie-tag-neutral); white-space: nowrap;
+}
+.outline-tag[data-tag-color="accent"], .outline-tag-toggle[data-tag-color="accent"] { color: var(--pixie-tag-accent); }
+.outline-tag[data-tag-color="green"], .outline-tag-toggle[data-tag-color="green"] { color: var(--pixie-tag-green); }
+.outline-tag[data-tag-color="violet"], .outline-tag-toggle[data-tag-color="violet"] { color: var(--pixie-tag-violet); }
+.outline-tag[data-tag-color="amber"], .outline-tag-toggle[data-tag-color="amber"] { color: var(--pixie-tag-amber); }
+.outline-tag[data-tag-color="rose"], .outline-tag-toggle[data-tag-color="rose"] { color: var(--pixie-tag-rose); }
+.outline-tag[data-tag-color="blue"], .outline-tag-toggle[data-tag-color="blue"] { color: var(--pixie-tag-blue); }
+.outline-tag[data-tag-color="teal"], .outline-tag-toggle[data-tag-color="teal"] { color: var(--pixie-tag-teal); }
+.outline-tag[data-tag-color="red"], .outline-tag-toggle[data-tag-color="red"] { color: var(--pixie-tag-red); }
+.outline-meta {
+  color: var(--pixie-muted); font-size: var(--pixie-outline-meta-size);
+  overflow-wrap: anywhere;
+}
 .outline-arrow {
   flex: none; width: var(--pixie-row-arrow-size); height: var(--pixie-row-arrow-size);
+  margin-top: calc(var(--pixie-row-dot-offset) - var(--pixie-row-arrow-size) / 2);
   margin-inline-end: var(--pixie-row-arrow-offset);
   border-inline-end: var(--pixie-connector-width) solid var(--pixie-row-arrow-color);
   border-bottom: var(--pixie-connector-width) solid var(--pixie-row-arrow-color);
@@ -360,6 +435,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .outline-select {
   flex: none; display: grid; place-items: center; border: 0;
   width: var(--pixie-touch-target); min-height: var(--pixie-touch-target); padding: 0;
+  margin-top: calc(var(--pixie-row-dot-offset) - var(--pixie-touch-target) / 2);
 }
 .outline-select-ring {
   display: grid; place-items: center;
@@ -377,10 +453,67 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   font-size: var(--pixie-select-icon-size); line-height: 1;
 }
 .outline-select[aria-pressed="true"] .outline-select-icon::before { content: "\2713"; }
-.outline-actions { display: flex; gap: var(--pixie-space-2); padding: 0 var(--pixie-space-2) var(--pixie-space-2); }
 .outline-empty { margin: var(--pixie-space-3) 0; }
 .focused-page-bar { display: flex; align-items: center; gap: var(--pixie-space-3); }
 .focused-page-bar[hidden] { display: none; }
+
+/* Selected-row edit bar: one panel, seven square actions.
+   Move/tag panels open under it; nothing here knows sync. */
+.outline-edit {
+  --row-depth: 0;
+  list-style: none;
+  padding-inline-start: calc(var(--row-depth) * var(--pixie-outline-indent));
+  padding-bottom: var(--pixie-space-3);
+}
+.outline-edit-bar {
+  display: flex; gap: var(--pixie-space-2);
+  width: min(var(--pixie-edit-bar-max), 100%);
+  margin-inline-start: auto;
+  padding: var(--pixie-edit-bar-pad);
+  background: var(--pixie-edit-bar-bg);
+  border: var(--pixie-connector-width) solid var(--pixie-edit-bar-border);
+  border-radius: var(--pixie-edit-bar-radius);
+  box-shadow: var(--pixie-shadow-menu);
+}
+.outline-edit-button {
+  flex: 1 1 0; min-width: 0; min-height: var(--pixie-touch-target);
+  aspect-ratio: 1; display: grid; place-items: center; padding: 0;
+  background: var(--pixie-edit-button-bg);
+  border: var(--pixie-connector-width) solid var(--pixie-edit-button-border);
+  border-radius: var(--pixie-edit-button-radius);
+  color: var(--pixie-text);
+}
+.outline-edit-button[aria-expanded="true"] { border-color: var(--pixie-accent); }
+.outline-edit-icon {
+  width: var(--pixie-edit-icon-size); height: var(--pixie-edit-icon-size);
+  fill: none; stroke: currentColor;
+  stroke-width: var(--pixie-edit-icon-stroke);
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.outline-edit-panel {
+  width: min(var(--pixie-edit-bar-max), 100%);
+  margin-inline-start: auto; margin-top: var(--pixie-space-2);
+  padding: var(--pixie-space-2);
+  background: var(--pixie-edit-panel-bg);
+  border: var(--pixie-connector-width) solid var(--pixie-edit-bar-border);
+  border-radius: var(--pixie-edit-bar-radius);
+}
+.outline-move-panel { display: grid; gap: 2px; max-height: 320px; overflow: auto; }
+.outline-move-target {
+  --row-depth: 0;
+  width: 100%; text-align: start; border: 0; border-radius: var(--pixie-edit-button-radius);
+  padding-inline-start: calc(var(--pixie-space-3) + var(--row-depth) * var(--pixie-outline-indent));
+  overflow-wrap: anywhere;
+}
+.outline-move-target[aria-current="true"] { color: var(--pixie-muted); }
+.outline-tag-panel { display: flex; flex-wrap: wrap; gap: var(--pixie-space-2); }
+.outline-tag-toggle { background: transparent; min-height: var(--pixie-touch-target); }
+.outline-tag-toggle[aria-pressed="true"] { background: var(--pixie-edit-button-bg); }
 @media (max-width: 700px) {
-  :root { --pixie-outline-indent: 20px; }
+  :root {
+    --pixie-outline-indent: 28px;
+    --pixie-connector-elbow-radius: 12px;
+    --pixie-outline-title-size: 17px;
+  }
+  .outline-edit { padding-inline-start: 0; }
 }

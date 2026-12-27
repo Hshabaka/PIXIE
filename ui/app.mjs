@@ -12,6 +12,9 @@
 // root (app/registry) through deps.
 import { newPageId, pageTitle, partitionVisiblePages } from '../features/pages/page-library.mjs';
 import { buildOutlineRows } from '../features/pages/outline-model.mjs';
+import {
+  buildOutlineActionState, planOutlineAction,
+} from '../features/pages/outline-actions.mjs';
 import { renderHomeOutline } from './outline/home-outline.mjs';
 import {
   deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync,
@@ -92,6 +95,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   });
   let selectedId = null;
   let outlineSelectedId = null;
+  let outlinePanel = null;
   let focusedPageId = null;
   let activeSection = 'account';
   let activeView = 'home';
@@ -763,21 +767,36 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
       const focused = localPages.find((candidate) => candidate.id === focusedPageId);
       setText(el['focused-page-title'], focused ? pageTitle(focused) : '');
     }
+    if (outlineSelectedId && !localPages.some(
+      (candidate) => candidate.id === outlineSelectedId && !candidate.deleted)) {
+      outlineSelectedId = null;
+      outlinePanel = null;
+    }
     renderHomeOutline(el['home-outline'],
       buildOutlineRows(localPages, session.listTags(), { focusId: focusedPageId }), {
         selectedId: outlineSelectedId,
         focusedId: focusedPageId,
+        actionState: outlineSelectedId
+          ? buildOutlineActionState(localPages, outlineSelectedId, session.listTags())
+          : null,
+        panel: outlinePanel,
         onSelect: (id) => {
           outlineSelectedId = outlineSelectedId === id ? null : id;
+          outlinePanel = null;
           render();
         },
         onOpen: (id) => {
           selectedId = id;
           focusedPageId = id;
+          outlinePanel = null;
           render();
           el['page-title'].focus();
         },
-        onClearSelection: () => { outlineSelectedId = null; render(); },
+        onAction: (action, argument) => {
+          if (outlineSelectedId) {
+            applyOutlineAction(outlineSelectedId, action, argument);
+          }
+        },
       });
     const descendants = page ? descendantIds(localPages, page.id) : new Set();
     const parentOptions = [
@@ -954,12 +973,9 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
       tags: [...new Set([...preserved, ...checked])],
     };
   }
-  function saveLocal({ schedule = true } = {}) {
-    const page = currentEditedPage();
-    if (page) session.setLocal(page);
-    persist();
+  function scheduleAutoSync() {
     clearTimeout(syncTimer);
-    if (schedule && settings.autoSync && isSignedIn()) {
+    if (settings.autoSync && isSignedIn()) {
       if (!navigator.onLine) {
         syncActivity = { kind: 'offline' };
       } else if (shouldScheduleAutoSync(session.reviewState())) {
@@ -974,6 +990,50 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
       // on-screen choice. Scheduling it again would oscillate
       // Conflict <-> Syncing and flicker/rebuild on mobile.
     }
+  }
+  function saveLocal({ schedule = true } = {}) {
+    const page = currentEditedPage();
+    if (page) session.setLocal(page);
+    persist();
+    if (schedule) scheduleAutoSync();
+    else clearTimeout(syncTimer);
+    render();
+  }
+  function applyOutlineAction(pageId, action, argument) {
+    if (action === 'move' && argument === undefined) {
+      outlinePanel = outlinePanel === 'move' ? null : 'move';
+      render();
+      return;
+    }
+    if (action === 'tag' && argument === undefined) {
+      outlinePanel = outlinePanel === 'tag' ? null : 'tag';
+      render();
+      return;
+    }
+    // Flush a pending editor save first so structural planning
+    // and tag toggles never overwrite typed-but-unsaved fields.
+    clearTimeout(saveTimer);
+    const edited = currentEditedPage();
+    if (edited) session.setLocal(edited);
+    const plan = planOutlineAction(
+      session.listLocal(), pageId, action, argument, session.listTags());
+    if (!plan) { render(); return; }
+    selectedId = pageId;
+    if (plan.delete) {
+      const page = session.getLocal(pageId);
+      outlineSelectedId = null;
+      outlinePanel = null;
+      if (focusedPageId === pageId) focusedPageId = null;
+      if (page) session.deletePage(page);
+      persist();
+      render();
+      if (isSignedIn()) void pushSelected(session.getLocal(pageId));
+      return;
+    }
+    for (const update of plan.updates) session.setLocal(update);
+    if (action === 'move') outlinePanel = null;
+    persist();
+    scheduleAutoSync();
     render();
   }
   function scheduleSave() {
@@ -1154,8 +1214,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     }
   }
 
-  async function pushSelected() {
-    const page = currentEditedPage();
+  async function pushSelected(pageOverride = null) {
+    const page = pageOverride ?? currentEditedPage();
     if (!page) return;
     session.setLocal(page);
     persist();
