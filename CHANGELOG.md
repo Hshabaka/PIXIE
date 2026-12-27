@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.23 — 2026-12-27
+
+- Live delete-vs-edit evidence on v0.6.22: detection 3236ms/5
+  Graph with Text/Deleted summary and both versions preserved;
+  explicit edited-page resolution 2067ms/4 Graph, synced.
+- Fix: a fetched Pull that may hide other-device net-zero
+  delete+restore operations now marks the persisted sequence
+  revision for refresh. The next delete/restore allocation
+  refreshes it read-only (trash index + sequence content)
+  overlapped with the page PUT before allocating, instead of
+  paying stale-sequence 412 recovery (live mobile delete
+  4214ms/8). Ordinary fetched Pull/edit budgets are unchanged;
+  lifecycle-signal Pulls already refresh and do not pay again.
+  Allocation remains conditional and numbers are never reused.
+- Tests: net-zero hidden-ops regression (lean 2-request Pull,
+  then 6-request explicit delete with no 412) plus full suite
+  and browser E2E at laptop/mobile/small-mobile.
+
 ## 0.6.22 — 2026-12-27
 
 - What: explicit parent delete after reload no longer re-reviews

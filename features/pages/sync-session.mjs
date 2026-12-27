@@ -32,6 +32,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   let ownCard = null; // persisted own presence card (rev seeds fresh stat)
   let activeCheckedAt = 0; // fresh active check validity window start
   let deferredWatermarkCheck = false; // clean fetched Pull owes one later check
+  let sequenceRefreshNeeded = false; // fetched Pull may hide other-device ops; refresh before allocating
   let verifiedSnapshotSeq = null; // coverage proved by content readback this session
   let locallyAuthoredUnknownTagIds = new Set();
   let presenceEnsurePromise = null; // one first-registration, never a race
@@ -348,7 +349,15 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
   // gaps are harmless; numbers are never reused.
   async function writeWithAllocation(predicted, writeAction) {
     if (!predicted) return { result: await writeAction(), allocationOutcome: null };
-    const allocationPromise = lifecycle.allocateOperation().then(
+    // A fetched Pull can hide net-zero delete+restore ops from
+    // another device, leaving the persisted sequence revision
+    // stale (live mobile delete: 4214ms/8 through 412 recovery).
+    // Refresh it read-only, overlapped with the page PUT, only
+    // when that debt is known; ordinary sync/edit pays nothing.
+    const allocationPromise = (sequenceRefreshNeeded
+      ? lifecycle.readOperationWatermark().then(() => { sequenceRefreshNeeded = false; })
+      : Promise.resolve())
+      .then(() => lifecycle.allocateOperation()).then(
       (value) => ({ status: 'fulfilled', value }),
       (reason) => ({ status: 'rejected', reason }),
     );
@@ -499,6 +508,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         const settled = watermarkPromise ? await watermarkPromise : null;
         if (settled?.error) throw settled.error;
         const watermark = settled?.watermark ?? await lifecycle.readOperationWatermark();
+        sequenceRefreshNeeded = false;
         if (presenceIdentityPromise) await presenceIdentityPromise;
         await syncPresence({
           knownWatermark: watermark,
@@ -525,6 +535,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         const settled = watermarkPromise ? await watermarkPromise : null;
         if (settled?.error) throw settled.error;
         const watermark = settled?.watermark ?? await lifecycle.readOperationWatermark();
+        sequenceRefreshNeeded = false;
         deferredWatermarkCheck = true;
         watermarkCheck = {
           deferred: true, checked: true, watermark,
@@ -549,6 +560,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
     }
     if (!watermarkCheck.checked && clean && result.pulled?.length && appliedOp > 0) {
       deferredWatermarkCheck = true;
+      sequenceRefreshNeeded = true;
       watermarkCheck = { ...watermarkCheck, deferred: true };
     }
 
@@ -1020,6 +1032,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
         const settled = await postPushWatermarkPromise;
         if (settled?.error) throw settled.error;
         const watermark = settled.watermark;
+        sequenceRefreshNeeded = false;
         if (presenceIdentityPromise) await presenceIdentityPromise;
         await syncPresence({ knownWatermark: watermark, knownExisting: ownCard ?? undefined });
         deferredWatermarkCheck = false;
@@ -1362,6 +1375,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       operations: lifecycle.exportOperations?.() ?? [],
       sequence: lifecycle.exportSequence?.() ?? null,
       deferredWatermarkCheck,
+      sequenceRefreshNeeded,
       locallyAuthoredUnknownTagIds: [...locallyAuthoredUnknownTagIds],
       tags: tagSession.exportState(),
     }),
@@ -1380,6 +1394,7 @@ export function createSyncSession({ store, deviceId, deviceName = () => 'Unnamed
       lifecycle.seedOperations?.(state?.operations);
       lifecycle.seedSequence?.(state?.sequence);
       deferredWatermarkCheck = state?.deferredWatermarkCheck === true;
+      sequenceRefreshNeeded = state?.sequenceRefreshNeeded === true;
       locallyAuthoredUnknownTagIds = new Set(
         Array.isArray(state?.locallyAuthoredUnknownTagIds)
           ? state.locallyAuthoredUnknownTagIds : [],
