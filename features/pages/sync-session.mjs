@@ -29,6 +29,7 @@ import { installSessionState } from './sync/session-state.mjs';
 import { installRelations } from './sync/relations.mjs';
 import { installBackground } from './sync/background.mjs';
 import { installPresenceGuard } from './sync/presence-guard.mjs';
+import { installVersionGuard } from './sync/version-guard.mjs';
 import { installTransitions } from './sync/transitions.mjs';
 import { installPull } from './sync/pull.mjs';
 import { installPush } from './sync/push.mjs';
@@ -38,6 +39,7 @@ import { installMaintenance } from './sync/maintenance.mjs';
 export function createSyncSession({
   store,
   deviceId,
+  appVersion = '',
   deviceName = () => 'Unnamed device',
   createTagSession,
   backgroundGuard = async (action) => ({ status: 'ran', value: await action() }),
@@ -90,7 +92,7 @@ export function createSyncSession({
   // that already existed between check and conditional PUT.
   const ACTIVE_WINDOW_MS = 15_000;
   const ctx = {
-    store, deviceId, deviceName, engine, lifecycle, backgroundGuard,
+    store, deviceId, appVersion, deviceName, engine, lifecycle, backgroundGuard,
     onBackgroundSettled, backgroundRetryMs, backgroundMaxRetries,
     ACTIVE_WINDOW_MS, state: S, tagSession: null,
   };
@@ -99,6 +101,9 @@ export function createSyncSession({
   installRelations(ctx);
   installBackground(ctx);
   installPresenceGuard(ctx);
+  // Wraps requireActive, so it is installed after the presence
+  // guard: activation first, then the old-build fence.
+  installVersionGuard(ctx);
   installTransitions(ctx);
   installPull(ctx);
   installPush(ctx);
@@ -242,4 +247,4 @@ export function createSyncSession({
     // lands/fails; UI persists/re-renders, tests await the proof.
     whenTagsRefreshed: () => S.tagRefreshPromise ?? Promise.resolve(S.lastTagRefresh),
   };
-  }
+}
