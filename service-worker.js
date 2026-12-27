@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.42';
+const CACHE = 'pixie-shell-v0.6.43';
 const SHELL = [
   './',
   './index.html',
@@ -14,7 +14,7 @@ const SHELL = [
   './app/sign-in.mjs',
   './app/registry.mjs',
   './ui/app.mjs',
-  './ui/app/persistence.mjs', './ui/app/status.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/settings-actions.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs',
+  './ui/app/persistence.mjs', './ui/app/status.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/outline.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings-actions.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs',
   './ui/outline/home-outline.mjs', './ui/outline/outline-row.mjs',
   './ui/outline/connector.mjs', './ui/outline/row-dot.mjs',
   './ui/outline/row-arrow.mjs', './ui/outline/selection-circle.mjs',
@@ -37,7 +37,7 @@ const SHELL = [
   './features/settings/settings-model.mjs',
   './features/settings/automation-controller.mjs',
   './features/local-state/local-state.mjs',
-  './features/tags/tag-session.mjs',
+  './features/tags/tag-session.mjs', './features/tags/session/state.mjs', './features/tags/session/refresh.mjs', './features/tags/session/write.mjs', './features/tags/session/delete.mjs', './features/tags/session/api.mjs',
   './core/schema-registry.mjs',
   './core/page.mjs',
   './core/page-tree.mjs',
@@ -50,10 +50,10 @@ const SHELL = [
   './core/lifecycle/operations.mjs', './core/lifecycle/snapshots-read.mjs',
   './core/lifecycle/snapshot-create.mjs', './core/lifecycle/retention.mjs',
   './core/lifecycle/cleanup.mjs', './core/lifecycle/seeds.mjs',
-  './core/sync-engine.mjs',
+  './core/sync-engine.mjs', './core/sync/state.mjs', './core/sync/pull.mjs', './core/sync/push.mjs', './core/sync/api.mjs',
   './core/mirror.mjs',
   './data/provider-contract.mjs',
-  './data/microsoft-auth.mjs',
+  './data/auth-common.mjs', './data/microsoft-auth.mjs',
   './data/graph-client.mjs',
   './data/onedrive-store.mjs',
   './data/onedrive/paths.mjs', './data/onedrive/layout.mjs',

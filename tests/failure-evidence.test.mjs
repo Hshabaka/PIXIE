@@ -11,7 +11,7 @@ import { readdirSync } from 'node:fs';
 // per responsibility in ui/app/; text contracts read all of it.
 function readUiApp() {
   const parts = [readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8')];
-  for (const name of readdirSync(new URL('../ui/app/', import.meta.url)).sort()) {
+  for (const name of readdirSync(new URL('../ui/app/', import.meta.url), { recursive: true }).filter((name) => name.endsWith('.mjs')).sort()) {
     parts.push(readFileSync(new URL(`../ui/app/${name}`, import.meta.url), 'utf8'));
   }
   return parts.join('\n').replaceAll('ctx.', '').replaceAll('S.', '');

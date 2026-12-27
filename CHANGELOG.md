@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.43 — 2026-12-27
+
+- Full division/registry audit. Function registry generator fixed:
+  it previously emitted 570 bogus control-flow rows (if/for/while
+  statements named as functions with wrong inputs/outputs); now
+  every row is a real named function/method/value with line, kind,
+  balanced inputs, and return expressions found, plus file purpose.
+  Check gate now blocks bogus rows and missing exports; contracts
+  carry registry coverage counts and scope.
+- Division only, no behavior change: tag-session (502 lines) split
+  into session/state+refresh+write+delete+api, ui sync-operations
+  (459) into sync/scheduling+outline+mirror+run+events, sync-engine
+  (425) into sync/state+pull+push+api, and shared OAuth primitives
+  extracted to data/auth-common.mjs. Theme stays one 537-line visual
+  source by design, now with a section index.
+
 ## 0.6.42 — 2026-12-27
 
 - Division only, no behavior change: sync-session (1767 lines),

@@ -7,6 +7,8 @@
 // rejecting those breaks sign-in, so extras are ignored. Tokens
 // live only in the injected storage on this device, never sync,
 // and are never logged or shown.
+import { base64Url, createSessionEpoch, defaultStorage } from './auth-common.mjs';
+
 export const MICROSOFT_CONFIG = Object.freeze({
   clientId: 'b80306f2-f224-4cec-8702-f989d0568726',
   redirectUri: 'https://hshabaka.github.io/PIXIE/auth-redirect.html',
@@ -38,11 +40,6 @@ export class AuthError extends Error {
   }
 }
 
-function base64Url(bytes) {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
 
 // Account identity comes from the id_token issued by the token
 // endpoint over TLS: oid is the stable user id and tid the tenant.
@@ -62,9 +59,6 @@ export function microsoftAccountIdFromIdToken(idToken) {
   } catch { return null; }
 }
 
-function defaultStorage(kind) {
-  try { return globalThis[kind] ?? null; } catch { return null; }
-}
 
 export function createMicrosoftAuth({
   config = MICROSOFT_CONFIG,
@@ -88,18 +82,7 @@ export function createMicrosoftAuth({
   // renewal completes and is saved labelled as B. The epoch only
   // ever moves forward, so a completion bound to an older epoch
   // can never match the newer session.
-  const EPOCH_KEY = 'pixie.microsoft.session-epoch.v1';
-  const readEpoch = () => {
-    try {
-      const value = Number(storage.getItem(EPOCH_KEY));
-      return Number.isSafeInteger(value) && value > 0 ? value : 0;
-    } catch { return 0; }
-  };
-  const bumpEpoch = () => {
-    const next = readEpoch() + 1;
-    try { storage.setItem(EPOCH_KEY, String(next)); } catch { /* account binding still guards */ }
-    return next;
-  };
+  const { readEpoch, bumpEpoch } = createSessionEpoch(storage, 'pixie.microsoft.session-epoch.v1');
 
   const readTokens = () => {
     try { return JSON.parse(storage.getItem(TOKEN_KEY) ?? 'null'); } catch { return null; }
