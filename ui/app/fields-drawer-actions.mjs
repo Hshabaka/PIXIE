@@ -16,8 +16,8 @@ function render() {
     const page = focusedPage();
     const groups = pageFieldGroupsFor(page, session.listTags());
     if (!page) S.fieldsOpen = false;
-    el['open-fields'].hidden = !page || !groups.length;
-    el['open-fields'].setAttribute('aria-expanded', String(Boolean(S.fieldsOpen && page)));
+    el['page-fields'].hidden = !page || !groups.length;
+    el['page-fields'].setAttribute('aria-expanded', String(Boolean(S.fieldsOpen && page)));
     el['fields-drawer'].hidden = !S.fieldsOpen || !page;
     if (!page) { el['fields-drawer-body'].replaceChildren(); return; }
     renderFieldsDrawer(el['fields-drawer-body'], { groups, onValue: writeValue });
@@ -43,15 +43,14 @@ function open() {
     S.fieldsOpen = true;
     render();
     ctx.render();
-    el['close-fields'].focus();
+    el['page-fields'].focus();
   }
 function close() {
     S.fieldsOpen = false;
     render();
     ctx.render();
-    el['open-fields'].focus();
+    el['page-fields'].focus();
   }
-  el['open-fields'].addEventListener('click', open);
   el['close-fields'].addEventListener('click', close);
   Object.assign(ctx, { renderFieldsDrawer: render, openFieldsDrawer: open, closeFieldsDrawer: close });
 }
