@@ -417,9 +417,19 @@ test('no acknowledgement with dirty, held, conflict, or pending operation', asyn
   let devices = await phone.refreshDevices();
   assert.equal(devices.appliedOp, 2, 'dirty local edit blocks acknowledgement');
   assert.equal(devices.cards.find((card) => card.deviceId === 'device-phone').appliedOp, 2);
-  const pushed = await phone.syncAll(); // pushes edit, then consumes pre-existing debt
-  assert.equal(pushed.appliedOp, 4, 'post-push clean state acknowledges without starvation');
-  assert.equal(pushed.postPushWatermark.checked, true);
+  store.calls.length = 0;
+  const pushed = await phone.syncAll(); // pushes edit; debt ack goes to background
+  assert.deepEqual(store.calls, ['device-active-stat', 'pages-index', 'page-write-put'],
+    'ordinary edit with ack debt returns at the 3-request budget, no trash tax');
+  assert.equal(pushed.postPushWatermark.scheduled, true);
+  assert.equal(pushed.appliedOp, 2, 'ack has not landed inside the edit sync');
+  const ack = await phone.whenAcknowledged();
+  assert.equal(ack.checked, true);
+  assert.equal(phone.status().appliedOp, 4,
+    'background ack consumes pre-existing debt without starvation');
+  assert.equal(store.calls.filter((call) => call === 'trash-index').length, 1,
+    'exactly one trash-index for the whole debt, never duplicated');
+  assert.equal(store.calls.filter((call) => call === 'presence-write-put').length, 1);
 
   // Held/conflict: phone edits while laptop delete+restores again.
   await laptop.syncAll(); // laptop base now includes phone's edit
@@ -474,4 +484,26 @@ test('cleanup stays guarded until every active device acknowledges and snapshot 
   cleanup = await laptop.lifecycle.cleanup();
   assert.equal(cleanup.status, 'cleaned');
   assert.deepEqual(cleanup.cleanedSeqs, [3, 4]);
+});
+
+test('background ack skips when a new edit lands first, debt kept', async () => {
+  const { store, phone, page } = await netZeroSetup();
+  await phone.syncAll(); // clean fetched pull records the debt
+  phone.setLocal({ ...phone.getLocal(page.id), lines: ['one', 'phone'] });
+  const pushed = await phone.syncAll();
+  assert.equal(pushed.postPushWatermark.scheduled, true);
+  // New edit before the background ack starts: it must not
+  // acknowledge while dirty, and must not write presence.
+  phone.setLocal({ ...phone.getLocal(page.id), lines: ['one', 'phone', 'again'] });
+  store.calls.length = 0;
+  const ack = await phone.whenAcknowledged();
+  assert.equal(ack.skipped, true);
+  assert.deepEqual(store.calls, [], 'skipped ack pays no requests');
+  assert.equal(phone.status().appliedOp, 2);
+  assert.equal(phone.status().deferredWatermarkCheck, true, 'debt kept for a clean sync');
+  // The next sync pushes the edit and reschedules the ack.
+  const checked = await phone.syncAll();
+  assert.equal(checked.postPushWatermark.scheduled, true);
+  await phone.whenAcknowledged();
+  assert.equal(phone.status().appliedOp, 4);
 });

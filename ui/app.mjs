@@ -907,8 +907,10 @@ export function initApp({ store, isSignedIn, describe }) {
         (result.tagRefreshWarning ? `${result.tagRefreshWarning} ` : '') +
         (pull.watermarkCheck?.checked
           ? `Delete/restore operation check: watermark ${pull.watermarkCheck.watermark}. `
-          : pull.deferredWatermarkCheck
-            ? 'Delete/restore operation check deferred to a later clean sync. ' : '') +
+          : result.postPushWatermark?.scheduled
+            ? 'Delete/restore acknowledgement continuing in background. '
+            : pull.deferredWatermarkCheck
+              ? 'Delete/restore operation check deferred to a later clean sync. ' : '') +
         (pull.warning ? `${pull.warning} ` : '') +
         `Applied delete/restore operation ${session.status().appliedOp}.`,
       );
@@ -924,6 +926,13 @@ export function initApp({ store, isSignedIn, describe }) {
       retryAttempt = 0;
       syncActivity = null; // pill re-derives from current state
       persist();
+      if (session.status().ackPending) {
+        // Background acknowledgement landed after this sync
+        // reported: persist the cleared debt/appliedOp and show
+        // it. If the app closes first, the persisted debt is
+        // repaid by a later clean sync.
+        void session.whenAcknowledged().then(() => { persist(); render(); });
+      }
       void mirrorInBackground();
     } catch (error) {
       setDiagnostics(failureDiagnostics('Last sync', error, started));
