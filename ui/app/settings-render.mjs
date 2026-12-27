@@ -53,7 +53,6 @@ function renderSettings() {
       const count = deletedPageRows(session.listLocal(), session.absentIds()).length;
       return count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages';
     })(),
-    lastSyncSummary: S.lastMetrics.split('\n')[0],
     tagSummary: (() => {
       const list = session.listTags();
       const held = session.tagHeldIssues().length;
@@ -108,8 +107,8 @@ function renderSettings() {
   }
   ctx.renderViewChrome(status);
   ctx.setText(el['account-status'], isSignedIn()
-    ? 'Microsoft signed in on this device. OneDrive app folder is the sync reference.'
-    : 'Microsoft not signed in. Local test edits still save on this device.');
+    ? 'Signed in · session renews automatically'
+    : 'Not signed in · local edits save on this device');
   if (document.activeElement !== el['device-name']) ctx.setValue(el['device-name'], S.settings.deviceName);
   el['auto-sync'].checked = S.settings.autoSync;
   ctx.setValue(el['sync-debounce'], String(S.settings.syncDebounceSeconds));
@@ -121,8 +120,8 @@ function renderSettings() {
   ctx.setText(el['dropbox-account-status'], !dropboxAuth.configured
     ? 'Dropbox mirror setup is not finished on this build.'
     : dropboxAuth.isSignedIn()
-      ? 'Dropbox mirror connected. It runs in the background after OneDrive sync.'
-      : 'Dropbox mirror is ready to connect.');
+      ? 'Connected · runs after OneDrive sync'
+      : 'Ready to connect');
   ctx.setText(el['sync-protection-status'],
     'Automatic: session renewal, conditional writes, three-way merge, visible conflicts, device acknowledgement, and deletion guards. '
     + (isSignedIn() ? 'Microsoft session is active on this device.' : 'Sign in to activate cloud sync.'));
