@@ -23,9 +23,17 @@
   the Fields drawer are not in this change, because the page-side
   design is still being reviewed, so this change defines fields and
   stores nothing on a page yet; icon and color editing stays in
-  Settings > Tags. Schema note: the tag record moves to schema 2 and
+  Settings > Tags, and both screens now offer the same icon and
+  colour choices from the registered tokens instead of a second
+  static list. Schema note: the tag record moves to schema 2 and
   migrates on read, so a schema 1 tag loads with no fields and no
-  task flag. Tests/QA: new `tests/tag-fields.test.mjs` covers the ten
+  task flag. Rollback note: once a 0.6.58 device uploads anything the
+  fence floor is 0.6.58, so a device rolled back to 0.6.57 cannot
+  upload at all — pages included — and can only read through Pull; a
+  schema 2 definition is not listed by that build's tag refresh,
+  which refuses the unsupported schema, so those tags show no
+  definition until the device updates again. Page records are
+  untouched by this change, so no page data depends on the bump. Tests/QA: new `tests/tag-fields.test.mjs` covers the ten
   registered types, a refused unknown type, option uniqueness, a
   required name and stable id, one list order, a schema 1 tag reading
   as no fields and writing schema 2, field-id stability across a
