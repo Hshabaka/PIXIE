@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.54",
-    "appVersion": "0.6.54",
-    "serviceWorkerCache": "pixie-shell-v0.6.54",
-    "expectedCache": "pixie-shell-v0.6.54"
+    "package": "0.6.55",
+    "appVersion": "0.6.55",
+    "serviceWorkerCache": "pixie-shell-v0.6.55",
+    "expectedCache": "pixie-shell-v0.6.55"
   },
   "registry": {
     "specRows": [
@@ -310,13 +310,9 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 167,
-      "functionRegistryFiles": 166,
-      "namedFunctionsMethodsValues": 1133,
-      "specRows": 148,
       "repositoryFiles": 168,
       "functionRegistryFiles": 167,
-      "namedFunctionsMethodsValues": 1129,
+      "namedFunctionsMethodsValues": 1133,
       "specRows": 149,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -1318,7 +1314,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.54",
+      "name": "pixie-shell-v0.6.55",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
