@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.59",
-    "appVersion": "0.6.59",
-    "serviceWorkerCache": "pixie-shell-v0.6.59",
-    "expectedCache": "pixie-shell-v0.6.59"
+    "package": "0.6.60",
+    "appVersion": "0.6.60",
+    "serviceWorkerCache": "pixie-shell-v0.6.60",
+    "expectedCache": "pixie-shell-v0.6.60"
   },
   "registry": {
     "specRows": [
@@ -121,6 +121,9 @@
       "ui/outline/row-meta.mjs",
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
+      "ui/page/page-view.mjs",
+      "ui/page/page-children.mjs",
+      "ui/app/page-view-actions.mjs",
       "ui/page/fields-drawer.mjs",
       "ui/page/field-controls.mjs",
       "ui/settings/deleted-pages.mjs",
@@ -312,6 +315,7 @@
       "ui/app/external-state.mjs",
       "ui/app/fields-drawer-actions.mjs",
       "ui/app/home-render.mjs",
+      "ui/app/page-view-actions.mjs",
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
       "ui/app/settings-actions.mjs",
@@ -344,6 +348,8 @@
       "ui/outline/selection-circle.mjs",
       "ui/page/field-controls.mjs",
       "ui/page/fields-drawer.mjs",
+      "ui/page/page-children.mjs",
+      "ui/page/page-view.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/tags/field-types.mjs",
       "ui/tags/tag-detail.mjs",
@@ -352,10 +358,10 @@
       "ui/tags/tags-screen.mjs"
     ],
     "audit": {
-      "repositoryFiles": 189,
-      "functionRegistryFiles": 188,
-      "namedFunctionsMethodsValues": 1241,
-      "specRows": 170,
+      "repositoryFiles": 192,
+      "functionRegistryFiles": 191,
+      "namedFunctionsMethodsValues": 1253,
+      "specRows": 173,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -511,6 +517,7 @@
     "ui/app/external-state.mjs": "ui",
     "ui/app/fields-drawer-actions.mjs": "ui",
     "ui/app/home-render.mjs": "ui",
+    "ui/app/page-view-actions.mjs": "ui",
     "ui/app/persistence.mjs": "ui",
     "ui/app/quarantine.mjs": "ui",
     "ui/app/settings-actions.mjs": "ui",
@@ -543,6 +550,8 @@
     "ui/outline/selection-circle.mjs": "ui",
     "ui/page/field-controls.mjs": "ui",
     "ui/page/fields-drawer.mjs": "ui",
+    "ui/page/page-children.mjs": "ui",
+    "ui/page/page-view.mjs": "ui",
     "ui/settings/deleted-pages.mjs": "ui",
     "ui/tags/field-types.mjs": "ui",
     "ui/tags/tag-detail.mjs": "ui",
@@ -1050,6 +1059,7 @@
       "ui/app/external-state.mjs",
       "ui/app/fields-drawer-actions.mjs",
       "ui/app/home-render.mjs",
+      "ui/app/page-view-actions.mjs",
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
       "ui/app/settings-actions.mjs",
@@ -1076,11 +1086,14 @@
     ],
     "ui/app/home-render.mjs": [
       "features/pages/conflict-summary.mjs",
+      "features/pages/field-values.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
-      "ui/outline/home-outline.mjs"
+      "ui/outline/home-outline.mjs",
+      "ui/page/page-view.mjs"
     ],
+    "ui/app/page-view-actions.mjs": [],
     "ui/app/persistence.mjs": [
       "features/pages/sync-history.mjs",
       "features/settings/settings-model.mjs"
@@ -1173,6 +1186,13 @@
     "ui/page/fields-drawer.mjs": [
       "ui/page/field-controls.mjs"
     ],
+    "ui/page/page-children.mjs": [
+      "ui/outline/home-outline.mjs"
+    ],
+    "ui/page/page-view.mjs": [
+      "ui/outline/row-meta.mjs",
+      "ui/page/page-children.mjs"
+    ],
     "ui/settings/deleted-pages.mjs": [],
     "ui/tags/field-types.mjs": [
       "ui/icons.mjs"
@@ -1243,6 +1263,9 @@
       "./ui/tags/tag-visuals.mjs",
       "./ui/tags/field-types.mjs",
       "./ui/page/fields-drawer.mjs",
+      "./ui/page/page-view.mjs",
+      "./ui/page/page-children.mjs",
+      "./ui/app/page-view-actions.mjs",
       "./ui/page/field-controls.mjs",
       "./ui/outline/row-tag.mjs",
       "./ui/outline/row-meta.mjs",
@@ -1427,6 +1450,7 @@
       "ui/app/external-state.mjs",
       "ui/app/fields-drawer-actions.mjs",
       "ui/app/home-render.mjs",
+      "ui/app/page-view-actions.mjs",
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
       "ui/app/settings-actions.mjs",
@@ -1459,6 +1483,8 @@
       "ui/outline/selection-circle.mjs",
       "ui/page/field-controls.mjs",
       "ui/page/fields-drawer.mjs",
+      "ui/page/page-children.mjs",
+      "ui/page/page-view.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/tags/field-types.mjs",
       "ui/tags/tag-detail.mjs",
@@ -1494,7 +1520,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.59",
+      "name": "pixie-shell-v0.6.60",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
