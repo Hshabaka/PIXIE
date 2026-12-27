@@ -291,13 +291,18 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     if (/<input[^>]+type="checkbox"[^>]*\bchecked\b/.test(text)) {
       add('M05', file, 'static checked attribute claims persisted state before render');
     }
+    for (const match of text.matchAll(/<button\b([^>]*)>/g)) {
+      if (!/\bdisabled\b/.test(match[1])) {
+        add('M05', file, 'static button must start disabled until render derives live state');
+      }
+    }
   }
 
   // M06/M16 security, scope, and external resources.
   for (const [file, text] of texts) {
     if (!PRODUCTION.test(file) && !file.endsWith('.html')) continue;
     if (/href\s*=\s*["']javascript:/i.test(text)) add('M06', file, 'javascript: URL');
-    if (/https?:\/\/(?!login\.microsoftonline\.com|graph\.microsoft\.com|www\.dropbox\.com|api\.dropbox\.com|api\.dropboxapi\.com|content\.dropboxapi\.com|hshabaka\.github\.io|www\.w3\.org|\*\.sharepoint\.com|\*\.1drv\.com)/.test(text)
+    if (/https?:\/\/(?!login\.microsoftonline\.com|graph\.microsoft\.com|www\.dropbox\.com|api\.dropbox\.com|api\.dropboxapi\.com|content\.dropboxapi\.com|hshabaka\.github\.io|www\.w3\.org|\*\.1drv\.com)/.test(text)
       && !file.startsWith('theme/')) {
       add('M16', file, 'unapproved external origin in production');
     }

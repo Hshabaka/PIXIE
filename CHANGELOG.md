@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.52 — 2026-12-27
+
+- What: sibling-sweep corrections: CSP allows the same-origin
+  update probe and no longer allows SharePoint; upload sessions
+  accept only personal OneDrive hosts and refuse redirects;
+  held-tag actions carry derived disabled state and the M05 gate
+  requires static buttons to start disabled; safe legacy stored
+  icon/color tokens are preserved on read and merge while new
+  writes must use registered tokens. Why: the QA/QC sibling
+  sweep found these four remaining inconsistencies. Layer:
+  Data/Core/Features/UI/tools/docs (owner-ordered audit closure).
+  User impact: update check can reach its own origin, large
+  uploads stay on the personal OneDrive host, held actions cannot
+  fire while signed out or syncing, and old visual tokens are not
+  lost. Tests/QA: legacy-token regression, seeded M05 guard,
+  full verify, and browser E2E at three sizes recorded in the PR.
+  Evidence level: simulation/local browser; one live confirmation
+  remaining. E2E-in-CI remains blocked for the connector
+  (workflow write returns 403); CI enforcement is not claimed
+  until the owner workflow step lands.
+
 ## 0.6.51 — 2026-12-27
 
 - What: QA/QC audit gaps closed: shared OAuth and bounded-map

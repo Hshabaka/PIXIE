@@ -37,7 +37,8 @@ function renderTagsPanel() {
   el['tag-unassign-delete'].hidden = S.blockedTagId !== S.selectedTagId;
   el['tag-unassign-delete'].disabled = !signedIn || S.syncing;
   const held = session.tagHeldIssues();
-  const heldSignature = JSON.stringify(held);
+  const heldDisabled = !signedIn || S.syncing;
+  const heldSignature = JSON.stringify([held, heldDisabled]);
   if (heldSignature !== S.tagHeldSignature) {
     S.tagHeldSignature = heldSignature;
     el['tag-held'].replaceChildren(...held.map((issue) => {
@@ -55,6 +56,7 @@ function renderTagsPanel() {
         button.type = 'button';
         button.dataset.tagHeldAction = action;
         button.dataset.tagId = issue.tagId;
+        button.disabled = heldDisabled;
         button.textContent = label;
         actions.append(button);
       }

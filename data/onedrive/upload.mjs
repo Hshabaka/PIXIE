@@ -13,8 +13,7 @@ function checkedUploadUrl(uploadUrl) {
     throw new OneDriveError('bad-upload-url', 'Microsoft returned an unreadable upload address.');
   }
   const host = url.hostname.toLowerCase();
-  const allowedHost = host === 'graph.microsoft.com'
-    || host.endsWith('.sharepoint.com') || host.endsWith('.1drv.com');
+  const allowedHost = host.endsWith('.1drv.com');
   if (url.protocol !== 'https:' || url.username || url.password || url.hash
     || (url.port && url.port !== '443') || !allowedHost) {
     throw new OneDriveError('bad-upload-url', 'Refused an unsafe upload address from Microsoft.');
@@ -26,7 +25,7 @@ async function uploadStatus(uploadUrl) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   try {
-    const response = await ctx.fetchFn(uploadUrl, { method: 'GET', signal: controller.signal });
+    const response = await ctx.fetchFn(uploadUrl, { method: 'GET', redirect: 'error', signal: controller.signal });
     if (response.status === 404) return { gone: true, offset: null };
     const payload = await response.json().catch(() => null);
     const ranges = payload?.nextExpectedRanges ?? [];
@@ -69,6 +68,7 @@ async function uploadBytes(uploadUrl, bytes, {
             'Content-Range': `bytes ${offset}-${end - 1}/${bytes.length}`,
           },
           body: bytes.slice(offset, end),
+          redirect: 'error',
           signal: controller.signal,
         });
       } finally { clearTimeout(timer); }
