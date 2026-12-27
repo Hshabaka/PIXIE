@@ -31,6 +31,13 @@ export function pageFieldGroups(page, tags) {
 // The driving fields are looked up live, so removing or reordering a
 // definition field moves the mapping with it instead of leaving a
 // stale pointer in the page file.
+// The page view asks this before it offers its own date control: when
+// a tag supplies a date field, that field is the only writer of the
+// page date, so the page must not show a second one.
+export function pageDrivingDate(page, tags) {
+  return drivingDate(page, tags);
+}
+
 function drivingDate(page, tags) {
   for (const tag of assignedTags(page, tags)) {
     const field = (tag.fields ?? []).find((candidate) => candidate.type === 'date');
