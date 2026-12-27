@@ -2,6 +2,9 @@
 // Installed by onedrive-store.mjs on the shared ctx and S (the
 // one mutable store state object). Cross-module calls go through
 // ctx; conditional-write and verification guards are unchanged.
+// writeOnce is the decision path only: each branch it can take
+// (warm sequence, create-only, small edit, resumable upload)
+// lives in its own function below, in the order it is reached.
 import { SIMPLE_PUT_MAX_BYTES, SELECT, ONEDRIVE_CACHE_CONTRACT, OneDriveError, pathKind, splitPath } from './paths.mjs';
 import { RevMismatch } from '../provider-contract.mjs';
 
@@ -16,39 +19,8 @@ async function writeOnce(path, text, expectedRev, options = {}) {
   const kind = pathKind(path);
   const reason = options.reason ?? `${kind}-write-put`;
 
-  // Warm sequence allocation: the persisted item id + revision
-  // address the conditional PUT directly, with no resolve
-  // listing. A stale id/revision (404/412) falls back once to
-  // the scoped trash index; the retry proceeds only if the
-  // resolved revision is still the exact expected revision.
-  if (path === 'trash/sequence.json' && expectedRev && options.knownItemId
-      && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
-    const parentId = await ctx.ensureFolder(['trash']);
-    let uploaded;
-    try {
-      uploaded = await ctx.conditionalPut(options.knownItemId, expectedRev, bytes, reason);
-    } catch (error) {
-      if (![404, 412].includes(error.status)) throw error;
-      S.itemCache.delete(path);
-      ctx.invalidateChildren(parentId);
-      const resolved = await ctx.resolveItem(path, 'operation-resolve-index');
-      if (!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev) {
-        throw new RevMismatch(path);
-      }
-      try {
-        uploaded = await ctx.conditionalPut(resolved.item.id, expectedRev, bytes, reason);
-      } catch (retryError) {
-        if ([404, 409, 412].includes(retryError.status)) throw new RevMismatch(path);
-        throw retryError;
-      }
-    }
-    S.stats.writes += 1;
-    ctx.invalidateChildren(parentId);
-    return ctx.verifiedWrite(
-      uploaded, bytes, text, path, parentId,
-      `${reason}-readback-hash-absent`,
-    );
-  }
+  const warm = await writeWarmSequence(path, text, bytes, expectedRev, options, reason);
+  if (warm !== null) return warm;
 
   if (expectedRev === null && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
     const parentId = segments.length > 1
@@ -56,17 +28,62 @@ async function writeOnce(path, text, expectedRev, options = {}) {
     return ctx.createSmallPut(path, text, bytes, parentId, segments.at(-1), reason);
   }
 
-  // A known item id+revision from a recent scoped listing needs
-  // no resolve listing before a conditional write; If-Match on
-  // that exact revision is the guard, and a mismatch re-reviews.
+  const { item, parentId, name } = await resolveWriteTarget(path, segments, expectedRev, options);
+  if (item && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
+    return putSmallEdit(path, text, bytes, expectedRev, options, item, parentId, kind, reason);
+  }
+  return putResumableUpload(path, text, bytes, expectedRev, options, item, parentId, name, kind, reason);
+}
+
+// Warm sequence allocation: the persisted item id + revision
+// address the conditional PUT directly, with no resolve
+// listing. A stale id/revision (404/412) falls back once to
+// the scoped trash index; the retry proceeds only if the
+// resolved revision is still the exact expected revision.
+// Returns null when this write is not the warm sequence case.
+async function writeWarmSequence(path, text, bytes, expectedRev, options, reason) {
+  if (!(path === 'trash/sequence.json' && expectedRev && options.knownItemId
+      && bytes.length <= SIMPLE_PUT_MAX_BYTES)) return null;
+  const parentId = await ctx.ensureFolder(['trash']);
+  let uploaded;
+  try {
+    uploaded = await ctx.conditionalPut(options.knownItemId, expectedRev, bytes, reason);
+  } catch (error) {
+    if (![404, 412].includes(error.status)) throw error;
+    S.itemCache.delete(path);
+    ctx.invalidateChildren(parentId);
+    const resolved = await ctx.resolveItem(path, 'operation-resolve-index');
+    if (!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev) {
+      throw new RevMismatch(path);
+    }
+    try {
+      uploaded = await ctx.conditionalPut(resolved.item.id, expectedRev, bytes, reason);
+    } catch (retryError) {
+      if ([404, 409, 412].includes(retryError.status)) throw new RevMismatch(path);
+      throw retryError;
+    }
+  }
+  S.stats.writes += 1;
+  ctx.invalidateChildren(parentId);
+  return ctx.verifiedWrite(
+    uploaded, bytes, text, path, parentId,
+    `${reason}-readback-hash-absent`,
+  );
+}
+
+// Resolve the item a conditional write must address, and prove the
+// reviewed revision is still the one that will be written. A known
+// item id+revision from a recent scoped listing needs no resolve
+// listing; If-Match on that exact revision is the guard, and a
+// mismatch re-reviews. Other create-only writes need no resolve
+// listing either: the upload session's conflictBehavior=fail is the
+// existence guard, and a 409 becomes RevMismatch.
+async function resolveWriteTarget(path, segments, expectedRev, options) {
   const knownEntry = expectedRev
     ? (options.knownItemId
       ? { id: options.knownItemId, rev: expectedRev, parentId: null }
       : ctx.cachedItem(path))
     : null;
-  // Other create-only writes need no resolve listing: the upload
-  // session's conflictBehavior=fail is the existence guard, and
-  // a 409 becomes RevMismatch.
   const { item, parentId, name } = expectedRev === null
     ? {
       item: null,
@@ -84,51 +101,54 @@ async function writeOnce(path, text, expectedRev, options = {}) {
       : await ctx.resolveItem(path);
   if ((expectedRev ?? null) === null && item) throw new RevMismatch(path);
   if ((expectedRev ?? null) !== null && (!item || item.eTag !== expectedRev)) throw new RevMismatch(path);
+  return { item, parentId, name };
+}
 
-  // Fast path for a small edit to an existing file: one conditional
-  // PUT content (If-Match on the reviewed revision) instead of
-  // createUploadSession + upload PUT. Hash verification is
-  // unchanged. Other creates keep the fail-if-exists upload
-  // session, and large files keep chunked resumable upload.
-  if (item && bytes.length <= SIMPLE_PUT_MAX_BYTES) {
-    let uploaded;
-    try {
-      uploaded = await ctx.conditionalPut(item.id, expectedRev, bytes, reason);
-    } catch (error) {
-      // A reviewed item id can go stale if the file was replaced.
-      // Resolve once only on 404 and retry only if the scoped
-      // listing still proves the exact reviewed revision; the
-      // conditional PUT remains the guard. 412/409 mean the
-      // revision moved and Push must re-review, never overwrite.
-      if (error.status === 404 && options.knownItemId) {
-        S.itemCache.delete(path);
-        const resolved = await ctx.resolveItem(path);
-        if (!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev) {
-          throw new RevMismatch(path);
-        }
-        try {
-          uploaded = await ctx.conditionalPut(resolved.item.id, expectedRev, bytes, reason);
-        } catch (retryError) {
-          if ([404, 409, 412].includes(retryError.status)) throw new RevMismatch(path);
-          throw retryError;
-        }
-      } else if ([404, 409, 412].includes(error.status)) {
+// Fast path for a small edit to an existing file: one conditional
+// PUT content (If-Match on the reviewed revision) instead of
+// createUploadSession + upload PUT. Hash verification is
+// unchanged. Other creates keep the fail-if-exists upload
+// session, and large files keep chunked resumable upload.
+async function putSmallEdit(path, text, bytes, expectedRev, options, item, parentId, kind, reason) {
+  let uploaded;
+  try {
+    uploaded = await ctx.conditionalPut(item.id, expectedRev, bytes, reason);
+  } catch (error) {
+    // A reviewed item id can go stale if the file was replaced.
+    // Resolve once only on 404 and retry only if the scoped
+    // listing still proves the exact reviewed revision; the
+    // conditional PUT remains the guard. 412/409 mean the
+    // revision moved and Push must re-review, never overwrite.
+    if (error.status === 404 && options.knownItemId) {
+      S.itemCache.delete(path);
+      const resolved = await ctx.resolveItem(path);
+      if (!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev) {
         throw new RevMismatch(path);
-      } else throw error;
-    }
-    S.stats.writes += 1;
-    ctx.invalidateChildren(parentId);
-    return ctx.verifiedWrite(
-      uploaded, bytes, text, path, parentId,
-      `${kind}-write-readback-hash-absent`,
-    );
+      }
+      try {
+        uploaded = await ctx.conditionalPut(resolved.item.id, expectedRev, bytes, reason);
+      } catch (retryError) {
+        if ([404, 409, 412].includes(retryError.status)) throw new RevMismatch(path);
+        throw retryError;
+      }
+    } else if ([404, 409, 412].includes(error.status)) {
+      throw new RevMismatch(path);
+    } else throw error;
   }
+  S.stats.writes += 1;
+  ctx.invalidateChildren(parentId);
+  return ctx.verifiedWrite(
+    uploaded, bytes, text, path, parentId,
+    `${kind}-write-readback-hash-absent`,
+  );
+}
 
-  // Large upload: reuse an in-process resumable session only for
-  // the exact same path, byte digest/length, and expected
-  // revision. The preauthenticated URL is never persisted (it is
-  // a bearer capability); after an app restart a fresh session is
-  // created and conditional/revision guards still apply.
+// Large upload: reuse an in-process resumable session only for
+// the exact same path, byte digest/length, and expected
+// revision. The preauthenticated URL is never persisted (it is
+// a bearer capability); after an app restart a fresh session is
+// created and conditional/revision guards still apply.
+async function putResumableUpload(path, text, bytes, expectedRev, options, item, parentId, name, kind, reason) {
   const digest = await ctx.bytesDigest(bytes);
   let resumable = S.uploadSessions.get(path);
   let initialOffset = 0;
