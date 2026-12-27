@@ -2,7 +2,7 @@
 // pull-request gate; every guard must be able to fail.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzePr, versionGreater, QA_QC_LABELS } from '../tools/pr-gate.mjs';
+import { analyzePr, prGateChanged, versionGreater, QA_QC_LABELS } from '../tools/pr-gate.mjs';
 
 const boxes = QA_QC_LABELS.map((label) => `- [x] ${label}`).join('\n');
 const goodBody = `## What changed
@@ -70,4 +70,50 @@ test('generic clauses, bare M15, and template gate N/A fail', () => {
   assert.ok(run({ changed: tamper,
     body: `${goodBody}\n- Gate change: N/A: enforcement chain untouched\n- Gate change approved: owner` })
     .some((p) => p.includes('Gate change:')));
+});
+
+// The gate reads the pull request's own diff, so it has to be able to
+// find the merge base on a fresh depth-1 CI checkout. A shallow clone
+// is deepened first; a full clone is not.
+const fakeGit = (shallow) => {
+  const calls = [];
+  const git = (_command, args) => {
+    calls.push(args.join(' '));
+    if (args[0] === 'rev-parse') return shallow ? 'true\n' : 'false\n';
+    if (args[0] === 'diff') return 'M\ttheme/pixie-theme.css\nA\ttests/new.test.mjs\n';
+    if (args[0] === 'show') return '{"version":"0.6.58"}';
+    return '';
+  };
+  return { calls, git };
+};
+
+test('a shallow checkout is deepened before the diff is read', () => {
+  const { calls, git } = fakeGit(true);
+  const result = prGateChanged({ root: '/repo', baseRef: 'main', headRef: 'feat/x', git });
+  assert.equal(calls[0], 'rev-parse --is-shallow-repository');
+  assert.equal(calls[1], 'fetch --no-tags --unshallow origin');
+  assert.equal(calls[2], 'fetch --no-tags origin main:refs/prgate/base feat/x:refs/prgate/head');
+  assert.deepEqual(result.changed, [
+    { status: 'M', path: 'theme/pixie-theme.css' },
+    { status: 'A', path: 'tests/new.test.mjs' },
+  ]);
+  assert.equal(result.baseVersion, '0.6.58');
+});
+
+test('a full checkout is not deepened, and the diff still comes back', () => {
+  const { calls, git } = fakeGit(false);
+  const result = prGateChanged({ root: '/repo', baseRef: 'main', headRef: 'feat/x', git });
+  assert.equal(calls.includes('fetch --no-tags --unshallow origin'), false);
+  assert.equal(calls[1], 'fetch --no-tags origin main:refs/prgate/base feat/x:refs/prgate/head');
+  assert.equal(result.changed.length, 2);
+});
+
+test('a shallow checkout with no merge base no longer throws a bare git error', () => {
+  const git = (_command, args) => {
+    if (args[0] === 'rev-parse') return 'true\n';
+    if (args[0] === 'diff') throw new Error('fatal: refs/prgate/base...refs/prgate/head: no merge base');
+    return '';
+  };
+  assert.throws(() => prGateChanged({ root: '/repo', baseRef: 'main', headRef: 'feat/x', git }),
+    /no merge base/);
 });
