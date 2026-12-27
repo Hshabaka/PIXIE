@@ -199,6 +199,11 @@ resync (410), scoped delta only, delete never resurrected,
 Friday automation/retention, and account quarantine. Then synthetic nodes on a real account, then user data.
 Tokens never in repo/data/HTML. Tests + check, changelog entry.
 
-`docs/MITIGATION-PLAN.md` is part of this gate: taxonomy,
+Enforcement is automatic: the required CI check runs
+`tools/pr-gate.mjs` on the PR body and diff (impact fields,
+mitigation class, evidence level, checked QA/QC boxes or N/A
+reasons, accompanying test, changelog, version bump,
+registry/contracts movement, anti-tamper record) and blocks
+merge on any violation. `docs/MITIGATION-PLAN.md` is part of this gate: taxonomy,
 unknown-case protocol, seeded guards, sibling sweep, evidence
 level, and waiver expiry all block publish when violated.

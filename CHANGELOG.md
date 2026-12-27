@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.49 — 2026-12-27
+
+- Enforced QA/QC gate on every merge: the required CI check now
+  reads the pull-request body and diff itself (`tools/pr-gate.mjs`)
+  and blocks merge on empty impact fields, missing mitigation
+  classification or evidence level, unchecked QA/QC boxes without
+  an N/A reason, production changes without an accompanying test,
+  changelog entry, version bump, or registry/contracts movement,
+  added/deleted source without a SPEC row, skipped/focused/todo
+  tests, and enforcement-chain changes without a DECISIONS entry
+  and gate-change record. Seeded tests prove each guard fails.
+  Sync behaviour and request budgets unchanged.
+
 ## 0.6.48 — 2026-12-27
 
 - Enforcement integrity: check gate now verifies CI content,

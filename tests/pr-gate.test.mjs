@@ -1,0 +1,60 @@
+// PIXIE tests: seeded-violation proof for the enforced QA/QC
+// pull-request gate; every guard must be able to fail.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { analyzePr, versionGreater } from '../tools/pr-gate.mjs';
+
+const boxes = Array.from({ length: 12 }, (_, i) => `- [x] clause ${i + 1}`).join('\n');
+const goodBody = `## What changed
+Enforced QA/QC gate for every merge.
+## Impact analysis (user terms)
+- What looks/behaves different: nothing visual
+- What else changes with it: merge rules
+- What must not change: sync behaviour
+- Mitigation: M09
+- Evidence: local
+${boxes}`;
+const goodChanged = [
+  { path: 'ui/app.mjs', status: 'M' },
+  { path: 'tests/app.test.mjs', status: 'M' },
+  { path: 'CHANGELOG.md', status: 'M' },
+  { path: 'docs/FUNCTION-REGISTRY.md', status: 'M' },
+  { path: 'docs/contracts.json', status: 'M' },
+];
+const run = (overrides = {}) => analyzePr({
+  body: goodBody, changed: goodChanged, baseVersion: '0.6.48', headVersion: '0.6.49', ...overrides,
+});
+
+test('clean PR passes the enforced QA/QC gate', () => {
+  assert.deepEqual(run(), []);
+  assert.equal(versionGreater('0.6.49', '0.6.48'), true);
+  assert.equal(versionGreater('0.6.48', '0.6.48'), false);
+});
+test('empty or unchecked PR body fails', () => {
+  assert.ok(run({ body: '' }).length >= 4);
+  assert.ok(run({ body: goodBody.replace('- [x] clause 3', '- [ ] clause 3') })
+    .some((p) => p.includes('unchecked QA/QC box')));
+  assert.deepEqual(run({ body: goodBody.replace('- [x] clause 3', '- [ ] clause 3 N/A: docs only change') }), []);
+  assert.ok(run({ body: goodBody.replace('M09', 'none') })
+    .some((p) => p.includes('mitigation classification')));
+});
+test('production change without test, changelog, or version bump fails', () => {
+  const problems = run({ changed: [{ path: 'core/merge.mjs', status: 'M' }], headVersion: '0.6.48' });
+  for (const needle of ['accompanying test', 'CHANGELOG', 'version bump', 'function registry', 'contracts']) {
+    assert.ok(problems.some((p) => p.includes(needle)), needle);
+  }
+  assert.ok(run({ changed: [...goodChanged, { path: 'ui/new-panel.mjs', status: 'A' }] })
+    .some((p) => p.includes('SPEC.md')));
+});
+test('enforcement tampering without record fails', () => {
+  const tamper = [...goodChanged, { path: 'tools/check.mjs', status: 'M' }];
+  const problems = run({ changed: tamper });
+  assert.ok(problems.some((p) => p.includes('DECISIONS')));
+  assert.ok(problems.some((p) => p.includes('Gate change:')));
+  assert.ok(problems.some((p) => p.includes('Gate change approved:')));
+  const recorded = run({
+    changed: [...tamper, { path: 'docs/DECISIONS.md', status: 'M' }],
+    body: `${goodBody}\n- Gate change: strengthen gate\n- Gate change approved: owner ordered enforced QA/QC`,
+  });
+  assert.deepEqual(recorded, []);
+});
