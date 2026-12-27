@@ -259,7 +259,8 @@ test('live-shaped small edit after reload is exactly index + stat + PUT in the l
   assert.equal(edited.requests.ledger.some((entry) => entry.reason === 'presence-refresh-content'), false);
   assert.deepEqual(
     edited.requests.ledger.map((entry) => entry.reason).sort(),
-    ['device-active-stat', 'page-write-put', 'pages-index'],
+    ['device-active-stat', 'page-write-put', 'pages-index',
+      'record-resolve-index', 'version-fence-read-content'],
   );
   assert.equal(edited.requests.ledger.at(-1).reason, 'page-write-put');
   assert.ok(edited.requests.ledger.every((entry) => entry.status >= 200 && entry.status < 300));
@@ -361,7 +362,8 @@ test('fetched Pull hiding net-zero ops refreshes sequence before explicit delete
   assert.ok(ledger.every((e) => e.status < 300), 'no stale-sequence 412 recovery');
   assert.deepEqual(ledger.map((e) => e.reason).sort(), [
     'device-active-stat', 'operation-sequence-content', 'operation-sequence-write-put',
-    'operation-write-put', 'page-write-put', 'trash-index',
+    'operation-write-put', 'page-write-put', 'record-resolve-index', 'trash-index',
+    'version-fence-read-content',
   ]);
 });
 
@@ -453,7 +455,8 @@ test('stale persisted presence card refreshes content-only once, then budget is 
   const refreshed = await reloaded.syncAll();
   assert.deepEqual(
     refreshed.requests.ledger.map((entry) => entry.reason).sort(),
-    ['device-active-stat', 'page-write-put', 'pages-index', 'presence-refresh-content'],
+    ['device-active-stat', 'page-write-put', 'pages-index', 'presence-refresh-content',
+      'record-resolve-index', 'version-fence-read-content'],
     'stale card costs one content-only refresh, never content+metadata',
   );
   reloaded.setLocal({ ...page, lines: ['three'] });

@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.6.57 — 2026-12-27
+
+- What: PIXIE now keeps an old-build write fence. Every data upload
+  records the app version that wrote it in a small
+  `records/fence.json`, and a build older than that record cannot
+  upload until it updates: it is told to update, its unsynced edits
+  stay local and dirty, and Pull still works so it can read. The
+  verdict holds for the whole session, so the second and third push
+  from an old build are blocked too, not only the first. A newer
+  build raises the floor; nothing lowers it. Presence and watermark
+  writes are not fenced: the fence covers pages, tag definitions,
+  delete/restore operations and snapshots, the writes that carry
+  user data. A session that already proved itself keeps writing if
+  the floor rises while it is open; the next reload or session picks
+  the new floor up. Why: the independent
+  review found that an old cached build can still write, because
+  every write is only conditional on the revision last read, and a
+  fresh read then lets old code write over newer content. Layer:
+  Core/Features/docs. User impact: after one device updates, a
+  device still running an older PIXIE stops writing instead of
+  overwriting newer data, and it keeps everything it typed. Limits
+  worth stating plainly: the fence only binds builds that contain
+  it, so a build older than this one still does not check it, and
+  every device should be updated once after this publish.
+  Tests/QA: new `tests/version-fence.test.mjs` covers the version
+  comparison, the decision table, a damaged record, the first
+  upload recording the floor, an older build being blocked on every
+  push in its session while keeping its edits and still pulling, and
+  the retained edit landing after the device updates. Seeded guard,
+  stated honestly: the new test file cannot even import against the
+  previous tree, so the guard was proved by bypassing the fence check
+  in this tree and watching four of the seven tests fail, including
+  the blocked-push one. The suite is 246 unit tests, full verify
+  and the three-size browser E2E are green. Cost, stated rather than
+  hidden: the first upload of an app session pays one fence read
+  (resolve plus content, two requests) and the first session after
+  this ships pays one create-only write; every later upload in that
+  session pays nothing. The request-budget tests now assert those
+  exact numbers.
+  Evidence level: local plus CI configuration; one live
+  confirmation remaining after publish.
+
 ## 0.6.56 — 2026-12-27
 
 - What: restore the Microsoft storage hosts Graph actually returns

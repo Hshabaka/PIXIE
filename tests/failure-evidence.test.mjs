@@ -446,8 +446,9 @@ test('no acknowledgement with dirty, held, conflict, or pending operation', asyn
   assert.equal(devices.cards.find((card) => card.deviceId === 'device-phone').appliedOp, 2);
   store.calls.length = 0;
   const pushed = await phone.syncAll(); // pushes edit; debt ack goes to background
-  assert.deepEqual(store.calls, ['device-active-stat', 'pages-index', 'page-write-put'],
-    'ordinary edit with ack debt returns at the 3-request budget, no trash tax');
+  assert.deepEqual(store.calls,
+    ['device-active-stat', 'pages-index', 'records-read-content', 'page-write-put'],
+    'ordinary edit with ack debt returns at the 4-request budget, no trash tax');
   assert.equal(pushed.postPushWatermark.scheduled, true);
   assert.equal(pushed.appliedOp, 2, 'ack has not landed inside the edit sync');
   const ack = await phone.whenAcknowledged();

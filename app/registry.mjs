@@ -30,7 +30,11 @@ export { APP_VERSION, createTagSession };
 // UI use this composed factory; the raw Pages factory requires
 // the injection explicitly.
 export function createSyncSession(options = {}) {
-  return createPagesSyncSession({ createTagSession, ...options });
+  // Every real session carries the build version so the write fence
+  // can compare it with the floor recorded in the cloud.
+  return createPagesSyncSession({
+    appVersion: options.appVersion ?? APP_VERSION, createTagSession, ...options,
+  });
 }
 
 // Account gate + operation lock + guarded runner, sharing one

@@ -28,8 +28,9 @@ test('request audit: create, full-line, tag/date, delete, restore, deactivated b
   let uploadsBefore = directUploads(fake);
   const created = await session.syncAll();
   assert.deepEqual(ledgerReasons(created).sort(),
-    ['page-write-put', 'pages-index', 'presence-resolve-index', 'presence-write-put'],
-    'first sync also registers this device once, with no presence race');
+    ['page-write-put', 'pages-index', 'presence-resolve-index', 'presence-write-put',
+      'record-resolve-index', 'version-fence-write'],
+    'first sync also registers this device once and records the version fence, with no presence race');
   assert.equal(directUploads(fake) - uploadsBefore, 0,
     'first create: presence and page are small create-only PUTs');
 
@@ -112,6 +113,7 @@ test('request audit: merge, same-line conflict, delete-vs-metadata budgets', asy
   const merged = await laptop.syncAll();
   assert.deepEqual(ledgerReasons(merged).sort(), [
     'device-active-stat', 'page-read-content', 'page-write-put', 'pages-index',
+    'record-resolve-index', 'version-fence-read-content',
   ]);
   assert.deepEqual(laptop.getLocal(page.id).lines, ['phone head', 'laptop tail']);
 
@@ -212,8 +214,9 @@ test('request audit: merge, same-line conflict, delete-vs-metadata budgets', asy
     [
       'device-active-stat', 'operation-sequence-write-put',
       'operation-write-put', 'page-write-put',
+      'record-resolve-index', 'version-fence-read-content',
     ],
-    'cold-cache restore resolution has no page-resolve-index',
+    'cold-cache restore resolution has no page-resolve-index, only the fence resolve',
   );
 });
 
@@ -313,9 +316,9 @@ test('request audit: cold session snapshot then cleanup index-only (live 21 + 12
     'backups-index', 'devices-index',
     'operation-sequence-content', 'presence-card-content',
     'presence-read-content', 'presence-resolve-index',
-    'presence-write-put', 'snapshot-content',
-    'snapshot-write-put', 'trash-index',
-  ], 'cold snapshot: indexes + sequence + cards + ack-advance write + write/readback, '
+    'presence-write-put', 'record-resolve-index', 'snapshot-content',
+    'snapshot-write-put', 'trash-index', 'version-fence-read-content',
+  ], 'cold snapshot: indexes + sequence + cards + ack-advance write + write/readback + one fence read, '
     + 'no op/prior-snapshot bodies (layout cached; live cold layout adds approot+index)');
 
   ledgerBefore = coldStore.stats().graph.ledger.length;
@@ -363,9 +366,10 @@ test('request audit: returning edit after permanent cleanup conflicts, accepts w
   assert.deepEqual(ledgerReasons(conflicted).sort(),
     [
       'backups-index', 'device-active-stat', 'operation-sequence-content',
-      'pages-index', 'presence-refresh-content', 'snapshot-content', 'trash-index',
+      'pages-index', 'presence-refresh-content', 'record-resolve-index',
+      'snapshot-content', 'trash-index', 'version-fence-read-content',
     ],
-    'absent page + card refresh + sequence-cache refresh, no acknowledgement while held');
+    'absent page + card refresh + sequence-cache refresh + one fence read, no acknowledgement while held');
 
   const ledgerBefore = laptopStore.stats().graph.ledger.length;
   await laptop.resolvePage({ ...laptop.getLocal(page.id), deleted: true });
@@ -540,11 +544,11 @@ test('explicit parent delete after reload: one index legacy, known ids then 5 Gr
   assert.equal(deleted.reviewReason, 'pages-index-reused');
   assert.equal(deleted.reparented, 1);
   assert.equal(reloaded.getLocal(child.id).parentId, null, 'child correctly at root');
-  assert.equal(deleted.requests.graphRequests, 6);
+  assert.equal(deleted.requests.graphRequests, 8);
   assert.deepEqual(ledgerReasons(deleted).sort(), [
     'device-active-stat', 'operation-sequence-write-put',
     'operation-write-put', 'page-write-put', 'page-write-put',
-    'pages-index',
+    'pages-index', 'record-resolve-index', 'version-fence-read-content',
   ]);
 
   // Restore parent, put child back, reload with persisted ids:
@@ -568,10 +572,11 @@ test('explicit parent delete after reload: one index legacy, known ids then 5 Gr
   assert.equal(deletedAgain.reviewReason, 'known-base-reused');
   assert.equal(deletedAgain.reparented, 1);
   assert.equal(again.getLocal(child.id).parentId, null);
-  assert.equal(deletedAgain.requests.graphRequests, 5);
+  assert.equal(deletedAgain.requests.graphRequests, 7);
   assert.deepEqual(ledgerReasons(deletedAgain).sort(), [
     'device-active-stat', 'operation-sequence-write-put',
     'operation-write-put', 'page-write-put', 'page-write-put',
+    'record-resolve-index', 'version-fence-read-content',
   ]);
 });
 
@@ -757,10 +762,11 @@ test('warm explicit delete/restore after reload is exactly 4 Graph, no direct up
   let uploadsBefore = directUploads(fake);
   const deleted = await reloaded.pushPage(reloaded.getLocal(page.id));
   assert.equal(deleted.status, 'synced');
-  assert.equal(deleted.requests.graphRequests, 4);
+  assert.equal(deleted.requests.graphRequests, 6);
   assert.deepEqual(ledgerReasons(deleted).sort(), [
     'device-active-stat', 'operation-sequence-write-put',
     'operation-write-put', 'page-write-put',
+    'record-resolve-index', 'version-fence-read-content',
   ]);
   assert.equal(ledgerReasons(deleted)[0], 'device-active-stat');
   assert.equal(ledgerReasons(deleted).at(-1), 'operation-write-put');
@@ -778,11 +784,13 @@ test('warm explicit delete/restore after reload is exactly 4 Graph, no direct up
   const restored = await reloadedAgain.pushPage(reloadedAgain.getLocal(page.id));
   assert.equal(restored.status, 'synced');
   // Pull paid the explicit delete's ack debt and its fresh
-  // presence refresh covers the upload guard window: 3 Graph.
-  assert.equal(restored.requests.graphRequests, 3);
+  // presence refresh covers the upload guard window: 3 Graph,
+  // plus the session's one fence read: 5.
+  assert.equal(restored.requests.graphRequests, 5);
   assert.deepEqual(ledgerReasons(restored).sort(), [
     'operation-sequence-write-put',
     'operation-write-put', 'page-write-put',
+    'record-resolve-index', 'version-fence-read-content',
   ]);
   assert.equal(ledgerReasons(restored).at(-1), 'operation-write-put');
   assert.equal(directUploads(fake) - uploadsBefore, 0);
@@ -916,9 +924,12 @@ test('unassign-all after reload: guard overlaps Pull, persisted tag id skips res
   const result = await reloaded.tags.deleteTag('tag-work', { unassignAll: true });
   assert.equal(result.status, 'synced');
   assert.deepEqual(ledgerReasons(result).sort(),
-    ['device-active-stat', 'page-write-put', 'pages-index', 'tag-write-put'],
-    'live 6-request shape drops tag-resolve-index; changed-page fetch only when cloud moved');
-  assert.equal(ledgerReasons(result).some((r) => r.includes('resolve')), false);
+    ['device-active-stat', 'page-write-put', 'pages-index', 'record-resolve-index',
+      'tag-write-put', 'version-fence-read-content'],
+    'live shape drops tag-resolve-index; changed-page fetch only when cloud moved');
+  assert.deepEqual(
+    ledgerReasons(result).filter((r) => r.includes('resolve')), ['record-resolve-index'],
+    'the only resolve is the version fence read, not a tag resolve');
 
   // Legacy state without the persisted item id resolves it once,
   // overlapped with Pull (before the page write), never serially

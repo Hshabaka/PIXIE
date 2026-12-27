@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.56';
+const CACHE = 'pixie-shell-v0.6.57';
 const SHELL = [
   './',
   './index.html',
@@ -30,7 +30,8 @@ const SHELL = [
   './features/pages/sync-session.mjs', './features/pages/sync-status.mjs',
   './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
   './features/pages/sync/relations.mjs', './features/pages/sync/background.mjs',
-  './features/pages/sync/presence-guard.mjs', './features/pages/sync/transitions.mjs',
+  './features/pages/sync/presence-guard.mjs', './features/pages/sync/version-guard.mjs',
+  './features/pages/sync/transitions.mjs',
   './features/pages/sync/pull.mjs', './features/pages/sync/push.mjs',
   './features/pages/sync/operations.mjs', './features/pages/sync/maintenance.mjs',
   './features/pages/sync-history.mjs', './features/pages/conflict-summary.mjs',
@@ -43,7 +44,7 @@ const SHELL = [
   './core/page.mjs', './core/bounded-map.mjs', './core/visual-tokens.mjs',
   './core/page-tree.mjs',
   './core/tag.mjs',
-  './core/merge.mjs',
+  './core/merge.mjs', './core/version-fence.mjs',
   './core/deletion-log.mjs',
   './core/lifecycle.mjs',
   './core/lifecycle/records.mjs', './core/lifecycle/cache-io.mjs',
