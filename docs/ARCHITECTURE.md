@@ -23,15 +23,20 @@ Theme / Assets
 - **Data** — durable plain-file records. The files are the truth;
   every index is derived and rebuildable. Format changes are
   versioned and never downgrade existing data.
-- **Core** — model, store, events, journal, and the single-source
-  rules. Core knows no UI, no features, and no surface, and never
-  imports them. Core is built and proven first.
-- **Features** — isolated folders registered centrally. A feature
-  talks to core only. Deleting a feature is deleting its folder
-  plus its registry line; nothing else may break.
-- **UI** — one shared shell and view codebase. Views read the
-  store and dispatch registered actions; they never mutate data
-  directly and never talk to a storage provider.
+- **Core** — model, page/tag/lifecycle rules, merge, and the
+  single-source rules. Core knows no UI, no features, and no
+  surface, and never imports them. Core is built and proven first.
+- **Features** — isolated folders registered centrally in
+  `app/registry.mjs`. A feature talks to Core only, never to a
+  sibling feature; cross-feature ports are injected by the registry/
+  composition root. Deleting a feature is deleting its folder plus
+  its registry line; nothing else may break.
+- **UI** — one shared shell and view codebase. Views receive
+  feature facades from the composition root; they never mutate data
+  directly and never import or talk to a storage provider or Core.
+- **Composition (`app/`)** — the one wiring layer. It constructs
+  providers, auth, mirror, and feature sessions and injects facades
+  into UI. It holds no product rules of its own.
 - **Theme / Assets** — colors, icons, fonts, spacing, and sizes
   owned once as tokens. One shape, differing only in color
   degrees, across themes.
@@ -40,10 +45,12 @@ Theme / Assets
 
 PWA/web, single-file HTML, and Android are small adapters over the
 one shared Core/Features/UI codebase — never forks, with no
-duplicated logic or state. Current order: minimal PWA shell with
-the sync test/settings foundation, then Android, then generated
-local HTML after its Microsoft `file://` session design is proven.
-Shape and full UI come after sync content and settings stabilize.
+duplicated logic or state. Current order: PWA foundation, foundation
+review, then shape (indented outliner primary, relationship graph
+secondary, both later), and Android then generated local HTML last,
+after the app itself. Hosting stays on free GitHub Pages (no custom
+domain); the shared-origin trust boundary and account-binding
+quarantine apply.
 The core surface is one responsive source: Home stays clear with
 test input lines and one notification/status line; the top-right
 user icon shows OneDrive/Dropbox connection state and opens
@@ -62,7 +69,13 @@ update. Known folder IDs are cached on the device, presence
 heartbeats are throttled, watermark accounting reads the sequence
 plus trash names, and a warm no-change Pull touches only the
 `pages/` index. Dropbox is a one-way backup mirror only, never a second
-reference and never part of conflict/deletion decisions.
+reference and never part of conflict/deletion decisions. The weekly
+snapshot runs Friday 09:00 local with catch-up; guarded cleanup runs
+automatically after it; retention keeps the latest 4 weekly snapshots,
+then one per month for 6 months, never deleting incomplete-deletion
+coverage. A different Microsoft/Dropbox account quarantines local
+state — no sync, mirror, automation, or erase — until an explicit
+choice.
 
 ## Construction rules
 

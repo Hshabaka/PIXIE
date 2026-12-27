@@ -1,14 +1,11 @@
-// PIXIE ui: Microsoft sign-in and connection check for the app.
+// PIXIE app: Microsoft sign-in and connection check for the app.
 // It proves the chain in order:
 // sign in, reach the app folder, create the organized folders,
 // then one explicit synthetic write that is read back before the
 // status line may say it worked. Every failure shows the provider
 // code, message, and request id instead of a generic error.
-import { createMicrosoftAuth } from '../data/microsoft-auth.mjs';
-import { createGraphClient } from '../data/graph-client.mjs';
-import { createOneDriveStore } from '../data/onedrive-store.mjs';
-import { initApp } from './app.mjs';
-import { createAccountBinding } from '../features/account-binding.mjs';
+import { initApp } from '../ui/app.mjs';
+import { createAppComposition } from './registry.mjs';
 // Meta CSP cannot set frame-ancestors on this host; refuse to
 // initialize inside a frame so clicks cannot be overlaid.
 if (window.top !== window.self) {
@@ -24,17 +21,21 @@ const buttons = {
   signOut: document.querySelector('#sign-out'),
 };
 
-const auth = createMicrosoftAuth();
-const graph = createGraphClient({ auth });
-const store = createOneDriveStore({ graph });
+// Composition root wires Data/Core/Features; UI imports only
+// Features. One account binding + operation lock is shared by
+// this surface and the app, so Connect/Verify and sync/mirror
+// serialize and recheck the account inside the same lock.
+const composition = createAppComposition();
+const { auth, store, guardedOperation } = composition;
 
 function describe(error) {
   if (typeof error?.describe === 'function') return error.describe();
   return `${error?.code ?? 'error'} — ${error?.message ?? String(error)}`;
 }
 
-const accountBinding = createAccountBinding();
-const app = initApp({ store, isSignedIn: () => auth.isSignedIn(), describe, auth });
+const app = initApp({
+  store, isSignedIn: () => auth.isSignedIn(), describe, auth, deps: composition.deps,
+});
 
 // Proactive session warm-up. Renewal is due five minutes before
 // expiry; timers can be throttled while hidden/idle, so return,
@@ -91,14 +92,11 @@ async function run(label, action) {
   render(`${label}…`);
   try {
     // Connect/Verify write to the app folder too: same account
-    // gate as sync, before any cloud write.
-    const accountId = await auth.verifyAccountId();
-    if (accountBinding.observe('microsoft', accountId).status === 'quarantined') {
-      app.refresh();
-      throw Object.assign(new Error(
-        'A different Microsoft account is signed in. Local state is quarantined; choose in the banner above before connecting.'), { code: 'account-quarantined' });
-    }
-    render(await action());
+    // gate as sync, rechecked inside the operation lock before
+    // any cloud write; unknown identity/storage failure and
+    // quarantine all fail closed.
+    const locked = await guardedOperation.run(action, { providers: ['microsoft'] });
+    render(locked.value);
   } catch (error) {
     render(`${label} failed.\n${describe(error)}`);
   }

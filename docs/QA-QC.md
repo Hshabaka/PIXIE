@@ -34,7 +34,7 @@ theme/assets → UI → features → core → data (OneDrive JSON files).
 ## Gate 0 — Before touching code
 
 - [ ] **Impact analysis in user terms.** Read `SPEC.md`, find the
-      module/action/event and its "Touches when changed" column. Write
+      module/action/event and its Appears in / Affects columns. Write
       down, in plain user language: what will look/behave different,
       what else changes with it, and what must *not* change. If a side
       effect affects the user, ask the user **before** implementing.
@@ -67,11 +67,13 @@ theme/assets → UI → features → core → data (OneDrive JSON files).
 - [ ] **Consistency rules honoured.** Button shape, filter placement,
       long-press behaviour: one definition for every page (SPEC
       "Consistency rules"). A fix applied to one page only is a defect.
-- [ ] **Safety rules untouched unless decided:** tombstone deletes,
-      per-account journal isolation, account guard, conflict = user
-      decides (no silent merge/overwrite), delta cursor advances only
-      after the batch applied. Changing any needs a DECISIONS entry +
-      the user's explicit approval.
+- [ ] **Safety rules untouched unless decided:** deleted flag plus
+      numbered delete/restore operations, presence/watermark,
+      snapshot-coverage cleanup guard, Friday automation and
+      retention (4 weekly + monthly 6), account-binding quarantine
+      (no sync/mirror/automation/erase until explicit choice),
+      three-way merge with visible same-place conflicts. Changing
+      any needs a DECISIONS entry + the user's explicit approval.
 - [ ] **Docs move with code:** unit headers, boundary comments (*why*),
       SPEC, HOW-TO-CHANGE recipe if the procedure changed.
 
@@ -82,14 +84,17 @@ reason rather than leaving blanks.
 
 - [ ] Affected screens/views listed from SPEC, each opened/checked
       (UI phase) or covered by its contract/test (core phase).
-- [ ] Affected surfaces: web / single-HTML / Android — same source,
+- [ ] Affected surfaces: web now; Android/local HTML last, after
+      app/shape (N/A with that reason until then) — same source,
       adapter differences only; verify on the real surface before
       claiming (real phone for Android).
 - [ ] Tap **and** long-press of every touched control.
 - [ ] Empty state (no nodes, no results), error state (offline,
       auth expired, provider error), offline edit → reconnect.
-- [ ] Account switch: no data, drafts, outbox, or tombstones cross
-      accounts; a pending delete is never resurrected.
+- [ ] Account switch: quarantine per provider; no sync, mirror,
+      automation, or erase until explicit choice; no automatic wipe
+      (continue-with-new erases local only, return-to-previous keeps
+      it); no data or pending delete crosses or resurrects.
 - [ ] Conflict path: same node edited in two places → user decides,
       nothing silently overwritten.
 - [ ] Small size: icons/text readable at 48px and enlarged font
@@ -97,9 +102,12 @@ reason rather than leaving blanks.
 - [ ] Accessibility (STANDARDS section 5): enlarged font holds,
       WCAG AA contrast, touch targets at least ~44px, focus order,
       no gesture-only essential action (UI phase).
-- [ ] Data (STANDARDS section 3): node-shape change has a numbered
-      migration + old-shape fixture test; backup restore tested
-      after any sync or data-shape change.
+- [ ] Data (STANDARDS section 3): page-shape change has a numbered
+      migration + old-shape fixture test; snapshot creation,
+      coverage, readback, and retention guard tested after any sync
+      or data-shape change. Restore-from-snapshot is a later feature;
+      its test is required once restore exists (recorded exception
+      until then, see DECISIONS).
 - [ ] Performance (STANDARDS section 4): size/speed measured
       before/after when the change plausibly affects either;
       numbers recorded in the changelog entry.
@@ -187,6 +195,6 @@ isolation, conflict, cursor), full tests + check, no UI edit required
 ### Change sync
 Sync module + provider contract. QA against the fake provider first:
 offline stop/resume, conflict both directions, account switch,
-resync (410), delta cursor only after apply, delete never
-resurrected. Then synthetic nodes on a real account, then user data.
+resync (410), scoped delta only, delete never resurrected,
+Friday automation/retention, and account quarantine. Then synthetic nodes on a real account, then user data.
 Tokens never in repo/data/HTML. Tests + check, changelog entry.

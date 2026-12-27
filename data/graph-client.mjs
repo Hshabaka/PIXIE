@@ -78,21 +78,43 @@ export function createGraphClient({
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('graph client requires auth.getAccessToken');
   const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0, ledger: [], ledgerSeq: 0, ledgerDropped: 0 };
-  let authInFlight = null;
+  let authInFlight = null; // { forceRefresh, staleAccessToken, promise }
 
   // Parallel Graph reads after idle join one token acquisition.
   // authMs counts that shared wait once; each ledger duration
   // still shows the full latency that request actually waited.
   // (Live full-line edit: auth 1524ms was two overlapped waits
   // for one renewal, not two token requests.)
+  //
+  // A forced acquisition (after a 401) must never simply join an
+  // ordinary acquisition already in flight: that ordinary call
+  // may resolve to the very token Graph just rejected, and the
+  // retry would replay it into a second 401. It chains behind
+  // the ordinary flight instead, reuses its result only if it is
+  // a different token, and otherwise forces a real renewal. The
+  // same chaining applies to a forced flight replacing a
+  // different stale token. Ordinary callers may join any flight:
+  // a forced renewal's result is at least as fresh.
   function acquireToken(forceRefresh = false, staleAccessToken = null) {
-    if (authInFlight) return authInFlight;
+    const flight = authInFlight;
+    if (flight) {
+      if (!forceRefresh
+        || (flight.forceRefresh && flight.staleAccessToken === staleAccessToken)) {
+        return flight.promise;
+      }
+      return flight.promise.catch(() => null).then((joined) => (
+        joined && staleAccessToken && joined !== staleAccessToken
+          ? joined
+          : acquireToken(true, staleAccessToken)
+      ));
+    }
     const started = now();
     const acquisition = (async () => auth.getAccessToken(forceRefresh, staleAccessToken))();
-    authInFlight = acquisition;
+    const descriptor = { forceRefresh, staleAccessToken, promise: acquisition };
+    authInFlight = descriptor;
     const settle = () => {
       stats.authMs += Math.max(0, now() - started);
-      if (authInFlight === acquisition) authInFlight = null;
+      if (authInFlight === descriptor) authInFlight = null;
     };
     acquisition.then(settle, settle);
     return acquisition;

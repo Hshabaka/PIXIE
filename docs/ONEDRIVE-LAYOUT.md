@@ -12,7 +12,7 @@ PIXIE/
   records/     voice recordings
   devices/     one presence card per device: devices/<deviceId>.json
   trash/       sequence.json plus immutable op-<seq>.json files
-  backups/     proof snapshots now; weekly capped snapshots later
+  backups/     Friday 09:00 weekly snapshots; retention latest 4 weekly, then monthly 6
   cloud-files/ files the user uploaded by hand; never synced data
 ```
 
@@ -24,8 +24,11 @@ Rules:
 - Presence cards and the operation log live beside the data they
   protect, on the same reference store.
 - Snapshots are single files under `backups/`; cleanup of log
-  operations rides the snapshot, never runs ahead of it. The proof
-  phase creates snapshots explicitly; weekly automation comes later.
+  operations rides the snapshot, never runs ahead of it. The weekly
+  snapshot runs Friday 09:00 local with catch-up on open/online/
+  focus, guarded cleanup runs automatically after it, and explicit
+  snapshot creation remains available. Retention never deletes the
+  newest snapshot covering an incomplete deletion.
 - Presence cards record the last delete/restore operation applied
   and last successful sync. Normal sync never reactivates a
   deactivated card.

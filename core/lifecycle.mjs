@@ -554,8 +554,8 @@ export function createLifecycle({
   // claim marked indexed, for retention ranking only; the last
   // entry's throughSeq is always content-verified, which is the
   // value cleanup and the watermark rely on.
-  async function readSnapshots({ verifyAll = false } = {}) {
-    const index = await readSnapshotIndex();
+  async function readSnapshots({ verifyAll = false, index: prefetchedIndex = null } = {}) {
+    const index = prefetchedIndex ?? await readSnapshotIndex();
     const byPath = new Map(index.map((entry) => [entry.path, {
       path: entry.path,
       rev: entry.rev,
@@ -841,15 +841,41 @@ export function createLifecycle({
     };
   }
 
+  // Revalidate previously proved snapshot coverage against a
+  // fresh backups/ index before cleanup removes anything: the
+  // covering snapshot may have been deleted (retention elsewhere,
+  // manual removal) since it was proved, and a bare remembered
+  // number must never authorize final deletion on its own. One
+  // scoped index, overlapped with the other cleanup indexes, is
+  // the whole cost when the exact path+revision is still listed
+  // in the verified-coverage cache; only when the cache cannot
+  // prove coverage for this watermark is the highest remaining
+  // snapshot's content verified (reusing the same index, so no
+  // second listing). Ordinary sync never pays any of this.
+  async function revalidateSnapshotCoverage(watermark) {
+    const index = await readSnapshotIndex();
+    const cachedCoverage = Math.max(0, ...index.map((entry) => {
+      const cached = snapshotCache.get(entry.path);
+      return cached && entry.rev && cached.rev === entry.rev
+        ? cached.snapshot.throughSeq ?? 0 : 0;
+    }));
+    if (cachedCoverage >= watermark) return cachedCoverage;
+    const snapshots = await readSnapshots({ index });
+    return snapshots.at(-1)?.snapshot.throughSeq ?? 0;
+  }
+
   // knownSnapshotSeq is coverage this session already proved by
   // content readback (its own snapshot creation) or by a verified
-  // readSnapshots. Coverage is monotonic and snapshot files are
-  // immutable, so reusing it only ever understates a newer
-  // snapshot taken elsewhere; cards and operations are still
-  // read fresh in parallel, so lagging-device and eligibility
-  // guards are never stale. It saves the backups/ index and the
-  // highest-snapshot content read on the common
-  // snapshot-then-cleanup path.
+  // readSnapshots. It is only a hint for where coverage should
+  // be: before any removal it is revalidated against a fresh
+  // backups/ index (above), so a since-deleted snapshot blocks
+  // cleanup instead of being trusted from memory. Cards and
+  // operations are likewise read fresh in parallel, so no guard
+  // is stale. The revalidation index is skipped entirely when
+  // there is no watermark to cover or the known coverage already
+  // falls short (cleanup blocks either way), and snapshot
+  // content is re-read only when the verified cache cannot prove
+  // the exact listed revision.
   async function cleanup({ knownSnapshotSeq = null, knownPages = [] } = {}) {
     // Exact base revisions the session already synced prove a
     // page's deleted flag at that revision; seed the marker cache
@@ -873,23 +899,34 @@ export function createLifecycle({
     // and empty cleanups never start it.
     const opIndexPromise = readOperationIndex();
     const presenceCardsPromise = readPresenceCards();
-    const snapshotsPromise = knownSnapshotSeq === null ? readSnapshots() : Promise.resolve(null);
-    const pagesIndexPromise = Promise.all([opIndexPromise, snapshotsPromise])
-      .then(([index, snaps]) => {
-        const coverage = knownSnapshotSeq
-          ?? snaps?.at(-1)?.snapshot.throughSeq ?? 0;
+    // Coverage actually proven for this cleanup: a fresh verified
+    // read when nothing is known, otherwise the known number
+    // revalidated once the watermark is known (and only when it
+    // could authorize removal). Starts as soon as the operation
+    // index lands, overlapped with presence cards and the
+    // speculative pages index.
+    const coveragePromise = knownSnapshotSeq === null
+      ? readSnapshots().then((snaps) => snaps.at(-1)?.snapshot.throughSeq ?? 0)
+      : opIndexPromise.then((index) => {
+        const watermark = Math.max(
+          index.operations.at(-1)?.seq ?? 0, index.watermark ?? 0,
+        );
+        return watermark > 0 && knownSnapshotSeq >= watermark
+          ? revalidateSnapshotCoverage(watermark)
+          : knownSnapshotSeq;
+      });
+    const pagesIndexPromise = Promise.all([opIndexPromise, coveragePromise])
+      .then(([index, coverage]) => {
         const latest = index.operations.at(-1)?.seq ?? 0;
         const watermark = Math.max(latest, index.watermark ?? 0);
         return watermark > 0 && coverage >= watermark
           ? listEntries('pages/') : null;
       })
       .then((entries) => ({ entries }), (error) => ({ error }));
-    const [opIndex, presenceCards, snapshots] = await Promise.all([
-      opIndexPromise, presenceCardsPromise, snapshotsPromise,
+    const [opIndex, presenceCards, snapshotSeq] = await Promise.all([
+      opIndexPromise, presenceCardsPromise, coveragePromise,
     ]);
     const operations = opIndex.operations;
-    const snapshotSeq = knownSnapshotSeq
-      ?? snapshots.at(-1)?.snapshot.throughSeq ?? 0;
     const latestSeq = operations.at(-1)?.seq ?? 0;
     const watermark = Math.max(latestSeq, opIndex.watermark ?? 0);
     const active = presenceCards.filter((card) => card.active !== false);
@@ -913,7 +950,7 @@ export function createLifecycle({
       return {
         status: 'blocked', cleanedSeqs: [],
         remainingSeqs: operations.map((op) => op.seq),
-        removedPageIds: [], blockers,
+        removedPageIds: [], remainingPageIds: [], failures: [], blockers,
       };
     }
     const fullCleanup = eligible.length === operations.length
@@ -974,44 +1011,91 @@ export function createLifecycle({
       const body = eligibleBodies.find((item) => item?.seq === op.seq);
       return !(body?.type === 'delete' && deletedMarkerIds.has(body.pageId));
     });
-    const removableSeqs = new Set(removableOps.map((op) => op.seq));
     if (!operations.length && !markers.length) {
-      return { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers };
+      return {
+        status: 'nothing', cleanedSeqs: [], remainingSeqs: [],
+        removedPageIds: [], remainingPageIds: [], failures: [], blockers,
+      };
     }
-    const removals = [
-      ...markers.map((marker) => ({ path: marker.path, rev: marker.rev, pageId: marker.pageId })),
-      ...removableOps.map((op) => ({ path: op.path, rev: op.rev, pageId: null })),
-    ];
-    // Conditional deletes run in parallel (bounded at 8: the live
-    // 8-operation cleanup took two delete rounds at 4). Absence
-    // is then verified once with scoped pages/trash indexes
-    // instead of one verify request per removed file; nothing is
-    // reported cleaned while a removed path is still listed.
-    await mapBounded(removals, async (removal) => {
-      await store.remove(removal.path, removal.rev, { verify: false });
-      operationCache.delete(removal.path);
-      markerCache.delete(removal.path);
-    }, 8);
-    const [remainingPages, remainingTrash] = await Promise.all([
-      markers.length ? listEntries('pages/') : [],
-      removableOps.length ? listEntries('trash/') : [],
-    ]);
-    const stillListed = new Set([
-      ...remainingPages.map((entry) => entry.path),
-      ...remainingTrash.map((entry) => entry.path),
-    ]);
-    const unverified = removals.filter((removal) => stillListed.has(removal.path));
-    if (unverified.length) {
-      throw new Error(`cleanup delete unverified: ${unverified.map((r) => r.path).join(', ')}`);
+    // Removal order is the convergence guarantee. Markers go
+    // first and their absence is verified with one scoped pages/
+    // index; operation records are removed only after every
+    // marker is proven gone. A marker failure (rejected delete or
+    // still listed afterwards) therefore retains every operation
+    // record as its proof, so a later cleanup retries the same
+    // full cleanup instead of stranding a marker whose eligible
+    // delete op was already removed in parallel. An operation
+    // failure after the markers are gone likewise converges: the
+    // next cleanup finds no marker and removes the remaining ops.
+    // Partial progress is reported explicitly (status 'partial',
+    // named failures, only verified removals claimed) rather
+    // than thrown after some deletes already landed. Request
+    // count is unchanged: the same deletes plus one pages/ and
+    // one trash/ verification index, sequenced instead of
+    // parallel; each phase's deletes stay bounded-parallel at 8.
+    const failures = [];
+    const attemptRemovals = async (removals) => {
+      const attempted = await mapBounded(removals, async (removal) => {
+        try {
+          await store.remove(removal.path, removal.rev, { verify: false });
+          return { ...removal, removed: true };
+        } catch (error) {
+          return {
+            ...removal, removed: false,
+            reason: error?.code ?? error?.message ?? String(error),
+          };
+        }
+      }, 8);
+      return attempted;
+    };
+    const verifyAbsent = async (attempted, prefix) => {
+      const claimed = attempted.filter((removal) => removal.removed);
+      if (!claimed.length) return attempted;
+      const stillListed = new Set((await listEntries(prefix))
+        .map((entry) => entry.path));
+      return attempted.map((removal) => (removal.removed && stillListed.has(removal.path)
+        ? { ...removal, removed: false, reason: 'delete-unverified' }
+        : removal));
+    };
+
+    const markerResults = markers.length
+      ? await verifyAbsent(await attemptRemovals(
+        markers.map((marker) => ({
+          path: marker.path, rev: marker.rev, pageId: marker.pageId, seq: null,
+        })),
+      ), 'pages/')
+      : [];
+    for (const result of markerResults) {
+      if (result.removed) markerCache.delete(result.path);
+      else failures.push({ path: result.path, pageId: result.pageId, seq: null, reason: result.reason });
     }
-    pruneCache(markerCache, new Set());
-    const removedPageIds = markers.map((marker) => marker.pageId);
-    const remainingSeqs = operations.filter((op) => !removableSeqs.has(op.seq)).map((op) => op.seq);
+    const removedPageIds = markerResults.filter((r) => r.removed).map((r) => r.pageId);
+    const remainingPageIds = markerResults.filter((r) => !r.removed).map((r) => r.pageId);
+
+    // Any marker failure retains all operation records this round.
+    const opResults = !remainingPageIds.length && removableOps.length
+      ? await verifyAbsent(await attemptRemovals(
+        removableOps.map((op) => ({
+          path: op.path, rev: op.rev, pageId: null, seq: op.seq,
+        })),
+      ), 'trash/')
+      : [];
+    for (const result of opResults) {
+      if (result.removed) operationCache.delete(result.path);
+      else failures.push({ path: result.path, pageId: null, seq: result.seq, reason: result.reason });
+    }
+    const cleanedSeqs = opResults.filter((r) => r.removed).map((r) => r.seq);
+    const cleanedSet = new Set(cleanedSeqs);
+    const remainingSeqs = operations
+      .filter((op) => !cleanedSet.has(op.seq)).map((op) => op.seq);
+    if (!failures.length) pruneCache(markerCache, new Set());
     return {
-      status: remainingSeqs.length ? 'partial' : 'cleaned',
-      cleanedSeqs: removableOps.map((op) => op.seq),
+      status: failures.length || remainingSeqs.length ? 'partial' : 'cleaned',
+      cleanedSeqs,
       remainingSeqs,
       removedPageIds,
+      remainingPageIds,
+      failures,
       blockers,
     };
   }

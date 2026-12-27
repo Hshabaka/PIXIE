@@ -150,6 +150,11 @@ export function createOneDriveStore({
     folderIds.clear();
     childrenCache.clear();
     itemCache.clear();
+    // Resumable upload sessions are bearer-capability URLs bound
+    // to the layout/account they were allocated under; a cache
+    // clear (layout recovery, account change) must not let a
+    // later write resume into the previous session.
+    uploadSessions.clear();
     layoutReady = false;
     layoutFromCache = false;
     try { storage?.removeItem(LAYOUT_KEY); } catch { /* ignore */ }

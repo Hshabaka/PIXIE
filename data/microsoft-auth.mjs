@@ -77,10 +77,29 @@ export function createMicrosoftAuth({
   tokenTimeoutMs = MICROSOFT_TOKEN_TIMEOUT_MS,
 } = {}) {
   if (!storage || !pendingStorage) throw new AuthError('storage-unavailable', 'Browser storage is unavailable for sign-in.');
-  let refreshInFlight = null;
+  let refreshInFlight = null; // { epoch, generation, promise }
   // Bumped on sign-out so a renewal already in flight can never
   // resurrect a session the user just ended on this device.
   let sessionGeneration = 0;
+  // Persisted monotonic session epoch, bumped on every sign-out
+  // and every fresh sign-in and never removed. A boolean/timestamp
+  // tombstone has an ABA hole: refresh A in flight, another tab
+  // signs out and signs in as B (clearing the tombstone), then A's
+  // renewal completes and is saved labelled as B. The epoch only
+  // ever moves forward, so a completion bound to an older epoch
+  // can never match the newer session.
+  const EPOCH_KEY = 'pixie.microsoft.session-epoch.v1';
+  const readEpoch = () => {
+    try {
+      const value = Number(storage.getItem(EPOCH_KEY));
+      return Number.isSafeInteger(value) && value > 0 ? value : 0;
+    } catch { return 0; }
+  };
+  const bumpEpoch = () => {
+    const next = readEpoch() + 1;
+    try { storage.setItem(EPOCH_KEY, String(next)); } catch { /* account binding still guards */ }
+    return next;
+  };
 
   const readTokens = () => {
     try { return JSON.parse(storage.getItem(TOKEN_KEY) ?? 'null'); } catch { return null; }
@@ -116,12 +135,27 @@ export function createMicrosoftAuth({
     }
   }
 
+  // Kept written on sign-out (never cleared) so a tab still
+  // running the previous build also refuses to resurrect.
   const SIGNED_OUT_KEY = 'pixie.microsoft.signed-out.v1';
-  const readTombstone = () => {
-    try { return storage.getItem(SIGNED_OUT_KEY); } catch { return null; }
-  };
   async function tokenRequest(body, generation = sessionGeneration) {
-    const tombstoneAtStart = readTombstone();
+    // Bind this request to the exact session it started for:
+    // epoch, the refresh token being redeemed, and that session's
+    // account. Fallbacks below come from this start snapshot,
+    // never from whatever session is stored at completion time.
+    const epochAtStart = readEpoch();
+    const isRefresh = body.grant_type === 'refresh_token';
+    const startTokens = readTokens();
+    const boundRefreshToken = isRefresh ? body.refresh_token : null;
+    const boundAccountId = isRefresh && startTokens?.refreshToken === boundRefreshToken
+      ? startTokens?.accountId ?? null : null;
+    const boundScope = isRefresh && startTokens?.refreshToken === boundRefreshToken
+      ? startTokens?.scope ?? '' : '';
+    const epochCurrent = () => generation === sessionGeneration && readEpoch() === epochAtStart;
+    // Exact bound session still stored: the only state in which
+    // this request may save tokens or clear the session.
+    const exactBoundSession = () => epochCurrent()
+      && readTokens()?.refreshToken === boundRefreshToken;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), tokenTimeoutMs);
     let response;
@@ -144,7 +178,14 @@ export function createMicrosoftAuth({
     if (!response.ok || !payload.access_token) {
       const code = payload.error ?? `http-${response.status}`;
       const detail = String(payload.error_description ?? 'Microsoft did not return an access token.').slice(0, 300);
-      if (code === 'invalid_grant') clearTokens();
+      // invalid_grant ends only the exact session whose refresh
+      // token was rejected. If another tab already signed in
+      // again (or rotated this account's token), that newer
+      // session must survive this stale failure.
+      if (code === 'invalid_grant' && isRefresh && exactBoundSession()) {
+        clearTokens();
+        bumpEpoch();
+      }
       throw new AuthError(code, detail);
     }
     assertRequiredScope(payload.scope, { initial: body.grant_type === 'authorization_code' });
@@ -154,30 +195,50 @@ export function createMicrosoftAuth({
         || Number(payload.expires_in ?? 3600) <= 0) {
       throw new AuthError('malformed-token', 'Microsoft returned a malformed token response.');
     }
-    const previous = readTokens();
-    const accountId = microsoftAccountIdFromIdToken(payload.id_token)
-      ?? (body.grant_type === 'authorization_code' ? null : previous?.accountId ?? null);
-    if (body.grant_type === 'authorization_code' && !accountId) {
+    const payloadAccountId = microsoftAccountIdFromIdToken(payload.id_token);
+    if (body.grant_type === 'authorization_code' && !payloadAccountId) {
       throw new AuthError('missing-identity',
         'Microsoft sign-in did not identify the account, so PIXIE cannot bind local state safely. Sign in again.');
     }
-    const tokens = {
-      accessToken: payload.access_token,
-      refreshToken: payload.refresh_token ?? previous?.refreshToken ?? null,
-      expiresAt: now() + Number(payload.expires_in ?? 3600) * 1000,
-      scope: payload.scope ?? previous?.scope ?? '',
-      accountId,
-    };
-    // Same-tab generation plus a persisted tombstone: a refresh
-    // in another tab completing after sign-out must not resurrect
-    // the session. A fresh sign-in clears the tombstone on save,
-    // which itself invalidates any older in-flight renewal.
-    if (generation !== sessionGeneration || readTombstone() !== tombstoneAtStart) {
+    // A renewal must come back for the account it started for; a
+    // different identity is never saved over the bound session.
+    if (isRefresh && boundAccountId && payloadAccountId && payloadAccountId !== boundAccountId) {
       throw new AuthError('sign-in-required', 'Signed out on this device.');
     }
-    saveTokens(tokens);
-    try { storage.removeItem(SIGNED_OUT_KEY); } catch { /* ignore */ }
-    return tokens;
+    const accountId = payloadAccountId ?? boundAccountId;
+    const tokens = {
+      accessToken: payload.access_token,
+      // An initial exchange inherits nothing from any previous
+      // session; a renewal falls back only to its own bound token.
+      refreshToken: payload.refresh_token ?? boundRefreshToken ?? null,
+      expiresAt: now() + Number(payload.expires_in ?? 3600) * 1000,
+      scope: payload.scope ?? boundScope,
+      accountId,
+    };
+    if (!isRefresh) {
+      // Fresh sign-in: only the latest epoch may land, and landing
+      // bumps the epoch so every older in-flight request (a prior
+      // account's renewal included) is bound to a dead epoch.
+      if (!epochCurrent()) {
+        throw new AuthError('sign-in-required', 'Signed out on this device.');
+      }
+      bumpEpoch();
+      saveTokens(tokens);
+      return tokens;
+    }
+    if (exactBoundSession()) {
+      saveTokens(tokens);
+      return tokens;
+    }
+    // Same epoch but the stored token already rotated: another tab
+    // renewed this same account first. Adopt its stored session
+    // instead of overwriting it with this parallel renewal.
+    const current = readTokens();
+    if (epochCurrent() && current?.accessToken && current.accountId
+      && current.accountId === accountId) {
+      return current;
+    }
+    throw new AuthError('sign-in-required', 'Signed out on this device.');
   }
 
   async function beginSignIn() {
@@ -257,6 +318,7 @@ export function createMicrosoftAuth({
     }
     if (!tokens.refreshToken) {
       clearTokens();
+      bumpEpoch();
       throw new AuthError('sign-in-required', 'Microsoft session expired. Sign in again.');
     }
     const generation = sessionGeneration;
@@ -277,14 +339,34 @@ export function createMicrosoftAuth({
     }
     // One renewal per tab instance; parallel Graph reads join it
     // instead of each paying a token request. The Web Lock (when
-    // available) extends the same guarantee across tabs.
-    refreshInFlight ??= (async () => {
+    // available) extends the same guarantee across tabs. A flight
+    // from a dead epoch/generation (sign-out + sign-in since it
+    // started) is never joined: the new session renews on its own
+    // instead of inheriting the old flight's rejection.
+    const epoch = readEpoch();
+    const generation = sessionGeneration;
+    if (refreshInFlight?.epoch === epoch && refreshInFlight.generation === generation) {
+      // A forced caller rejecting a token other than the one this
+      // flight is replacing must not be handed that token back:
+      // chain behind the flight and renew again if it returns it.
+      if (!staleAccessToken || refreshInFlight.stale === staleAccessToken) {
+        return refreshInFlight.promise;
+      }
+      return refreshInFlight.promise.catch(() => null).then((joined) => (
+        joined && joined !== staleAccessToken
+          ? joined
+          : ensureFresh(withinMs, staleAccessToken)
+      ));
+    }
+    const flight = { epoch, generation, stale: staleAccessToken, promise: null };
+    flight.promise = (async () => {
       if (lockManager?.request) {
         return lockManager.request('pixie.microsoft.refresh', () => renewLocked(withinMs, staleAccessToken));
       }
       return renewLocked(withinMs, staleAccessToken);
-    })().finally(() => { refreshInFlight = null; });
-    return refreshInFlight;
+    })().finally(() => { if (refreshInFlight === flight) refreshInFlight = null; });
+    refreshInFlight = flight;
+    return flight.promise;
   }
 
   async function getAccessToken(forceRefresh = false, staleAccessToken = null) {
@@ -324,26 +406,28 @@ export function createMicrosoftAuth({
     // One refresh (openid scope returns an id_token) establishes
     // it before any sync may run; failure fails closed.
     async verifyAccountId() {
-      const known = readTokens()?.accountId ?? null;
-      if (known) return known;
-      if (!readTokens()?.refreshToken) {
+      const tokens = readTokens();
+      if (tokens?.accountId) return tokens.accountId;
+      if (!tokens?.refreshToken) {
         throw new AuthError('missing-identity', 'Sign in with Microsoft first.');
       }
-      await tokenRequest({
+      // Return the identity bound to this renewal itself, never a
+      // re-read that a newer session could have replaced.
+      const refreshed = await tokenRequest({
         client_id: config.clientId,
         grant_type: 'refresh_token',
-        refresh_token: readTokens().refreshToken,
+        refresh_token: tokens.refreshToken,
         scope: config.scopes.join(' '),
       });
-      const verified = readTokens()?.accountId ?? null;
-      if (!verified) {
+      if (!refreshed.accountId) {
         throw new AuthError('missing-identity',
           'Microsoft did not identify the account, so sync stays paused. Sign in again.');
       }
-      return verified;
+      return refreshed.accountId;
     },
     signOut: () => {
       sessionGeneration += 1;
+      bumpEpoch();
       clearTokens();
       try { storage.setItem(SIGNED_OUT_KEY, String(now())); } catch { /* ignore */ }
       pendingStorage.removeItem(PENDING_KEY);

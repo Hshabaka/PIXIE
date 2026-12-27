@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createPage, duplicatePage, parsePage, serializePage } from '../core/page.mjs';
 import { analyzePageTree, deleteParentPlan, sortedSiblings } from '../core/page-tree.mjs';
 import { mergeLines, mergePages } from '../core/merge.mjs';
-import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createSyncSession } from '../app/registry.mjs';
 import { cleanupEligible } from '../core/deletion-log.mjs';
 import { RECORD_SCHEMAS, recordIdFromPath } from '../core/schema-registry.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
@@ -57,6 +57,54 @@ test('delete versus edit is a conflict, never a silent delete', async () => {
   await laptop.push({ ...base, lines: ['edited'] });
   const result = await phone.push({ ...base, deleted: true });
   assert.equal(result.status, 'conflict');
+});
+
+test('restore against a deleted base merges a concurrent edit, never loses both', () => {
+  const base = { ...createPage({ id: 'p1', title: 'Old', lines: ['a', 'b'] }), deleted: true };
+  const restored = { ...base, deleted: false };
+  const editedWhileDeleted = { ...base, title: 'Renamed', lines: ['a', 'B-remote'] };
+
+  for (const [local, remote] of [
+    [restored, editedWhileDeleted],
+    [editedWhileDeleted, restored],
+  ]) {
+    const merged = mergePages(base, local, remote);
+    assert.equal(merged.ok, true);
+    assert.equal(merged.page.deleted, false, 'the restore survives');
+    assert.equal(merged.page.title, 'Renamed', 'the concurrent edit survives');
+    assert.deepEqual(merged.page.lines, ['a', 'B-remote']);
+  }
+
+  // Restore against an idle deleted side simply restores, and a
+  // restore that also edits merges against an idle deleted side.
+  assert.equal(mergePages(base, restored, base).page.deleted, false);
+  const restoreAndEdit = mergePages(
+    base, { ...restored, lines: ['A-local', 'b'] }, base,
+  );
+  assert.equal(restoreAndEdit.ok, true);
+  assert.deepEqual(restoreAndEdit.page.lines, ['A-local', 'b']);
+
+  // Divergent edits on the restoring and deleted sides conflict
+  // visibly with both versions preserved.
+  const divergent = mergePages(
+    base,
+    { ...restored, lines: ['a', 'B-local'] },
+    editedWhileDeleted,
+  );
+  assert.equal(divergent.ok, false);
+  assert.equal(divergent.conflicts[0].reason, 'line-conflict');
+  assert.deepEqual(divergent.local.lines, ['a', 'B-local']);
+  assert.deepEqual(divergent.remote.lines, ['a', 'B-remote']);
+
+  // Delete-plus-edit against an idle live side keeps the deleter's
+  // edit in the tombstone instead of reverting to base content.
+  const live = { ...base, deleted: false };
+  const deletedAndEdited = mergePages(
+    live, { ...live, deleted: true, title: 'Final' }, live,
+  );
+  assert.equal(deletedAndEdited.ok, true);
+  assert.equal(deletedAndEdited.page.deleted, true);
+  assert.equal(deletedAndEdited.page.title, 'Final');
 });
 
 test('mergeLines uses diff hunks, so insertions do not shift later edits', () => {
@@ -199,7 +247,7 @@ test('delete log append failure keeps pending op and retries without duplicate',
   assert.deepEqual(session.status().pendingOps, [{ type: 'delete', pageId: page.id }]);
   await session.pull();
   assert.deepEqual(session.status().pendingOps, []);
-  assert.equal((await session.lifecycle.readOperations()).length, 1);
+  assert.equal((await session.readOperations()).length, 1);
 });
 
 

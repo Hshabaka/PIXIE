@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createMicrosoftAuth, MICROSOFT_CONFIG } from '../data/microsoft-auth.mjs';
 import { createGraphClient, GraphError } from '../data/graph-client.mjs';
 import { createOneDriveStore, ONEDRIVE_FOLDERS, quickXorHash } from '../data/onedrive-store.mjs';
-import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createSyncSession } from '../app/registry.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import { createGraphSimulator } from './simulator/graph-simulator.mjs';
 
@@ -19,6 +19,23 @@ function memoryStorage() {
     setItem: (k, v) => map.set(k, String(v)),
     removeItem: (k) => map.delete(k),
   };
+}
+
+// Raw lifecycle budgets are tested through Core directly, seeded
+// with the session's caches; the session facade deliberately
+// does not leak its lifecycle object.
+const lifecycleBySession = new WeakMap();
+function lifecycleFor(session, store) {
+  if (lifecycleBySession.has(session)) return lifecycleBySession.get(session);
+  const lifecycle = createLifecycle({ store });
+  lifecycleBySession.set(session, lifecycle);
+  const state = session.exportState();
+  if (state.ownCard) lifecycle.seedPresence?.(state.ownCard);
+  lifecycle.seedPresenceCards?.(state.presenceCards);
+  lifecycle.seedSnapshotState?.(state.snapshotState);
+  lifecycle.seedOperations?.(state.operations);
+  lifecycle.seedSequence?.(state.sequence);
+  return lifecycle;
 }
 
 function jsonResponse(status, payload, headers = {}) {
@@ -285,6 +302,85 @@ test('401 forces one refresh and 429 honours Retry-After', async () => {
   assert.deepEqual(sleeps, [2000]);
 });
 
+
+test('graph forced refresh cannot join a stale ordinary acquisition', async () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  let ordinaryCalls = 0;
+  let forcedCalls = 0;
+  let releaseOrdinary;
+  const ordinaryGate = new Promise((resolve) => { releaseOrdinary = resolve; });
+  let releaseFirstFetch;
+  const firstFetchGate = new Promise((resolve) => { releaseFirstFetch = resolve; });
+  const graph = createGraphClient({
+    sleep: async () => {},
+    auth: {
+      getAccessToken: async (force, stale) => {
+        if (force) {
+          forcedCalls += 1;
+          assert.equal(stale, 't1');
+          return 't2';
+        }
+        ordinaryCalls += 1;
+        if (ordinaryCalls === 2) {
+          await ordinaryGate;
+          return 't1'; // this ordinary acquisition resolves to the rejected token
+        }
+        return ordinaryCalls === 1 ? 't1' : 't2'; // later reads see the renewed token
+      },
+    },
+    fetchFn: async (url, options) => {
+      const token = options.headers.Authorization.replace('Bearer ', '');
+      if (token === 't2') return jsonResponse(200, { id: 'ok' });
+      if (!releaseFirstFetch.done) {
+        releaseFirstFetch.done = true;
+        await firstFetchGate;
+      }
+      return jsonResponse(401, { error: { code: 'InvalidAuthenticationToken', message: 'expired' } });
+    },
+  });
+  const first = graph.request('/me/drive/special/approot', { reason: 'pages-index' });
+  await tick(); // first request is in its fetch with t1
+  const second = graph.request('/me/drive/special/approot', { reason: 'pages-index' });
+  await tick(); // second request's ordinary acquisition is in flight
+  releaseFirstFetch(); // first request now 401s and needs a forced refresh
+  await tick();
+  await tick();
+  assert.equal(forcedCalls, 0, 'forced refresh chains behind the ordinary flight, never joins it');
+  releaseOrdinary();
+  assert.deepEqual(await first, { id: 'ok' }, 'retry uses the forced token, not stale t1 again');
+  assert.deepEqual(await second, { id: 'ok' });
+  assert.ok(forcedCalls >= 1);
+});
+
+test('clearing the layout cache drops resumable upload sessions', async () => {
+  const fake = fakeGraph();
+  let failSecondChunk = true;
+  const fetchFn = async (url, options = {}) => {
+    const range = options.headers?.['Content-Range'] ?? '';
+    if (String(url).includes('upload.example') && range.startsWith('bytes 3276800-')
+      && failSecondChunk) {
+      throw new TypeError('Failed to fetch');
+    }
+    return fake.fetchFn(url, options);
+  };
+  const graph = createGraphClient({
+    auth: { getAccessToken: async () => 'test-token' }, fetchFn, sleep: async () => {},
+  });
+  const store = createOneDriveStore({
+    graph, fetchFn, sleep: async () => {}, storage: memoryStorage(),
+  });
+  await store.ensureLayout();
+  const text = 'a'.repeat(4 * 1024 * 1024 + 10);
+  await assert.rejects(store.write('media/large.txt', text, null),
+    (error) => error.code === 'upload-network');
+  store.clearCachedLayout();
+  failSecondChunk = false;
+  const saved = await store.write('media/large.txt', text, null);
+  assert.ok(saved.rev);
+  assert.equal(fake.readPath('media/large.txt'), text);
+  assert.equal(fake.calls.filter((call) => call.url.includes('createUploadSession')).length, 2,
+    'a cleared cache allocates a fresh upload session instead of resuming the old one');
+});
 
 test('remove is conditional and verified absent afterwards', async () => {
   const fake = fakeGraph();
@@ -736,7 +832,7 @@ test('request audit: create, full-line, tag/date, delete, restore, deactivated b
   assert.equal(directUploads(fake) - uploadsBefore, 0);
   assert.equal(restored.appliedOp, 2);
 
-  await session.lifecycle.setDeviceActive('device-laptop', false);
+  await session.setDeviceActive('device-laptop', false);
   session.setLocal({ ...session.getLocal(page.id), lines: ['blocked edit'] });
   await assert.rejects(session.syncAll(), (error) => {
     assert.deepEqual(
@@ -902,7 +998,7 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
 
   ledgerBefore = phoneStore.stats().graph.ledger.length;
   const uploads = directUploads(fake);
-  const snapshot = await phone.lifecycle.createSnapshot({
+  const snapshot = await lifecycleFor(phone, phoneStore).createSnapshot({
     deviceId: 'device-phone', operations: devices.operations, presenceCards: devices.cards,
   });
   assert.equal(snapshot.snapshot.throughSeq, 1);
@@ -915,22 +1011,23 @@ test('request audit: snapshot and cleanup use parallel scoped reads and batch ve
   assert.equal(directUploads(fake) - uploads, 0);
 
   ledgerBefore = phoneStore.stats().graph.ledger.length;
-  const blocked = await phone.lifecycle.cleanup();
+  const blocked = await lifecycleFor(phone, phoneStore).cleanup();
   assert.equal(blocked.status, 'blocked');
   assert.equal(phoneStore.stats().graph.ledger.length - ledgerBefore, 4,
     'blocked cleanup: scoped indexes only, incl. speculative pages index overlapped with presence');
 
-  await phone.lifecycle.setDeviceActive('device-laptop', false);
+  await phone.setDeviceActive('device-laptop', false);
   ledgerBefore = phoneStore.stats().graph.ledger.length;
-  const cleaned = await phone.lifecycle.cleanup();
+  const cleaned = await lifecycleFor(phone, phoneStore).cleanup();
   assert.equal(cleaned.status, 'cleaned');
   assert.deepEqual(cleaned.removedPageIds, [page.id]);
   const cleanupLedger = phoneStore.stats().graph.ledger.slice(ledgerBefore);
-  assert.equal(cleanupLedger.length, 9, JSON.stringify(cleanupLedger.map((e)=>e.reason)));
+  assert.equal(cleanupLedger.length, 10, JSON.stringify(cleanupLedger.map((e)=>e.reason)));
   assert.deepEqual(cleanupLedger.map((entry) => entry.reason).sort(), [
     'backups-index', 'devices-index', 'operation-delete', 'page-content',
-    'page-delete', 'pages-index', 'pages-index', 'trash-index', 'trash-index',
-  ], 'revision caches skip unchanged contents; parallel deletes + batch verify');
+    'page-delete', 'pages-index', 'pages-index', 'presence-card-content',
+    'trash-index', 'trash-index',
+  ], 'coverage revalidated by one backups index; sequenced marker/op deletes + batch verify');
 });
 
 test('request audit: cold session snapshot then cleanup index-only (live 21 + 12 shape)', async () => {
@@ -980,7 +1077,7 @@ test('request audit: cold session snapshot then cleanup index-only (live 21 + 12
   assert.equal(cleaned.status, 'cleaned');
   assert.deepEqual(cleaned.cleanedSeqs, [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(cleanupLedger.map((entry) => entry.reason).sort(), [
-    'device-active-stat', 'devices-index',
+    'backups-index', 'device-active-stat', 'devices-index',
     'operation-content', 'operation-content', 'operation-content',
     'operation-content', 'operation-content', 'operation-content',
     'operation-content', 'operation-content',
@@ -988,7 +1085,7 @@ test('request audit: cold session snapshot then cleanup index-only (live 21 + 12
     'operation-delete', 'operation-delete', 'operation-delete',
     'operation-delete', 'operation-delete', 'operation-delete',
     'page-content', 'pages-index', 'trash-index', 'trash-index',
-  ], 'cleanup reuses verified coverage; marker proof reads eligible op bodies');
+  ], 'cleanup revalidates verified coverage with one backups index; marker proof reads eligible op bodies');
 });
 
 test('request audit: returning edit after permanent cleanup conflicts in 5, accepts in 2', async () => {
@@ -1006,12 +1103,12 @@ test('request audit: returning edit after permanent cleanup conflicts in 5, acce
   phone.setLocal({ ...page, deleted: true });
   await phone.syncAll();
   const devices = await phone.refreshDevices();
-  await phone.lifecycle.createSnapshot({
+  await lifecycleFor(phone, phoneStore).createSnapshot({
     deviceId: 'device-phone', operations: devices.operations, presenceCards: devices.cards,
   });
-  await phone.lifecycle.setDeviceActive('device-laptop', false);
-  assert.equal((await phone.lifecycle.cleanup()).status, 'cleaned');
-  await phone.lifecycle.setDeviceActive('device-laptop', true);
+  await phone.setDeviceActive('device-laptop', false);
+  assert.equal((await lifecycleFor(phone, phoneStore).cleanup()).status, 'cleaned');
+  await phone.setDeviceActive('device-laptop', true);
 
   const conflicted = await laptop.syncAll();
   assert.equal(conflicted.conflicts.length, 1);

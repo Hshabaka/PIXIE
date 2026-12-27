@@ -37,9 +37,12 @@ standard below exists to protect that horizon or the user's data.
   treat it as compromised: revoke/rotate it first, then clean.
 - **Least privilege.** Request the narrowest permission that works.
   Storage access is limited to PIXIE's own OneDrive app folder
-  (`Files.ReadWrite.AppFolder`); the app must never be able to see
-  the rest of the user's drive. Any widening of scope is a product
-  decision recorded in `DECISIONS.md` before implementation.
+  (`Files.ReadWrite.AppFolder`) and, for the one-way backup mirror,
+  its scoped Dropbox app folder (public app key only, never a
+  secret); the app must never see the rest of either drive. Hosting
+  stays on free GitHub Pages with its shared-origin boundary, and a
+  different account quarantines local state. Any widening of scope
+  is a product decision recorded in `DECISIONS.md` first.
 - **Automated secret scan.** `tools/check.mjs` scans every
   repository file for common secret patterns (private keys, cloud
   and source-host tokens, bearer tokens, credential assignments)
@@ -56,19 +59,19 @@ standard below exists to protect that horizon or the user's data.
 - **Clear version numbering.** Semantic versioning
   (`MAJOR.MINOR.PATCH`): MAJOR for breaking data or behaviour
   changes, MINOR for new capability, PATCH for fixes. The version
-  in `package.json` is the single source; every surface (web,
-  single-HTML, Android) reports the same version for the same
-  source.
+  is recorded in `package.json`, `app/app-version.mjs`, and the
+  service-worker cache name, and the gate enforces exact equality;
+  Android/local HTML do not report a version yet (last surfaces).
 - **No publish without the release checklist:**
   1. `npm test` and `npm run check` green on the exact source
      being published.
   2. QA/QC gates in [`QA-QC.md`](QA-QC.md) passed and recorded.
   3. `CHANGELOG.md` entry for the release, version bumped.
-  4. **Backup restore test passed** (see §3): a snapshot taken
-     before the release restores cleanly into an empty folder and
-     the app reads it.
-  5. Cache/app version derived from content, so no surface can
-     serve a stale build after publish.
+  4. **Snapshot proof passed** (see §3): creation, coverage, and
+     readback verified; restore-from-snapshot test required once
+     restore exists (recorded exception until then).
+  5. Versioned shell cache matching package/app version, so no
+     surface can serve a stale build after publish.
   6. Rollback path named: previous version identifiable and
      restorable without touching user data.
 - A release that cannot pass the checklist is delayed, not shipped
@@ -76,23 +79,27 @@ standard below exists to protect that horizon or the user's data.
 
 ## 3. Data
 
-- **Existing data is never broken.** Any change to the node shape
+- **Existing data is never broken.** Any change to the page shape
   requires: a numbered schema version bump, a migration that
   upgrades old files **on read** (never a mass rewrite of user
   files), and a migration test using an old-shape fixture proving
   old data still loads, edits, and syncs.
-- **JSON files are the truth** (`nodes/<id>.json` in the user's
-  OneDrive app folder); every index is derived and rebuildable.
+- **JSON files are the truth** (`pages/<stable-id>.json`, page schema 3, in the
+  user's OneDrive app folder); every index is derived and rebuildable.
   No database, binary format, or server copy may become a second
   source of truth.
-- **Deletes are tombstones**, kept per account, so a disconnect,
-  account switch, or restore can never resurrect a deleted node.
-- **Conflicts are decided by the user**, never silently merged or
-  overwritten.
-- **Backup and restore are features, not hopes.** Snapshots are
-  taken automatically; a restore is tested before every release
-  (§2) and after any sync or data-shape change. An untested backup
-  is assumed not to work.
+- **Deletes are a deleted flag plus numbered delete/restore
+  operations and presence cards**, so a disconnect, account switch,
+  cleanup, or restore can never silently resurrect a deleted page.
+- **Independent edits merge three-way; same-place divergence is a
+  visible conflict decided by the user**, never silently overwritten.
+- **Snapshot proof is a feature, not a hope.** The weekly snapshot
+  runs Friday 09:00 local with catch-up, guarded cleanup runs
+  automatically after it, and retention keeps the latest 4 weekly
+  snapshots then monthly for 6 months, never deleting
+  incomplete-deletion coverage. A snapshot proves deletion coverage;
+  it is not yet a page-content restore. Restore is a later feature
+  and its test is required once it exists.
 - Data files stay plain, readable, and portable: the user can open
   them without PIXIE, forever.
 
@@ -101,13 +108,13 @@ standard below exists to protect that horizon or the user's data.
 - **Budget:** PIXIE must open and feel instant on a mid-range
   phone. Guiding limits, measured before publish: app shell stays
   small (no framework-scale payloads), first usable screen from
-  local cache without waiting for the network, and list rendering
-  stays smooth with thousands of nodes.
+  local cache without waiting for the network, and outliner rendering
+  stays smooth with thousands of pages.
 - **Measure, do not guess.** Any change that plausibly affects
   size or speed (new dependency, new view, sync change) records a
   before/after measurement in its `CHANGELOG.md` entry.
-- **Lazy by default:** node text loads first; attachments, audio,
-  and history load on demand. Sync checks are delta-based and
+- **Lazy by default:** page text loads first; attachments, records,
+  and graph data load on demand when those later features exist. Sync checks are delta-based and
   cheap when nothing changed; a small edit uploads one small file.
 - Performance regressions are defects with the same standing as
   functional bugs.
@@ -145,14 +152,16 @@ publish (QA/QC Gate 2), on the real surface where possible:
 
 ## 7. Privacy
 
-- **User data stays in the user's OneDrive.** PIXIE has no server
-  copy of user content and no account of its own.
+- **User data stays in the user's OneDrive**, with an optional
+  one-way mirror to the user's own Dropbox app folder. PIXIE has no
+  server copy of user content and no account of its own.
 - **No tracking, no analytics, no telemetry** of any kind without
   an explicit product decision recorded in `DECISIONS.md` first —
   and the default answer is no.
 - No third-party requests that leak content or identifiers; the
   only network destinations are the user's own Microsoft services
-  (sign-in and OneDrive) unless a decision records otherwise.
+  (sign-in and OneDrive) and Dropbox app folder (mirror), plus the
+  GitHub Pages shell itself.
 - Diagnostics, if ever added, are opt-in, content-free, and
   inspectable by the user before anything is sent.
 
@@ -163,7 +172,7 @@ publish (QA/QC Gate 2), on the real surface where possible:
 | Standard | Mechanical gate | Human gate |
 |---|---|---|
 | Security | secret scan in `tools/check.mjs` | least-privilege review on scope changes |
-| Releases | tests + check green, version present | release checklist incl. restore test |
+| Releases | tests + check green, version present | release checklist incl. snapshot proof |
 | Data | migration tests in `npm test` | old-shape fixture review |
 | Performance | — (measured, recorded) | before/after numbers in changelog |
 | Accessibility | — | QA/QC Gate 2 visual checklist |

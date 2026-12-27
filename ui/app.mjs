@@ -5,17 +5,16 @@
 // and selected content on the right on mobile and laptop alike.
 // Settings state comes from one persisted model, not scattered
 // command buttons. Shape and full UI come later.
-import { createMirror, normalizeMirrorState } from '../core/mirror.mjs';
-import { createDropboxAuth } from '../data/dropbox-auth.mjs';
-import { createDropboxStore } from '../data/dropbox-store.mjs';
+// UI imports Features only. Data/Core ports (Dropbox auth/store,
+// mirror, page tree), the tag-session factory inside the session
+// factory, the account binding/gate, the guarded operation
+// runner, and the app version are injected by the composition
+// root (app/registry) through deps.
 import { newPageId, pageTitle, partitionVisiblePages } from '../features/pages/page-library.mjs';
-import { descendantIds } from '../core/page-tree.mjs';
-import { createSyncSession } from '../features/pages/sync-session.mjs';
 import {
   deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync,
 } from '../features/pages/sync-status.mjs';
 import { summarizePageConflict } from '../features/pages/conflict-summary.mjs';
-import { createOperationLock } from '../features/pages/operation-lock.mjs';
 import {
   appendSyncHistory, failureSummary, formatSyncHistoryEntry,
   normalizeSyncHistory, summarizeLedger,
@@ -23,8 +22,11 @@ import {
 import {
   automationDue, normalizeSettings, settingsSections, weeklySnapshotSchedule,
 } from '../features/settings/settings-model.mjs';
-import { APP_VERSION } from '../features/app-version.mjs';
-import { createAccountBinding } from '../features/account-binding.mjs';
+import { createAutomationController } from '../features/settings/automation-controller.mjs';
+import { ACCOUNT_BINDING_KEY } from '../features/account/account-binding.mjs';
+import {
+  createVersionedLocalState, parseLocalStateEnvelope,
+} from '../features/local-state/local-state.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -39,7 +41,17 @@ function stableDeviceId() {
   return id;
 }
 
-export function initApp({ store, isSignedIn, describe, auth = null }) {
+export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg = null, deps } = {}) {
+  if (!deps?.createSession || !deps?.guardedOperation || !deps?.accountBinding) {
+    throw new Error('initApp requires composition-root deps (app/registry)');
+  }
+  const store = storeArg ?? deps.store;
+  const auth = authArg ?? deps.auth ?? null;
+  const {
+    dropboxAuth, dropboxStore, accountBinding, guardedOperation,
+    descendantIds, normalizeMirrorState, createMirror,
+  } = deps;
+  const APP_VERSION = deps.appVersion;
   const ids = [
     'sync-pill', 'install', 'sync-now', 'user-menu-button', 'user-menu',
     'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
@@ -68,15 +80,13 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
 
   const deviceId = stableDeviceId();
   let settings = normalizeSettings();
-  const session = createSyncSession({
-    store,
+  const session = deps.createSession({
     deviceId,
     deviceName: () => settings.deviceName,
+    // Background ack/tag completion (including coalesce retries)
+    // persists and re-renders exactly like foreground completion.
+    onBackgroundSettled: () => { persist(); render(); },
   });
-  const operationLock = createOperationLock();
-  const dropboxAuth = createDropboxAuth();
-  const accountBinding = createAccountBinding();
-  const dropboxStore = createDropboxStore({ auth: dropboxAuth });
   let selectedId = null;
   let activeSection = 'account';
   let activeView = 'home';
@@ -112,11 +122,13 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
   let syncHistory = [];
   let mirrorState = { entries: {} };
   let automationState = {
-    handledFor: null, lastRunAt: null, lastStatus: '',
+    handledFor: null, handledRecordedAt: null, lastRunAt: null, lastStatus: '',
   };
-  let automationTimer = null;
-  let automationAttemptAt = 0;
   let automationLiveStatus = '';
+  let quarantineResolving = false;
+  let queuedQuarantineResolution = null;
+  let persistFrozen = false; // account switch: never rewrite erased state
+  let mergeConflictNote = '';
   let mirrorRunning = false;
   // One activity state feeds header pill, Home notice, and the
   // Diagnostics summary through deriveSyncStatus: syncing,
@@ -129,7 +141,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
   let retryAt = 0;
   const RETRY_DELAYS_SECONDS = [5, 15, 30, 60];
 
-  let lastPersistedText = null;
+  const localState = createVersionedLocalState({ key: APP_KEY });
   let persistQueued = false;
   let persistFailed = false;
   function persistSoon() {
@@ -140,7 +152,58 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     persistQueued = true;
     queueMicrotask(() => { persistQueued = false; persist(); });
   }
+  function collectState() {
+    return {
+      settings,
+      selectedId,
+      activeSection,
+      session: session.exportState(),
+      // Full diagnostics (provider detail, page titles) stay in
+      // memory for this session only; the persisted copy is the
+      // first summary line, like content-free sync history.
+      lastMetrics: String(lastMetrics).split('\n')[0].slice(0, 300),
+      syncHistory,
+      mirrorState,
+      automationState,
+    };
+  }
+  function applyState(saved, { preserveDirtyPages = false } = {}) {
+    if (!saved) return;
+    // Dirty local pages in this tab survive adopting a merged /
+    // other-tab state: they re-apply on top of the adopted base
+    // and sync's conditional merge/conflict decides their fate,
+    // instead of the adoption silently dropping the edit.
+    const dirtyPages = preserveDirtyPages
+      ? session.listLocal().filter((page) => session.isDirty(page))
+      : [];
+    // Each part restores independently: a session import failure
+    // must not reset settings, diagnostics, or history, and vice
+    // versa. The raw blob is backed up before the next persist.
+    try {
+      settings = normalizeSettings(saved.settings ?? { deviceName: saved.deviceName ?? '' });
+      selectedId = saved.selectedId ?? selectedId;
+      activeSection = saved.activeSection ?? activeSection;
+      lastMetrics = saved.lastMetrics ?? lastMetrics;
+      syncHistory = normalizeSyncHistory(saved.syncHistory);
+      mirrorState = normalizeMirrorState(saved.mirrorState);
+      automationState = {
+        handledFor: typeof saved.automationState?.handledFor === 'string'
+          ? saved.automationState.handledFor : null,
+        handledRecordedAt: typeof saved.automationState?.handledRecordedAt === 'string'
+          ? saved.automationState.handledRecordedAt : null,
+        lastRunAt: typeof saved.automationState?.lastRunAt === 'string'
+          ? saved.automationState.lastRunAt : null,
+        lastStatus: typeof saved.automationState?.lastStatus === 'string'
+          ? saved.automationState.lastStatus.slice(0, 300) : '',
+      };
+    } catch { restoreFailed = true; }
+    try {
+      session.importState(saved.session);
+      for (const page of dirtyPages) session.setLocal(page);
+    } catch { restoreFailed = true; }
+  }
   function persist() {
+    if (persistFrozen) return false;
     if (restoreFailed) {
       // A state blob that failed to restore is preserved once
       // under a backup key before any new state overwrites it;
@@ -153,93 +216,59 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
       } catch { /* storage unavailable; cloud is reviewed on Pull */ }
       restoreFailed = false;
     }
-    const text = JSON.stringify({
-      settings,
-      selectedId,
-      activeSection,
-      session: session.exportState(),
-      // Full diagnostics (provider detail, page titles) stay in
-      // memory for this session only; the persisted copy is the
-      // first summary line, like content-free sync history.
-      lastMetrics: String(lastMetrics).split('\n')[0].slice(0, 300),
-      syncHistory,
-      mirrorState,
-      automationState,
-    });
-    if (text === lastPersistedText) { persistFailed = false; return; }
-    try {
-      localStorage.setItem(APP_KEY, text);
-      lastPersistedText = text;
-      persistFailed = false;
-    } catch {
+    // Versioned persist: if another tab wrote since our base
+    // revision, disjoint changes merge instead of this tab's
+    // stale whole-state copy clobbering them; an externally
+    // erased blob (account switch) is never resurrected.
+    const result = localState.persist(collectState());
+    if (!result.ok) {
       // Quota/private-mode failure must not throw through save or
       // sync completion; in-memory state stays and status warns.
       persistFailed = true;
+      if (result.reason === 'erased-externally') persistFrozen = true;
+      return false;
     }
+    persistFailed = false;
+    if (result.merged) {
+      applyState(result.state, { preserveDirtyPages: true });
+      mergeConflictNote = result.conflicts.length
+        ? 'Another tab changed the same local state; both copies were kept and sync will merge or show the conflict. '
+        : '';
+    }
+    return true;
   }
   function restore() {
-    let saved;
+    let envelope;
     try {
-      saved = JSON.parse(localStorage.getItem(APP_KEY) ?? 'null');
+      envelope = localState.load();
     } catch { restoreFailed = true; return; }
-    if (!saved) return;
-    // Each part restores independently: a session import failure
-    // must not reset settings, diagnostics, or history, and vice
-    // versa. The raw blob is backed up before the next persist.
-    try {
-      settings = normalizeSettings(saved.settings ?? { deviceName: saved.deviceName ?? '' });
-      selectedId = saved.selectedId ?? null;
-      activeSection = saved.activeSection ?? 'account';
-      lastMetrics = saved.lastMetrics ?? lastMetrics;
-      syncHistory = normalizeSyncHistory(saved.syncHistory);
-      mirrorState = normalizeMirrorState(saved.mirrorState);
-      automationState = {
-        handledFor: typeof saved.automationState?.handledFor === 'string'
-          ? saved.automationState.handledFor : null,
-        lastRunAt: typeof saved.automationState?.lastRunAt === 'string'
-          ? saved.automationState.lastRunAt : null,
-        lastStatus: typeof saved.automationState?.lastStatus === 'string'
-          ? saved.automationState.lastStatus.slice(0, 300) : '',
-      };
-    } catch { restoreFailed = true; }
-    try { session.importState(saved.session); }
-    catch { restoreFailed = true; }
+    if (envelope?.state) applyState(envelope.state);
   }
   restore();
 
-  // Account gate: every cloud operation passes here first. A
-  // different account quarantines the old local state; nothing
+  // Account gate: every cloud operation runs through the guarded
+  // runner, which rechecks the account INSIDE the cross-tab
+  // operation lock immediately before the action. A different
+  // account quarantines that provider's old local state; unknown
+  // identity and binding-storage failure fail closed. Nothing
   // uploads, mirrors, or erases until the explicit choice below.
-  class AccountQuarantineError extends Error {
-    constructor(provider) {
-      super(provider === 'dropbox'
-        ? 'A different Dropbox account is connected. The mirror is paused and local state is quarantined until you choose.'
-        : 'A different Microsoft account is signed in. Sync is paused and local state is quarantined until you choose.');
-      this.code = 'account-quarantined';
-    }
-  }
-  async function ensureAccount(provider) {
-    const providerAuth = provider === 'dropbox' ? dropboxAuth : auth;
-    if (!providerAuth?.verifyAccountId) return; // simulator harness injects identity
-    const accountId = await providerAuth.verifyAccountId();
-    const result = accountBinding.observe(provider, accountId);
-    if (result.status === 'quarantined') {
-      render();
-      throw new AccountQuarantineError(provider);
-    }
-  }
   async function guardedOperationRun(action, options, providers = ['microsoft']) {
-    for (const provider of providers) await ensureAccount(provider);
-    return operationLock.run(action, options);
+    return guardedOperation.run(action, { ...options, providers });
   }
   function renderAccountQuarantine() {
-    const quarantine = accountBinding.quarantine();
+    const quarantines = accountBinding.quarantines();
     if (!el['account-quarantine']) return;
-    el['account-quarantine'].hidden = !quarantine;
-    if (!quarantine) return;
-    el['account-quarantine-note'].textContent = quarantine.provider === 'dropbox'
+    el['account-quarantine'].hidden = !quarantines.length;
+    if (!quarantines.length) return;
+    const notes = quarantines.map((quarantine) => quarantine.provider === 'dropbox'
       ? 'A different Dropbox account is connected. The backup mirror is paused. Continuing erases only the old mirror state on this device; returning disconnects this Dropbox account and keeps everything as it was.'
-      : 'A different Microsoft account is signed in. Sync, automation, and the Dropbox mirror are paused, and nothing has been uploaded or erased. Continuing erases the old local PIXIE state on this device and loads the new account; returning signs this account out and keeps the old local state.';
+      : 'A different Microsoft account is signed in. Sync, automation, and the Dropbox mirror are paused, and nothing has been uploaded or erased. Continuing erases the old local PIXIE state on this device and loads the new account; returning signs this account out and keeps the old local state.');
+    if (quarantines.length > 1) {
+      notes.push('Resolve the Microsoft choice first; the Dropbox choice remains after it.');
+    }
+    el['account-quarantine-note'].textContent = notes.join(' ');
+    el['account-continue-new'].disabled = quarantineResolving;
+    el['account-return-previous'].disabled = quarantineResolving;
   }
 
   function selectedPage() { return selectedId ? session.getLocal(selectedId) : null; }
@@ -298,6 +327,19 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
   }
   function drainQueuedOperation() {
     if (syncing) return;
+    // Quarantine resolution is serialized against sync AND
+    // mirror: it runs only when neither is in flight in this
+    // tab (the operation lock serializes it against other tabs),
+    // so it can never rewrite state an in-flight operation is
+    // still about to persist.
+    if (queuedQuarantineResolution) {
+      if (mirrorRunning) return;
+      const resolution = queuedQuarantineResolution;
+      queuedQuarantineResolution = null;
+      void resolution();
+      return;
+    }
+    if (quarantineResolving) return;
     if (queuedExplicitOperations.length) {
       void queuedExplicitOperations.shift()();
       return;
@@ -363,7 +405,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     if (unknownTags?.length) {
       return 'This page references a tag definition not loaded yet. Sync now refreshes tags once for the unknown id, or refresh in Settings > Tags.';
     }
-    return status.notice;
+    return mergeConflictNote + status.notice;
   }
   function formatLedger(entries = []) {
     return entries.map((entry, index) =>
@@ -468,6 +510,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     if (automationLiveStatus) return automationLiveStatus;
     const { due, dueAt, nextAt } = automationDue({
       handledFor: automationState.handledFor,
+      handledRecordedAt: automationState.handledRecordedAt,
     });
     const schedule = settings.weeklySnapshot
       ? due
@@ -634,7 +677,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
       setValue(el['tag-icon'], selected?.icon ?? '');
       setValue(el['tag-color'], selected?.color ?? '');
     }
-    const signedIn = isSignedIn();
+    const signedIn = isSignedIn() && !accountBinding.quarantineFor('microsoft');
     el['tag-refresh'].disabled = !signedIn || syncing;
     el['tag-create'].disabled = !signedIn || syncing;
     el['tag-save'].disabled = !signedIn || syncing || !selected;
@@ -813,18 +856,25 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
       el['conflict-accept-delete'].disabled = resolutionQueued;
     }
     renderAccountQuarantine();
-    el['sync-now'].disabled = !signedIn || syncing || Boolean(accountBinding.quarantine());
-    el['push-page'].disabled = !signedIn || !page || syncing;
+    // Per-provider quarantine: a Dropbox quarantine pauses only
+    // the mirror; a Microsoft quarantine pauses sync/automation
+    // and the mirror. The gate inside the lock is the authority;
+    // these disabled states only mirror it.
+    const microsoftQuarantined = Boolean(accountBinding.quarantineFor('microsoft'));
+    const anyQuarantined = accountBinding.quarantines().length > 0;
+    el['sync-now'].disabled = !signedIn || syncing || microsoftQuarantined || quarantineResolving;
+    el['push-page'].disabled = !signedIn || !page || syncing || microsoftQuarantined;
     el['delete-page'].disabled = !page || syncing;
-    el['refresh-devices'].disabled = !signedIn || syncing;
-    el.snapshot.disabled = !signedIn || syncing;
-    el.cleanup.disabled = !signedIn || syncing;
+    el['refresh-devices'].disabled = !signedIn || syncing || microsoftQuarantined;
+    el.snapshot.disabled = !signedIn || syncing || microsoftQuarantined;
+    el.cleanup.disabled = !signedIn || syncing || microsoftQuarantined;
+    el['automation-run'].disabled = !signedIn || syncing || microsoftQuarantined || quarantineResolving;
     const selectedCard = cards.find((card) => card.deviceId === el['device-list'].value);
     el['device-list'].disabled = !signedIn || !cards.length;
     el.deactivate.disabled = !signedIn || !selectedCard?.active;
     el.reactivate.disabled = !signedIn || !selectedCard || selectedCard.active;
     el['dropbox-connect'].disabled = !dropboxAuth.configured || dropboxAuth.isSignedIn();
-    el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || mirrorRunning;
+    el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || mirrorRunning || anyQuarantined || quarantineResolving;
     el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
     setText(el.diagnostics, lastMetrics);
     renderSyncHistory();
@@ -906,6 +956,10 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     // Automatic mirrors coalesce behind other work; an explicit
     // press queues visibly and always runs once signed in.
     if ((!explicit && !settings.mirrorAfterSync) || !dropboxAuth.isSignedIn()) return;
+    if (quarantineResolving) {
+      if (explicit) el['dropbox-status'].textContent = 'Dropbox mirror is paused while the account choice is applied.';
+      return;
+    }
     if (mirrorRunning) {
       if (explicit) el['dropbox-status'].textContent = 'Dropbox mirror is already running.';
       return;
@@ -939,11 +993,16 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     } finally {
       mirrorRunning = false;
       render();
+      drainQueuedOperation();
     }
   }
 
   async function syncNow({ trigger = 'manual' } = {}) {
     if (!isSignedIn()) return;
+    if (quarantineResolving) {
+      queuedSyncTrigger = trigger;
+      return;
+    }
     if (syncing) {
       // Coalesce to one follow-up instead of overlapping the
       // active attempt and letting completions race on status,
@@ -1070,7 +1129,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     if (!page) return;
     session.setLocal(page);
     persist();
-    if (syncing) {
+    if (syncing || quarantineResolving) {
       queuedSyncTrigger = 'manual';
       render();
       return;
@@ -1201,7 +1260,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
 
   async function resolve(page) {
     if (!page) return;
-    if (syncing) {
+    if (syncing || quarantineResolving) {
       // Preserve the explicit final choice and run it as the
       // next single-flight operation. Live overlap let an auto
       // sync fail after resolution succeeded and overwrite the
@@ -1314,7 +1373,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     return renderDevices(await session.refreshDevices());
   }
   async function settingsAction(label, action) {
-    if (syncing) {
+    if (syncing || quarantineResolving) {
       el['devices-status'].textContent = `${label} queued: it will run when the current sync finishes.`;
       queuedExplicitOperations.push(() => settingsAction(label, action));
       return null;
@@ -1344,18 +1403,24 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
   // in Recent syncs. A press while syncing or signed out says
   // so visibly instead of silently doing nothing.
   async function lifecycleAction(label, operation, action, describeResult, counts, options = {}) {
-    const { statusId = 'snapshot-status', trigger = 'manual' } = options;
+    const { statusId = 'snapshot-status', trigger = 'manual', onSettled = null } = options;
     const setStatus = (text) => {
       if (statusId === 'automation-status') automationLiveStatus = text;
       el[statusId].textContent = text;
     };
-    if (syncing) {
+    if (syncing || quarantineResolving) {
       setStatus( `${label} queued: it will run when the current sync finishes.`);
       queuedExplicitOperations.push(() => lifecycleAction(label, operation, action, describeResult, counts, options));
       return null;
     }
     if (!isSignedIn()) {
       setStatus(`${label} not started: sign in with Microsoft first.`);
+      // onSettled fires exactly once at actual completion,
+      // including not-started, so a queued automation run still
+      // records its marker/retry instead of vanishing.
+      onSettled?.(null, Object.assign(
+        new Error('not signed in'), { code: 'not-signed-in' },
+      ));
       return null;
     }
     clearTimeout(syncTimer);
@@ -1383,6 +1448,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
         conflicts: session.reviewState().conflicts.length,
         ledger: summarizeLedger(result.requests?.ledger ?? []),
       });
+      onSettled?.(result, null);
       return result;
     } catch (error) {
       setStatus(
@@ -1399,6 +1465,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
         failure: failureSummary(error),
       });
       scheduleRetry(error, null, { allowRetry: false });
+      onSettled?.(null, error);
       return null;
     } finally {
       const settled = finishSyncAttempt(generation);
@@ -1430,7 +1497,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
         const result = await session.cleanup();
         for (const id of result.removedPageIds) {
           const page = session.getLocal(id);
-          if (page && !session.isDirty(page)) session.engine.markAbsent(page);
+          if (page && !session.isDirty(page)) session.markAbsent(page);
         }
         if (lastDevices) {
           renderDevices({
@@ -1484,32 +1551,33 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
     return `${snapshotText} ${cleanupText} ${retentionText}`;
   }
 
-  async function runAutomation({ force = false, trigger = 'auto' } = {}) {
-    const due = automationDue({ handledFor: automationState.handledFor });
-    if (!force && (!settings.weeklySnapshot || !due.due)) return null;
-    if (!force && Date.now() - automationAttemptAt < 5 * 60 * 1000) return null;
-    if (!force && (!isSignedIn() || !navigator.onLine)) {
-      scheduleAutomationTimer();
-      return null;
-    }
-    automationAttemptAt = Date.now();
-    const result = await lifecycleAction(
-      'Automation', 'automation',
-      async () => {
-        const outcome = await session.runAutomation({
-          dueAt: due.dueAt,
-          forceSnapshot: force,
-          weeklySnapshot: settings.weeklySnapshot,
-          cleanupAfterSnapshot: settings.cleanupAfterSnapshot,
-          snapshotRetention: settings.snapshotRetention,
-        });
-        for (const id of outcome.cleanup?.removedPageIds ?? []) {
-          const page = session.getLocal(id);
-          if (page && !session.isDirty(page)) session.engine.markAbsent(page);
-        }
-        return outcome;
-      },
-      describeAutomation,
+  // Automation controller: handled marker is recorded when the
+  // run actually settles, including queued-behind-sync runs;
+  // blocked/failed runs stay due and the idle timer wakes this
+  // tab when the retry throttle expires.
+  const automation = createAutomationController({
+    isEnabled: () => settings.weeklySnapshot,
+    isSignedIn,
+    isOnline: () => navigator.onLine,
+    getState: () => automationState,
+    setState: (state) => { automationState = state; },
+    describeResult: describeAutomation,
+    execute: async ({ dueAt, force }) => {
+      const outcome = await session.runAutomation({
+        dueAt,
+        forceSnapshot: force,
+        weeklySnapshot: settings.weeklySnapshot,
+        cleanupAfterSnapshot: settings.cleanupAfterSnapshot,
+        snapshotRetention: settings.snapshotRetention,
+      });
+      for (const id of outcome.cleanup?.removedPageIds ?? []) {
+        const page = session.getLocal(id);
+        if (page && !session.isDirty(page)) session.markAbsent(page);
+      }
+      return outcome;
+    },
+    runLifecycle: (action, { trigger, onSettled }) => lifecycleAction(
+      'Automation', 'automation', action, describeAutomation,
       (outcome) => ({
         writes: (outcome.snapshot ? 1 : 0)
           + (outcome.cleanup?.cleanedSeqs.length ?? 0)
@@ -1517,46 +1585,23 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
           + (outcome.retention?.removed.length ?? 0),
         reads: outcome.retention?.keep.length ?? 0,
       }),
-      { statusId: 'automation-status', trigger },
-    );
-    if (result) {
-      automationState = {
-        // Blocked/partial cleanup is not handled: the next
-        // open/online/focus retries it, and the snapshot step
-        // skips itself because this week's snapshot already landed.
-        handledFor: result.status === 'completed' && settings.weeklySnapshot
-          ? due.dueAt : automationState.handledFor,
-        lastRunAt: new Date().toISOString(),
-        lastStatus: describeAutomation(result),
-      };
+      { statusId: 'automation-status', trigger, onSettled },
+    ),
+    onSettled: () => {
       automationLiveStatus = '';
       persist();
       render();
-    }
-    scheduleAutomationTimer();
-    return result;
-  }
-
-  function scheduleAutomationTimer() {
-    clearTimeout(automationTimer);
-    if (!settings.weeklySnapshot) return;
-    const { due, nextAt } = automationDue({
-      handledFor: automationState.handledFor,
-    });
-    // Due now: catch up shortly after open/sync settles, never on
-    // the ordinary sync critical path. Otherwise wake at the next
-    // Friday 09:00 local (capped; rechecked on focus/online too).
-    const delay = due ? 5_000 : Math.min(
-      Math.max(1_000, Date.parse(nextAt) - Date.now()), 2_147_000_000);
-    automationTimer = setTimeout(() => { void runAutomation(); }, delay);
-  }
+    },
+  });
+  const runAutomation = (options) => automation.run(options);
+  const scheduleAutomationTimer = () => automation.schedule();
 
   async function setSelectedActive(active) {
     const card = cards.find((item) => item.deviceId === el['device-list'].value);
     if (!card) throw new Error('Refresh devices and select one first.');
     const verb = active ? 'Reactivate' : 'Deactivate';
     if (!globalThis.confirm(`${verb} ${card.name}?`)) return;
-    const updated = await session.lifecycle.setDeviceActive(card.deviceId, active);
+    const updated = await session.setDeviceActive(card.deviceId, active);
     await refreshDevices();
     el['devices-status'].textContent = `${updated.name} is now ${updated.active ? 'active' : 'deactivated'}.`;
   }
@@ -1569,7 +1614,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
   // it was held to. Blocked/conflict/partial outcomes record as
   // 'held', never as a silent success.
   async function tagAction(label, budget, action, describeResult, counts = () => ({ writes: 1, reads: 0 })) {
-    if (syncing) {
+    if (syncing || quarantineResolving) {
       el['tags-status'].textContent = `Tag ${label} queued: it will run when the current sync finishes.`;
       queuedExplicitOperations.push(() => tagAction(label, budget, action, describeResult, counts));
       return null;
@@ -1844,47 +1889,123 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
       ? 'Dropbox mirror connected. It runs in the background after OneDrive sync.'
       : 'Dropbox mirror is ready to connect.'
     : 'Dropbox mirror code is prepared, but setup is not finished: register a scoped App-folder Dropbox app, add redirect https://hshabaka.github.io/PIXIE/dropbox-redirect.html, enable files.metadata.read, files.metadata.write, files.content.read, and files.content.write, then provide the public app key. No app secret is needed.';
-  el['account-continue-new']?.addEventListener('click', () => {
+  // Quarantine resolution is serialized against sync and mirror
+  // in this tab (queued until both settle) and against every
+  // operation in other tabs (operation lock, gate-free because
+  // this explicit choice is what the gate waits for). The
+  // quarantine is re-read inside the lock: a stale banner click
+  // after another tab resolved or the account changed again
+  // aborts instead of rewriting old state. Persist is frozen
+  // before any erase so a late completion cannot resurrect it.
+  async function resolveQuarantine(choice, captured) {
+    let reloading = false;
+    try {
+      await guardedOperation.runLocked(async () => {
+        const current = accountBinding.quarantineFor(captured.provider);
+        if (!current || current.seenId !== captured.seenId) {
+          throw Object.assign(new Error(
+            'The account choice changed in another tab. Review the current banner and choose again; nothing was changed.',
+          ), { code: 'account-choice-stale' });
+        }
+        if (choice === 'return') {
+          accountBinding.returnToPreviousAccount(captured.provider);
+          if (captured.provider === 'dropbox') {
+            dropboxAuth.signOut();
+            el['dropbox-status'].textContent = 'Disconnected the different Dropbox account. Reconnect the previous account to resume the mirror.';
+            return;
+          }
+          persistFrozen = true;
+          auth?.signOut();
+          store.clearCachedLayout?.();
+          reloading = true;
+          location.reload();
+          return;
+        }
+        if (captured.provider === 'dropbox') {
+          if (!accountBinding.probeStorage()) {
+            throw Object.assign(new Error(
+              'Account binding could not be saved on this device; nothing was changed.',
+            ), { code: 'account-binding-storage-failed' });
+          }
+          const previousMirrorState = mirrorState;
+          mirrorState = { entries: {} };
+          if (!persist()) {
+            mirrorState = previousMirrorState;
+            throw Object.assign(new Error(
+              'Mirror state could not be reset on this device; nothing was changed.',
+            ), { code: 'local-state-persist-failed' });
+          }
+          try {
+            accountBinding.continueWithNewAccount(captured.provider, captured.seenId);
+          } catch (error) {
+            mirrorState = previousMirrorState;
+            persist();
+            throw error;
+          }
+          el['dropbox-status'].textContent = 'Dropbox account switched by your choice; mirror state reset.';
+          return;
+        }
+        // New Microsoft account: prove the binding can move,
+        // freeze persist, erase old local state/device identity,
+        // then move the binding and disconnect Dropbox so the new
+        // account never mirrors into the old account's backup
+        // without a fresh explicit connection.
+        if (!accountBinding.probeStorage()) {
+          throw Object.assign(new Error(
+            'Account binding could not be saved on this device; nothing was erased.',
+          ), { code: 'account-binding-storage-failed' });
+        }
+        clearTimeout(syncTimer);
+        clearTimeout(saveTimer);
+        clearRetryTimers();
+        queuedSyncTrigger = null;
+        queuedResolvePage = null;
+        queuedExplicitOperations.length = 0;
+        persistFrozen = true;
+        localStorage.removeItem(APP_KEY);
+        localStorage.removeItem(`${APP_KEY}.backup`);
+        localStorage.removeItem(DEVICE_KEY);
+        localState.reset();
+        accountBinding.continueWithNewAccount(captured.provider, captured.seenId);
+        try { accountBinding.clearProvider('dropbox'); } catch { /* signed out below; a different Dropbox account will quarantine */ }
+        store.clearCachedLayout?.();
+        dropboxAuth.signOut();
+        reloading = true;
+        location.reload();
+      });
+    } catch (error) {
+      setDiagnostics(`Account choice failed; nothing was silently changed.\n${describe(error)}`);
+      el['dropbox-status'].textContent = describe(error);
+    } finally {
+      if (!reloading) {
+        quarantineResolving = false;
+        render();
+        drainQueuedOperation();
+        scheduleAutomationTimer();
+      }
+    }
+  }
+  function requestQuarantineResolution(choice) {
     const quarantine = accountBinding.quarantine();
-    if (!quarantine) return;
-    if (!globalThis.confirm(quarantine.provider === 'dropbox'
+    if (!quarantine || quarantineResolving) return;
+    if (choice === 'continue' && !globalThis.confirm(quarantine.provider === 'dropbox'
       ? 'Continue with the new Dropbox account? The old mirror state on this device will be erased. OneDrive pages are untouched.'
       : 'Continue with the new Microsoft account? The old local PIXIE state on this device will be erased and the new account loaded. Cloud files of both accounts are untouched.')) return;
-    accountBinding.continueWithNewAccount(quarantine.provider, quarantine.seenId);
-    if (quarantine.provider === 'dropbox') {
-      mirrorState = { entries: {} };
-      persist();
-      el['dropbox-status'].textContent = 'Dropbox account switched by your choice; mirror state reset.';
-      render();
-      return;
+    quarantineResolving = true;
+    render();
+    const run = () => resolveQuarantine(choice, quarantine);
+    if (syncing || mirrorRunning) {
+      queuedQuarantineResolution = run;
+      el['dropbox-status'].textContent = 'Account choice queued: it will apply when the current sync/mirror finishes.';
+    } else {
+      void run();
     }
-    // New Microsoft account: erase old local state, device
-    // identity, cached layout, and mirror pairs, and disconnect
-    // Dropbox so the new account never mirrors into the old
-    // account's backup without a fresh explicit connection.
-    try {
-      localStorage.removeItem(APP_KEY);
-      localStorage.removeItem(`${APP_KEY}.backup`);
-      localStorage.removeItem(DEVICE_KEY);
-    } catch { /* reload still re-reads binding */ }
-    store.clearCachedLayout?.();
-    dropboxAuth.signOut();
-    accountBinding.clearProvider('dropbox');
-    location.reload();
+  }
+  el['account-continue-new']?.addEventListener('click', () => {
+    requestQuarantineResolution('continue');
   });
   el['account-return-previous']?.addEventListener('click', () => {
-    const quarantine = accountBinding.quarantine();
-    if (!quarantine) return;
-    accountBinding.returnToPreviousAccount(quarantine.provider);
-    if (quarantine.provider === 'dropbox') {
-      dropboxAuth.signOut();
-      el['dropbox-status'].textContent = 'Disconnected the different Dropbox account. Reconnect the previous account to resume the mirror.';
-      render();
-      return;
-    }
-    auth?.signOut();
-    store.clearCachedLayout?.();
-    location.reload();
+    requestQuarantineResolution('return');
   });
   el['dropbox-connect'].addEventListener('click', async () => {
     try { location.assign(await dropboxAuth.beginSignIn()); }
@@ -1982,7 +2103,7 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
       let serverVersion = null;
       try {
         const response = await fetch(
-          `./features/app-version.mjs?pixie-update-check=${Date.now()}`,
+          `./app/app-version.mjs?pixie-update-check=${Date.now()}`,
           { cache: 'no-store' },
         );
         if (response.ok) {
@@ -2025,8 +2146,45 @@ export function initApp({ store, isSignedIn, describe, auth = null }) {
         setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
       });
   }
+  // Cross-tab local state: another tab's persist reloads here
+  // (dirty pages in this tab preserved on top), instead of this
+  // tab's next persist clobbering it. An externally erased blob
+  // means an account switch in another tab: freeze persist and
+  // reload into the new binding rather than resurrect old state.
+  let pendingExternalState = null;
+  let externalStateTimer = null;
+  function applyExternalState() {
+    if (!pendingExternalState) return;
+    if (syncing || mirrorRunning || quarantineResolving) {
+      clearTimeout(externalStateTimer);
+      externalStateTimer = setTimeout(applyExternalState, 500);
+      return;
+    }
+    const envelope = pendingExternalState;
+    pendingExternalState = null;
+    if (localState.adoptExternal(envelope)) {
+      applyState(envelope.state, { preserveDirtyPages: true });
+      render();
+      scheduleAutomationTimer();
+    }
+  }
   globalThis.addEventListener('storage', (event) => {
-    if (event.key === 'pixie.account-binding.v1') render();
+    if (event.key === ACCOUNT_BINDING_KEY) {
+      render();
+      return;
+    }
+    if (event.key !== APP_KEY) return;
+    if (!event.newValue) {
+      persistFrozen = true;
+      location.reload();
+      return;
+    }
+    try {
+      const envelope = parseLocalStateEnvelope(event.newValue);
+      if (!envelope || envelope.tabId === localState.tabId) return;
+      pendingExternalState = envelope;
+      applyExternalState();
+    } catch { /* corrupt external blob: persist merge/backup path handles it */ }
   });
   globalThis.addEventListener('focus', scheduleAutomationTimer);
   document.addEventListener('visibilitychange', () => {

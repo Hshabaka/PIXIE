@@ -13,7 +13,7 @@ import {
   createDropboxSimulator, dropboxSimError, dropboxSimResponse,
 } from './simulator/dropbox-simulator.mjs';
 import { visiblePages } from '../features/pages/page-library.mjs';
-import { createSyncSession } from '../features/pages/sync-session.mjs';
+import { createSyncSession } from '../app/registry.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import {
   autoSyncableDirtyIds, deriveSyncStatus, settleSyncActivity,
@@ -232,6 +232,100 @@ test('dropbox auth uses configured public app key and PKCE without a secret', as
   await assert.rejects(unconfigured.beginSignIn(), (error) => error.code === 'setup-required');
 });
 
+test('dropbox refresh coalesces in-tab and across tabs under the lock', async () => {
+  const storage = memoryStorage();
+  storage.setItem('pixie.dropbox.tokens.v1', JSON.stringify({
+    accessToken: 'access-old', refreshToken: 'refresh-old', expiresAt: 0,
+    scope: DROPBOX_CONFIG.scopes.join(' '), accountId: 'dbid:1',
+  }));
+  let queue = Promise.resolve();
+  const lockManager = {
+    request: (name, fn) => {
+      assert.equal(name, 'pixie.dropbox.refresh');
+      const run = queue.then(fn, fn);
+      queue = run.then(() => {}, () => {});
+      return run;
+    },
+  };
+  let calls = 0;
+  const fetchFn = async () => {
+    calls += 1;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return jsonResponse(200, {
+      access_token: `access-token-${calls}`, refresh_token: `refresh-token-${calls}`,
+      expires_in: 14400, scope: DROPBOX_CONFIG.scopes.join(' '), account_id: 'dbid:1',
+    });
+  };
+  const tabA = createDropboxAuth({
+    storage, pendingStorage: memoryStorage(), lockManager, fetchFn,
+  });
+  const tabB = createDropboxAuth({
+    storage, pendingStorage: memoryStorage(), lockManager, fetchFn,
+  });
+  assert.deepEqual(
+    await Promise.all([tabA.getAccessToken(), tabB.getAccessToken(), tabA.getAccessToken(true, 'access-old')]),
+    ['access-token-1', 'access-token-1', 'access-token-1']);
+  assert.equal(calls, 1, 'parallel tabs redeem the refresh token once');
+  // A 401 in both tabs against the same token also renews once:
+  // the second tab re-reads inside the lock and reuses the result.
+  assert.deepEqual(
+    await Promise.all([
+      tabA.getAccessToken(true, 'access-token-1'),
+      tabB.getAccessToken(true, 'access-token-1'),
+    ]),
+    ['access-token-2', 'access-token-2']);
+  assert.equal(calls, 2);
+});
+
+test('dropbox store requests time out bounded and unwedge the write queue', async () => {
+  const simulator = createDropboxSimulator();
+  const auth = { getAccessToken: async () => 'simulator-token' };
+  let hangAll = true;
+  let hangUpload = false;
+  const hangUntilAbort = (options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener('abort', () => {
+      const error = new Error('aborted');
+      error.name = 'AbortError';
+      reject(error);
+    }, { once: true });
+  });
+  const store = createDropboxStore({
+    auth,
+    timeoutMs: 20,
+    sleep: async () => {},
+    fetchFn: (url, options = {}) => {
+      if (hangAll || (hangUpload && String(url).includes('/files/upload'))) {
+        return hangUntilAbort(options);
+      }
+      return simulator.fetchFn(url, options);
+    },
+  });
+  await assert.rejects(store.ensureLayout(),
+    (error) => error.code === 'timeout' && error.status === 0 && error.retryable === true);
+  hangAll = false;
+  await store.ensureLayout();
+  hangUpload = true;
+  await assert.rejects(store.write('pages/page-a.json', 'one\n', null),
+    (error) => error.code === 'timeout');
+  hangUpload = false;
+  const written = await store.write('pages/page-a.json', 'one\n', null);
+  assert.ok(written.rev, 'the serialized write queue is not wedged by the timed-out upload');
+  // A body that stalls after headers is bounded too.
+  const bodyStore = createDropboxStore({
+    auth,
+    timeoutMs: 20,
+    fetchFn: async (url, options = {}) => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: () => hangUntilAbort(options),
+      text: async () => '',
+    }),
+  });
+  await assert.rejects(bodyStore.stat('pages/page-a.json'),
+    (error) => error.code === 'timeout' && error.status === 0);
+});
+
 test('dropbox store is conditional, scoped, and read-back verified', async () => {
   const simulator = createDropboxSimulator();
   const auth = { getAccessToken: async () => 'simulator-token' };
@@ -355,10 +449,10 @@ test('PWA shell caches app files only, never provider data', () => {
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
   const pkgForCache = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(worker.includes(`pixie-shell-v${pkgForCache.version}`));
-  assert.match(worker, /features\/app-version\.mjs/);
+  assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.33');
+  assert.equal(pkg.version, '0.6.34');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -1025,4 +1119,161 @@ test('dirty pushes run bounded-parallel, parents first, children held on parent 
   assert.equal(held.find((result) => result.page?.id === base.id || result.local?.id === base.id).status, 'conflict');
   assert.equal(held.find((result) => result.page?.id === 'page-child-held').status, 'held');
   assert.equal(await conflictStore.read('pages/page-child-held.json'), null);
+});
+
+test('automation future handled marker does not suppress this or later weeks', async () => {
+  const { automationDue, automationTimerDelay } = await import(
+    '../features/settings/settings-model.mjs');
+  // Friday 2026-12-25 10:00 local; due that morning 09:00.
+  const friday = new Date(2026, 11, 25, 10, 0, 0);
+  const dueAt = automationDue({ now: friday }).dueAt;
+  const nextFriday = new Date(2027, 0, 1, 10, 0, 0);
+  const nextDueAt = automationDue({ now: nextFriday }).dueAt;
+  // Marker pointing at next week, recorded this week (fast clock):
+  // this week is still due, and next week is not suppressed.
+  assert.equal(automationDue({
+    now: friday, handledFor: nextDueAt, handledRecordedAt: friday.toISOString(),
+  }).due, true);
+  assert.equal(automationDue({
+    now: nextFriday, handledFor: nextDueAt, handledRecordedAt: friday.toISOString(),
+  }).due, true);
+  // Legit marker for this week suppresses only this week.
+  assert.equal(automationDue({
+    now: friday, handledFor: dueAt, handledRecordedAt: friday.toISOString(),
+  }).due, false);
+  assert.equal(automationDue({
+    now: nextFriday, handledFor: dueAt, handledRecordedAt: friday.toISOString(),
+  }).due, true);
+  // Idle retry delay: throttled due run wakes at throttle expiry.
+  const now = friday.getTime();
+  assert.equal(automationTimerDelay({
+    now, handledFor: null, lastAttemptAt: now - 60_000,
+  }), 4 * 60 * 1000);
+  assert.equal(automationTimerDelay({ now, handledFor: null, lastAttemptAt: 0 }), 5_000);
+  assert.equal(automationTimerDelay({ now, handledFor: null, queued: true }), null);
+});
+
+test('automation queued behind sync records handled marker on settle; blocked retries idle', async () => {
+  const { createAutomationController } = await import(
+    '../features/settings/automation-controller.mjs');
+  let state = { handledFor: null, handledRecordedAt: null, lastRunAt: null, lastStatus: '' };
+  const timers = [];
+  let queuedSettle = null;
+  let outcome = { status: 'completed' };
+  const controller = createAutomationController({
+    isEnabled: () => true,
+    isSignedIn: () => true,
+    isOnline: () => true,
+    getState: () => state,
+    setState: (next) => { state = next; },
+    describeResult: (result) => `status ${result.status}`,
+    execute: async () => outcome,
+    // Simulates lifecycleAction queueing behind an in-flight sync:
+    // returns null now, settles later through onSettled.
+    runLifecycle: async (action, { onSettled }) => {
+      queuedSettle = async () => onSettled(await action(), null);
+      return null;
+    },
+    now: () => new Date(2026, 11, 25, 10, 0, 0).getTime(),
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimer: () => {},
+  });
+  const running = controller.run();
+  assert.equal(state.handledFor, null, 'not handled while queued');
+  assert.ok(controller.queuedFor(), 'queued run is tracked');
+  await running;
+  await queuedSettle();
+  assert.ok(state.handledFor, 'handled marker recorded when queued run settled');
+  assert.ok(state.handledRecordedAt);
+  assert.equal(controller.queuedFor(), null);
+
+  // Blocked run stays due and schedules the idle retry timer.
+  state = { handledFor: null, handledRecordedAt: null, lastRunAt: null, lastStatus: '' };
+  outcome = { status: 'partial' };
+  const blocked = createAutomationController({
+    isEnabled: () => true,
+    isSignedIn: () => true,
+    isOnline: () => true,
+    getState: () => state,
+    setState: (next) => { state = next; },
+    describeResult: (result) => `status ${result.status}`,
+    execute: async () => outcome,
+    runLifecycle: async (action, { onSettled }) => {
+      const result = await action();
+      onSettled(result, null);
+      return result;
+    },
+    now: () => new Date(2026, 11, 25, 10, 0, 0).getTime(),
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimer: () => {},
+  });
+  await blocked.run();
+  assert.equal(state.handledFor, null, 'blocked cleanup is not handled');
+  assert.equal(timers.at(-1).ms, 5 * 60 * 1000, 'idle retry wakes at throttle expiry');
+});
+
+test('background ack/tag cannot escape the injected guard', async () => {
+  const store = createMemoryStore();
+  store.ensureLayout = async () => ({ folders: [] });
+  let guardCalls = 0;
+  const blocked = createSyncSession({
+    store, deviceId: 'device-guard', deviceName: () => 'Guard',
+    backgroundGuard: async () => {
+      guardCalls += 1;
+      throw Object.assign(new Error('quarantined'), { code: 'account-quarantined' });
+    },
+    backgroundRetryMs: 1,
+  });
+  const page = blocked.createLocalPage({ id: 'page-guard', lines: ['one'] });
+  await blocked.syncAll();
+  blocked.setLocal({ ...page, deleted: true });
+  const deleted = await blocked.syncAll();
+  assert.equal(deleted.postPushWatermark.scheduled, true);
+  const ack = await blocked.whenAcknowledged();
+  assert.equal(ack.blocked, true, 'ack stopped at the account gate');
+  assert.ok(guardCalls >= 1);
+  assert.equal(blocked.status().deferredWatermarkCheck, true, 'debt kept, not acked');
+  assert.equal(blocked.engine, undefined, 'raw engine does not leak');
+  assert.equal(blocked.lifecycle, undefined, 'raw lifecycle does not leak');
+});
+
+test('layer rule: UI imports Features only, Pages does not import Tags', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  for (const file of ['../ui/app.mjs', '../app/sign-in.mjs', '../app/redirect.mjs', '../app/dropbox-redirect.mjs']) {
+    const source = read(file);
+    assert.doesNotMatch(source, /from '\.\.\/(core|data)\//, `${file} must not import core/data`);
+  }
+  const pages = read('../features/pages/sync-session.mjs');
+  assert.doesNotMatch(pages, /from '\.\.\/tags\//, 'Pages must not import Tags');
+  assert.match(pages, /createTagSession/, 'tag factory is injected');
+  const registry = read('../app/registry.mjs');
+  assert.match(registry, /createUiDependencies/);
+  assert.match(registry, /createAppComposition/);
+});
+
+test('background tag refresh stops at the guard and keeps pending unknown', async () => {
+  const store = createMemoryStore();
+  store.ensureLayout = async () => ({ folders: [] });
+  const writer = createSyncSession({
+    store, deviceId: 'device-tag-writer', deviceName: () => 'Writer',
+  });
+  const page = writer.createLocalPage({
+    id: 'page-tag-guard', lines: ['one'], tags: ['tag-unknown-guard'],
+  });
+  await writer.syncAll();
+  const reader = createSyncSession({
+    store, deviceId: 'device-tag-reader', deviceName: () => 'Reader',
+    backgroundGuard: async () => {
+      throw Object.assign(new Error('quarantined'), { code: 'account-quarantined' });
+    },
+    backgroundRetryMs: 1,
+  });
+  const synced = await reader.syncAll();
+  assert.equal(synced.tagRefreshScheduled, true);
+  const refreshed = await reader.whenTagsRefreshed();
+  assert.equal(refreshed.blocked, true);
+  assert.deepEqual(reader.tags.pendingUnknownIds(), ['tag-unknown-guard'],
+    'unknown definition stays pending for a later foreground sync');
+  assert.deepEqual(reader.getLocal(page.id).tags, ['tag-unknown-guard'],
+    'assignment preserved while refresh is paused');
 });

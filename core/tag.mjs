@@ -30,7 +30,11 @@ function normalizeToken(value, label, { required = false, max = 80 } = {}) {
 export function normalizeTag(tag) {
   const id = normalizeToken(tag?.id, 'id', { required: true, max: 128 });
   if (!isStableId(id)) throw tagError('malformed-tag', 'malformed tag id');
+  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'deleted']);
+  const extras = Object.fromEntries(
+    Object.entries(tag).filter(([key]) => !known.has(key)));
   return {
+    ...extras,
     schema: TAG_SCHEMA,
     id,
     name: normalizeToken(tag.name, 'name', { required: true }),
@@ -46,9 +50,9 @@ export function createTag({ id, name, icon = null, color = null }) {
 
 export function serializeTag(tag) {
   const normalized = normalizeTag(tag);
+  const { schema, id, name, icon, color, deleted, ...extras } = normalized;
   return JSON.stringify({
-    schema: normalized.schema, id: normalized.id, name: normalized.name,
-    icon: normalized.icon, color: normalized.color, deleted: normalized.deleted,
+    ...extras, schema, id, name, icon, color, deleted,
   }, null, 2) + '\n';
 }
 
@@ -70,14 +74,19 @@ export function tagPath(id) {
 
 // Three-way definition merge. Independent field edits merge;
 // divergent edits to the same field, and delete versus a field
-// edit, conflict visibly. Nothing is silently chosen.
+// edit, conflict visibly. Nothing is silently chosen. A restore
+// against a deleted base is the only flag change, so it wins and
+// field edits made while deleted merge into the restored tag
+// (divergent same-field edits still conflict) instead of the
+// restore and the edit silently cancelling each other.
 export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
   const base = normalizeTag(baseInput);
   const local = normalizeTag(localInput);
   const remote = normalizeTag(remoteInput);
   const fieldsChanged = (tag) => ['name', 'icon', 'color']
     .some((field) => tag[field] !== base[field]);
-  if (local.deleted !== remote.deleted) {
+  if (local.deleted !== remote.deleted && !base.deleted) {
+    const deleter = local.deleted ? local : remote;
     const editor = local.deleted ? remote : local;
     if (fieldsChanged(editor)) {
       return {
@@ -85,10 +94,13 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
         conflicts: [{ field: 'deleted', reason: 'tag-delete-vs-edit' }],
       };
     }
-    return { ok: true, tag: { ...editor, deleted: true } };
+    return { ok: true, tag: { ...deleter, deleted: true } };
   }
   const conflicts = [];
-  const merged = { ...local };
+  const merged = {
+    ...local,
+    deleted: local.deleted === remote.deleted ? local.deleted : false,
+  };
   for (const field of ['name', 'icon', 'color']) {
     if (local[field] === remote[field]) merged[field] = local[field];
     else if (local[field] === base[field]) merged[field] = remote[field];

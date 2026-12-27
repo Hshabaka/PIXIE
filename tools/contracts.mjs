@@ -12,12 +12,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listRepoFiles } from './spec-registry.mjs';
+import { importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { PROVIDER_CAPABILITIES, PROVIDER_METHODS } from '../data/provider-contract.mjs';
 import { ONEDRIVE_CACHE_CONTRACT, ONEDRIVE_FOLDERS } from '../data/onedrive-store.mjs';
 import { RECORD_SCHEMAS } from '../core/schema-registry.mjs';
 
-const LAYERS = ['data', 'core', 'features', 'ui', 'theme', 'tools', 'tests'];
+const LAYERS = ['data', 'core', 'features', 'ui', 'theme', 'app', 'tools', 'tests'];
 export function layerOf(file) {
   const head = file.split('/')[0];
   return LAYERS.includes(head) ? head : 'shell';
@@ -30,8 +30,7 @@ function normalizePath(path) {
   }, []).join('/');
 }
 export function importsOf(file, text) {
-  return [...text.matchAll(/from\s+'([^']+)'/g)]
-    .map((match) => match[1])
+  return importSpecifiers(text)
     .filter((specifier) => specifier.startsWith('.'))
     .map((specifier) => normalizePath(join(file, '..', specifier)))
     .sort();
@@ -69,7 +68,7 @@ export function buildContracts(root) {
     dependencies[file] = importsOf(file, texts.get(file));
   }
   const pkg = JSON.parse(texts.get('package.json'));
-  const appVersion = /APP_VERSION = '([^']+)'/.exec(texts.get('features/app-version.mjs'))?.[1] ?? null;
+  const appVersion = /APP_VERSION = '([^']+)'/.exec(texts.get('app/app-version.mjs'))?.[1] ?? null;
   const cacheName = /const CACHE = '([^']+)'/.exec(texts.get('service-worker.js'))?.[1] ?? null;
   return {
     generatedBy: 'tools/contracts.mjs',
@@ -109,11 +108,18 @@ export function buildContracts(root) {
     },
     onedriveFolders: [...ONEDRIVE_FOLDERS],
     recordSchemas: JSON.parse(JSON.stringify(RECORD_SCHEMAS)),
+    accountBinding: {
+      providers: ['microsoft', 'dropbox'],
+      quarantine: 'per-provider; no sync, mirror, automation, or erase until explicit choice; unknown identity and binding-storage failure fail closed',
+      gate: 'identity rechecked inside the cross-tab operation lock before every cloud operation, including background acknowledgement/tag refresh',
+    },
+    hosting: 'free GitHub Pages, no custom domain; shared-origin trust boundary documented',
+    surfaceOrder: 'PWA foundation, foundation review, shape (outliner primary, graph secondary, later), Android then local HTML last',
     snapshotRetention: {
       destructive: true,
       requiresApproval: false,
       policy: 'latest 4 weekly + monthly 6; incomplete-deletion coverage always kept',
-      automation: 'Friday 09:00 local snapshot with catch-up on open, then guarded cleanup',
+      automation: 'Friday 09:00 local snapshot with catch-up on open/online/focus, no duplicate when the week already landed, then automatic guarded cleanup (blocked visibly by a lagging device, retried later)',
     },
   };
 }

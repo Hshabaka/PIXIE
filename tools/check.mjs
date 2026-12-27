@@ -3,7 +3,7 @@
 // missing binding docs, unjustified dependency.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildFunctionRegistry, listRepoFiles } from './spec-registry.mjs';
+import { buildFunctionRegistry, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { buildContracts, contractsText } from './contracts.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -21,26 +21,66 @@ function walk(dir) {
   return readdirSync(join(root, dir), { withFileTypes: true })
     .flatMap((e) => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
 }
-const sources = ['core', 'data', 'features', 'ui', 'theme', 'tools', 'tests']
+const sources = ['app', 'core', 'data', 'features', 'ui', 'theme', 'tools', 'tests']
   .filter((d) => existsSync(join(root, d))).flatMap(walk)
   .filter((f) => f.endsWith('.mjs'));
 
+// Adjacent-layer rule, not just rank: Data->Data, Core->Core,
+// Features/<feature>->Core + same feature, UI->Features/UI,
+// Theme->nothing. app/ is the one composition root and may wire
+// every production layer. Tools/tests verify production code.
+function allowedImport(file, target) {
+  const from = file.split('/')[0];
+  const to = target.split('/')[0];
+  if (from === 'tools' || from === 'tests') return true;
+  if (from === 'app') return ['app', 'core', 'data', 'features', 'ui', 'theme'].includes(to);
+  if (from === 'data') return to === 'data';
+  if (from === 'core') return to === 'core';
+  if (from === 'features') {
+    if (to === 'core') return true;
+    return to === 'features' && file.split('/')[1] === target.split('/')[1]
+      && file.split('/').length > 2;
+  }
+  if (from === 'ui') return to === 'features' || to === 'ui';
+  if (from === 'theme') return false;
+  return true;
+}
+function resolveImport(file, specifier) {
+  const parts = [...file.split('/').slice(0, -1), ...specifier.split('/')];
+  const out = [];
+  for (const part of parts) {
+    if (part === '..') out.pop();
+    else if (part !== '.') out.push(part);
+  }
+  return out.join('/');
+}
 for (const file of sources) {
   if (!spec.includes(file)) problems.push(`unregistered source file: ${file}`);
   const text = readFileSync(join(root, file), 'utf8');
   if (!text.startsWith('// PIXIE')) problems.push(`missing unit header: ${file}`);
-  const layer = file.split('/')[0];
-  for (const match of text.matchAll(/from\s+'\.\.\/(\w+)\//g)) {
-    if (layerRank[match[1]] > layerRank[layer]) {
-      problems.push(`reverse dependency: ${file} imports ${match[1]}`);
+  if (file.startsWith('features/') && file.split('/').length === 2) {
+    problems.push(`loose feature file outside a feature folder: ${file}`);
+  }
+  for (const specifier of importSpecifiers(text)) {
+    if (!specifier.startsWith('.')) continue;
+    const target = resolveImport(file, specifier);
+    if (!allowedImport(file, target)) {
+      problems.push(`layer violation: ${file} imports ${target}`);
     }
   }
 }
 
-const allText = [...sources, 'README.md', 'SPEC.md', 'CHANGELOG.md']
+const allText = listRepoFiles(root)
+  .filter((f) => /\.(mjs|js|md|html|css|json|svg|webmanifest|yml)$/.test(f))
   .map((f) => readFileSync(join(root, f), 'utf8')).join('\n');
 if (/[\u0600-\u06FF]/.test(allText)) problems.push('non-English script in repository text');
-const secretPattern = new RegExp(['-----' + 'BEGIN', 'gh' + 'p_[A-Za-z0-9]{20,}', 's' + 'k-[A-Za-z0-9]{20,}'].join('|'));
+const secretPattern = new RegExp([
+  '-----' + 'BEGIN', 'gh' + 'p_[A-Za-z0-9]{20,}',
+  'github' + '_pat_[A-Za-z0-9_]{20,}', 's' + 'k-[A-Za-z0-9]{20,}',
+  'AK' + 'IA[A-Z0-9]{16}', 'xo' + 'x[baprs]-[A-Za-z0-9-]{10,}',
+  'Bear' + 'er\\s+[A-Za-z0-9._-]{24,}',
+  '(?:client_secret|access_token|refresh_token)\\s*[:=]\\s*[\'\"][A-Za-z0-9._-]{16,}[\'\"]',
+].join('|'));
 if (secretPattern.test(allText)) problems.push('secret pattern found');
 
 // Theme is the single visual source. UI/Features/index may use
@@ -82,8 +122,13 @@ if (!onedrive.includes('ONEDRIVE_FOLDERS.includes(segments[0])')) {
 }
 
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-if (pkg.dependencies && Object.keys(pkg.dependencies).length) {
-  problems.push('dependency declared without DECISIONS justification');
+{ 
+  const decisions = readFileSync(join(root, 'docs/DECISIONS.md'), 'utf8');
+  for (const dep of Object.keys(pkg.dependencies ?? {})) {
+    if (!decisions.includes(dep)) {
+      problems.push(`dependency declared without DECISIONS justification: ${dep}`);
+    }
+  }
 }
 
 // Function registry must match code exactly: every file and
@@ -102,9 +147,9 @@ for (const file of listRepoFiles(root)) {
 // DOM id contract: every #id a UI module queries must exist in
 // the page that loads it (boot crash on missing #status class).
 const domPages = {
-  'ui/app.mjs': 'index.html', 'ui/sign-in.mjs': 'index.html',
-  'ui/redirect.mjs': 'auth-redirect.html',
-  'ui/dropbox-redirect.mjs': 'dropbox-redirect.html',
+  'ui/app.mjs': 'index.html', 'app/sign-in.mjs': 'index.html',
+  'app/redirect.mjs': 'auth-redirect.html',
+  'app/dropbox-redirect.mjs': 'dropbox-redirect.html',
 };
 for (const [moduleFile, pageFile] of Object.entries(domPages)) {
   const page = readFileSync(join(root, pageFile), 'utf8');
@@ -171,7 +216,7 @@ const contracts = buildContracts(root);
   }
   // Dependency matrix: no cycles; production layers point down
   // only (tools/tests may import production code to verify it).
-  const rank = { data: 0, core: 1, features: 2, ui: 3, theme: 4 };
+  const rank = { data: 0, core: 1, features: 2, ui: 3, theme: 4, app: 5 };
   const visiting = new Set();
   const visited = new Set();
   const visit = (file, trail) => {
@@ -185,8 +230,8 @@ const contracts = buildContracts(root);
       const fromLayer = contracts.layers[file];
       const toLayer = contracts.layers[target];
       if (rank[fromLayer] !== undefined && rank[toLayer] !== undefined
-          && rank[toLayer] > rank[fromLayer]) {
-        problems.push(`reverse dependency: ${file} imports ${target}`);
+          && !allowedImport(file, target)) {
+        problems.push(`layer violation: ${file} imports ${target}`);
       }
       if (contracts.dependencies[target]) visit(target, [...trail, file]);
     }

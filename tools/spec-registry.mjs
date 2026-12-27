@@ -19,6 +19,10 @@ export function listRepoFiles(root) {
   return walk(root).sort();
 }
 
+export function importSpecifiers(text) {
+  return [...text.matchAll(/(?:from\s*|import\s*\(\s*|import\s+|export\s+[^'";]*?from\s*)['"]([^'"]+)['"]/g)]
+    .map((match) => match[1]);
+}
 function clean(value) {
   return String(value ?? '').replaceAll('|', '\\|').replace(/\s+/g, ' ').trim() || '—';
 }
@@ -29,8 +33,8 @@ function paramsOf(signature) {
 function functionsIn(text) {
   const found = [];
   const patterns = [
-    /^(export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*(\([^)]*\))/gm,
-    /^(export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/gm,
+    /^\s*(export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*(\([^)]*\))/gm,
+    /^\s*(export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/gm,
     /^\s{2,}(?:async\s+)?([A-Za-z_$][\w$]*)\s*(\([^)]*\))\s*\{/gm,
     /^(export\s+)?class\s+([A-Za-z_$][\w$]*)/gm,
     /^(export\s+)const\s+([A-Za-z_$][\w$]*)\s*=/gm,
@@ -39,8 +43,9 @@ function functionsIn(text) {
   for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) {
       const name = match[2];
-      if (seen.has(name) || ['if', 'for', 'while', 'switch', 'catch'].includes(name)) continue;
-      seen.add(name);
+      const seenKey = `${name}@${match.index}`;
+      if (seen.has(seenKey) || ['if', 'for', 'while', 'switch', 'catch'].includes(name)) continue;
+      seen.add(seenKey);
       const exported = Boolean(match[1]);
       const signature = match[3] ?? '()';
       // Output: first explicit return after the declaration, or
@@ -64,7 +69,7 @@ export function buildFunctionRegistry(root) {
   const importsOf = new Map();
   const importedBy = new Map(files.map((file) => [file, []]));
   for (const [file, text] of texts) {
-    const imports = [...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
+    const imports = importSpecifiers(text);
     importsOf.set(file, imports);
     for (const specifier of imports) {
       if (!specifier.startsWith('.')) continue;
