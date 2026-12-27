@@ -3,7 +3,10 @@
 // edits to the same property of the same field, and a field removed
 // on one side while edited on the other, conflict visibly. A field
 // removed against an untouched side is removed, the same rule a tag
-// delete follows. Nothing is silently chosen.
+// delete follows. Nothing is silently chosen. Edge worth knowing: a
+// merged list that both sides grew past MAX_FIELDS is refused by
+// normalizeFieldList rather than truncated, so the merge fails loudly
+// and the user removes a field instead of losing one silently.
 import { normalizeFieldList } from './tag-field.mjs';
 
 const same = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
