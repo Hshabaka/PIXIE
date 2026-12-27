@@ -2735,7 +2735,7 @@ and the return expressions literally found in its body.
 
 ## `ui/outline/outline-row.mjs`
 
-- Purpose: One outline row composing connector/dot/two-line title/right-side tag-date-reminder-repeat metadata/arrow/selection circle; text tap opens focused page
+- Purpose: One outline row composing connector/dot/title line with its tag chips/date and clock line under it/arrow/selection circle; text tap opens focused page
 - Listens to: ./connector.mjs, ./row-dot.mjs, ./row-meta.mjs, ./row-arrow.mjs, ./selection-circle.mjs, event:click
 - Hands to: ui/outline/home-outline.mjs
 
@@ -2779,7 +2779,7 @@ and the return expressions literally found in its body.
 
 ## `ui/outline/row-tag.mjs`
 
-- Purpose: Tag pill in right-side row metadata, colored only by the model tag-color token mapped in Theme
+- Purpose: Tag chip on a row's title line, colored only by the model tag-color token mapped in Theme
 - Listens to: nothing (leaf / document)
 - Hands to: ui/outline/row-meta.mjs
 
