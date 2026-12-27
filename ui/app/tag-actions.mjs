@@ -5,7 +5,7 @@
 
 import { failureSummary, summarizeLedger } from '../../features/pages/sync-history.mjs';
 
-import { ACCOUNT_BINDING_KEY } from '../../features/account/account-binding.mjs';
+
 
 
 export function installTagActions(ctx) {

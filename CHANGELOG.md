@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.42 — 2026-12-27
+
+- Division only, no behavior change: sync-session (1767 lines),
+  lifecycle (1238), and onedrive-store (910) each split one by one
+  into composition plus responsibility modules on one shared state
+  object and ctx (sync/*, lifecycle/*, onedrive/*); public APIs
+  re-exported unchanged, sync budgets and cleanup guards unchanged.
+- Full-code audit in the same pass: every unused import removed
+  (including pre-existing ui/app ACCOUNT_BINDING_KEY imports), no
+  TODO/console in app code, layers clean, largest remaining file
+  is the Theme stylesheet (537 lines, single visual source by
+  design), then tag-session (502).
+
 ## 0.6.41 — 2026-12-27
 
 - Division only, no behavior change: ui/app.mjs (2216 lines) split into composition (186 lines) plus ten ui/app/* responsibility modules; sync budgets unchanged.

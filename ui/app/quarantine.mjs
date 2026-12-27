@@ -3,7 +3,7 @@
 // injected deps) and S (the one mutable UI state object). UI imports
 // Features and ui components only.
 
-import { ACCOUNT_BINDING_KEY } from '../../features/account/account-binding.mjs';
+
 
 
 export function installQuarantine(ctx) {

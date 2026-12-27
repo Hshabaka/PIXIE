@@ -9,7 +9,7 @@ import { describeFinalDelete } from '../../features/pages/deleted-pages-model.mj
 import { failureSummary, summarizeLedger } from '../../features/pages/sync-history.mjs';
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 import { createAutomationController } from '../../features/settings/automation-controller.mjs';
-import { ACCOUNT_BINDING_KEY } from '../../features/account/account-binding.mjs';
+
 
 
 export function installSettingsActions(ctx) {

@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.41';
+const CACHE = 'pixie-shell-v0.6.42';
 const SHELL = [
   './',
   './index.html',
@@ -27,6 +27,11 @@ const SHELL = [
   './app/app-version.mjs',
   './features/pages/page-library.mjs',
   './features/pages/sync-session.mjs', './features/pages/sync-status.mjs',
+  './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
+  './features/pages/sync/relations.mjs', './features/pages/sync/background.mjs',
+  './features/pages/sync/presence-guard.mjs', './features/pages/sync/transitions.mjs',
+  './features/pages/sync/pull.mjs', './features/pages/sync/push.mjs',
+  './features/pages/sync/operations.mjs', './features/pages/sync/maintenance.mjs',
   './features/pages/sync-history.mjs', './features/pages/conflict-summary.mjs',
   './features/pages/operation-lock.mjs',
   './features/settings/settings-model.mjs',
@@ -40,12 +45,21 @@ const SHELL = [
   './core/merge.mjs',
   './core/deletion-log.mjs',
   './core/lifecycle.mjs',
+  './core/lifecycle/records.mjs', './core/lifecycle/cache-io.mjs',
+  './core/lifecycle/presence.mjs', './core/lifecycle/watermark.mjs',
+  './core/lifecycle/operations.mjs', './core/lifecycle/snapshots-read.mjs',
+  './core/lifecycle/snapshot-create.mjs', './core/lifecycle/retention.mjs',
+  './core/lifecycle/cleanup.mjs', './core/lifecycle/seeds.mjs',
   './core/sync-engine.mjs',
   './core/mirror.mjs',
   './data/provider-contract.mjs',
   './data/microsoft-auth.mjs',
   './data/graph-client.mjs',
   './data/onedrive-store.mjs',
+  './data/onedrive/paths.mjs', './data/onedrive/layout.mjs',
+  './data/onedrive/read.mjs', './data/onedrive/upload.mjs',
+  './data/onedrive/write-small.mjs', './data/onedrive/write.mjs',
+  './data/onedrive/remove.mjs',
   './data/dropbox-auth.mjs',
   './data/dropbox-store.mjs',
 ];
