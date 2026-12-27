@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.39 — 2026-12-27
+
+- Settings > Deleted pages: deleted pages list with Restore (explicit restore operation, synced) and Delete permanently through the existing guarded cleanup (every active device applied + snapshot coverage), with the blocked reason shown in the panel when a guard stops it.
+
 ## 0.6.38 — 2026-12-27
 
 - Selected selection circle is filled with no check mark; the

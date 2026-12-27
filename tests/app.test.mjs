@@ -452,7 +452,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.38');
+  assert.equal(pkg.version, '0.6.39');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -500,7 +500,7 @@ test('settings foundation is one normalized persisted model', async () => {
   assert.equal(weeklySnapshotSchedule(fridayBefore).dueAt.getDate(), 25);
   assert.deepEqual(
     settingsSections({ microsoftSignedIn: true, deviceName: 'Phone', appliedOp: 2 }).map((section) => section.id),
-    ['account', 'device', 'onedrive', 'dropbox', 'tags', 'sync', 'automation', 'diagnostics'],
+    ['account', 'device', 'onedrive', 'dropbox', 'tags', 'deleted', 'sync', 'automation', 'diagnostics'],
   );
 });
 
@@ -1275,4 +1275,27 @@ test('background tag refresh stops at the guard and keeps pending unknown', asyn
     'unknown definition stays pending for a later foreground sync');
   assert.deepEqual(reader.getLocal(page.id).tags, ['tag-unknown-guard'],
     'assignment preserved while refresh is paused');
+});
+
+test('deleted pages model lists deleted only and explains final-delete guards', async () => {
+  const { deletedPageRows, describeFinalDelete } = await import('../features/pages/deleted-pages-model.mjs');
+  const rows = deletedPageRows([
+    { id: 'a', title: 'Alive', lines: [], deleted: false },
+    { id: 'b', title: 'Gone', lines: [], deleted: true, date: '2027-01-07' },
+    { id: 'proof-page', title: 'Proof', lines: [], deleted: true },
+  ]);
+  assert.deepEqual(rows, [{ id: 'b', title: 'Gone', date: '2027-01-07' }]);
+  assert.deepEqual(deletedPageRows([{ id: 'b', title: 'Gone', lines: [], deleted: true }], ['b']), []);
+  assert.match(describeFinalDelete(
+    { status: 'blocked', removedPageIds: [], failures: [], blockers: { snapshotMissing: true, snapshotSeq: 1, latestSeq: 2, lagging: [{ name: 'Phone', appliedOp: 1, latestSeq: 2 }] } },
+    { id: 'b', title: 'Gone' },
+  ), /blocked safely.*no snapshot covers operation #2.*Phone has applied op 1 of 2.*stays restorable/);
+  assert.match(describeFinalDelete(
+    { status: 'cleaned', removedPageIds: ['b'], failures: [], blockers: {} },
+    { id: 'b', title: 'Gone' },
+  ), /deleted permanently/);
+  assert.match(describeFinalDelete(
+    { status: 'nothing', removedPageIds: [], failures: [], blockers: {} },
+    { id: 'b', title: 'Gone' },
+  ), /sync first/);
 });

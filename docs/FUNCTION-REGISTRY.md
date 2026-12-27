@@ -868,6 +868,22 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!remote)` | yes | none | { |
 | `(!differing.length)` | yes | none | { |
 
+## `features/pages/deleted-pages-model.mjs`
+
+- Listens to: ./page-library.mjs
+- Hands to: tests/app.test.mjs, ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `deletedPageRows` | yes | pages, absentIds = [] | partitionVisiblePages(pages).deleted |
+| `describeFinalDelete` | yes | result, page | `Final delete cancelled. "${title}" stays in Deleted pages.` |
+| `(!result || result.status === 'cancelled')` | yes | none | `Final delete cancelled. "${title}" stays in Deleted pages.` |
+| `(blockers.snapshotMissing)` | yes | none | `Final delete blocked safely for "${title}": ${reasons.join(' |
+| `(const device of blockers.lagging ?? [])` | yes | none | `Final delete blocked safely for "${title}": ${reasons.join(' |
+| `(const failure of result.failures ?? [])` | yes | none | `Final delete blocked safely for "${title}": ${reasons.join(' |
+| `(!reasons.length && result.status === 'nothing')` | yes | none | `Final delete blocked safely for "${title}": ${reasons.join(' |
+| `(!reasons.length)` | yes | none | `Final delete blocked safely for "${title}": ${reasons.join(' |
+
 ## `features/pages/operation-lock.mjs`
 
 - Listens to: nothing (leaf / document)
@@ -929,7 +945,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/page-library.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app.mjs
+- Hands to: features/pages/deleted-pages-model.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -1214,7 +1230,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/app.test.mjs`
 
-- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ./simulator/dropbox-simulator.mjs, ../features/pages/page-library.mjs, ../app/registry.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../core/lifecycle.mjs, ../core/lifecycle.mjs, node:fs/promises, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, \.\.\/(core\|data)\//, `${file} must not import core/data`); } const pages = read(, \.\.\/tags\//, , event:abort
+- Listens to: node:test, node:assert/strict, node:fs, ../core/page.mjs, ../core/sync-engine.mjs, ../core/mirror.mjs, ../data/memory-store.mjs, ../data/dropbox-auth.mjs, ../data/dropbox-store.mjs, ./simulator/dropbox-simulator.mjs, ../features/pages/page-library.mjs, ../app/registry.mjs, ../core/lifecycle.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/operation-lock.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../core/lifecycle.mjs, ../core/lifecycle.mjs, node:fs/promises, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, \.\.\/(core\|data)\//, `${file} must not import core/data`); } const pages = read(, \.\.\/tags\//, , ../features/pages/deleted-pages-model.mjs, event:abort
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
@@ -1281,7 +1297,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `tests/e2e/harness.mjs`
 
-- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../app/registry.mjs, ../../ui/app.mjs, ../../app/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-device, #settings-tab-onedrive, #settings-tab-automation, #settings-tab-dropbox, #settings-tab-diagnostics
+- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../app/registry.mjs, ../../ui/app.mjs, ../../app/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-deleted, #settings-tab-onedrive, #settings-tab-device, #settings-tab-automation, #settings-tab-dropbox, #settings-tab-diagnostics
 - Hands to: entry point / reader
 
 | Function | Exported | Inputs | Outputs |
@@ -1656,7 +1672,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app.mjs`
 
-- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:input, event:change, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
+- Listens to: ../features/pages/page-library.mjs, ../features/pages/outline-model.mjs, ../features/pages/outline-actions.mjs, ./outline/home-outline.mjs, ../features/pages/deleted-pages-model.mjs, ./settings/deleted-pages.mjs, ../features/pages/sync-status.mjs, ../features/pages/conflict-summary.mjs, ../features/pages/sync-history.mjs, ../features/settings/settings-model.mjs, ../features/settings/automation-controller.mjs, ../features/account/account-binding.mjs, ../features/local-state/local-state.mjs, event:click, event:keydown, event:focusout, event:input, event:change, event:beforeinstallprompt, event:online, event:offline, event:statechange, event:controllerchange, event:updatefound, event:storage, event:focus, event:visibilitychange
 - Hands to: app/sign-in.mjs, tests/e2e/harness.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1688,7 +1704,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `renderViewChrome` | internal | status = session.status( | 'Weekly snapshot off' |
 | `automationSummary` | internal | none | 'Weekly snapshot off' |
 | `automationStatusText` | internal | none | automationLiveStatus |
-| `renderSettings` | internal | none | list.length |
+| `renderSettings` | internal | none | count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages' |
 | `dateInputValue` | internal | value | typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) |
 | `reminderInputValue` | internal | value | '' |
 | `renderTagsPanel` | internal | none | option |
@@ -1706,6 +1722,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `refreshDevices` | internal | none | renderDevices(await session.refreshDevices()) |
 | `settingsAction` | internal | label, action | null |
 | `lifecycleAction` | internal | label, operation, action, describeResult, counts, options = {} | null |
+| `restoreDeletedPage` | internal | pageId | { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: |
+| `finalDeletePage` | internal | pageId | { status: 'cancelled', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], durationMs: |
 | `describeAutomation` | internal | result | `${snapshotText} ${cleanupText} ${retentionText}` |
 | `setSelectedActive` | internal | active | null |
 | `tagAction` | internal | label, budget, action, describeResult, counts = ( | null |
@@ -1777,6 +1795,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!settings.deviceName && result.ownName)` | yes | none | result |
 | `(syncing || quarantineResolving)` | yes | none | null |
 | `(syncing || quarantineResolving)` | yes | none | null |
+| `(const id of result.removedPageIds)` | yes | none | result |
 | `(const id of result.removedPageIds)` | yes | none | result |
 | `(lastDevices)` | yes | none | result |
 | `(const id of outcome.cleanup?.removedPageIds ?? [])` | yes | none | outcome |
@@ -1900,3 +1919,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `createSelectionCircle` | yes | row, { selected, onSelect } | button |
+
+## `ui/settings/deleted-pages.mjs`
+
+- Listens to: event:click
+- Hands to: ui/app.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `renderDeletedPages` | yes | container, rows, { busy = false, signedIn = false, onRestore, onFinalDelete, } = {} | item |
+| `(!rows.length)` | yes | none | item |
