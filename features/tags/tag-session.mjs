@@ -20,8 +20,11 @@
 //     tag-read-content + merged PUT (5 total); a same-field or
 //     delete-vs-edit conflict stops at 4 with no overwrite.
 //   delete while assigned: blocked, 0 requests, count shown.
-//   unassign-all then delete: Pull + 1 conditional page PUT per
-//     assigned page inside the active window + tombstone PUT.
+//   unassign-all then delete: active guard overlapped with Pull,
+//     bounded-parallel (4) conditional page PUTs, then tombstone
+//     PUT. The definition item id is persisted with its revision,
+//     so after reload the tombstone needs no resolve listing; a
+//     legacy entry without an id resolves it overlapped with Pull.
 import {
   analyzeTagAssignments, createTag, mergeTagDefinitions, normalizeTag,
   parseTag, planTagDelete, serializeTag, tagPath,
@@ -38,7 +41,7 @@ export function createTagSession({
   requestSnapshot = () => ({ ledger: [] }),
   requestDelta = () => ({ graphRequests: null, ledger: [] }),
 } = {}) {
-  let entries = new Map(); // id -> { tag, rev } last synced definition
+  let entries = new Map(); // id -> { tag, rev, id } last synced definition
   let unresolved = new Set(); // referenced ids a refresh proved absent
   let pendingUnknown = new Set(); // fetched-page ids awaiting one refresh
   let conflicts = new Map(); // id -> { local, remote, remoteRev, conflicts }
@@ -69,7 +72,7 @@ export function createTagSession({
     const entry = store.readContent
       ? await store.readContent(tagPath(id))
       : await store.read(tagPath(id));
-    return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev: stat.rev } : null;
+    return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev: stat.rev, id: stat.id ?? entry.id ?? null } : null;
   }
 
   function queueRefresh(action) {
@@ -98,8 +101,13 @@ export function createTagSession({
         throw error;
       }
       seen.add(id);
-      if (entries.get(id)?.rev === item.rev) unchanged += 1;
-      else changed.push({ id, rev: item.rev });
+      if (entries.get(id)?.rev === item.rev) {
+        unchanged += 1;
+        // Same revision, newly learned item id: persist it so a
+        // later conditional write after reload skips resolving.
+        const current = entries.get(id);
+        if (current && !current.id && item.id) entries.set(id, { ...current, id: item.id });
+      } else changed.push({ id, rev: item.rev, itemId: item.id ?? null });
     }
     // Changed/new definitions only, in parallel; the index
     // listing already seeded exact item ids, so each fetch is
@@ -111,12 +119,12 @@ export function createTagSession({
       async () => {
         while (cursor < changed.length) {
           const at = cursor++;
-          const { id, rev } = changed[at];
+          const { id, rev, itemId } = changed[at];
           const entry = store.readContent
             ? await store.readContent(tagPath(id))
             : await store.read(tagPath(id));
           fetched[at] = entry
-            ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev }
+            ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev, id: itemId ?? entry.id ?? null }
             : null;
         }
       },
@@ -199,8 +207,11 @@ export function createTagSession({
   const refreshForUnknown = (referencedIds = null) =>
     queueRefresh(() => refreshForUnknownInner(referencedIds));
 
-  function adopt(tag, rev) {
-    entries.set(tag.id, { tag: normalizeTag(tag), rev });
+  function adopt(tag, rev, itemId = null) {
+    entries.set(tag.id, {
+      tag: normalizeTag(tag), rev,
+      id: itemId ?? entries.get(tag.id)?.id ?? null,
+    });
     unresolved.delete(tag.id);
     pendingUnknown.delete(tag.id);
     conflicts.delete(tag.id);
@@ -210,14 +221,35 @@ export function createTagSession({
   // One conditional definition write with merge-on-mismatch.
   // Returns synced/merged, or a visible conflict that overwrites
   // nothing and waits for an explicit mine/cloud choice.
-  async function writeDefinition(base, proposed) {
-    await store.ensureLayout();
-    await requireActive('Tag definition upload');
+  // Resolve only the item id for a legacy entry that predates
+  // persisted ids. Callers overlap this with Pull; the reviewed
+  // revision still guards the write, so a definition changed in
+  // the meantime 412s into merge/conflict review, never overwrite.
+  async function prepareDefinition(entry) {
+    if (entry.id) return { id: entry.id, rev: entry.rev };
+    const cached = store.knownItem?.(tagPath(entry.tag.id), entry.rev);
+    if (cached?.id) return { id: cached.id, rev: entry.rev };
+    if (!store.stat) return null;
+    const stat = await store.stat(tagPath(entry.tag.id));
+    return stat ? { id: stat.id ?? null, rev: stat.rev } : { absent: true };
+  }
+
+  async function writeDefinition(base, proposed, prepared = null) {
+    await Promise.all([
+      store.ensureLayout(),
+      requireActive('Tag definition upload'),
+    ]);
+    if (prepared?.absent) {
+      entries.delete(proposed.id);
+      return { status: 'conflict', reason: 'tag-definition-removed', tag: proposed };
+    }
+    const knownItemId = base.id ?? prepared?.id ?? null;
     try {
-      const { rev } = await store.write(
+      const { rev, id } = await store.write(
         tagPath(proposed.id), serializeTag(proposed), base.rev,
+        { knownItemId },
       );
-      adopt(proposed, rev);
+      adopt(proposed, rev, id ?? knownItemId);
       return { status: 'synced', tag: proposed };
     } catch (error) {
       if (error?.code !== 'rev-mismatch') throw error;
@@ -234,7 +266,7 @@ export function createTagSession({
     if (!merged.ok) {
       conflicts.set(proposed.id, {
         local: proposed, remote: remote.tag, remoteRev: remote.rev,
-        conflicts: merged.conflicts,
+        remoteId: remote.id ?? null, conflicts: merged.conflicts,
       });
       entries.set(proposed.id, remote);
       return {
@@ -243,13 +275,14 @@ export function createTagSession({
       };
     }
     if (serializeTag(merged.tag) === serializeTag(remote.tag)) {
-      adopt(remote.tag, remote.rev);
+      adopt(remote.tag, remote.rev, remote.id);
       return { status: 'merged', tag: remote.tag };
     }
-    const { rev } = await store.write(
+    const { rev, id } = await store.write(
       tagPath(proposed.id), serializeTag(merged.tag), remote.rev,
+      { knownItemId: remote.id ?? null },
     );
-    adopt(merged.tag, rev);
+    adopt(merged.tag, rev, id ?? remote.id);
     return { status: 'merged', tag: merged.tag };
   }
 
@@ -266,13 +299,13 @@ export function createTagSession({
     await store.ensureLayout();
     await requireActive('Tag definition upload');
     try {
-      const { rev } = await store.write(tagPath(tag.id), serializeTag(tag), null);
-      adopt(tag, rev);
+      const { rev, id } = await store.write(tagPath(tag.id), serializeTag(tag), null);
+      adopt(tag, rev, id);
       return { status: 'created', tag };
     } catch (error) {
       if (error?.code !== 'rev-mismatch') throw error;
       const remote = await readRemote(tag.id);
-      if (remote) adopt(remote.tag, remote.rev);
+      if (remote) adopt(remote.tag, remote.rev, remote.id);
       return {
         status: 'conflict', reason: 'tag-id-exists',
         local: tag, remote: remote?.tag ?? null,
@@ -280,27 +313,68 @@ export function createTagSession({
     }
   }
 
-  async function unassignFromPages(tagId, pageIds) {
+  async function unassignFromPages(tagId, pageIds, { prepare = null } = {}) {
     if (!pushPage || !pullPages) {
       throw new Error('Page sync is unavailable, so assignments cannot be changed safely. Nothing was written.');
     }
-    // Fresh Pull first: assignments are judged on cloud state,
-    // and each unassign is then an ordinary conditional page PUT
-    // reusing the Pull index inside the active window.
-    await pullPages();
-    const unassigned = [];
+    // Fresh Pull first: assignments are judged on cloud state.
+    // The deactivation guard (and legacy tag-id resolve) are
+    // independent reads, so they overlap Pull instead of adding
+    // serial round trips after it; no page write starts until
+    // the guard has passed, and each unassign remains an
+    // ordinary conditional page PUT reusing the Pull index.
+    const activeOutcome = requireActive('Tag unassign upload')
+      .then(() => null, (error) => error);
+    const prepareOutcome = prepare
+      ? Promise.resolve().then(prepare).then(
+        (value) => value, () => null, // write path resolves normally
+      )
+      : Promise.resolve(null);
+    let pullError = null;
+    try { await pullPages(); } catch (error) { pullError = error; }
+    const [activeError, prepared] = await Promise.all([
+      activeOutcome, prepareOutcome,
+    ]);
+    if (pullError) throw pullError;
+    if (activeError) throw activeError;
     const current = listPages()
       .filter((page) => !page.deleted && page.tags.includes(tagId));
-    for (const page of current) {
-      const result = await pushPage({
-        ...page, tags: page.tags.filter((id) => id !== tagId),
-      });
-      if (!['synced', 'merged', 'already-deleted'].includes(result.status)) {
-        return { unassigned, conflictPageId: page.id, pageIds };
-      }
-      unassigned.push(page.id);
+    // Independent pages unassign with bounded parallelism, like
+    // dirty-page Push. A conflict on one page never deletes the
+    // tag and never hides the pages that did unassign.
+    const results = new Array(current.length);
+    let cursor = 0;
+    await Promise.all(Array.from(
+      { length: Math.min(4, current.length) },
+      async () => {
+        while (cursor < current.length) {
+          const at = cursor++;
+          const page = current[at];
+          try {
+            results[at] = await pushPage({
+              ...page, tags: page.tags.filter((id) => id !== tagId),
+            });
+          } catch (error) {
+            results[at] = { status: 'failed', error };
+          }
+        }
+      },
+    ));
+    const unassigned = current
+      .filter((page, at) => ['synced', 'merged', 'already-deleted']
+        .includes(results[at]?.status))
+      .map((page) => page.id);
+    const conflictAt = results.findIndex((result) =>
+      !['synced', 'merged', 'already-deleted', 'failed']
+        .includes(result?.status));
+    if (conflictAt >= 0) {
+      return {
+        unassigned, conflictPageId: current[conflictAt].id, pageIds, prepared,
+      };
     }
-    return { unassigned, conflictPageId: null, pageIds };
+    const failed = results.find((result) => result?.status === 'failed');
+    if (failed) throw failed.error;
+    return { unassigned, conflictPageId: null, pageIds, prepared };
   }
 
   async function deleteInner(id, { unassignAll = false } = {}) {
@@ -319,9 +393,13 @@ export function createTagSession({
       };
     }
     let unassigned = [];
+    let prepared = null;
     if (plan.action === 'unassign-all-then-delete') {
-      const result = await unassignFromPages(id, plan.pageIds);
+      const result = await unassignFromPages(id, plan.pageIds, {
+        prepare: () => prepareDefinition(entry),
+      });
       unassigned = result.unassigned;
+      prepared = result.prepared;
       if (result.conflictPageId) {
         return {
           status: 'partial', reason: 'unassign-conflict',
@@ -329,7 +407,10 @@ export function createTagSession({
         };
       }
     }
-    const written = await writeDefinition(entry, { ...entry.tag, deleted: true });
+    const latest = entries.get(id) ?? entry;
+    const written = await writeDefinition(
+      latest, { ...latest.tag, deleted: true }, prepared,
+    );
     return { ...written, unassigned, held: analysis().held };
   }
 
@@ -367,15 +448,16 @@ export function createTagSession({
       const conflict = conflicts.get(id);
       if (!conflict) throw new Error('No tag conflict is waiting for this definition.');
       if (choice === 'cloud') {
-        adopt(conflict.remote, conflict.remoteRev);
+        adopt(conflict.remote, conflict.remoteRev, conflict.remoteId);
         return { status: 'synced', tag: conflict.remote };
       }
       await store.ensureLayout();
       await requireActive('Tag definition upload');
-      const { rev } = await store.write(
+      const { rev, id: itemId } = await store.write(
         tagPath(id), serializeTag(conflict.local), conflict.remoteRev,
+        { knownItemId: conflict.remoteId ?? null },
       );
-      adopt(conflict.local, rev);
+      adopt(conflict.local, rev, itemId ?? conflict.remoteId);
       return { status: 'synced', tag: conflict.local };
     }),
     list: () => {
@@ -410,6 +492,7 @@ export function createTagSession({
         .filter((entry) => entry?.tag?.id && entry?.rev)
         .map((entry) => [entry.tag.id, {
           tag: normalizeTag(entry.tag), rev: entry.rev,
+          id: typeof entry.id === 'string' && entry.id ? entry.id : null,
         }]));
       unresolved = new Set(state?.unresolved ?? []);
       pendingUnknown = new Set(state?.pendingUnknown ?? []);

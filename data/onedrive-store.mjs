@@ -168,6 +168,15 @@ export function createOneDriveStore({
     return entry;
   }
 
+  // Peek only: a caller holding the exact reviewed revision can
+  // address its conditional write directly when this session
+  // already proved the item id. No request is made here.
+  function knownItem(path, expectedRev) {
+    const entry = cachedItem(path);
+    return entry?.id && entry.rev === expectedRev
+      ? { id: entry.id, rev: entry.rev } : null;
+  }
+
   async function children(parentId, { fresh = false, reason = 'children-index' } = {}) {
     const cached = childrenCache.get(parentId);
     if (!fresh && cached
@@ -889,7 +898,7 @@ export function createOneDriveStore({
   }
 
   return {
-    ensureLayout, read, readContent, stat, write, list, listEntries, remove,
+    ensureLayout, read, readContent, stat, write, list, listEntries, remove, knownItem,
     clearCachedLayout: clearLayoutCache,
     stats: () => ({ ...stats, graph: graph.stats?.() ?? null }),
   };
