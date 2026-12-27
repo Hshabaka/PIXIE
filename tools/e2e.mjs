@@ -97,6 +97,12 @@ async function runBrowser(binary, width, height) {
     });
     await send('Runtime.enable');
     await send('Page.enable');
+    // A headless window does not give a phone viewport on its own: the
+    // page would still lay out at the minimum window width. Emulate the
+    // real viewport so a mobile run measures mobile pixels.
+    await send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 1, mobile: width < 600,
+    });
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` });
     const started = Date.now();
     while (Date.now() - started < 60_000) {
