@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.45 — 2026-12-27
+
+- Settings visual parity with the approved sample boards: compact rail with Daily/Automatic/Test-tools summaries only (no verbose diagnostics in tab summaries), outer panel card, inner row cards, status pills, and switches on laptop and mobile.
+
 ## 0.6.44 — 2026-12-27
 
 - Settings rebuilt as seven approved tabs on laptop and mobile:

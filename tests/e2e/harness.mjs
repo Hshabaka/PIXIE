@@ -78,6 +78,8 @@ async function run() {
   check('user menu opens', !$('user-menu').hidden && $('menu-app-version').textContent.includes(APP_VERSION));
   $('open-settings').click();
   check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
+  check('settings tab summaries match sample kinds', [...document.querySelectorAll('.settings-tab-summary')].map((n) => n.textContent).join('|') === 'Daily|Daily|Daily|Daily|Daily|Automatic|Test tools');
+  check('settings panels use sample row cards', document.querySelectorAll('.settings-panel .settings-row').length >= 20 && document.querySelectorAll('.settings-status').length >= 8 && document.querySelectorAll('.settings-switch input[role="switch"]').length === 5);
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
     tab.click();
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);

@@ -58,7 +58,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 6 | `APP_VERSION` | exported value | yes | none | '0.6.44' |
+| 6 | `APP_VERSION` | exported value | yes | none | '0.6.45' |
 
 ## `app/dropbox-redirect.mjs`
 
@@ -1313,12 +1313,12 @@ and the return expressions literally found in its body.
 | 44 | `SETTINGS_SECTION_IDS` | exported value | yes | none | Object.freeze([ |
 | 50 | `normalizeSettingsSection` | function | yes | id | SETTINGS_SECTION_IDS.includes(mapped) ? mapped : 'account' |
 | 54 | `settingsSections` | function | yes | state = {} | [ |
-| 78 | `weeklySnapshotSchedule` | function | yes | now = new Date() | date ; { dueAt: due, nextAt: next } |
-| 80 | `fridayNine` | arrow/function value | internal | base | date |
-| 93 | `automationDue` | function | yes | { now = new Date(), handledFor = null, handledRecordedAt = null, } = {} | { |
-| 122 | `AUTOMATION_RETRY_MS` | exported value | yes | none | 5 * 60 * 1000 |
-| 123 | `AUTOMATION_CATCHUP_MS` | exported value | yes | none | 5_000 |
-| 125 | `automationTimerDelay` | function | yes | { now = Date.now(), handledFor = null, handledRecordedAt = null, lastAttemptAt = 0, queued = false, } = {} | null ; Math.min( ; throttleRemaining > 0 |
+| 72 | `weeklySnapshotSchedule` | function | yes | now = new Date() | date ; { dueAt: due, nextAt: next } |
+| 74 | `fridayNine` | arrow/function value | internal | base | date |
+| 87 | `automationDue` | function | yes | { now = new Date(), handledFor = null, handledRecordedAt = null, } = {} | { |
+| 116 | `AUTOMATION_RETRY_MS` | exported value | yes | none | 5 * 60 * 1000 |
+| 117 | `AUTOMATION_CATCHUP_MS` | exported value | yes | none | 5_000 |
+| 119 | `automationTimerDelay` | function | yes | { now = Date.now(), handledFor = null, handledRecordedAt = null, lastAttemptAt = 0, queued = false, } = {} | null ; Math.min( ; throttleRemaining > 0 |
 
 ## `features/tags/session/api.mjs`
 
@@ -1611,8 +1611,8 @@ and the return expressions literally found in its body.
 | 39 | `run` | function | internal | none | false ; true ; -previous').click() ; to previous account lifts quarantine', |
 | 58 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
 | 61 | `sleep` | property function | internal | none | none (side effect) |
-| 147 | `editButton` | arrow/function value | internal | action | document.querySelector( |
-| 454 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
+| 149 | `editButton` | arrow/function value | internal | action | document.querySelector( |
+| 456 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
 
 ## `tests/failure-evidence.test.mjs`
 
@@ -2160,10 +2160,10 @@ and the return expressions literally found in its body.
 | 22 | `automationStatusText` | function | internal | none | S.automationLiveStatus ; `${schedule}${last} Cleanup stays guarded by every active device plus snapshot coverage |
 | 39 | `renderSettings` | function | internal | none | count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages' ; list.length ; undefined (bare return) ; button |
 | 52 | `deletedSummary` | property function | internal | () => { const count = deletedPageRows(session.listLocal(), session.absentIds()).length; return count ? `${count} deleted page(s) · restore or delete permanently` : 'No deleted pages'; } | list.length |
-| 57 | `tagSummary` | property function | internal | () => { const list = session.listTags(); const held = session.tagHeldIssues().length; return list.length ? `${list.filter((tag) => !tag.deleted).length} active tag(s)${held ? ` · ${held} held assignment(s)` : ''} · refresh on demand` : 'No definitions loaded · refresh on demand only'; } | undefined (bare return) ; button |
-| 131 | `dateInputValue` | function | internal | value | typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) |
-| 135 | `reminderInputValue` | function | internal | value | '' ; `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` + |
-| 139 | `pad` | arrow/function value | internal | part | String(part).padStart(2, '0'); |
+| 56 | `tagSummary` | property function | internal | () => { const list = session.listTags(); const held = session.tagHeldIssues().length; return list.length ? `${list.filter((tag) => !tag.deleted).length} active tag(s)${held ? ` · ${held} held assignment(s)` : ''} · refresh on demand` : 'No definitions loaded · refresh on demand only'; } | undefined (bare return) ; button |
+| 130 | `dateInputValue` | function | internal | value | typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) |
+| 134 | `reminderInputValue` | function | internal | value | '' ; `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` + |
+| 138 | `pad` | arrow/function value | internal | part | String(part).padStart(2, '0'); |
 
 ## `ui/app/settings-tags-render.mjs`
 

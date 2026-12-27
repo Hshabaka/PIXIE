@@ -52,21 +52,15 @@ export function normalizeSettingsSection(id) {
   return SETTINGS_SECTION_IDS.includes(mapped) ? mapped : 'account';
 }
 export function settingsSections(state = {}) {
+  void state;
   return [
-    { id: 'account', icon: 'user', title: 'Account',
-      summary: state.microsoftSignedIn ? 'Microsoft and OneDrive connected' : 'Microsoft not signed in' },
-    { id: 'device', icon: 'device', title: 'Device',
-      summary: `${state.deviceName || 'Unnamed device'} · ${state.deviceActive === false ? 'deactivated' : 'active'} · applied op ${state.appliedOp ?? 0}` },
-    { id: 'tags', icon: 'tag', title: 'Tags',
-      summary: state.tagSummary || 'Tag definitions refresh automatically when referenced' },
-    { id: 'deleted', icon: 'delete', title: 'Deleted pages',
-      summary: state.deletedSummary || 'Restore or finally delete deleted pages' },
-    { id: 'sync', icon: 'sync', title: 'Sync & backup',
-      summary: state.autoSync ? 'Auto sync on · Dropbox mirror after sync' : 'Auto sync off · manual Sync now' },
-    { id: 'automation', icon: 'automation', title: 'Automation',
-      summary: state.automationSummary || (state.weeklySnapshot === false ? 'Weekly snapshot off' : 'Friday 09:00 snapshot · guarded cleanup · retention') },
-    { id: 'advanced', icon: 'advanced', title: 'Advanced',
-      summary: state.lastSyncSummary || 'Diagnostics and test tools' },
+    { id: 'account', icon: 'user', title: 'Account', summary: 'Daily' },
+    { id: 'device', icon: 'device', title: 'Device', summary: 'Daily' },
+    { id: 'tags', icon: 'tag', title: 'Tags', summary: 'Daily' },
+    { id: 'deleted', icon: 'delete', title: 'Deleted pages', summary: 'Daily' },
+    { id: 'sync', icon: 'sync', title: 'Sync & backup', summary: 'Daily' },
+    { id: 'automation', icon: 'automation', title: 'Automation', summary: 'Automatic' },
+    { id: 'advanced', icon: 'advanced', title: 'Advanced', summary: 'Test tools' },
   ];
 }
 
