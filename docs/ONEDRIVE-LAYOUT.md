@@ -9,7 +9,7 @@ PIXIE/
   pages/       one JSON file per page: pages/<id>.json
   tags/        tag definitions
   media/       images and attachments
-  records/     voice recordings
+  records/     voice recordings; records/fence.json holds the old-build write fence (newest app version that has written)
   devices/     one presence card per device: devices/<deviceId>.json
   trash/       sequence.json plus immutable op-<seq>.json files
   backups/     Friday 09:00 weekly snapshots; retention latest 4 weekly, then monthly 6
