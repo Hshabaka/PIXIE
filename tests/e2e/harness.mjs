@@ -117,6 +117,11 @@ async function run() {
   setValue('tag-name', 'Task'); setValue('tag-icon', 'check'); setValue('tag-color', 'accent');
   $('tag-create').click();
   await waitFor('tag created', () => $('tags-status').textContent.includes('created'));
+  {
+    const createdTag = JSON.parse(simulator.readPath(`tags/${$('tag-select').value}.json`));
+    check('created tag keeps its icon and colour', createdTag.icon === 'check' && createdTag.color === 'accent',
+      `${createdTag.icon}/${createdTag.color}`);
+  }
   $('close-settings').click();
   document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
   document.querySelector('.outline-edit-button[data-outline-action="tag"]').click();
@@ -148,6 +153,27 @@ async function run() {
   check('tags screen closes back to home', $('tags-view').hidden && !$('home-view').hidden);
   check('tag detail lists the field type',
     /Date/.test(document.querySelector('.tag-field-chip-type')?.textContent ?? ''));
+  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
+  await waitFor('fields button appears', () => !$('open-fields').hidden);
+  $('open-fields').click();
+  check('fields card opens', !$('fields-drawer').hidden
+    && $('open-fields').getAttribute('aria-expanded') === 'true');
+  const fieldDate = $('fields-drawer-body').querySelector('input[type="date"]');
+  check('card shows the tag date field', fieldDate);
+  fieldDate.value = '2026-12-15';
+  fieldDate.dispatchEvent(new Event('change', { bubbles: true }));
+  await sleep(250);
+  $('sync-now').click();
+  await waitFor('field value uploaded',
+    () => Object.keys(JSON.parse(simulator.readPath(`pages/${childId}.json`)).values ?? {}).length === 1);
+  const valuedPage = JSON.parse(simulator.readPath(`pages/${childId}.json`));
+  check('field value stored in the page file',
+    Object.keys(valuedPage.values[tagRow.dataset.tagId] ?? {}).length === 1);
+  check('the date field drives the row date', valuedPage.date === '2026-12-15');
+  $('close-fields').click();
+  check('fields card closes', $('fields-drawer').hidden
+    && $('open-fields').getAttribute('aria-expanded') === 'false');
+  $('focused-back').click();
   // Outline design: elbow connector parts, tag-colored dot,
   // hollow selection circle, arrow, text opens focused page.
   const childRow = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
