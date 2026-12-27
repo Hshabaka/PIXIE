@@ -340,7 +340,7 @@
     "audit": {
       "repositoryFiles": 182,
       "functionRegistryFiles": 181,
-      "namedFunctionsMethodsValues": 1206,
+      "namedFunctionsMethodsValues": 1208,
       "specRows": 163,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -1064,7 +1064,9 @@
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs"
     ],
-    "ui/app/settings-tags-render.mjs": [],
+    "ui/app/settings-tags-render.mjs": [
+      "features/tags/tag-options.mjs"
+    ],
     "ui/app/status.mjs": [
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
