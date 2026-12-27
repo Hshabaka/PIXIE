@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.36 — 2026-12-27
+
+- Outline proportions refined from the direction screenshots:
+  larger glowing root dot, tiny child dots, wider indent,
+  quarter-circle elbow landing in the dot, tag pill beside the
+  title, date meta under it, hollow selection circle right.
+- Selected row opens the edit bar under it: outdent, indent,
+  move, delete, tag, up, down. Move and tag open one panel
+  under the bar; every action is wired to the existing page/tag
+  features (delete keeps children-to-grandparent/root, never
+  cascade; tag toggles preserve deleted/unknown assignments).
+- Strict division kept: action rules live in
+  `features/pages/outline-actions.mjs`, the bar is one
+  `ui/outline/edit-bar.mjs` component, tag pill is
+  `ui/outline/row-tag.mjs`, and every proportion/color is a
+  Theme token. No sync behavior or budget changed.
+
 ## 0.6.35 — 2026-12-27
 
 - First shape step: Settings/Home near-black minimal design test.

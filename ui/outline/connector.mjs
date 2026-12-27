@@ -8,6 +8,7 @@ export function createConnector(row) {
   connector.className = 'outline-connector';
   connector.setAttribute('aria-hidden', 'true');
   if (row.depth === 0) return connector;
+  connector.dataset.first = row.isFirst ? 'true' : 'false';
   connector.dataset.last = row.isLast ? 'true' : 'false';
   for (const [index, continues] of (row.guides ?? []).entries()) {
     if (!continues) continue;

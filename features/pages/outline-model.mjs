@@ -39,6 +39,9 @@ function rowFor(page, tagsById, depth, guides, hasChildren) {
     date: page.date ?? null,
     reminderAt: page.reminderAt ?? null,
     tagNames: assigned.map((tag) => tag.name),
+    tags: assigned.map((tag) => ({
+      id: tag.id, name: tag.name, colorToken: tagColorToken(tag.color),
+    })),
     dotTagId: first?.id ?? null,
     dotTagName: first?.name ?? null,
     dotColorToken: tagColorToken(first?.color),
@@ -72,17 +75,21 @@ export function buildOutlineRows(pagesInput, tagsInput = [], { focusId = null } 
     : roots;
   const rows = [];
   const stack = starts.map((page, index) => ({
-    page, depth: 0, guides: [], isLast: index === starts.length - 1,
+    page, depth: 0, guides: [], isFirst: index === 0,
+    isLast: index === starts.length - 1,
   })).reverse();
   while (stack.length) {
-    const { page, depth, guides, isLast } = stack.pop();
+    const { page, depth, guides, isFirst, isLast } = stack.pop();
     const kids = children.get(page.id) ?? [];
-    rows.push({ ...rowFor(page, tagsById, depth, guides, kids.length > 0), isLast });
+    rows.push({
+      ...rowFor(page, tagsById, depth, guides, kids.length > 0),
+      isFirst, isLast,
+    });
     const childGuides = depth === 0 ? [] : [...guides, !isLast];
     for (let index = kids.length - 1; index >= 0; index -= 1) {
       stack.push({
         page: kids[index], depth: depth + 1, guides: childGuides,
-        isLast: index === kids.length - 1,
+        isFirst: index === 0, isLast: index === kids.length - 1,
       });
     }
   }
