@@ -360,7 +360,7 @@
     "audit": {
       "repositoryFiles": 192,
       "functionRegistryFiles": 191,
-      "namedFunctionsMethodsValues": 1253,
+      "namedFunctionsMethodsValues": 1254,
       "specRows": 173,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -1093,7 +1093,9 @@
       "ui/outline/home-outline.mjs",
       "ui/page/page-view.mjs"
     ],
-    "ui/app/page-view-actions.mjs": [],
+    "ui/app/page-view-actions.mjs": [
+      "ui/icons.mjs"
+    ],
     "ui/app/persistence.mjs": [
       "features/pages/sync-history.mjs",
       "features/settings/settings-model.mjs"
