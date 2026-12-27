@@ -126,9 +126,11 @@ reason rather than leaving blanks.
       dead/debug lines, no unreferenced TODO/FIXME markers, unit
       header on every source/test/tool file).
 - [ ] **Automatic, never requested:** CI
-      (`.github/workflows/ci.yml`) re-runs `npm test` and
-      `npm run check` on every push and pull request. A red CI is a
-      failed gate, however green the local run looked.
+      (`.github/workflows/ci.yml`) re-runs `npm test`,
+      `npm run check`, and the browser E2E (`npm run e2e`, three
+      sizes) on every push and pull request. A red CI is a failed
+      gate, however green the local run looked, and a red E2E is a
+      failed gate exactly like a red unit run.
 - [ ] **Never weaken the gate to pass.** If check fails, fix the
       cause. Weakening `tools/check.mjs` needs a DECISIONS entry and
       the user's approval.

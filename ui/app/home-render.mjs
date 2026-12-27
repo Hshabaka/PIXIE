@@ -16,9 +16,12 @@ export function installHomeRender(ctx) {
   const { el, session, dropboxAuth, accountBinding, isSignedIn } = ctx;
   const S = ctx.state;
 function render() {
-  // Focus preservation: disabling or rebuilding the focused
-  // control drops keyboard focus to <body>. Remember it, and
-  // restore once it is enabled/visible again in a later render.
+  // Focus preservation: rebuilding the focused control drops focus to
+  // <body> in this task, and disabling it drops focus in a later task
+  // (Blink moves focus after the element becomes disabled), so neither
+  // case can be judged by reading document.activeElement after the
+  // change. Remember the control here, then restore it once it exists,
+  // is enabled, and nothing else has taken focus deliberately.
   const focusedId = document.activeElement?.id || null;
   const signedIn = isSignedIn();
   const localPages = session.listLocal();
@@ -150,19 +153,33 @@ function render() {
   ctx.renderSyncHistory();
   ctx.renderSettings();
   ctx.renderTagsPanel();
-  const focusTargetId = document.activeElement === document.body
-    ? (focusedId || S.pendingFocusId) : null;
-  if (focusTargetId) {
-    const target = document.getElementById(focusTargetId);
-    if (target && !target.disabled && !target.closest('[hidden]')) {
-      target.focus();
-      S.pendingFocusId = null;
-    } else if (target && target.closest('[hidden]')) {
-      S.pendingFocusId = null;
-    } else {
-      S.pendingFocusId = focusTargetId;
-    }
+  const focusedControl = focusedId ? document.getElementById(focusedId) : null;
+  if (focusedControl?.disabled) {
+    // Still in the DOM and just disabled: focus is about to move to
+    // <body> on its own, so hold the id and restore after that move.
+    S.pendingFocusId = focusedId;
+  } else if (document.activeElement === document.body) {
+    restoreFocus(focusedId ?? S.pendingFocusId);
   }
+  if (S.pendingFocusId) setTimeout(() => restoreFocus(), 0);
+}
+
+// Restore keyboard focus to one control after a render replaced or
+// disabled it. A control that is still disabled keeps its id pending so
+// the render that enables it restores it; anything else that took focus
+// in the meantime (a conflict heading, the page-state note, another
+// control the user moved to) is never stolen back.
+function restoreFocus(candidateId = null) {
+  const id = candidateId ?? S.pendingFocusId;
+  if (!id) return;
+  const clear = () => { if (S.pendingFocusId === id) S.pendingFocusId = null; };
+  const target = document.getElementById(id);
+  if (!target || target.closest('[hidden]')) { clear(); return; }
+  if (target.disabled) { S.pendingFocusId = id; return; }
+  if (document.activeElement === target) { clear(); return; }
+  if (document.activeElement !== document.body) { clear(); return; }
+  target.focus();
+  clear();
 }
 
 function currentEditedPage() {

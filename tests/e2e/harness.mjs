@@ -510,6 +510,15 @@ async function run() {
   await synced('focus retention sync');
   check('focus retained on sync button', document.activeElement?.id === 'sync-now',
     document.activeElement?.id || document.activeElement?.tagName);
+  // The restore must never take focus back from a control the user
+  // deliberately moved to while the run was still going.
+  $('sync-now').focus();
+  $('sync-now').click();
+  $('user-menu-button').focus();
+  await synced('focus not stolen');
+  check('focus stays where the user moved it',
+    document.activeElement?.id === 'user-menu-button',
+    document.activeElement?.id || document.activeElement?.tagName);
   check('recent history capped', $('sync-history').children.length <= 5);
   // Account quarantine banner: a different Dropbox account pauses
   // the mirror and offers explicit choices; returning lifts it.

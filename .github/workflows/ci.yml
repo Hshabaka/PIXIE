@@ -10,5 +10,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm run verify
+      # The browser E2E is the only check that exercises real rendering,
+      # focus, and layout; tools/e2e.mjs finds the runner's Chrome and
+      # fails loudly when none is present, so it is never a silent skip.
+      - run: npm run e2e

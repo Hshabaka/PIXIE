@@ -259,7 +259,12 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .header-actions { gap: 8px; }
   .header-actions > button { padding-inline: 12px; }
   .home-view { margin-top: 22px; }
-  .editor-fields { grid-template-columns: 1fr; gap: 0; }
+  /* One column that may shrink below its content's min-content width:
+     at 200% root font a date/time input's intrinsic width otherwise
+     pushes the whole Home view past the viewport. */
+  .editor-fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .editor-fields > label { min-width: 0; }
+  .editor-fields input { min-width: 0; }
   .editor-fields label { margin-bottom: 14px; }
 }
 

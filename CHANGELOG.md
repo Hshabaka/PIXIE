@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.6.54 — 2026-12-27
+
+- What: the browser E2E runner now gives Chrome up to 60 seconds to
+  write `DevToolsActivePort` instead of a fixed five, and stops the
+  moment the browser process exits, reporting "browser exited: <code>".
+  Why: on pull request #68 the browser E2E step failed twice at
+  `npm run e2e` (run 52153966117, both attempts) with "Chrome did not
+  expose CDP", before any check ran, because a cold runner needed
+  longer than the fixed five seconds. The earlier red runs on pull
+  request #66 failed at `npm run verify`, not at this step.
+  Layer: tools/docs. User impact: none at runtime; the required check
+  stops flipping red for a reason unrelated to the change. Tests/QA:
+  new `tests/e2e-boot.test.mjs` proves the runner stops and says so
+  when Chrome exits, and fails against the previous runner; the
+  three-size browser E2E and full verify are green locally.
+  Evidence level: local browser plus CI configuration; one live
+  confirmation remaining after publish.
+
+## 0.6.53 — 2026-12-27
+
+- What: the browser E2E now runs in CI after `npm run verify` on
+  Node 22; keyboard focus is restored after a render disables the
+  focused control, so Sync now no longer drops focus to the page;
+  the Home focused editor stays inside a 390px viewport at 200%
+  root font. Why: an independent review of 0.6.52 found the E2E red
+  on current Chrome (the focus check ended on `<body>`), the E2E
+  absent from CI, and a mobile 200% text overflow that the
+  three-size run never reached because it stopped at the first
+  failing size. Layer: UI/Theme/.github/docs (owner-ordered
+  multi-layer fix, recorded in DECISIONS). User impact: keyboard
+  and screen-reader users keep their place after Sync now; a phone
+  at large text size no longer scrolls sideways; a red browser
+  suite can no longer sit on `main` unnoticed. Tests/QA: the
+  existing three-size E2E is green (97 checks per size) and wired
+  into CI; full verify green. Evidence level: local browser plus CI
+  configuration; one live confirmation remaining after publish.
+
 ## 0.6.52 — 2026-12-27
 
 - What: sibling-sweep corrections: CSP allows the same-origin
