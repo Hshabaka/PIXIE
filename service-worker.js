@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.59';
+const CACHE = 'pixie-shell-v0.6.60';
 const SHELL = [
   './',
   './index.html',
@@ -22,7 +22,10 @@ const SHELL = [
   './ui/outline/row-arrow.mjs', './ui/outline/selection-circle.mjs',
   './ui/icons.mjs', './ui/tags/tags-screen.mjs', './ui/tags/tag-detail.mjs',
   './ui/tags/tag-field-editor.mjs', './ui/tags/tag-visuals.mjs', './ui/tags/field-types.mjs',
-  './ui/page/fields-drawer.mjs', './ui/page/field-controls.mjs', './ui/outline/row-tag.mjs', './ui/outline/row-meta.mjs', './ui/outline/edit-bar.mjs',
+  './ui/page/fields-drawer.mjs',
+  './ui/page/page-view.mjs',
+  './ui/page/page-children.mjs',
+  './ui/app/page-view-actions.mjs', './ui/page/field-controls.mjs', './ui/outline/row-tag.mjs', './ui/outline/row-meta.mjs', './ui/outline/edit-bar.mjs',
   './features/pages/outline-model.mjs', './features/pages/outline-actions.mjs',
   './features/pages/deleted-pages-model.mjs', './ui/settings/deleted-pages.mjs',
   './app/redirect.mjs',
