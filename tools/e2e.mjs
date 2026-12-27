@@ -51,13 +51,25 @@ async function runBrowser(binary, width, height) {
   child.stderr.on('data', (chunk) => { err += chunk; });
   try {
     let activePort = null;
-    for (let i = 0; i < 100 && !activePort; i += 1) {
+    let exited = null;
+    child.on('exit', (code, signal) => { exited = signal ?? code; });
+    // Chrome on a cold CI runner can take well past five seconds to
+    // write DevToolsActivePort. Wait up to 60s, and stop the moment
+    // the browser exits: a dead browser never writes that file, so
+    // waiting out the budget would only hide the real cause.
+    for (let i = 0; i < 600 && !activePort; i += 1) {
       try {
         activePort = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
-      } catch { await sleep(50); }
+      } catch {
+        if (exited !== null) break;
+        await sleep(100);
+      }
     }
     if (spawnError) throw spawnError;
-    if (!activePort) throw new Error(`Chrome did not expose CDP: ${err.slice(-1000)}`);
+    if (!activePort) {
+      const why = exited !== null ? `browser exited: ${exited}` : 'no DevToolsActivePort within 60s';
+      throw new Error(`Chrome did not expose CDP (${why}): ${err.slice(-1000)}`);
+    }
     const targets = await (await fetch(`http://127.0.0.1:${activePort}/json/list`)).json();
     const target = targets.find((entry) => entry.type === 'page');
     const socket = new WebSocket(target.webSocketDebuggerUrl);
