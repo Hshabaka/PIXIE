@@ -65,21 +65,38 @@ export function createDropboxAuth({
   async function tokenRequest(body, generation = sessionGeneration) {
     const tombstoneAtStart = readTombstone();
     requireConfigured();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6_000);
     let response;
     try {
       response = await fetchFn(config.tokenUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(body).toString(),
+        signal: controller.signal,
       });
     } catch (error) {
+      clearTimeout(timer);
+      if (error?.name === 'AbortError' || controller.signal.aborted) {
+        throw new DropboxAuthError('timeout', 'Dropbox sign-in did not answer within 6000 ms.');
+      }
       throw new DropboxAuthError('network', `Could not reach Dropbox sign-in: ${error.message}`);
     }
     const payload = await response.json().catch(() => ({}));
+    clearTimeout(timer);
     if (!response.ok || !payload.access_token) {
       const code = payload.error ?? `http-${response.status}`;
       if (code === 'invalid_grant') storage.removeItem(TOKEN_KEY);
       throw new DropboxAuthError(code, String(payload.error_description ?? 'Dropbox did not return an access token.').slice(0, 300));
+    }
+    if (!payload.scope && body.grant_type === 'authorization_code') {
+      throw new DropboxAuthError('missing-scope', 'Dropbox did not return its granted scope.');
+    }
+    if (typeof payload.access_token !== 'string' || !payload.access_token
+        || (payload.token_type && String(payload.token_type).toLowerCase() !== 'bearer')
+        || !Number.isFinite(Number(payload.expires_in ?? 14400))
+        || Number(payload.expires_in ?? 14400) <= 0) {
+      throw new DropboxAuthError('malformed-token', 'Dropbox returned a malformed token response.');
     }
     if (payload.scope) {
       const granted = payload.scope.split(/\s+/).filter(Boolean);
@@ -130,7 +147,8 @@ export function createDropboxAuth({
     let pending = null;
     try { pending = JSON.parse(pendingStorage.getItem(PENDING_KEY) ?? 'null'); } catch { pending = null; }
     if (!pending || pending.state !== state
-      || !Number.isFinite(pending.createdAt) || now() - pending.createdAt > 600_000) {
+      || !Number.isFinite(pending.createdAt) || now() - pending.createdAt > 600_000
+      || pending.createdAt - now() > 60_000) {
       pendingStorage.removeItem(PENDING_KEY);
       throw new DropboxAuthError('state-mismatch', 'Dropbox sign-in state did not match. Start again from PIXIE.');
     }

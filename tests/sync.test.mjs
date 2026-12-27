@@ -280,3 +280,54 @@ test('delete-parent plan: grandparent, then root; cascade only explicit', () => 
     [grandparent, parent, child, grandchild], 'parent', { cascade: true },
   ).cascadeIds, ['child', 'grandchild'], 'cascade is an explicit plan, never default');
 });
+
+test('edit saved during push is preserved dirty, never overwritten', async () => {
+  const inner = createMemoryStore();
+  let releaseWrite;
+  let writeStarted;
+  const started = new Promise((resolve) => { writeStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseWrite = resolve; });
+  let gated = false;
+  const store = {
+    ...inner,
+    write: async (...args) => {
+      if (!gated && args[0].startsWith('pages/')) {
+        gated = true;
+        writeStarted();
+        await gate;
+      }
+      return inner.write(...args);
+    },
+  };
+  const phone = createSyncEngine({ store, deviceId: 'phone' });
+  const base = createPage({ id: 'p1', lines: ['a'] });
+  const pushing = phone.push(base);
+  await started;
+  phone.setLocal({ ...base, lines: ['typed during push'] });
+  releaseWrite();
+  const result = await pushing;
+  assert.equal(result.localChangedDuringPush, true);
+  assert.equal(phone.getLocal('p1').lines[0], 'typed during push');
+  assert.equal(phone.isDirty('p1'), true);
+  const second = await phone.push(phone.getLocal('p1'));
+  assert.equal(second.status, 'merged');
+  assert.equal(phone.isDirty('p1'), false);
+});
+
+test('export dedupes clean pages and import is atomic on malformed state', async () => {
+  const store = createMemoryStore();
+  const phone = createSyncEngine({ store, deviceId: 'phone' });
+  const page = createPage({ id: 'p1', lines: ['one'] });
+  await phone.push(page);
+  const exported = phone.exportState();
+  assert.deepEqual(exported.local, [['p1', { sameAsBase: true }]]);
+  const restored = createSyncEngine({ store, deviceId: 'phone' });
+  restored.importState(JSON.parse(JSON.stringify(exported)));
+  assert.equal(restored.getLocal('p1').lines[0], 'one');
+  assert.throws(() => restored.importState({
+    base: [['p2', { page: { id: 'p2' }, rev: 'r', id: null }]],
+    local: [['p2', { sameAsBase: true }], ['bad', { id: 'bad', lines: [1] }]],
+    absent: [],
+  }));
+  assert.equal(restored.getLocal('p1').lines[0], 'one');
+});

@@ -107,7 +107,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(const known of knownPages ?? [])` | yes | none | watermark > 0 && coverage >= watermark |
 | `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | watermark > 0 && coverage >= watermark |
 | `(operations.length && !eligible.length)` | yes | none | { |
-| `(fullCleanup && watermark > 0)` | yes | none | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
+| `(fullCleanup)` | yes | none | true |
 | `(!operations.length && !markers.length)` | yes | none | { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers } |
 | `(unverified.length)` | yes | none | { |
 | `(const op of operations ?? [])` | yes | none | [...operationCache.entries()].map(([path, entry]) => ({ |
@@ -255,11 +255,14 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(item.rev && known?.rev === item.rev)` | yes | none | base.get(id)?.page.deleted \\|\\| absent.has(id) |
 | `(cursor < changed.length)` | yes | none | { |
 | `(remote.deleted && !baseBefore?.deleted)` | yes | none | { |
-| `(let attempt = 0; attempt < 4; attempt += 1)` | yes | none | { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null } |
-| `(!entry)` | yes | none | { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null } |
-| `(known?.rev === entry.rev)` | yes | none | { status: 'synced', reviewed: true, rev, id: id ?? entry.id ?? known?.id ?? null, remoteBe |
-| `(!merged.ok)` | yes | none | { |
-| `(remoteRev === null && page.deleted)` | yes | none | { status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null } |
+| `(mine)` | yes | none | { |
+| `(let attempt = 0; attempt < 4; attempt += 1)` | yes | none | finish({ status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null }) |
+| `(!entry)` | yes | none | finish({ status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null }) |
+| `(known?.rev === entry.rev)` | yes | none | finish({ status: 'synced', reviewed: true, rev, id: id ?? entry.id ?? known?.id ?? null, r |
+| `(!merged.ok)` | yes | none | finish({ |
+| `(const [id, page] of state?.local ?? [])` | yes | none | result |
+| `(page?.sameAsBase === true)` | yes | none | result |
+| `(remoteRev === null && page.deleted)` | yes | none | finish({ status: 'already-deleted', reviewed: true, rev: null, remoteBefore: null }) |
 
 ## `core/tag.mjs`
 
@@ -297,7 +300,9 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(code, message)` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
 | `(!configured)` | yes | none | storage?.getItem(SIGNED_OUT_KEY) ?? null |
 | `(!storage || !pendingStorage)` | yes | none | storage?.getItem(SIGNED_OUT_KEY) ?? null |
+| `(error?.name === 'AbortError' || controller.signal.aborted)` | yes | none | an access token.').slice(0, 300)) |
 | `(!response.ok || !payload.access_token)` | yes | none | an access token.').slice(0, 300)) |
+| `(!payload.scope && body.grant_type === 'authorization_code')` | yes | none | its granted scope.') |
 | `(payload.scope)` | yes | none | tokens |
 | `(excess)` | yes | none | tokens |
 | `(!code)` | yes | none | { signedIn: true } |
@@ -384,6 +389,8 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `defaultStorage` | internal | kind | globalThis[kind] ?? null |
 | `createMicrosoftAuth` | yes | { config = MICROSOFT_CONFIG, storage = defaultStorage('localStorage' | JSON.parse(storage.getItem(TOKEN_KEY) ?? 'null') |
 | `(code, message)` | yes | none | btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '') |
+| `(!scopeText)` | yes | none | its granted scope.') |
+| `(initial)` | yes | none | its granted scope.') |
 | `(dangerous)` | yes | none | storage.getItem(SIGNED_OUT_KEY) |
 | `(error?.name === 'AbortError' || controller.signal.aborted)` | yes | none | an access token.').slice(0, 300) |
 | `(!response.ok || !payload.access_token)` | yes | none | an access token.').slice(0, 300) |
@@ -644,11 +651,12 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `settleSyncActivity` | yes | activity | activity?.kind === 'syncing' ? null : activity |
 | `autoSyncableDirtyIds` | yes | { dirty = [], conflicts = [], held = [] } = {} | dirty.filter((id) => !blocked.has(id)) |
 | `shouldScheduleAutoSync` | yes | review = {} | autoSyncableDirtyIds(review).length > 0 |
-| `deriveSyncStatus` | yes | { conflicts = [], held = [], dirty = [], pendingOps = [], selectedId = null, selectedDeleted = false, activity = null, } = {} | { |
+| `deriveSyncStatus` | yes | { conflicts = [], held = [], dirty = [], pendingOps = [], selectedId = null, selectedDeleted = false, activity = null, persistFailed = false, } = {} | { |
 | `(activity?.kind === 'syncing')` | yes | none | { |
 | `(activity?.kind === 'retrying')` | yes | none | { |
 | `(activity?.kind === 'offline')` | yes | none | { |
 | `(activity?.kind === 'failed')` | yes | none | { |
+| `(persistFailed)` | yes | none | { |
 | `(conflicts.length)` | yes | none | { |
 | `(held.length)` | yes | none | { |
 | `(pendingOps.length)` | yes | none | { |
@@ -673,8 +681,9 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
 | `createTagSession` | yes | { store, listPages = ( | object { ...result, durationMs: Math.round(performance.now() - started), requests: requestDelta(before), } |
-| `(const item of index)` | yes | none | entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev } : nul |
-| `(!id)` | yes | none | entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev } : nul |
+| `(const item of index)` | yes | none | { |
+| `(!id)` | yes | none | { |
+| `(cursor < changed.length)` | yes | none | { |
 | `(const item of fetched)` | yes | none | { |
 | `(const id of referencedIds ?? [])` | yes | none | [...pendingUnknown] |
 | `(const id of [...pendingUnknown])` | yes | none | { |
@@ -683,7 +692,6 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!entry)` | yes | none | entry |
 | `(!pushPage || !pullPages)` | yes | none | { unassigned, conflictPageId: page.id, pageIds } |
 | `(const page of current)` | yes | none | { unassigned, conflictPageId: page.id, pageIds } |
-| `(result.status === 'conflict')` | yes | none | { unassigned, conflictPageId: page.id, pageIds } |
 | `(plan.action === 'already-deleted')` | yes | none | { status: 'already-deleted', tag: entry.tag, held: analysis().held } |
 | `(plan.action === 'blocked')` | yes | none | { |
 | `(plan.action === 'unassign-all-then-delete')` | yes | none | { |
@@ -870,6 +878,10 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
   ])` | yes | none | jsonResponse(200, { |
 | `(const path of ['evil/x.json', 'pages/\u0001.json', '../pages/x.json', 'pages//x.json', '/pages/x.json'])` | yes | none | exported value |
 | `(const page of ['index.html', 'auth-redirect.html', 'dropbox-redirect.html'])` | yes | none | exported value |
+| `(const payload of [
+    { access_token: 'a', refresh_token: 'r', expires_in: 3600 },
+    { access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 'Files.ReadWrite.AppFolder Files.ReadWrite.Selected offline_access' },
+  ])` | yes | none | exported value |
 
 ## `tests/simulator.test.mjs`
 
@@ -958,7 +970,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
     ['icon', 'star', 'moon', 'icon-conflict'],
     ['parentId', 'parent-b', 'parent-c', 'parent-conflict'],
     ['order', 2, 3, 'order-conflict'],
-  ])` | yes | none | exported value |
+  ])` | yes | none | inner.write(...args) |
 
 ## `tests/tags.test.mjs`
 
@@ -1062,6 +1074,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `stableDeviceId` | internal | none | saved.id |
 | `initApp` | yes | { store, isSignedIn, describe } | { refresh() {} } |
 | `(restoreFailed)` | yes | none | selectedId ? session.getLocal(selectedId) : null |
+| `(text === lastPersistedText)` | yes | none | selectedId ? session.getLocal(selectedId) : null |
 | `(queuedExplicitOperations.length)` | yes | none | item |
 | `(queuedResolvePage)` | yes | none | item |
 | `(queuedSyncTrigger)` | yes | none | item |

@@ -839,28 +839,40 @@ export function createLifecycle({
         removedPageIds: [], blockers,
       };
     }
-    const eligibleSeqs = new Set(eligible.map((op) => op.seq));
     const fullCleanup = eligible.length === operations.length
       && active.length > 0 && !lagging.length && !blockers.snapshotMissing;
 
-    // Marker removal is final deletion, so it waits for a full
-    // cleanup: every operation eligible, every active device at
-    // the watermark, and snapshot coverage. Then any cloud page
-    // still marked deleted has an eligible delete as its latest
-    // transition (a later restore would have made it live), so a
-    // pages/ index plus contents for uncached revisions proves
-    // markers with zero operation-body reads. Partial cleanup
-    // removes only eligible operation records and leaves deleted
-    // page markers in place (live partial cleanup paid six
-    // operation-content reads merely to prove markers early);
-    // a retained marker is safe, and the later full cleanup — or
-    // the empty-log sweep below — removes it under the same guard.
+    // Marker removal is final deletion: a deleted page marker is
+    // removed only when its latest eligible operation is a delete
+    // for that exact page. A marker whose operation append is
+    // still pending elsewhere has no such proof and is retained,
+    // as is an empty-log marker. Partial cleanup likewise retains
+    // an eligible delete operation while its marker still exists,
+    // so the proof survives until a full cleanup can use it.
+    const eligibleBodies = await mapBounded(eligible, async (op) => {
+      const cached = operationCache.get(op.path);
+      if (cached && op.rev && cached.rev === op.rev) return { ...cached.op, path: op.path, rev: op.rev };
+      const entry = await readListed(op.path, 'operation', op.rev);
+      if (!entry) return null;
+      const body = assertRecordFilename('operation', op.path, parseOperation(entry.text));
+      operationCache.set(op.path, { rev: entry.rev, op: body });
+      return { ...body, path: op.path, rev: entry.rev };
+    }, 8);
+    const latestEligibleByPage = new Map();
+    for (const op of eligibleBodies.filter(Boolean)) {
+      if (!latestEligibleByPage.has(op.pageId)
+          || op.seq > latestEligibleByPage.get(op.pageId).seq) {
+        latestEligibleByPage.set(op.pageId, op);
+      }
+    }
     let markers = [];
-    if (fullCleanup && watermark > 0) {
+    let deletedMarkerIds = new Set();
+    if (operations.length && watermark > 0
+        && (fullCleanup || eligibleBodies.some((op) => op?.type === 'delete'))) {
       const speculative = await pagesIndexPromise;
       if (speculative.error) throw speculative.error;
       const pageEntries = speculative.entries ?? await listEntries('pages/');
-      markers = (await mapBounded(pageEntries, async ({ path, rev }) => {
+      const deleted = (await mapBounded(pageEntries, async ({ path, rev }) => {
         const cached = markerCache.get(path);
         if (cached && rev && cached.rev === rev) {
           return cached.deleted ? { path, rev, pageId: cached.pageId } : null;
@@ -872,15 +884,26 @@ export function createLifecycle({
         return page.deleted && pagePath(page.id) === path
           ? { path, rev: entry.rev, pageId: page.id } : null;
       }, 8)).filter(Boolean);
+      deletedMarkerIds = new Set(deleted.map((marker) => marker.pageId));
+      if (fullCleanup) {
+        markers = deleted.filter((marker) =>
+          latestEligibleByPage.get(marker.pageId)?.type === 'delete');
+      }
     } else {
       await pagesIndexPromise; // settle speculative index for a complete ledger
     }
+    const removableOps = eligible.filter((op) => {
+      if (fullCleanup) return true;
+      const body = eligibleBodies.find((item) => item?.seq === op.seq);
+      return !(body?.type === 'delete' && deletedMarkerIds.has(body.pageId));
+    });
+    const removableSeqs = new Set(removableOps.map((op) => op.seq));
     if (!operations.length && !markers.length) {
       return { status: 'nothing', cleanedSeqs: [], remainingSeqs: [], removedPageIds: [], blockers };
     }
     const removals = [
       ...markers.map((marker) => ({ path: marker.path, rev: marker.rev, pageId: marker.pageId })),
-      ...eligible.map((op) => ({ path: op.path, rev: op.rev, pageId: null })),
+      ...removableOps.map((op) => ({ path: op.path, rev: op.rev, pageId: null })),
     ];
     // Conditional deletes run in parallel (bounded at 8: the live
     // 8-operation cleanup took two delete rounds at 4). Absence
@@ -894,7 +917,7 @@ export function createLifecycle({
     }, 8);
     const [remainingPages, remainingTrash] = await Promise.all([
       markers.length ? listEntries('pages/') : [],
-      eligible.length ? listEntries('trash/') : [],
+      removableOps.length ? listEntries('trash/') : [],
     ]);
     const stillListed = new Set([
       ...remainingPages.map((entry) => entry.path),
@@ -906,10 +929,10 @@ export function createLifecycle({
     }
     pruneCache(markerCache, new Set());
     const removedPageIds = markers.map((marker) => marker.pageId);
-    const remainingSeqs = operations.filter((op) => !eligibleSeqs.has(op.seq)).map((op) => op.seq);
+    const remainingSeqs = operations.filter((op) => !removableSeqs.has(op.seq)).map((op) => op.seq);
     return {
       status: remainingSeqs.length ? 'partial' : 'cleaned',
-      cleanedSeqs: eligible.map((op) => op.seq),
+      cleanedSeqs: removableOps.map((op) => op.seq),
       remainingSeqs,
       removedPageIds,
       blockers,

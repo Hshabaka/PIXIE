@@ -104,12 +104,23 @@ export function createTagSession({
     // Changed/new definitions only, in parallel; the index
     // listing already seeded exact item ids, so each fetch is
     // one content request with no duplicate metadata read.
-    const fetched = await Promise.all(changed.map(async ({ id, rev }) => {
-      const entry = store.readContent
-        ? await store.readContent(tagPath(id))
-        : await store.read(tagPath(id));
-      return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev } : null;
-    }));
+    const fetched = new Array(changed.length);
+    let cursor = 0;
+    await Promise.all(Array.from(
+      { length: Math.min(4, changed.length) },
+      async () => {
+        while (cursor < changed.length) {
+          const at = cursor++;
+          const { id, rev } = changed[at];
+          const entry = store.readContent
+            ? await store.readContent(tagPath(id))
+            : await store.read(tagPath(id));
+          fetched[at] = entry
+            ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev }
+            : null;
+        }
+      },
+    ));
     for (const item of fetched) {
       if (item && entries.get(item.tag.id)?.rev === entryRevsAtStart.get(item.tag.id)) {
         entries.set(item.tag.id, item);
@@ -284,7 +295,7 @@ export function createTagSession({
       const result = await pushPage({
         ...page, tags: page.tags.filter((id) => id !== tagId),
       });
-      if (result.status === 'conflict') {
+      if (!['synced', 'merged', 'already-deleted'].includes(result.status)) {
         return { unassigned, conflictPageId: page.id, pageIds };
       }
       unassigned.push(page.id);
@@ -367,10 +378,13 @@ export function createTagSession({
       adopt(conflict.local, rev);
       return { status: 'synced', tag: conflict.local };
     }),
-    list: () => tags()
-      .map((tag) => ({ ...tag, assignedCount: analysis().countFor(tag.id) }))
-      .sort((a, b) => Number(a.deleted) - Number(b.deleted)
-        || a.name.localeCompare(b.name)),
+    list: () => {
+      const counts = analysis();
+      return tags()
+        .map((tag) => ({ ...tag, assignedCount: counts.countFor(tag.id) }))
+        .sort((a, b) => Number(a.deleted) - Number(b.deleted)
+          || a.name.localeCompare(b.name));
+    },
     get: (id) => entries.get(id)?.tag ?? null,
     heldIssues: () => analysis().held,
     unknownIds: () => unknownReferencedIds(),

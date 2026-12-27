@@ -2,6 +2,12 @@
 // Query is scrubbed before the exchange; failures show a fixed
 // local message, never URL-supplied error text.
 import { createDropboxAuth } from '../data/dropbox-auth.mjs';
+// Meta CSP cannot set frame-ancestors on this host; refuse to
+// initialize inside a frame so clicks cannot be overlaid.
+if (window.top !== window.self) {
+  document.body.textContent = 'PIXIE cannot run inside a frame. Open it directly.';
+  throw new Error('framed');
+}
 
 const status = document.querySelector('#status');
 const landingUrl = location.href;

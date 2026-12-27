@@ -8,6 +8,12 @@ import { createMicrosoftAuth } from '../data/microsoft-auth.mjs';
 import { createGraphClient } from '../data/graph-client.mjs';
 import { createOneDriveStore } from '../data/onedrive-store.mjs';
 import { initApp } from './app.mjs';
+// Meta CSP cannot set frame-ancestors on this host; refuse to
+// initialize inside a frame so clicks cannot be overlaid.
+if (window.top !== window.self) {
+  document.body.textContent = 'PIXIE cannot run inside a frame. Open it directly.';
+  throw new Error('framed');
+}
 
 const statusEl = document.querySelector('#connection-status');
 const buttons = {

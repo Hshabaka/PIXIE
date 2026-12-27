@@ -194,3 +194,20 @@ test('security: shell cache scoping and referrer policy are static-gated', () =>
   const redirect = readFileSync(new URL('../ui/redirect.mjs', import.meta.url), 'utf8');
   assert.match(redirect, /history\.replaceState/);
 });
+
+test('security: initial exchange without scope fails closed; unknown scope refused', async () => {
+  for (const payload of [
+    { access_token: 'a', refresh_token: 'r', expires_in: 3600 },
+    { access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 'Files.ReadWrite.AppFolder Files.ReadWrite.Selected offline_access' },
+  ]) {
+    const auth = createMicrosoftAuth({
+      storage: memoryStorage(), pendingStorage: memoryStorage(),
+      fetchFn: async () => jsonResponse(200, payload),
+    });
+    const state = new URL(await auth.beginSignIn()).searchParams.get('state');
+    await assert.rejects(
+      auth.handleRedirect(`${MICROSOFT_CONFIG.redirectUri}?code=c&state=${state}`),
+      (error) => ['missing-scope', 'excess-scope'].includes(error.code));
+    assert.equal(auth.isSignedIn(), false);
+  }
+});
