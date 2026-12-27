@@ -43,6 +43,7 @@ import { installUpdate } from './app/update.mjs';
 import { installExternalState } from './app/external-state.mjs';
 import { installTagsScreen } from './app/tags-screen-actions.mjs';
 import { installFieldsDrawer } from './app/fields-drawer-actions.mjs';
+import { installPageViewActions } from './app/page-view-actions.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -73,7 +74,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'user-icon-slot', 'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
     'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
-    'close-settings', 'home-outline', 'focused-page-bar', 'focused-back',
+    'close-settings', 'home-outline', 'focused-page-bar', 'focused-back', 'page-edit',
+    'page-meta', 'page-body', 'page-children', 'page-date-group',
     'focused-page-title', 'focused-editor', 'page-title', 'page-text',
     'page-date', 'page-reminder',
     'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
@@ -117,6 +119,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     activeView: 'home',
     tagsSelectedId: null,
     fieldsOpen: false,
+    pageEditing: false,
     userMenuOpen: false,
     cards: [],
     selectedTagId: null,
@@ -196,6 +199,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installTagActions(ctx);
   installTagsScreen(ctx);
   installFieldsDrawer(ctx);
+  installPageViewActions(ctx);
   installSettingsEvents(ctx);
   installQuarantine(ctx);
   installUpdate(ctx);
