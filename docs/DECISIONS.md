@@ -347,6 +347,10 @@ must be registered.
   Chrome to write `DevToolsActivePort` instead of 5s (100 x 50ms), and
   throws as soon as the Chrome child exits, naming the exit code or
   signal. The loud failure when Chrome never starts is kept.
+- **Where it failed:** pull request #68, run 52153966117, both
+  attempts, at the `npm run e2e` step with "Chrome did not expose
+  CDP", before any check ran. The red runs on pull request #66 failed
+  at `npm run verify`, so they are not evidence about this step.
 - **Why this is not a weakened check:** no assertion, viewport or
   check changed, and the suite still fails when Chrome cannot start or
   when any check fails. Only an arbitrary startup deadline moved, and
