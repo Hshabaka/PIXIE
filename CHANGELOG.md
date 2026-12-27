@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.60 — 2026-12-28
+
+- What: The page is clean. Its title sits in the page header with the
+  back, edit and fields controls, its text reads as text, and the lines
+  under it are drawn with the same rows Home uses. The labelled
+  Title/Text/Date/Time form is gone from the page; the pencil opens it
+  in place for editing, and the same save path reads the same inputs,
+  so a page edit is still the one edit it always was. The Fields card
+  opens inline under the title from the header control on a phone and
+  pushes the page down, and on a wide screen it takes the right rail
+  beside the page. Why: the product direction asks for a clean page
+  with the tag fields beside it rather than a form with fields bolted
+  on. Layer: Core, Features, UI, Theme, docs. User impact: opening a
+  page shows what the page holds, editing is one tap away, and the tag
+  fields are visible beside the page instead of inside a form. One
+  rule for the date: when a tag defines a date field that field owns
+  the page date, so the page's own date control is not shown at all;
+  a page with no date field keeps its date control in the edit panel.
+  One copy of a row: while a page is open its lines live in the page
+  view and Home's outline holds nothing.
+- Tests/QA: `npm run verify` green; unit tests cover the date rule and
+  the value map; the E2E suite opens a page, checks the title sits in
+  the head with no form, opens and closes the editor with the pencil,
+  fills the tag's date and link fields and reads both back from the
+  page file, and checks the card opens inline above the page meta.
+- Evidence level: local.
+
 ## 0.6.59 — 2026-12-28
 
 - What: Page fields are real now. A page stores the values of the
