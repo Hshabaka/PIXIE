@@ -326,22 +326,23 @@ for (const file of sources.filter((f) => f.startsWith('tests/'))) {
 if (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_EVENT_PATH) {
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    const baseSha = event.pull_request.base.sha;
-    execFileSync('git', ['fetch', '--no-tags', 'origin', baseSha], { cwd: root, stdio: 'pipe' });
-    const diff = execFileSync('git', ['diff', '--name-status', `${baseSha}...HEAD`],
+    const baseRef = event.pull_request.base.ref;
+    execFileSync('git', ['fetch', '--no-tags', '--depth=50', 'origin', baseRef],
+      { cwd: root, stdio: 'pipe' });
+    const diff = execFileSync('git', ['diff', '--name-status', 'FETCH_HEAD...HEAD'],
       { cwd: root, encoding: 'utf8' });
     const changed = diff.trim().split('\n').filter(Boolean).map((line) => {
       const [status, ...rest] = line.split('\t');
       return { status: status[0], path: rest[rest.length - 1] };
     });
-    const basePkg = JSON.parse(execFileSync('git', ['show', `${baseSha}:package.json`],
+    const basePkg = JSON.parse(execFileSync('git', ['show', 'FETCH_HEAD:package.json'],
       { cwd: root, encoding: 'utf8' }));
     problems.push(...analyzePr({
       body: event.pull_request.body ?? '', changed,
       baseVersion: basePkg.version, headVersion: pkg.version,
     }).map((problem) => `PR gate: ${problem}`));
   } catch (error) {
-    problems.push(`PR gate could not verify this pull request: ${error.message}`);
+    problems.push(`PR gate could not verify this pull request: ${error.stderr?.toString().slice(-500) || error.message}`);
   }
 }
 
