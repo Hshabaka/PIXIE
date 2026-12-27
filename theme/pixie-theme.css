@@ -5,14 +5,14 @@
    later; component boundaries are ready for it now. */
 :root {
   color-scheme: dark;
-  --pixie-bg: #0b1020;
-  --pixie-surface: #141b33;
-  --pixie-surface-raised: #1a2342;
-  --pixie-text: #eef1ff;
-  --pixie-muted: #a7b0d4;
-  --pixie-accent: #6ee7ff;
-  --pixie-on-accent: #06202b;
-  --pixie-border: #5563a8;
+  --pixie-bg: #05060a;
+  --pixie-surface: #0a0c14;
+  --pixie-surface-raised: #111422;
+  --pixie-text: #f2f3f8;
+  --pixie-muted: #9aa0b5;
+  --pixie-accent: #a78bfa;
+  --pixie-on-accent: #17102b;
+  --pixie-border: #343a52;
   --pixie-connected: #43d17c;
   --pixie-disconnected: #f0b35e;
   --pixie-radius: 14px;
@@ -41,6 +41,35 @@
   --pixie-z-header: 30;
   --pixie-z-menu: 40;
   --pixie-shadow-menu: 0 18px 48px rgb(0 0 0 / .35);
+  /* Outline division: each future tweak is one token here or
+     one component in ui/outline/. Connector color, elbow,
+     dot, selection icon, and arrow never scatter. */
+  --pixie-outline-indent: 26px;
+  --pixie-outline-row-min-height: 52px;
+  --pixie-connector-color: #4b5578;
+  --pixie-connector-width: 1px;
+  --pixie-connector-elbow-radius: 10px;
+  --pixie-row-dot-size: 7px;
+  --pixie-row-dot-glow: 8px;
+  --pixie-tag-neutral: #e8eaf2;
+  --pixie-tag-accent: #a78bfa;
+  --pixie-tag-green: #34d399;
+  --pixie-tag-violet: #a78bfa;
+  --pixie-tag-amber: #fbbf24;
+  --pixie-tag-rose: #fb7185;
+  --pixie-tag-blue: #93c5fd;
+  --pixie-tag-teal: #2dd4bf;
+  --pixie-tag-red: #f87171;
+  --pixie-select-circle-size: 18px;
+  --pixie-select-circle-border: #6b7394;
+  --pixie-select-circle-selected: #a78bfa;
+  --pixie-select-icon: "";
+  --pixie-select-icon-size: 10px;
+  --pixie-select-icon-color: #ffffff;
+  --pixie-row-arrow-size: 7px;
+  --pixie-row-arrow-color: #8b93ad;
+  --pixie-row-arrow-offset: 2px;
+  --pixie-row-selected-bg: #121627;
 }
 * { box-sizing: border-box; }
 html {
@@ -246,3 +275,112 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 }
 .tag-held-item p { margin: 0 0 var(--pixie-space-2); }
 #tags-status, #tag-conflict-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Home outline: vertical line + quarter-circle elbow +
+   horizontal line into the tag-colored dot. Depth classes set
+   --row-depth only; all geometry derives from tokens above. */
+.home-outline { margin: var(--pixie-space-4) 0; }
+.outline-list { list-style: none; margin: 0; padding: 0; }
+.outline-row {
+  --row-depth: 0;
+  position: relative; display: flex; align-items: center;
+  gap: var(--pixie-space-2); min-height: var(--pixie-outline-row-min-height);
+  padding-inline-start: calc(var(--row-depth) * var(--pixie-outline-indent));
+  border-radius: var(--pixie-radius);
+}
+.outline-row[data-selected="true"] { background: var(--pixie-row-selected-bg); }
+.outline-depth-1 { --row-depth: 1; } .outline-depth-2 { --row-depth: 2; }
+.outline-depth-3 { --row-depth: 3; } .outline-depth-4 { --row-depth: 4; }
+.outline-depth-5 { --row-depth: 5; } .outline-depth-6 { --row-depth: 6; }
+.outline-depth-7 { --row-depth: 7; } .outline-depth-8 { --row-depth: 8; }
+.outline-depth-9 { --row-depth: 9; } .outline-depth-10 { --row-depth: 10; }
+.outline-depth-11 { --row-depth: 11; } .outline-depth-12 { --row-depth: 12; }
+.outline-connector { position: absolute; inset: 0; pointer-events: none; }
+.outline-guide, .outline-connector-vertical {
+  position: absolute; top: 0; bottom: 0;
+  border-inline-start: var(--pixie-connector-width) solid var(--pixie-connector-color);
+}
+.outline-guide-0 { inset-inline-start: calc(var(--pixie-row-dot-size) / 2); }
+.outline-guide-1 { inset-inline-start: calc(var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-2 { inset-inline-start: calc(2 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-3 { inset-inline-start: calc(3 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-4 { inset-inline-start: calc(4 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-guide-5 { inset-inline-start: calc(5 * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2); }
+.outline-connector-vertical {
+  inset-inline-start: calc((var(--row-depth) - 1) * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2);
+}
+.outline-connector[data-last="true"] .outline-connector-vertical {
+  bottom: calc(50% - var(--pixie-connector-elbow-radius));
+}
+.outline-connector-elbow {
+  position: absolute; top: calc(50% - var(--pixie-connector-elbow-radius));
+  inset-inline-start: calc((var(--row-depth) - 1) * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2);
+  width: var(--pixie-connector-elbow-radius);
+  height: var(--pixie-connector-elbow-radius);
+  border-inline-start: var(--pixie-connector-width) solid var(--pixie-connector-color);
+  border-bottom: var(--pixie-connector-width) solid var(--pixie-connector-color);
+  border-bottom-left-radius: var(--pixie-connector-elbow-radius);
+}
+.outline-connector-horizontal {
+  position: absolute; top: 50%;
+  inset-inline-start: calc((var(--row-depth) - 1) * var(--pixie-outline-indent) + var(--pixie-row-dot-size) / 2 + var(--pixie-connector-elbow-radius));
+  width: calc(var(--pixie-outline-indent) - var(--pixie-connector-elbow-radius) - var(--pixie-space-2));
+  border-top: var(--pixie-connector-width) solid var(--pixie-connector-color);
+}
+.outline-dot {
+  position: relative; z-index: 1; flex: none;
+  width: var(--pixie-row-dot-size); height: var(--pixie-row-dot-size);
+  border-radius: 50%; background: var(--pixie-tag-neutral);
+  box-shadow: 0 0 var(--pixie-row-dot-glow) currentColor;
+  color: var(--pixie-tag-neutral);
+}
+.outline-dot[data-tag-color="accent"] { background: var(--pixie-tag-accent); color: var(--pixie-tag-accent); }
+.outline-dot[data-tag-color="green"] { background: var(--pixie-tag-green); color: var(--pixie-tag-green); }
+.outline-dot[data-tag-color="violet"] { background: var(--pixie-tag-violet); color: var(--pixie-tag-violet); }
+.outline-dot[data-tag-color="amber"] { background: var(--pixie-tag-amber); color: var(--pixie-tag-amber); }
+.outline-dot[data-tag-color="rose"] { background: var(--pixie-tag-rose); color: var(--pixie-tag-rose); }
+.outline-dot[data-tag-color="blue"] { background: var(--pixie-tag-blue); color: var(--pixie-tag-blue); }
+.outline-dot[data-tag-color="teal"] { background: var(--pixie-tag-teal); color: var(--pixie-tag-teal); }
+.outline-dot[data-tag-color="red"] { background: var(--pixie-tag-red); color: var(--pixie-tag-red); }
+.outline-text {
+  flex: 1; min-width: 0; display: grid; gap: 2px; text-align: start;
+  border: 0; border-radius: var(--pixie-radius); padding: var(--pixie-space-2);
+}
+.outline-title { overflow-wrap: anywhere; }
+.outline-meta { color: var(--pixie-muted); font-size: .88em; overflow-wrap: anywhere; }
+.outline-arrow {
+  flex: none; width: var(--pixie-row-arrow-size); height: var(--pixie-row-arrow-size);
+  margin-inline-end: var(--pixie-row-arrow-offset);
+  border-inline-end: var(--pixie-connector-width) solid var(--pixie-row-arrow-color);
+  border-bottom: var(--pixie-connector-width) solid var(--pixie-row-arrow-color);
+  transform: rotate(-45deg);
+}
+.outline-arrow[data-expanded="true"] { transform: rotate(45deg); }
+.outline-arrow[hidden] { display: block; visibility: hidden; }
+.outline-select {
+  flex: none; display: grid; place-items: center; border: 0;
+  width: var(--pixie-touch-target); min-height: var(--pixie-touch-target); padding: 0;
+}
+.outline-select-ring {
+  display: grid; place-items: center;
+  width: var(--pixie-select-circle-size); height: var(--pixie-select-circle-size);
+  border: var(--pixie-connector-width) solid var(--pixie-select-circle-border);
+  border-radius: 50%;
+}
+.outline-select[aria-pressed="true"] .outline-select-ring {
+  border-color: var(--pixie-select-circle-selected);
+  background: var(--pixie-select-circle-selected);
+}
+.outline-select-icon::before {
+  content: var(--pixie-select-icon);
+  color: var(--pixie-select-icon-color);
+  font-size: var(--pixie-select-icon-size); line-height: 1;
+}
+.outline-select[aria-pressed="true"] .outline-select-icon::before { content: "\2713"; }
+.outline-actions { display: flex; gap: var(--pixie-space-2); padding: 0 var(--pixie-space-2) var(--pixie-space-2); }
+.outline-empty { margin: var(--pixie-space-3) 0; }
+.focused-page-bar { display: flex; align-items: center; gap: var(--pixie-space-3); }
+.focused-page-bar[hidden] { display: none; }
+@media (max-width: 700px) {
+  :root { --pixie-outline-indent: 20px; }
+}

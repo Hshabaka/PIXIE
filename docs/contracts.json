@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.34",
-    "appVersion": "0.6.34",
-    "serviceWorkerCache": "pixie-shell-v0.6.34",
-    "expectedCache": "pixie-shell-v0.6.34"
+    "package": "0.6.35",
+    "appVersion": "0.6.35",
+    "serviceWorkerCache": "pixie-shell-v0.6.35",
+    "expectedCache": "pixie-shell-v0.6.35"
   },
   "registry": {
     "specRows": [
@@ -39,6 +39,14 @@
       "features/tags/tag-session.mjs",
       "features/settings/settings-model.mjs",
       "features/settings/automation-controller.mjs",
+      "features/pages/outline-model.mjs",
+      "ui/outline/connector.mjs",
+      "ui/outline/row-dot.mjs",
+      "ui/outline/selection-circle.mjs",
+      "ui/outline/row-arrow.mjs",
+      "ui/outline/outline-row.mjs",
+      "ui/outline/home-outline.mjs",
+      "tests/outline.test.mjs",
       "ui/app.mjs",
       "app/sign-in.mjs",
       "app/dropbox-redirect.mjs",
@@ -98,6 +106,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
+      "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
@@ -117,6 +126,7 @@
       "tests/fuzz.test.mjs",
       "tests/lifecycle.test.mjs",
       "tests/local-state.test.mjs",
+      "tests/outline.test.mjs",
       "tests/security.test.mjs",
       "tests/simulator.test.mjs",
       "tests/simulator/dropbox-simulator.mjs",
@@ -129,7 +139,13 @@
       "tools/contracts.mjs",
       "tools/e2e.mjs",
       "tools/spec-registry.mjs",
-      "ui/app.mjs"
+      "ui/app.mjs",
+      "ui/outline/connector.mjs",
+      "ui/outline/home-outline.mjs",
+      "ui/outline/outline-row.mjs",
+      "ui/outline/row-arrow.mjs",
+      "ui/outline/row-dot.mjs",
+      "ui/outline/selection-circle.mjs"
     ]
   },
   "layers": {
@@ -176,6 +192,7 @@
     "features/local-state/local-state.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/operation-lock.mjs": "features",
+    "features/pages/outline-model.mjs": "features",
     "features/pages/page-library.mjs": "features",
     "features/pages/sync-history.mjs": "features",
     "features/pages/sync-session.mjs": "features",
@@ -196,6 +213,7 @@
     "tests/fuzz.test.mjs": "tests",
     "tests/lifecycle.test.mjs": "tests",
     "tests/local-state.test.mjs": "tests",
+    "tests/outline.test.mjs": "tests",
     "tests/security.test.mjs": "tests",
     "tests/simulator.test.mjs": "tests",
     "tests/simulator/dropbox-simulator.mjs": "tests",
@@ -208,7 +226,13 @@
     "tools/contracts.mjs": "tools",
     "tools/e2e.mjs": "tools",
     "tools/spec-registry.mjs": "tools",
-    "ui/app.mjs": "ui"
+    "ui/app.mjs": "ui",
+    "ui/outline/connector.mjs": "ui",
+    "ui/outline/home-outline.mjs": "ui",
+    "ui/outline/outline-row.mjs": "ui",
+    "ui/outline/row-arrow.mjs": "ui",
+    "ui/outline/row-dot.mjs": "ui",
+    "ui/outline/selection-circle.mjs": "ui"
   },
   "dependencies": {
     "app/app-version.mjs": [],
@@ -279,6 +303,10 @@
     "features/local-state/local-state.mjs": [],
     "features/pages/conflict-summary.mjs": [],
     "features/pages/operation-lock.mjs": [],
+    "features/pages/outline-model.mjs": [
+      "core/page-tree.mjs",
+      "features/pages/page-library.mjs"
+    ],
     "features/pages/page-library.mjs": [],
     "features/pages/sync-history.mjs": [],
     "features/pages/sync-session.mjs": [
@@ -386,6 +414,9 @@
     "tests/local-state.test.mjs": [
       "features/local-state/local-state.mjs"
     ],
+    "tests/outline.test.mjs": [
+      "features/pages/outline-model.mjs"
+    ],
     "tests/security.test.mjs": [
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
@@ -444,12 +475,27 @@
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
+      "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-status.mjs",
       "features/settings/automation-controller.mjs",
-      "features/settings/settings-model.mjs"
-    ]
+      "features/settings/settings-model.mjs",
+      "ui/outline/home-outline.mjs"
+    ],
+    "ui/outline/connector.mjs": [],
+    "ui/outline/home-outline.mjs": [
+      "ui/outline/outline-row.mjs"
+    ],
+    "ui/outline/outline-row.mjs": [
+      "ui/outline/connector.mjs",
+      "ui/outline/row-arrow.mjs",
+      "ui/outline/row-dot.mjs",
+      "ui/outline/selection-circle.mjs"
+    ],
+    "ui/outline/row-arrow.mjs": [],
+    "ui/outline/row-dot.mjs": [],
+    "ui/outline/selection-circle.mjs": []
   },
   "shell": {
     "entries": [
@@ -463,6 +509,13 @@
       "./app/sign-in.mjs",
       "./app/registry.mjs",
       "./ui/app.mjs",
+      "./ui/outline/home-outline.mjs",
+      "./ui/outline/outline-row.mjs",
+      "./ui/outline/connector.mjs",
+      "./ui/outline/row-dot.mjs",
+      "./ui/outline/row-arrow.mjs",
+      "./ui/outline/selection-circle.mjs",
+      "./features/pages/outline-model.mjs",
       "./app/redirect.mjs",
       "./app/dropbox-redirect.mjs",
       "./features/account/account-binding.mjs",
@@ -521,6 +574,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/operation-lock.mjs",
+      "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
@@ -531,7 +585,13 @@
       "index.html",
       "manifest.webmanifest",
       "theme/pixie-theme.css",
-      "ui/app.mjs"
+      "ui/app.mjs",
+      "ui/outline/connector.mjs",
+      "ui/outline/home-outline.mjs",
+      "ui/outline/outline-row.mjs",
+      "ui/outline/row-arrow.mjs",
+      "ui/outline/row-dot.mjs",
+      "ui/outline/selection-circle.mjs"
     ]
   },
   "provider": {
@@ -561,7 +621,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.34",
+      "name": "pixie-shell-v0.6.35",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

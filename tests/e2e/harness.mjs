@@ -120,6 +120,31 @@ async function run() {
   $('save-local').click(); $('sync-now').click();
   await synced('tag assign sync');
   check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
+  // Outline design: elbow connector parts, tag-colored dot,
+  // hollow selection circle, arrow, text opens focused page.
+  const childRow = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
+  check('outline child row with elbow connector', childRow
+    && childRow.querySelector('.outline-connector-vertical')
+    && childRow.querySelector('.outline-connector-elbow')
+    && childRow.querySelector('.outline-connector-horizontal'));
+  check('outline dot carries tag color token',
+    childRow.querySelector('.outline-dot').dataset.tagColor === 'accent');
+  const parentRow = document.querySelector(`.outline-row[data-page-id="${parentId}"]`);
+  check('outline arrow beside selection circle', parentRow
+    && !parentRow.querySelector('.outline-arrow').hidden
+    && parentRow.querySelector('.outline-select-ring'));
+  childRow.querySelector('.outline-select').click();
+  check('selection circle selects without opening',
+    document.querySelector('.outline-actions')
+    && $('focused-page-bar').hidden);
+  parentRow.querySelector('.outline-text').click();
+  check('text tap opens focused page with children',
+    !$('focused-page-bar').hidden
+    && document.querySelector(`.outline-row[data-page-id="${childId}"]`));
+  $('focused-back').click();
+  check('focused back returns to all pages', $('focused-page-bar').hidden);
+  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
+  $('focused-back').click();
   $('user-menu-button').click(); $('open-settings').click();
   document.querySelector('#settings-tab-tags').click();
   $('tag-refresh').click();

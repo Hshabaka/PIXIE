@@ -51,8 +51,14 @@ secondary, both later), and Android then generated local HTML last,
 after the app itself. Hosting stays on free GitHub Pages (no custom
 domain); the shared-origin trust boundary and account-binding
 quarantine apply.
-The core surface is one responsive source: Home stays clear with
-test input lines and one notification/status line; the top-right
+The core surface is one responsive source: Home shows the outline
+(quarter-circle elbow connectors, tag-colored row dots, hollow
+selection circle right of each row, arrow beside it, text tap
+opens the focused page with children below) above the page
+editor and one notification/status line. Outline parts are
+separate `ui/outline/` components over
+`features/pages/outline-model.mjs`; connector/dot/selection/
+arrow visuals are single Theme tokens. the top-right
 user icon shows OneDrive/Dropbox connection state and opens
 Settings; Settings keeps tabs on the left and selected content on
 the right. Laptop uses a wide layout, mobile a compact touch
