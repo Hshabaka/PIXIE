@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.41 — 2026-12-27
+
+- Division only, no behavior change: ui/app.mjs (2216 lines) split into composition (186 lines) plus ten ui/app/* responsibility modules; sync budgets unchanged.
+
 ## 0.6.40 — 2026-12-27
 
 - Design-organization audit of the new outline/settings parts:

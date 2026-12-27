@@ -3,6 +3,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+// UI wiring now lives in ui/app.mjs (composition) plus one module
+// per responsibility in ui/app/; text contracts read all of it.
+function readUiApp() {
+  const parts = [readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8')];
+  for (const name of readdirSync(new URL('../ui/app/', import.meta.url)).sort()) {
+    parts.push(readFileSync(new URL(`../ui/app/${name}`, import.meta.url), 'utf8'));
+  }
+  return parts.join('\n').replaceAll('ctx.', '').replaceAll('S.', '');
+}
+
 import { createPage, serializePage } from '../core/page.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
 import { createMirror } from '../core/mirror.mjs';
@@ -174,7 +185,7 @@ test('conflict summary names every differing field, never blank versions', () =>
   const removed = summarizePageConflict(local, null);
   assert.match(removed.local, /Title: Mobile/);
   assert.equal(removed.cloud, 'Permanently removed from OneDrive.');
-  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const app = readUiApp();
   assert.match(app, /summarizePageConflict\(page, conflict\.remote/);
   assert.match(app, /pages: localPages/);
   assert.doesNotMatch(app, /session\.listPages\(\)/,
@@ -207,7 +218,7 @@ test('mirror copies reference to target only and propagates scoped deletions', a
   assert.equal(second.metrics.skipped, 1);
   assert.equal(second.metrics.fetched, 0, 'recorded revision pair skips both content reads');
   assert.equal(second.metrics.copied, 0);
-  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const app = readUiApp();
   assert.match(app, /mirrorInBackground\(\{ explicit: true \}\)/);
   assert.match(app, /!explicit && !settings\.mirrorAfterSync/);
 });
@@ -452,7 +463,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.40');
+  assert.equal(pkg.version, '0.6.41');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -547,7 +558,7 @@ test('recent sync history keeps auto push evidence past a manual no-change sync'
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(index, /Recent syncs \(last 5\)/);
   assert.match(index, /id="sync-history"/);
-  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const app = readUiApp();
   for (const trigger of ['auto', 'manual', 'retry', 'online', 'startup']) {
     assert.match(app, new RegExp(`trigger: '${trigger}'|trigger = 'manual'`));
   }
@@ -845,7 +856,7 @@ test('every sync attempt settles; stale syncing cannot mask terminal state', () 
 });
 
 test('mobile render is signature-stable and operations are single-flight', () => {
-  const ui = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const ui = readUiApp();
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
   for (const signature of [
     'settingsTabsSignature', 'syncHistorySignature',
@@ -864,8 +875,8 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   assert.match(ui, /function renderViewChrome/);
   assert.match(ui, /el\['user-menu-button'\]\.disabled = false/);
   assert.match(ui, /el\['open-settings'\]\.disabled = false/);
-  assert.match(ui, /userMenuOpen = !userMenuOpen;\n    renderViewChrome\(\);/);
-  assert.match(ui, /activeView = 'settings';\n    userMenuOpen = false;[\s\S]*?renderSettings\(\);/);
+  assert.match(ui, /userMenuOpen = !userMenuOpen;\s+renderViewChrome\(\);/);
+  assert.match(ui, /activeView = 'settings';\s+userMenuOpen = false;[\s\S]*?renderSettings\(\);/);
   assert.match(theme, /--pixie-z-menu/);
 });
 
@@ -1010,7 +1021,7 @@ test('network failure at index, stat, or PUT keeps ledger, phase, and local edit
 
 
 test('settings tabs, version, and explicit app update survive mixed shell', () => {
-  const ui = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const ui = readUiApp();
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
@@ -1064,7 +1075,7 @@ test('conflict summary tolerates null relations and never blanks', () => {
 test('snapshot and cleanup report visibly in their own panel with ledger history', async () => {
   const { readFile } = await import('node:fs/promises');
   const [app, index] = await Promise.all([
-    readFile(new URL('../ui/app.mjs', import.meta.url), 'utf8'),
+    Promise.resolve(readUiApp()),
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
   ]);
   assert.match(index, /id="snapshot-status"/, 'OneDrive panel owns a visible snapshot/cleanup status line');

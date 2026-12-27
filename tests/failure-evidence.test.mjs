@@ -6,6 +6,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+// UI wiring now lives in ui/app.mjs (composition) plus one module
+// per responsibility in ui/app/; text contracts read all of it.
+function readUiApp() {
+  const parts = [readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8')];
+  for (const name of readdirSync(new URL('../ui/app/', import.meta.url)).sort()) {
+    parts.push(readFileSync(new URL(`../ui/app/${name}`, import.meta.url), 'utf8'));
+  }
+  return parts.join('\n').replaceAll('ctx.', '').replaceAll('S.', '');
+}
+
 import { createPage, parsePage, serializePage } from '../core/page.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
@@ -72,7 +83,7 @@ test('history shows date, age, and build; retained older records stay labelled',
   assert.match(formatSyncHistoryEntry(history[1], now),
     /22m ago · earlier build \(version not recorded\) · auto/);
   assert.equal(history[2].appVersion, null);
-  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const app = readUiApp();
   assert.match(app, /appVersion: APP_VERSION/);
 });
 
@@ -93,7 +104,7 @@ test('tag refresh history is read-only, never a pushed page', () => {
   assert.doesNotMatch(refresh, /pushed/);
   assert.match(formatSyncHistoryEntry(history[1], Date.parse('2026-12-26T14:39:30.000Z')),
     /tag-create · tag · synced · 2122 ms · tag writes 1, tag reads 0/);
-  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const app = readUiApp();
   assert.match(app, /label === 'refresh'[\s\S]*writes: 0/);
 });
 
@@ -201,7 +212,7 @@ test('explicit delete/restore budgets: no review re-read, no presence write', as
 });
 
 test('every sync path records history with ledger in the UI wiring', () => {
-  const app = readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8');
+  const app = readUiApp();
   // syncAll success/failure, explicit Push/Delete/Restore
   // success/failure, conflict resolution success/failure,
   // tag definition success/held/failure, and snapshot/cleanup

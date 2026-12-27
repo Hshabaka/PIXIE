@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.40",
-    "appVersion": "0.6.40",
-    "serviceWorkerCache": "pixie-shell-v0.6.40",
-    "expectedCache": "pixie-shell-v0.6.40"
+    "package": "0.6.41",
+    "appVersion": "0.6.41",
+    "serviceWorkerCache": "pixie-shell-v0.6.41",
+    "expectedCache": "pixie-shell-v0.6.41"
   },
   "registry": {
     "specRows": [
@@ -54,6 +54,16 @@
       "ui/outline/outline-row.mjs",
       "ui/outline/home-outline.mjs",
       "tests/outline.test.mjs",
+      "ui/app/persistence.mjs",
+      "ui/app/status.mjs",
+      "ui/app/settings-render.mjs",
+      "ui/app/home-render.mjs",
+      "ui/app/sync-operations.mjs",
+      "ui/app/settings-actions.mjs",
+      "ui/app/tag-actions.mjs",
+      "ui/app/settings-events.mjs",
+      "ui/app/quarantine.mjs",
+      "ui/app/update.mjs",
       "ui/app.mjs",
       "app/sign-in.mjs",
       "app/dropbox-redirect.mjs",
@@ -149,6 +159,16 @@
       "tools/e2e.mjs",
       "tools/spec-registry.mjs",
       "ui/app.mjs",
+      "ui/app/home-render.mjs",
+      "ui/app/persistence.mjs",
+      "ui/app/quarantine.mjs",
+      "ui/app/settings-actions.mjs",
+      "ui/app/settings-events.mjs",
+      "ui/app/settings-render.mjs",
+      "ui/app/status.mjs",
+      "ui/app/sync-operations.mjs",
+      "ui/app/tag-actions.mjs",
+      "ui/app/update.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/edit-bar.mjs",
@@ -243,6 +263,16 @@
     "tools/e2e.mjs": "tools",
     "tools/spec-registry.mjs": "tools",
     "ui/app.mjs": "ui",
+    "ui/app/home-render.mjs": "ui",
+    "ui/app/persistence.mjs": "ui",
+    "ui/app/quarantine.mjs": "ui",
+    "ui/app/settings-actions.mjs": "ui",
+    "ui/app/settings-events.mjs": "ui",
+    "ui/app/settings-render.mjs": "ui",
+    "ui/app/status.mjs": "ui",
+    "ui/app/sync-operations.mjs": "ui",
+    "ui/app/tag-actions.mjs": "ui",
+    "ui/app/update.mjs": "ui",
     "ui/icons.mjs": "ui",
     "ui/outline/connector.mjs": "ui",
     "ui/outline/edit-bar.mjs": "ui",
@@ -505,18 +535,74 @@
     "ui/app.mjs": [
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
+      "features/settings/settings-model.mjs",
+      "ui/app/home-render.mjs",
+      "ui/app/persistence.mjs",
+      "ui/app/quarantine.mjs",
+      "ui/app/settings-actions.mjs",
+      "ui/app/settings-events.mjs",
+      "ui/app/settings-render.mjs",
+      "ui/app/status.mjs",
+      "ui/app/sync-operations.mjs",
+      "ui/app/tag-actions.mjs",
+      "ui/app/update.mjs",
+      "ui/icons.mjs"
+    ],
+    "ui/app/home-render.mjs": [
+      "features/account/account-binding.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
-      "features/pages/sync-history.mjs",
-      "features/pages/sync-status.mjs",
-      "features/settings/automation-controller.mjs",
-      "features/settings/settings-model.mjs",
-      "ui/icons.mjs",
       "ui/outline/home-outline.mjs",
       "ui/settings/deleted-pages.mjs"
+    ],
+    "ui/app/persistence.mjs": [
+      "features/account/account-binding.mjs",
+      "features/pages/sync-history.mjs",
+      "features/settings/settings-model.mjs"
+    ],
+    "ui/app/quarantine.mjs": [
+      "features/account/account-binding.mjs"
+    ],
+    "ui/app/settings-actions.mjs": [
+      "features/account/account-binding.mjs",
+      "features/pages/deleted-pages-model.mjs",
+      "features/pages/page-library.mjs",
+      "features/pages/sync-history.mjs",
+      "features/settings/automation-controller.mjs",
+      "features/settings/settings-model.mjs"
+    ],
+    "ui/app/settings-events.mjs": [
+      "features/account/account-binding.mjs",
+      "features/settings/settings-model.mjs"
+    ],
+    "ui/app/settings-render.mjs": [
+      "features/account/account-binding.mjs",
+      "features/pages/deleted-pages-model.mjs",
+      "features/settings/settings-model.mjs"
+    ],
+    "ui/app/status.mjs": [
+      "features/account/account-binding.mjs",
+      "features/pages/page-library.mjs",
+      "features/pages/sync-history.mjs",
+      "features/pages/sync-status.mjs"
+    ],
+    "ui/app/sync-operations.mjs": [
+      "features/account/account-binding.mjs",
+      "features/pages/outline-actions.mjs",
+      "features/pages/sync-history.mjs",
+      "features/pages/sync-status.mjs",
+      "features/settings/settings-model.mjs"
+    ],
+    "ui/app/tag-actions.mjs": [
+      "features/account/account-binding.mjs",
+      "features/pages/sync-history.mjs"
+    ],
+    "ui/app/update.mjs": [
+      "features/account/account-binding.mjs",
+      "features/local-state/local-state.mjs"
     ],
     "ui/icons.mjs": [],
     "ui/outline/connector.mjs": [],
@@ -556,6 +642,16 @@
       "./app/sign-in.mjs",
       "./app/registry.mjs",
       "./ui/app.mjs",
+      "./ui/app/persistence.mjs",
+      "./ui/app/status.mjs",
+      "./ui/app/settings-render.mjs",
+      "./ui/app/home-render.mjs",
+      "./ui/app/sync-operations.mjs",
+      "./ui/app/settings-actions.mjs",
+      "./ui/app/tag-actions.mjs",
+      "./ui/app/settings-events.mjs",
+      "./ui/app/quarantine.mjs",
+      "./ui/app/update.mjs",
       "./ui/outline/home-outline.mjs",
       "./ui/outline/outline-row.mjs",
       "./ui/outline/connector.mjs",
@@ -642,6 +738,16 @@
       "manifest.webmanifest",
       "theme/pixie-theme.css",
       "ui/app.mjs",
+      "ui/app/home-render.mjs",
+      "ui/app/persistence.mjs",
+      "ui/app/quarantine.mjs",
+      "ui/app/settings-actions.mjs",
+      "ui/app/settings-events.mjs",
+      "ui/app/settings-render.mjs",
+      "ui/app/status.mjs",
+      "ui/app/sync-operations.mjs",
+      "ui/app/tag-actions.mjs",
+      "ui/app/update.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/edit-bar.mjs",
@@ -682,7 +788,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.40",
+      "name": "pixie-shell-v0.6.41",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
