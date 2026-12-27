@@ -334,3 +334,54 @@ a seeded guard. Upload sessions are narrowed to personal
 OneDrive hosts with redirects refused, and legacy stored
 icon/color tokens are preserved on read/merge while new writes
 must be registered.
+
+## 2026-12-27 — Write division, and the version bump as the only gate touch (0.6.54)
+
+Division only, no behaviour change: `writeOnce` keeps the decision path
+and each branch it can take moves into its own named function. The one
+enforcement-chain file this change touches is `package.json`, through
+the mandatory version bump to 0.6.54; the gate itself is unchanged.
+`Gate change:` and `Gate change approved:` on the pull request record
+that, and approval is the owner's to give at merge, not something this
+change claims on his behalf.
+
+## 2026-12-27 — Browser E2E in CI, and the two defects it exposed (0.6.53)
+
+Owner ordered fixing PIXIE under the written QA/QC rules (Telegram
+277892559, after the QA/QC question 277856048). The change is
+multi-layer by that order and is recorded here as QA/QC requires:
+UI (focus restore), Theme (one mobile grid rule), `.github` (the
+CI step), and docs.
+
+- **The browser E2E runs in CI.** `npm run e2e` follows
+  `npm run verify` in the same job on Node 22. This strengthens
+  the gate and weakens nothing: the suite was already the only
+  check that exercises real rendering, focus, and layout, and the
+  earlier entry above recorded it as missing from CI. Changing the
+  workflow still needs a DECISIONS entry and a "Gate change" line
+  on the pull request, as the enforcement-chain rule requires.
+- **Focus loss on Sync now is a defect, not a test flake.** Blink
+  moves focus to `<body>` in a later task when the focused control
+  becomes disabled, so a restore decided in the same task cannot
+  see it. `ui/app/home-render.mjs` now holds the id and restores
+  it after that move, and never takes focus back from a deliberate
+  destination (conflict heading, page-state note, another control).
+- **The 200% text overflow was hidden by the first failing size.**
+  `tools/e2e.mjs` stops at the first failing viewport, so the
+  laptop failure hid the mobile one. The mobile focused-editor
+  track now may shrink below its content's intrinsic width.
+  Changing the runner to run every size and report each result is
+  a separate change, recorded here as the QA/QC exception it is:
+  - Reason: the runner exits on the first failing viewport; fixing
+    that alters the suite's contract and does not belong in a
+    defect fix.
+  - Scope: a run reports every size only when the earlier sizes
+    pass; no size is ever reported green without being run.
+  - Compensating check: the three sizes were run separately for
+    this change (97 checks each, green), and the pre-change run
+    showed the laptop failure and, separately, the mobile overflow.
+  - Expiry: 2027-01-31, or earlier when the runner runs all three
+    sizes and reports each result.
+
+Evidence: local browser, three sizes, 97 checks each; `npm run
+verify` green. One live confirmation remains after publish.
