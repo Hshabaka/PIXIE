@@ -97,7 +97,7 @@ function render() {
   el['home-h'].hidden = Boolean(S.focusedPageId);
   el['home-view'].dataset.fieldsOpen = String(Boolean(S.fieldsOpen && S.focusedPageId));
   el['page-meta'].hidden = !S.focusedPageId;
-  el['page-children'].hidden = !S.focusedPageId || S.pageCollapsed;
+  el['page-children'].hidden = !S.focusedPageId;
   if (S.focusedPageId && editingPage) {
     renderPageView({ meta: el['page-meta'], body: el['page-body'], children: el['page-children'] }, {
       page: editingPage,
