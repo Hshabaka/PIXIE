@@ -1,4 +1,8 @@
-/* PIXIE theme: single source for visual tokens. Font, colors,
+/* PIXIE theme:
+   Section index: tokens (:root), base, clean Home, user menu,
+   Settings, responsive, tag held/conflict, Home outline,
+   edit bar, deleted pages. One visual source by design; splitting
+   it would scatter the tokens every component must share. single source for visual tokens. Font, colors,
    icon sizes/stroke, spacing, radius, shadow, and responsive
    layout live here only. UI/Features use semantic classes and
    never hardcode visual values; icon shapes live once in

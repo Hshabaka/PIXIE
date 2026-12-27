@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.42",
-    "appVersion": "0.6.42",
-    "serviceWorkerCache": "pixie-shell-v0.6.42",
-    "expectedCache": "pixie-shell-v0.6.42"
+    "package": "0.6.43",
+    "appVersion": "0.6.43",
+    "serviceWorkerCache": "pixie-shell-v0.6.43",
+    "expectedCache": "pixie-shell-v0.6.43"
   },
   "registry": {
     "specRows": [
@@ -119,7 +119,26 @@
       "tests/security.test.mjs",
       "tests/fuzz.test.mjs",
       "tests/stress.test.mjs",
-      "tests/failure-evidence.test.mjs"
+      "tests/failure-evidence.test.mjs",
+      "core/sync/state.mjs",
+      "core/sync/pull.mjs",
+      "core/sync/push.mjs",
+      "core/sync/api.mjs",
+      "data/auth-common.mjs",
+      "features/tags/session/state.mjs",
+      "features/tags/session/refresh.mjs",
+      "features/tags/session/write.mjs",
+      "features/tags/session/delete.mjs",
+      "features/tags/session/api.mjs",
+      "ui/app/sync/scheduling.mjs",
+      "ui/app/sync/outline.mjs",
+      "ui/app/sync/mirror.mjs",
+      "ui/app/sync/run.mjs",
+      "ui/app/sync/events.mjs",
+      "tests/helpers.mjs",
+      "tests/onedrive.test.mjs",
+      "tests/request-audit.test.mjs",
+      "tests/dropbox.test.mjs"
     ],
     "sourceFiles": [
       "app/app-version.mjs",
@@ -147,7 +166,12 @@
       "core/page.mjs",
       "core/schema-registry.mjs",
       "core/sync-engine.mjs",
+      "core/sync/api.mjs",
+      "core/sync/pull.mjs",
+      "core/sync/push.mjs",
+      "core/sync/state.mjs",
       "core/tag.mjs",
+      "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
       "data/graph-client.mjs",
@@ -186,6 +210,11 @@
       "features/pages/sync/transitions.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
+      "features/tags/session/api.mjs",
+      "features/tags/session/delete.mjs",
+      "features/tags/session/refresh.mjs",
+      "features/tags/session/state.mjs",
+      "features/tags/session/write.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
       "manifest.webmanifest",
@@ -194,12 +223,16 @@
       "tests/app.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
+      "tests/dropbox.test.mjs",
       "tests/e2e/harness.mjs",
       "tests/failure-evidence.test.mjs",
       "tests/fuzz.test.mjs",
+      "tests/helpers.mjs",
       "tests/lifecycle.test.mjs",
       "tests/local-state.test.mjs",
+      "tests/onedrive.test.mjs",
       "tests/outline.test.mjs",
+      "tests/request-audit.test.mjs",
       "tests/security.test.mjs",
       "tests/simulator.test.mjs",
       "tests/simulator/dropbox-simulator.mjs",
@@ -221,6 +254,11 @@
       "ui/app/settings-render.mjs",
       "ui/app/status.mjs",
       "ui/app/sync-operations.mjs",
+      "ui/app/sync/events.mjs",
+      "ui/app/sync/mirror.mjs",
+      "ui/app/sync/outline.mjs",
+      "ui/app/sync/run.mjs",
+      "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
       "ui/app/update.mjs",
       "ui/icons.mjs",
@@ -234,7 +272,14 @@
       "ui/outline/row-tag.mjs",
       "ui/outline/selection-circle.mjs",
       "ui/settings/deleted-pages.mjs"
-    ]
+    ],
+    "audit": {
+      "repositoryFiles": 147,
+      "functionRegistryFiles": 146,
+      "namedFunctionsMethodsValues": 1095,
+      "specRows": 131,
+      "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
+    }
   },
   "layers": {
     ".github/pull_request_template.md": "shell",
@@ -268,7 +313,12 @@
     "core/page.mjs": "core",
     "core/schema-registry.mjs": "core",
     "core/sync-engine.mjs": "core",
+    "core/sync/api.mjs": "core",
+    "core/sync/pull.mjs": "core",
+    "core/sync/push.mjs": "core",
+    "core/sync/state.mjs": "core",
     "core/tag.mjs": "core",
+    "data/auth-common.mjs": "data",
     "data/dropbox-auth.mjs": "data",
     "data/dropbox-store.mjs": "data",
     "data/graph-client.mjs": "data",
@@ -316,6 +366,11 @@
     "features/pages/sync/transitions.mjs": "features",
     "features/settings/automation-controller.mjs": "features",
     "features/settings/settings-model.mjs": "features",
+    "features/tags/session/api.mjs": "features",
+    "features/tags/session/delete.mjs": "features",
+    "features/tags/session/refresh.mjs": "features",
+    "features/tags/session/state.mjs": "features",
+    "features/tags/session/write.mjs": "features",
     "features/tags/tag-session.mjs": "features",
     "index.html": "shell",
     "manifest.webmanifest": "shell",
@@ -325,12 +380,16 @@
     "tests/app.test.mjs": "tests",
     "tests/connect.test.mjs": "tests",
     "tests/contracts.test.mjs": "tests",
+    "tests/dropbox.test.mjs": "tests",
     "tests/e2e/harness.mjs": "tests",
     "tests/failure-evidence.test.mjs": "tests",
     "tests/fuzz.test.mjs": "tests",
+    "tests/helpers.mjs": "tests",
     "tests/lifecycle.test.mjs": "tests",
     "tests/local-state.test.mjs": "tests",
+    "tests/onedrive.test.mjs": "tests",
     "tests/outline.test.mjs": "tests",
+    "tests/request-audit.test.mjs": "tests",
     "tests/security.test.mjs": "tests",
     "tests/simulator.test.mjs": "tests",
     "tests/simulator/dropbox-simulator.mjs": "tests",
@@ -352,6 +411,11 @@
     "ui/app/settings-render.mjs": "ui",
     "ui/app/status.mjs": "ui",
     "ui/app/sync-operations.mjs": "ui",
+    "ui/app/sync/events.mjs": "ui",
+    "ui/app/sync/mirror.mjs": "ui",
+    "ui/app/sync/outline.mjs": "ui",
+    "ui/app/sync/run.mjs": "ui",
+    "ui/app/sync/scheduling.mjs": "ui",
     "ui/app/tag-actions.mjs": "ui",
     "ui/app/update.mjs": "ui",
     "ui/icons.mjs": "ui",
@@ -455,14 +519,33 @@
     ],
     "core/schema-registry.mjs": [],
     "core/sync-engine.mjs": [
+      "core/sync/api.mjs",
+      "core/sync/pull.mjs",
+      "core/sync/push.mjs",
+      "core/sync/state.mjs"
+    ],
+    "core/sync/api.mjs": [
+      "core/page.mjs"
+    ],
+    "core/sync/pull.mjs": [
+      "core/page.mjs",
+      "core/schema-registry.mjs"
+    ],
+    "core/sync/push.mjs": [
       "core/merge.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs"
     ],
+    "core/sync/state.mjs": [
+      "core/page.mjs"
+    ],
     "core/tag.mjs": [
       "core/schema-registry.mjs"
     ],
-    "data/dropbox-auth.mjs": [],
+    "data/auth-common.mjs": [],
+    "data/dropbox-auth.mjs": [
+      "data/auth-common.mjs"
+    ],
     "data/dropbox-store.mjs": [
       "data/provider-contract.mjs"
     ],
@@ -470,7 +553,9 @@
     "data/memory-store.mjs": [
       "data/provider-contract.mjs"
     ],
-    "data/microsoft-auth.mjs": [],
+    "data/microsoft-auth.mjs": [
+      "data/auth-common.mjs"
+    ],
     "data/onedrive-store.mjs": [
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -571,9 +656,29 @@
     "features/settings/settings-model.mjs": [
       "core/schema-registry.mjs"
     ],
-    "features/tags/tag-session.mjs": [
+    "features/tags/session/api.mjs": [
+      "core/tag.mjs"
+    ],
+    "features/tags/session/delete.mjs": [
+      "core/tag.mjs"
+    ],
+    "features/tags/session/refresh.mjs": [
       "core/schema-registry.mjs",
       "core/tag.mjs"
+    ],
+    "features/tags/session/state.mjs": [
+      "core/schema-registry.mjs",
+      "core/tag.mjs"
+    ],
+    "features/tags/session/write.mjs": [
+      "core/tag.mjs"
+    ],
+    "features/tags/tag-session.mjs": [
+      "features/tags/session/api.mjs",
+      "features/tags/session/delete.mjs",
+      "features/tags/session/refresh.mjs",
+      "features/tags/session/state.mjs",
+      "features/tags/session/write.mjs"
     ],
     "service-worker.js": [],
     "tests/account-binding.test.mjs": [
@@ -604,6 +709,7 @@
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/settings/settings-model.mjs",
+      "tests/helpers.mjs",
       "tests/simulator/dropbox-simulator.mjs"
     ],
     "tests/connect.test.mjs": [
@@ -612,6 +718,7 @@
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
+      "tests/helpers.mjs",
       "tests/simulator/graph-simulator.mjs"
     ],
     "tests/contracts.test.mjs": [
@@ -625,7 +732,25 @@
       "data/provider-contract.mjs",
       "features/pages/page-library.mjs",
       "tests/simulator/graph-simulator.mjs",
-      "tools/contracts.mjs"
+      "tools/contracts.mjs",
+      "tools/spec-registry.mjs"
+    ],
+    "tests/dropbox.test.mjs": [
+      "app/registry.mjs",
+      "core/lifecycle.mjs",
+      "core/mirror.mjs",
+      "core/page.mjs",
+      "core/sync-engine.mjs",
+      "data/dropbox-auth.mjs",
+      "data/dropbox-store.mjs",
+      "data/memory-store.mjs",
+      "features/pages/conflict-summary.mjs",
+      "features/pages/operation-lock.mjs",
+      "features/pages/page-library.mjs",
+      "features/pages/sync-history.mjs",
+      "features/pages/sync-status.mjs",
+      "tests/helpers.mjs",
+      "tests/simulator/dropbox-simulator.mjs"
     ],
     "tests/e2e/harness.mjs": [
       "app/app-version.mjs",
@@ -652,6 +777,11 @@
       "core/schema-registry.mjs",
       "core/tag.mjs"
     ],
+    "tests/helpers.mjs": [
+      "core/lifecycle.mjs",
+      "data/graph-client.mjs",
+      "data/onedrive-store.mjs"
+    ],
     "tests/lifecycle.test.mjs": [
       "app/registry.mjs",
       "core/lifecycle.mjs",
@@ -662,9 +792,27 @@
     "tests/local-state.test.mjs": [
       "features/local-state/local-state.mjs"
     ],
+    "tests/onedrive.test.mjs": [
+      "app/registry.mjs",
+      "core/lifecycle.mjs",
+      "data/graph-client.mjs",
+      "data/microsoft-auth.mjs",
+      "data/onedrive-store.mjs",
+      "tests/helpers.mjs",
+      "tests/simulator/graph-simulator.mjs"
+    ],
     "tests/outline.test.mjs": [
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs"
+    ],
+    "tests/request-audit.test.mjs": [
+      "app/registry.mjs",
+      "core/lifecycle.mjs",
+      "data/graph-client.mjs",
+      "data/microsoft-auth.mjs",
+      "data/onedrive-store.mjs",
+      "tests/helpers.mjs",
+      "tests/simulator/graph-simulator.mjs"
     ],
     "tests/security.test.mjs": [
       "data/dropbox-auth.mjs",
@@ -770,10 +918,24 @@
       "features/pages/sync-status.mjs"
     ],
     "ui/app/sync-operations.mjs": [
-      "features/pages/outline-actions.mjs",
+      "ui/app/sync/events.mjs",
+      "ui/app/sync/mirror.mjs",
+      "ui/app/sync/outline.mjs",
+      "ui/app/sync/run.mjs",
+      "ui/app/sync/scheduling.mjs"
+    ],
+    "ui/app/sync/events.mjs": [],
+    "ui/app/sync/mirror.mjs": [],
+    "ui/app/sync/outline.mjs": [
+      "features/pages/outline-actions.mjs"
+    ],
+    "ui/app/sync/run.mjs": [
       "features/pages/sync-history.mjs",
       "features/pages/sync-status.mjs",
       "features/settings/settings-model.mjs"
+    ],
+    "ui/app/sync/scheduling.mjs": [
+      "features/pages/sync-status.mjs"
     ],
     "ui/app/tag-actions.mjs": [
       "features/pages/sync-history.mjs"
@@ -825,6 +987,11 @@
       "./ui/app/settings-render.mjs",
       "./ui/app/home-render.mjs",
       "./ui/app/sync-operations.mjs",
+      "./ui/app/sync/scheduling.mjs",
+      "./ui/app/sync/outline.mjs",
+      "./ui/app/sync/mirror.mjs",
+      "./ui/app/sync/run.mjs",
+      "./ui/app/sync/events.mjs",
       "./ui/app/settings-actions.mjs",
       "./ui/app/tag-actions.mjs",
       "./ui/app/settings-events.mjs",
@@ -868,6 +1035,11 @@
       "./features/settings/automation-controller.mjs",
       "./features/local-state/local-state.mjs",
       "./features/tags/tag-session.mjs",
+      "./features/tags/session/state.mjs",
+      "./features/tags/session/refresh.mjs",
+      "./features/tags/session/write.mjs",
+      "./features/tags/session/delete.mjs",
+      "./features/tags/session/api.mjs",
       "./core/schema-registry.mjs",
       "./core/page.mjs",
       "./core/page-tree.mjs",
@@ -886,8 +1058,13 @@
       "./core/lifecycle/cleanup.mjs",
       "./core/lifecycle/seeds.mjs",
       "./core/sync-engine.mjs",
+      "./core/sync/state.mjs",
+      "./core/sync/pull.mjs",
+      "./core/sync/push.mjs",
+      "./core/sync/api.mjs",
       "./core/mirror.mjs",
       "./data/provider-contract.mjs",
+      "./data/auth-common.mjs",
       "./data/microsoft-auth.mjs",
       "./data/graph-client.mjs",
       "./data/onedrive-store.mjs",
@@ -927,7 +1104,12 @@
       "core/page.mjs",
       "core/schema-registry.mjs",
       "core/sync-engine.mjs",
+      "core/sync/api.mjs",
+      "core/sync/pull.mjs",
+      "core/sync/push.mjs",
+      "core/sync/state.mjs",
       "core/tag.mjs",
+      "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
       "data/graph-client.mjs",
@@ -965,6 +1147,11 @@
       "features/pages/sync/transitions.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
+      "features/tags/session/api.mjs",
+      "features/tags/session/delete.mjs",
+      "features/tags/session/refresh.mjs",
+      "features/tags/session/state.mjs",
+      "features/tags/session/write.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
       "manifest.webmanifest",
@@ -978,6 +1165,11 @@
       "ui/app/settings-render.mjs",
       "ui/app/status.mjs",
       "ui/app/sync-operations.mjs",
+      "ui/app/sync/events.mjs",
+      "ui/app/sync/mirror.mjs",
+      "ui/app/sync/outline.mjs",
+      "ui/app/sync/run.mjs",
+      "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
       "ui/app/update.mjs",
       "ui/icons.mjs",
@@ -1020,7 +1212,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.42",
+      "name": "pixie-shell-v0.6.43",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

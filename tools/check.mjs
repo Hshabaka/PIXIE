@@ -3,7 +3,7 @@
 // missing binding docs, unjustified dependency.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildFunctionRegistry, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
+import { buildFunctionRegistry, functionsIn, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { buildContracts, contractsText } from './contracts.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -138,10 +138,23 @@ if (!existsSync(registryPath)) problems.push('missing docs/FUNCTION-REGISTRY.md'
 else if (readFileSync(registryPath, 'utf8') !== buildFunctionRegistry(root)) {
   problems.push('function registry drift: run node tools/spec-registry.mjs --write');
 }
+const registryText = existsSync(registryPath) ? readFileSync(registryPath, 'utf8') : '';
 for (const file of listRepoFiles(root)) {
   if (file !== 'docs/FUNCTION-REGISTRY.md'
-    && !readFileSync(registryPath, 'utf8').includes('## `' + file + '`')) {
+    && !registryText.includes('## `' + file + '`')) {
     problems.push(`file missing from function registry: ${file}`);
+  }
+}
+// Registry clarity gate: no control-flow statements disguised as
+// functions, and every exported symbol is named in the registry.
+if (/^\| \d+ \| `(?:if|for|while|switch|catch)`/m.test(registryText)) {
+  problems.push('function registry contains bogus control-flow rows');
+}
+for (const file of listRepoFiles(root).filter((f) => /\.(mjs|js)$/.test(f))) {
+  const text = readFileSync(join(root, file), 'utf8');
+  const names = new Set(functionsIn(text).map((fn) => fn.name));
+  for (const match of text.matchAll(/^export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/gm)) {
+    if (!names.has(match[1])) problems.push(`export missing from function registry: ${file} ${match[1]}`);
   }
 }
 // DOM id contract: every #id a UI module queries must exist in

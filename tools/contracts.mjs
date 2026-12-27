@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importSpecifiers, listRepoFiles } from './spec-registry.mjs';
+import { functionsIn, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { PROVIDER_CAPABILITIES, PROVIDER_METHODS } from '../data/provider-contract.mjs';
 import { ONEDRIVE_CACHE_CONTRACT, ONEDRIVE_FOLDERS } from '../data/onedrive-store.mjs';
 import { RECORD_SCHEMAS } from '../core/schema-registry.mjs';
@@ -81,6 +81,15 @@ export function buildContracts(root) {
     registry: {
       specRows: rows,
       sourceFiles: files.filter((file) => /\.(mjs|js|html|css|webmanifest|svg)$/.test(file)),
+      audit: {
+        repositoryFiles: files.length,
+        functionRegistryFiles: files.length - 1,
+        namedFunctionsMethodsValues: files
+          .filter((file) => /\.(mjs|js)$/.test(file))
+          .reduce((sum, file) => sum + functionsIn(texts.get(file)).length, 0),
+        specRows: rows.length,
+        scope: 'SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file',
+      },
     },
     layers: Object.fromEntries(files.map((file) => [file, layerOf(file)])),
     dependencies,

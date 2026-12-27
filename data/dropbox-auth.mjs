@@ -4,6 +4,8 @@
 // owner's scoped App-folder Dropbox app (PIXIE_Sync); it is not a
 // credential and grants nothing without the user's OAuth consent.
 // Tokens live only in device storage and never sync or log.
+import { base64Url, createSessionEpoch, defaultStorage } from './auth-common.mjs';
+
 export const DROPBOX_CONFIG = Object.freeze({
   clientId: 'cw5d8s8rmti3df0',
   redirectUri: 'https://hshabaka.github.io/PIXIE/dropbox-redirect.html',
@@ -26,14 +28,6 @@ export class DropboxAuthError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
-function base64Url(bytes) {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-function defaultStorage(kind) {
-  try { return globalThis[kind] ?? null; } catch { return null; }
-}
 
 export function createDropboxAuth({
   config = DROPBOX_CONFIG,
@@ -68,18 +62,7 @@ export function createDropboxAuth({
   // tab disconnects and reconnects as B, then A's renewal lands
   // labelled as B. The epoch only moves forward, so a completion
   // bound to an older epoch can never match the newer session.
-  const EPOCH_KEY = 'pixie.dropbox.session-epoch.v1';
-  const readEpoch = () => {
-    try {
-      const value = Number(storage?.getItem(EPOCH_KEY));
-      return Number.isSafeInteger(value) && value > 0 ? value : 0;
-    } catch { return 0; }
-  };
-  const bumpEpoch = () => {
-    const next = readEpoch() + 1;
-    try { storage?.setItem(EPOCH_KEY, String(next)); } catch { /* account binding still guards */ }
-    return next;
-  };
+  const { readEpoch, bumpEpoch } = createSessionEpoch(storage, 'pixie.dropbox.session-epoch.v1');
   // Kept written on sign-out (never cleared) so a tab still
   // running the previous build also refuses to resurrect.
   const SIGNED_OUT_KEY = 'pixie.dropbox.signed-out.v1';

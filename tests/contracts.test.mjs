@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildContracts, contractsText } from '../tools/contracts.mjs';
+import { functionsIn, listRepoFiles } from '../tools/spec-registry.mjs';
 import { assertProviderContract, PROVIDER_METHODS } from '../data/provider-contract.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
@@ -53,6 +54,23 @@ test('contracts registry is exact: bijection, shell closure, versions, acyclic d
   assert.deepEqual(contracts.provider.methods, [...PROVIDER_METHODS]);
   assert.equal(contracts.snapshotRetention.destructive, true);
   assert.equal(contracts.snapshotRetention.requiresApproval, false);
+});
+
+test('function registry is clear: no bogus rows, every export named', () => {
+  const registry = readFileSync(`${root}docs/FUNCTION-REGISTRY.md`, 'utf8');
+  assert.equal(/^\| \d+ \| `(?:if|for|while|switch|catch)`/m.test(registry), false);
+  const contracts = buildContracts(root);
+  assert.equal(contracts.registry.audit.functionRegistryFiles,
+    contracts.registry.audit.repositoryFiles - 1);
+  assert.ok(contracts.registry.audit.namedFunctionsMethodsValues > 500);
+  for (const file of listRepoFiles(root).filter((f) => /\.(mjs|js)$/.test(f))) {
+    assert.ok(registry.includes('## `' + file + '`'), file);
+    const text = readFileSync(`${root}${file}`, 'utf8');
+    const names = new Set(functionsIn(text).map((fn) => fn.name));
+    for (const match of text.matchAll(/^export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/gm)) {
+      assert.ok(names.has(match[1]), `${file} ${match[1]}`);
+    }
+  }
 });
 
 test('every store implements the full provider contract', async () => {
