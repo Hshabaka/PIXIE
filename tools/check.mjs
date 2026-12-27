@@ -113,7 +113,7 @@ for (const [file, text, token] of [
 }
 
 // Organized OneDrive scope is exact and enforced in splitPath.
-const onedrive = readFileSync(join(root, 'data/onedrive-store.mjs'), 'utf8');
+const onedrive = readFileSync(join(root, 'data/onedrive/paths.mjs'), 'utf8');
 for (const folder of ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files']) {
   if (!onedrive.includes(`'${folder}'`)) problems.push(`missing organized OneDrive folder: ${folder}`);
 }

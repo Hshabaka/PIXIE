@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.41",
-    "appVersion": "0.6.41",
-    "serviceWorkerCache": "pixie-shell-v0.6.41",
-    "expectedCache": "pixie-shell-v0.6.41"
+    "package": "0.6.42",
+    "appVersion": "0.6.42",
+    "serviceWorkerCache": "pixie-shell-v0.6.42",
+    "expectedCache": "pixie-shell-v0.6.42"
   },
   "registry": {
     "specRows": [
@@ -15,6 +15,16 @@
       "core/merge.mjs",
       "core/deletion-log.mjs",
       "core/lifecycle.mjs",
+      "core/lifecycle/records.mjs",
+      "core/lifecycle/cache-io.mjs",
+      "core/lifecycle/presence.mjs",
+      "core/lifecycle/watermark.mjs",
+      "core/lifecycle/operations.mjs",
+      "core/lifecycle/snapshots-read.mjs",
+      "core/lifecycle/snapshot-create.mjs",
+      "core/lifecycle/retention.mjs",
+      "core/lifecycle/cleanup.mjs",
+      "core/lifecycle/seeds.mjs",
       "core/sync-engine.mjs",
       "core/mirror.mjs",
       "data/memory-store.mjs",
@@ -24,6 +34,13 @@
       "data/microsoft-auth.mjs",
       "data/graph-client.mjs",
       "data/onedrive-store.mjs",
+      "data/onedrive/paths.mjs",
+      "data/onedrive/layout.mjs",
+      "data/onedrive/read.mjs",
+      "data/onedrive/upload.mjs",
+      "data/onedrive/write-small.mjs",
+      "data/onedrive/write.mjs",
+      "data/onedrive/remove.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
       "features/account/account-binding.mjs",
@@ -33,6 +50,16 @@
       "features/pages/page-library.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/sync-session.mjs",
+      "features/pages/sync/metrics.mjs",
+      "features/pages/sync/session-state.mjs",
+      "features/pages/sync/relations.mjs",
+      "features/pages/sync/background.mjs",
+      "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/transitions.mjs",
+      "features/pages/sync/pull.mjs",
+      "features/pages/sync/push.mjs",
+      "features/pages/sync/operations.mjs",
+      "features/pages/sync/maintenance.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/sync-status.mjs",
       "features/pages/operation-lock.mjs",
@@ -104,6 +131,16 @@
       "auth-redirect.html",
       "core/deletion-log.mjs",
       "core/lifecycle.mjs",
+      "core/lifecycle/cache-io.mjs",
+      "core/lifecycle/cleanup.mjs",
+      "core/lifecycle/operations.mjs",
+      "core/lifecycle/presence.mjs",
+      "core/lifecycle/records.mjs",
+      "core/lifecycle/retention.mjs",
+      "core/lifecycle/seeds.mjs",
+      "core/lifecycle/snapshot-create.mjs",
+      "core/lifecycle/snapshots-read.mjs",
+      "core/lifecycle/watermark.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
       "core/page-tree.mjs",
@@ -117,6 +154,13 @@
       "data/memory-store.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
+      "data/onedrive/layout.mjs",
+      "data/onedrive/paths.mjs",
+      "data/onedrive/read.mjs",
+      "data/onedrive/remove.mjs",
+      "data/onedrive/upload.mjs",
+      "data/onedrive/write-small.mjs",
+      "data/onedrive/write.mjs",
       "data/provider-contract.mjs",
       "dropbox-redirect.html",
       "features/account/account-binding.mjs",
@@ -130,6 +174,16 @@
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
+      "features/pages/sync/background.mjs",
+      "features/pages/sync/maintenance.mjs",
+      "features/pages/sync/metrics.mjs",
+      "features/pages/sync/operations.mjs",
+      "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/pull.mjs",
+      "features/pages/sync/push.mjs",
+      "features/pages/sync/relations.mjs",
+      "features/pages/sync/session-state.mjs",
+      "features/pages/sync/transitions.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/tag-session.mjs",
@@ -198,6 +252,16 @@
     "auth-redirect.html": "shell",
     "core/deletion-log.mjs": "core",
     "core/lifecycle.mjs": "core",
+    "core/lifecycle/cache-io.mjs": "core",
+    "core/lifecycle/cleanup.mjs": "core",
+    "core/lifecycle/operations.mjs": "core",
+    "core/lifecycle/presence.mjs": "core",
+    "core/lifecycle/records.mjs": "core",
+    "core/lifecycle/retention.mjs": "core",
+    "core/lifecycle/seeds.mjs": "core",
+    "core/lifecycle/snapshot-create.mjs": "core",
+    "core/lifecycle/snapshots-read.mjs": "core",
+    "core/lifecycle/watermark.mjs": "core",
     "core/merge.mjs": "core",
     "core/mirror.mjs": "core",
     "core/page-tree.mjs": "core",
@@ -211,6 +275,13 @@
     "data/memory-store.mjs": "data",
     "data/microsoft-auth.mjs": "data",
     "data/onedrive-store.mjs": "data",
+    "data/onedrive/layout.mjs": "data",
+    "data/onedrive/paths.mjs": "data",
+    "data/onedrive/read.mjs": "data",
+    "data/onedrive/remove.mjs": "data",
+    "data/onedrive/upload.mjs": "data",
+    "data/onedrive/write-small.mjs": "data",
+    "data/onedrive/write.mjs": "data",
     "data/provider-contract.mjs": "data",
     "docs/ARCHITECTURE.md": "shell",
     "docs/CONTENT-OPERATIONS.md": "shell",
@@ -233,6 +304,16 @@
     "features/pages/sync-history.mjs": "features",
     "features/pages/sync-session.mjs": "features",
     "features/pages/sync-status.mjs": "features",
+    "features/pages/sync/background.mjs": "features",
+    "features/pages/sync/maintenance.mjs": "features",
+    "features/pages/sync/metrics.mjs": "features",
+    "features/pages/sync/operations.mjs": "features",
+    "features/pages/sync/presence-guard.mjs": "features",
+    "features/pages/sync/pull.mjs": "features",
+    "features/pages/sync/push.mjs": "features",
+    "features/pages/sync/relations.mjs": "features",
+    "features/pages/sync/session-state.mjs": "features",
+    "features/pages/sync/transitions.mjs": "features",
     "features/settings/automation-controller.mjs": "features",
     "features/settings/settings-model.mjs": "features",
     "features/tags/tag-session.mjs": "features",
@@ -314,8 +395,52 @@
     ],
     "core/deletion-log.mjs": [],
     "core/lifecycle.mjs": [
+      "core/lifecycle/cache-io.mjs",
+      "core/lifecycle/cleanup.mjs",
+      "core/lifecycle/operations.mjs",
+      "core/lifecycle/presence.mjs",
+      "core/lifecycle/records.mjs",
+      "core/lifecycle/retention.mjs",
+      "core/lifecycle/seeds.mjs",
+      "core/lifecycle/snapshot-create.mjs",
+      "core/lifecycle/snapshots-read.mjs",
+      "core/lifecycle/watermark.mjs"
+    ],
+    "core/lifecycle/cache-io.mjs": [],
+    "core/lifecycle/cleanup.mjs": [
       "core/deletion-log.mjs",
+      "core/lifecycle/records.mjs",
       "core/page.mjs",
+      "core/schema-registry.mjs"
+    ],
+    "core/lifecycle/operations.mjs": [
+      "core/lifecycle/records.mjs",
+      "core/schema-registry.mjs"
+    ],
+    "core/lifecycle/presence.mjs": [
+      "core/lifecycle/records.mjs",
+      "core/schema-registry.mjs"
+    ],
+    "core/lifecycle/records.mjs": [
+      "core/schema-registry.mjs"
+    ],
+    "core/lifecycle/retention.mjs": [
+      "core/deletion-log.mjs",
+      "core/lifecycle/records.mjs"
+    ],
+    "core/lifecycle/seeds.mjs": [
+      "core/lifecycle/records.mjs"
+    ],
+    "core/lifecycle/snapshot-create.mjs": [
+      "core/lifecycle/records.mjs",
+      "core/schema-registry.mjs"
+    ],
+    "core/lifecycle/snapshots-read.mjs": [
+      "core/lifecycle/records.mjs",
+      "core/schema-registry.mjs"
+    ],
+    "core/lifecycle/watermark.mjs": [
+      "core/lifecycle/records.mjs",
       "core/schema-registry.mjs"
     ],
     "core/merge.mjs": [
@@ -347,6 +472,34 @@
     ],
     "data/microsoft-auth.mjs": [],
     "data/onedrive-store.mjs": [
+      "data/onedrive/layout.mjs",
+      "data/onedrive/paths.mjs",
+      "data/onedrive/paths.mjs",
+      "data/onedrive/read.mjs",
+      "data/onedrive/remove.mjs",
+      "data/onedrive/upload.mjs",
+      "data/onedrive/write-small.mjs",
+      "data/onedrive/write.mjs"
+    ],
+    "data/onedrive/layout.mjs": [
+      "data/onedrive/paths.mjs"
+    ],
+    "data/onedrive/paths.mjs": [],
+    "data/onedrive/read.mjs": [
+      "data/onedrive/paths.mjs"
+    ],
+    "data/onedrive/remove.mjs": [
+      "data/onedrive/paths.mjs",
+      "data/provider-contract.mjs"
+    ],
+    "data/onedrive/upload.mjs": [
+      "data/onedrive/paths.mjs"
+    ],
+    "data/onedrive/write-small.mjs": [
+      "data/provider-contract.mjs"
+    ],
+    "data/onedrive/write.mjs": [
+      "data/onedrive/paths.mjs",
       "data/provider-contract.mjs"
     ],
     "data/provider-contract.mjs": [],
@@ -370,13 +523,48 @@
     "features/pages/sync-history.mjs": [],
     "features/pages/sync-session.mjs": [
       "core/lifecycle.mjs",
-      "core/merge.mjs",
       "core/page-tree.mjs",
       "core/page.mjs",
       "core/sync-engine.mjs",
-      "features/pages/page-library.mjs"
+      "features/pages/page-library.mjs",
+      "features/pages/sync/background.mjs",
+      "features/pages/sync/maintenance.mjs",
+      "features/pages/sync/metrics.mjs",
+      "features/pages/sync/operations.mjs",
+      "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/pull.mjs",
+      "features/pages/sync/push.mjs",
+      "features/pages/sync/relations.mjs",
+      "features/pages/sync/session-state.mjs",
+      "features/pages/sync/transitions.mjs"
     ],
     "features/pages/sync-status.mjs": [],
+    "features/pages/sync/background.mjs": [],
+    "features/pages/sync/maintenance.mjs": [],
+    "features/pages/sync/metrics.mjs": [
+      "features/pages/page-library.mjs"
+    ],
+    "features/pages/sync/operations.mjs": [
+      "features/pages/page-library.mjs"
+    ],
+    "features/pages/sync/presence-guard.mjs": [],
+    "features/pages/sync/pull.mjs": [],
+    "features/pages/sync/push.mjs": [
+      "core/page-tree.mjs",
+      "core/page.mjs",
+      "features/pages/page-library.mjs"
+    ],
+    "features/pages/sync/relations.mjs": [
+      "core/page-tree.mjs",
+      "core/page.mjs"
+    ],
+    "features/pages/sync/session-state.mjs": [
+      "features/pages/page-library.mjs"
+    ],
+    "features/pages/sync/transitions.mjs": [
+      "core/merge.mjs",
+      "core/page.mjs"
+    ],
     "features/settings/automation-controller.mjs": [
       "features/settings/settings-model.mjs"
     ],
@@ -549,7 +737,6 @@
       "ui/icons.mjs"
     ],
     "ui/app/home-render.mjs": [
-      "features/account/account-binding.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/outline-actions.mjs",
@@ -559,15 +746,11 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "ui/app/persistence.mjs": [
-      "features/account/account-binding.mjs",
       "features/pages/sync-history.mjs",
       "features/settings/settings-model.mjs"
     ],
-    "ui/app/quarantine.mjs": [
-      "features/account/account-binding.mjs"
-    ],
+    "ui/app/quarantine.mjs": [],
     "ui/app/settings-actions.mjs": [
-      "features/account/account-binding.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -575,29 +758,24 @@
       "features/settings/settings-model.mjs"
     ],
     "ui/app/settings-events.mjs": [
-      "features/account/account-binding.mjs",
       "features/settings/settings-model.mjs"
     ],
     "ui/app/settings-render.mjs": [
-      "features/account/account-binding.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/settings/settings-model.mjs"
     ],
     "ui/app/status.mjs": [
-      "features/account/account-binding.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-status.mjs"
     ],
     "ui/app/sync-operations.mjs": [
-      "features/account/account-binding.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/sync-history.mjs",
       "features/pages/sync-status.mjs",
       "features/settings/settings-model.mjs"
     ],
     "ui/app/tag-actions.mjs": [
-      "features/account/account-binding.mjs",
       "features/pages/sync-history.mjs"
     ],
     "ui/app/update.mjs": [
@@ -673,6 +851,16 @@
       "./features/pages/page-library.mjs",
       "./features/pages/sync-session.mjs",
       "./features/pages/sync-status.mjs",
+      "./features/pages/sync/metrics.mjs",
+      "./features/pages/sync/session-state.mjs",
+      "./features/pages/sync/relations.mjs",
+      "./features/pages/sync/background.mjs",
+      "./features/pages/sync/presence-guard.mjs",
+      "./features/pages/sync/transitions.mjs",
+      "./features/pages/sync/pull.mjs",
+      "./features/pages/sync/push.mjs",
+      "./features/pages/sync/operations.mjs",
+      "./features/pages/sync/maintenance.mjs",
       "./features/pages/sync-history.mjs",
       "./features/pages/conflict-summary.mjs",
       "./features/pages/operation-lock.mjs",
@@ -687,12 +875,29 @@
       "./core/merge.mjs",
       "./core/deletion-log.mjs",
       "./core/lifecycle.mjs",
+      "./core/lifecycle/records.mjs",
+      "./core/lifecycle/cache-io.mjs",
+      "./core/lifecycle/presence.mjs",
+      "./core/lifecycle/watermark.mjs",
+      "./core/lifecycle/operations.mjs",
+      "./core/lifecycle/snapshots-read.mjs",
+      "./core/lifecycle/snapshot-create.mjs",
+      "./core/lifecycle/retention.mjs",
+      "./core/lifecycle/cleanup.mjs",
+      "./core/lifecycle/seeds.mjs",
       "./core/sync-engine.mjs",
       "./core/mirror.mjs",
       "./data/provider-contract.mjs",
       "./data/microsoft-auth.mjs",
       "./data/graph-client.mjs",
       "./data/onedrive-store.mjs",
+      "./data/onedrive/paths.mjs",
+      "./data/onedrive/layout.mjs",
+      "./data/onedrive/read.mjs",
+      "./data/onedrive/upload.mjs",
+      "./data/onedrive/write-small.mjs",
+      "./data/onedrive/write.mjs",
+      "./data/onedrive/remove.mjs",
       "./data/dropbox-auth.mjs",
       "./data/dropbox-store.mjs"
     ],
@@ -706,6 +911,16 @@
       "auth-redirect.html",
       "core/deletion-log.mjs",
       "core/lifecycle.mjs",
+      "core/lifecycle/cache-io.mjs",
+      "core/lifecycle/cleanup.mjs",
+      "core/lifecycle/operations.mjs",
+      "core/lifecycle/presence.mjs",
+      "core/lifecycle/records.mjs",
+      "core/lifecycle/retention.mjs",
+      "core/lifecycle/seeds.mjs",
+      "core/lifecycle/snapshot-create.mjs",
+      "core/lifecycle/snapshots-read.mjs",
+      "core/lifecycle/watermark.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
       "core/page-tree.mjs",
@@ -718,6 +933,13 @@
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
+      "data/onedrive/layout.mjs",
+      "data/onedrive/paths.mjs",
+      "data/onedrive/read.mjs",
+      "data/onedrive/remove.mjs",
+      "data/onedrive/upload.mjs",
+      "data/onedrive/write-small.mjs",
+      "data/onedrive/write.mjs",
       "data/provider-contract.mjs",
       "dropbox-redirect.html",
       "features/account/account-binding.mjs",
@@ -731,6 +953,16 @@
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
+      "features/pages/sync/background.mjs",
+      "features/pages/sync/maintenance.mjs",
+      "features/pages/sync/metrics.mjs",
+      "features/pages/sync/operations.mjs",
+      "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/pull.mjs",
+      "features/pages/sync/push.mjs",
+      "features/pages/sync/relations.mjs",
+      "features/pages/sync/session-state.mjs",
+      "features/pages/sync/transitions.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/tag-session.mjs",
@@ -788,7 +1020,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.41",
+      "name": "pixie-shell-v0.6.42",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

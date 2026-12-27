@@ -8,7 +8,7 @@ import { deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync } from '..
 
 import { appendSyncHistory, formatSyncHistoryEntry } from '../../features/pages/sync-history.mjs';
 
-import { ACCOUNT_BINDING_KEY } from '../../features/account/account-binding.mjs';
+
 
 
 export function installStatus(ctx) {

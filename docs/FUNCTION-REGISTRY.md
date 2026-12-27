@@ -104,7 +104,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `core/deletion-log.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: core/lifecycle.mjs, tests/contracts.test.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
+- Hands to: core/lifecycle/cleanup.mjs, core/lifecycle/retention.mjs, tests/contracts.test.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -116,97 +116,41 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `core/lifecycle.mjs`
 
-- Listens to: ./deletion-log.mjs, ./page.mjs, ./schema-registry.mjs
+- Listens to: ./lifecycle/cache-io.mjs, ./lifecycle/presence.mjs, ./lifecycle/watermark.mjs, ./lifecycle/operations.mjs, ./lifecycle/snapshots-read.mjs, ./lifecycle/snapshot-create.mjs, ./lifecycle/retention.mjs, ./lifecycle/cleanup.mjs, ./lifecycle/seeds.mjs, ./lifecycle/records.mjs
 - Hands to: features/pages/sync-session.mjs, tests/app.test.mjs, tests/app.test.mjs, tests/app.test.mjs, tests/connect.test.mjs, tests/failure-evidence.test.mjs, tests/lifecycle.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `snapshotIndexEntry` | yes | { path, rev = null } | { |
-| `presencePath` | yes | deviceId | `devices/${deviceId}.json` |
-| `operationPath` | yes | seq | `trash/op-${String(seq).padStart(6, '0')}.json` |
-| `jsonText` | internal | value | JSON.stringify(value, null, 2) + '\n' |
-| `serializePresence` | yes | card | jsonText({ |
-| `parsePresence` | yes | text | { |
-| `serializeOperation` | yes | op | jsonText({ |
-| `parseOperation` | yes | text | { |
-| `parseSnapshot` | yes | text | raw |
-| `isRevMismatch` | internal | error | error?.code === 'rev-mismatch' |
-| `createLifecycle` | yes | { store, now = ( | results |
+| `createLifecycle` | yes | { store, now = ( | { |
+| `(!store?.read || !store?.write || !store?.list || !store?.remove)` | yes | none | { |
+
+## `core/lifecycle/cache-io.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installCacheIo` | yes | ctx | results |
 | `pruneCache` | internal | cache, livePaths | results |
 | `mapBounded` | internal | items, worker, limit = 4 | results |
 | `run` | internal | none | results |
-| `listEntries` | internal | prefix | store.listEntries |
-| `readListed` | internal | path, reason, knownRev = null | store.readContent |
-| `listPresenceEntries` | internal | none | (await listEntries('devices/')) |
-| `readPresenceCards` | internal | prefetchedEntries = null | id && cached.id !== id ? { ...cached, id } : cached |
-| `readPresence` | internal | deviceId, { fresh = false, forceContent = false } = {} | presenceCache.get(deviceId) |
-| `upsertPresence` | internal | { deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false, fresh = false, knownExisting = undefined } | existing |
-| `readOperationWatermark` | internal | none | watermarkCache.watermark |
-| `acknowledgeOperationWatermark` | internal | { deviceId, name, appliedOp = 0, } | upsertPresence({ |
-| `knownOperationWatermark` | internal | { operations = [], snapshots = [] } = {} | Math.max( |
-| `acknowledgeKnownWatermark` | internal | { deviceId, name, appliedOp = 0, watermark = 0, knownExisting = undefined, } | knownExisting |
-| `setDeviceActive` | internal | deviceId, active | saved |
-| `readOperations` | internal | prefetchedEntries = null | { ...cached.op, path, rev } |
-| `warmSequenceCache` | internal | none | { ...sequenceCache } |
-| `allocateOperation` | internal | none | { seq, sequence: { ...sequenceCache } } |
-| `appendAllocatedOperation` | internal | { seq, type, pageId, deviceId } | { ...op, path, rev } |
-| `appendOperation` | internal | { type, pageId, deviceId } | await appendAllocatedOperation({ seq: allocation.seq, type, pageId, deviceId }) |
-| `readSnapshotIndex` | internal | none | entries.sort((a, b) => (a.throughSeq ?? -1) - (b.throughSeq ?? -1) |
-| `readSnapshots` | internal | { verifyAll = false, index: prefetchedIndex = null } = {} | [...byPath.values()] |
-| `verifyCandidate` | internal | candidate | [...byPath.values()] |
-| `readOperationIndex` | internal | none | match ? { seq: Number(match[1]), path: entry.path, rev: entry.rev ?? null } : null |
-| `createSnapshot` | internal | { deviceId, page = null, operations = null, presenceCards = null } | cached && entry.rev && cached.rev === entry.rev |
-| `snapshotRetentionState` | internal | options = {} | { |
-| `previewSnapshotRetention` | internal | options = {} | snapshotRetentionState(options) |
-| `pruneSnapshotRetention` | internal | options = {} | { |
-| `revalidateSnapshotCoverage` | internal | watermark | cached && entry.rev && cached.rev === entry.rev |
+| `listEntries` | internal | prefix | ctx.store.listEntries |
+| `readListed` | internal | path, reason, knownRev = null | ctx.store.readContent |
+| `(cursor < items.length)` | yes | none | results |
+
+## `core/lifecycle/cleanup.mjs`
+
+- Listens to: ./records.mjs, ../schema-registry.mjs, ../deletion-log.mjs, ../page.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installCleanup` | yes | ctx | watermark > 0 && knownSnapshotSeq >= watermark |
 | `cleanup` | internal | { knownSnapshotSeq = null, knownPages = [] } = {} | watermark > 0 && knownSnapshotSeq >= watermark |
-| `seedPresence` | internal | card | [...presenceCache.values()] |
-| `seedPresenceCards` | internal | cards | [...presenceCache.values()] |
-| `exportPresenceCards` | internal | none | [...presenceCache.values()] |
-| `seedOperations` | internal | operations | [...operationCache.entries()].map(([path, entry]) => ({ |
-| `exportOperations` | internal | none | [...operationCache.entries()].map(([path, entry]) => ({ |
-| `resolvePresenceIdentity` | internal | deviceId, expectedRev = null | null |
-| `seedSnapshotState` | internal | state | { |
-| `exportSnapshotState` | internal | none | { |
-| `seedSequence` | internal | sequence | sequenceCache ? { ...sequenceCache } : null |
-| `exportSequence` | internal | none | sequenceCache ? { ...sequenceCache } : null |
-| `cards` | internal | await mapBounded(entries, async ({ path, rev, id } | id && cached.id !== id ? { ...cached, id } : cached |
-| `claim` | internal | entry | [...byPath.values()] |
-| `deleted` | internal | await mapBounded(pageEntries, async ({ path, rev } | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
+| `deleted` | internal | await ctx.mapBounded(pageEntries, async ({ path, rev } | cached.deleted ? { path, rev, pageId: cached.pageId } : null |
 | `attemptRemovals` | internal | removals | { ...removal, removed: true } |
 | `verifyAbsent` | internal | attempted, prefix | attempted |
-| `(!store?.read || !store?.write || !store?.list || !store?.remove)` | yes | none | results |
-| `(cursor < items.length)` | yes | none | results |
-| `(cached && rev && cached.rev === rev)` | yes | none | id && cached.id !== id ? { ...cached, id } : cached |
-| `(stat && stat.rev === cached.rev)` | yes | none | card |
-| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | existing |
-| `(const entry of trashEntries)` | yes | none | watermarkCache.watermark |
-| `(sequenceListed && watermarkCache?.fingerprint === fingerprint)` | yes | none | watermarkCache.watermark |
-| `(sequenceListed && sequenceListed.rev && sequenceCache?.rev === sequenceListed.rev)` | yes | none | watermark |
-| `(sequenceListed)` | yes | none | watermark |
-| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | saved |
-| `(sequenceEntry)` | yes | none | sorted |
-| `(const entry of entries)` | yes | none | { ...sequenceCache } |
-| `(sequenceListed)` | yes | none | { ...sequenceCache } |
-| `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | { seq, sequence: { ...sequenceCache } } |
-| `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | await appendAllocatedOperation({ seq: allocation.seq, type, pageId, deviceId }) |
-| `(!snapshot)` | yes | none | [...byPath.values()] |
-| `(!entry)` | yes | none | [...byPath.values()] |
-| `(verifyAll)` | yes | none | [...byPath.values()] |
-| `(const candidate of candidates)` | yes | none | [...byPath.values()] |
-| `(sequenceListed && sequenceListed.rev !== sequenceCache?.rev)` | yes | none | { operations, watermark, sequenceListed: Boolean(sequenceListed), entries } |
-| `(!ops || !cards)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
-| `(opIndex)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
-| `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
-| `(cachedCoverage > 0)` | yes | none | { |
-| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | { |
-| `(!stored || stored.throughSeq !== throughSeq
-          || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
-| `(snapshotIndexCache)` | yes | none | { |
-| `(removed.length)` | yes | none | { |
-| `(unverified.length)` | yes | none | { |
-| `(snapshotIndexCache)` | yes | none | { |
 | `(const known of knownPages ?? [])` | yes | none | watermark > 0 && knownSnapshotSeq >= watermark |
 | `(known?.id && known.rev && typeof known.deleted === 'boolean')` | yes | none | watermark > 0 && knownSnapshotSeq >= watermark |
 | `(operations.length && !eligible.length)` | yes | none | { |
@@ -216,14 +160,161 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(!operations.length && !markers.length)` | yes | none | { |
 | `(const result of markerResults)` | yes | none | { |
 | `(const result of opResults)` | yes | none | { |
-| `(const op of operations ?? [])` | yes | none | [...operationCache.entries()].map(([path, entry]) => ({ |
-| `(const entry of state?.coverage ?? [])` | yes | none | { |
+
+## `core/lifecycle/operations.mjs`
+
+- Listens to: ./records.mjs, ../schema-registry.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installOperations` | yes | ctx | { ...cached.op, path, rev } |
+| `readOperations` | internal | prefetchedEntries = null | { ...cached.op, path, rev } |
+| `warmSequenceCache` | internal | none | { ...S.sequenceCache } |
+| `allocateOperation` | internal | none | { seq, sequence: { ...S.sequenceCache } } |
+| `appendAllocatedOperation` | internal | { seq, type, pageId, deviceId } | { ...op, path, rev } |
+| `appendOperation` | internal | { type, pageId, deviceId } | await ctx.appendAllocatedOperation({ seq: allocation.seq, type, pageId, deviceId }) |
+| `(sequenceEntry)` | yes | none | sorted |
+| `(const entry of entries)` | yes | none | { ...S.sequenceCache } |
+| `(sequenceListed)` | yes | none | { ...S.sequenceCache } |
+| `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | { seq, sequence: { ...S.sequenceCache } } |
+| `(let attempt = 0; attempt < 10; attempt += 1)` | yes | none | await ctx.appendAllocatedOperation({ seq: allocation.seq, type, pageId, deviceId }) |
+
+## `core/lifecycle/presence.mjs`
+
+- Listens to: ./records.mjs, ../schema-registry.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installPresence` | yes | ctx | (await ctx.listEntries('devices/')) |
+| `listPresenceEntries` | internal | none | (await ctx.listEntries('devices/')) |
+| `readPresenceCards` | internal | prefetchedEntries = null | id && cached.id !== id ? { ...cached, id } : cached |
+| `readPresence` | internal | deviceId, { fresh = false, forceContent = false } = {} | S.presenceCache.get(deviceId) |
+| `upsertPresence` | internal | { deviceId, name, appliedOp = 0, lastSyncAt = null, reactivate = false, fresh = false, knownExisting = undefined } | existing |
+| `cards` | internal | await ctx.mapBounded(entries, async ({ path, rev, id } | id && cached.id !== id ? { ...cached, id } : cached |
+| `(cached && rev && cached.rev === rev)` | yes | none | id && cached.id !== id ? { ...cached, id } : cached |
+| `(stat && stat.rev === cached.rev)` | yes | none | card |
+| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | existing |
+
+## `core/lifecycle/records.mjs`
+
+- Listens to: ../schema-registry.mjs
+- Hands to: core/lifecycle.mjs, core/lifecycle/cleanup.mjs, core/lifecycle/operations.mjs, core/lifecycle/presence.mjs, core/lifecycle/retention.mjs, core/lifecycle/seeds.mjs, core/lifecycle/snapshot-create.mjs, core/lifecycle/snapshots-read.mjs, core/lifecycle/watermark.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `snapshotIndexEntry` | yes | { path, rev = null } | { |
+| `presencePath` | yes | deviceId | `devices/${deviceId}.json` |
+| `operationPath` | yes | seq | `trash/op-${String(seq).padStart(6, '0')}.json` |
+| `jsonText` | yes | value | JSON.stringify(value, null, 2) + '\n' |
+| `serializePresence` | yes | card | jsonText({ |
+| `parsePresence` | yes | text | { |
+| `serializeOperation` | yes | op | jsonText({ |
+| `parseOperation` | yes | text | { |
+| `parseSnapshot` | yes | text | raw |
+| `isRevMismatch` | yes | error | error?.code === 'rev-mismatch' |
 | `SEQUENCE_PATH` | yes | none | { |
+| `OPERATION_PATH` | yes | none | { |
+| `SNAPSHOT_PATH` | yes | none | { |
+
+## `core/lifecycle/retention.mjs`
+
+- Listens to: ./records.mjs, ../deletion-log.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installRetention` | yes | ctx | { |
+| `snapshotRetentionState` | internal | options = {} | { |
+| `previewSnapshotRetention` | internal | options = {} | ctx.snapshotRetentionState(options) |
+| `pruneSnapshotRetention` | internal | options = {} | { |
+| `revalidateSnapshotCoverage` | internal | watermark | cached && entry.rev && cached.rev === entry.rev |
+| `(removed.length)` | yes | none | { |
+| `(unverified.length)` | yes | none | { |
+| `(S.snapshotIndexCache)` | yes | none | { |
+
+## `core/lifecycle/seeds.mjs`
+
+- Listens to: ./records.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSeeds` | yes | ctx | [...S.presenceCache.values()] |
+| `seedPresence` | internal | card | [...S.presenceCache.values()] |
+| `seedPresenceCards` | internal | cards | [...S.presenceCache.values()] |
+| `exportPresenceCards` | internal | none | [...S.presenceCache.values()] |
+| `seedOperations` | internal | operations | [...S.operationCache.entries()].map(([path, entry]) => ({ |
+| `exportOperations` | internal | none | [...S.operationCache.entries()].map(([path, entry]) => ({ |
+| `resolvePresenceIdentity` | internal | deviceId, expectedRev = null | null |
+| `seedSnapshotState` | internal | state | { |
+| `exportSnapshotState` | internal | none | { |
+| `seedSequence` | internal | sequence | S.sequenceCache ? { ...S.sequenceCache } : null |
+| `exportSequence` | internal | none | S.sequenceCache ? { ...S.sequenceCache } : null |
+| `(const op of operations ?? [])` | yes | none | [...S.operationCache.entries()].map(([path, entry]) => ({ |
+| `(const entry of state?.coverage ?? [])` | yes | none | { |
+
+## `core/lifecycle/snapshot-create.mjs`
+
+- Listens to: ./records.mjs, ../schema-registry.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSnapshotCreate` | yes | ctx | cached && entry.rev && cached.rev === entry.rev |
+| `createSnapshot` | internal | { deviceId, page = null, operations = null, presenceCards = null } | cached && entry.rev && cached.rev === entry.rev |
+| `(!ops || !cards)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
+| `(opIndex)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
+| `(!opIndex.sequenceListed && !operationIndex.length && snapshotIndex.length)` | yes | none | cached && entry.rev && cached.rev === entry.rev |
+| `(cachedCoverage > 0)` | yes | none | { |
+| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | { |
+| `(!stored || stored.throughSeq !== throughSeq
+        || stored.createdAt !== createdAt || stored.createdBy !== deviceId)` | yes | none | { |
+| `(S.snapshotIndexCache)` | yes | none | { |
+
+## `core/lifecycle/snapshots-read.mjs`
+
+- Listens to: ./records.mjs, ../schema-registry.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSnapshotsRead` | yes | ctx | entries.sort((a, b) => (a.throughSeq ?? -1) - (b.throughSeq ?? -1) |
+| `readSnapshotIndex` | internal | none | entries.sort((a, b) => (a.throughSeq ?? -1) - (b.throughSeq ?? -1) |
+| `readSnapshots` | internal | { verifyAll = false, index: prefetchedIndex = null } = {} | [...byPath.values()] |
+| `verifyCandidate` | internal | candidate | [...byPath.values()] |
+| `readOperationIndex` | internal | none | match ? { seq: Number(match[1]), path: entry.path, rev: entry.rev ?? null } : null |
+| `claim` | internal | entry | [...byPath.values()] |
+| `(!snapshot)` | yes | none | [...byPath.values()] |
+| `(!entry)` | yes | none | [...byPath.values()] |
+| `(verifyAll)` | yes | none | [...byPath.values()] |
+| `(const candidate of candidates)` | yes | none | [...byPath.values()] |
+| `(sequenceListed && sequenceListed.rev !== S.sequenceCache?.rev)` | yes | none | { operations, watermark, sequenceListed: Boolean(sequenceListed), entries } |
+
+## `core/lifecycle/watermark.mjs`
+
+- Listens to: ./records.mjs, ../schema-registry.mjs
+- Hands to: core/lifecycle.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installWatermark` | yes | ctx | S.watermarkCache.watermark |
+| `readOperationWatermark` | internal | none | S.watermarkCache.watermark |
+| `acknowledgeOperationWatermark` | internal | { deviceId, name, appliedOp = 0, } | ctx.upsertPresence({ |
+| `knownOperationWatermark` | internal | { operations = [], snapshots = [] } = {} | Math.max( |
+| `acknowledgeKnownWatermark` | internal | { deviceId, name, appliedOp = 0, watermark = 0, knownExisting = undefined, } | knownExisting |
+| `setDeviceActive` | internal | deviceId, active | saved |
+| `(const entry of trashEntries)` | yes | none | S.watermarkCache.watermark |
+| `(sequenceListed && S.watermarkCache?.fingerprint === fingerprint)` | yes | none | S.watermarkCache.watermark |
+| `(sequenceListed && sequenceListed.rev && S.sequenceCache?.rev === sequenceListed.rev)` | yes | none | watermark |
+| `(sequenceListed)` | yes | none | watermark |
+| `(let attempt = 0; attempt < 5; attempt += 1)` | yes | none | saved |
 
 ## `core/merge.mjs`
 
 - Listens to: ./page.mjs
-- Hands to: core/sync-engine.mjs, features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs
+- Hands to: core/sync-engine.mjs, features/pages/sync/transitions.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -287,7 +378,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `core/page-tree.mjs`
 
 - Listens to: ./page.mjs
-- Hands to: app/registry.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
+- Hands to: app/registry.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, features/pages/sync/push.mjs, features/pages/sync/relations.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -310,7 +401,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `core/page.mjs`
 
 - Listens to: ./schema-registry.mjs
-- Hands to: core/lifecycle.mjs, core/merge.mjs, core/page-tree.mjs, core/sync-engine.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, tests/failure-evidence.test.mjs, tests/fuzz.test.mjs, tests/lifecycle.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs
+- Hands to: core/lifecycle/cleanup.mjs, core/merge.mjs, core/page-tree.mjs, core/sync-engine.mjs, features/pages/sync-session.mjs, features/pages/sync/push.mjs, features/pages/sync/relations.mjs, features/pages/sync/transitions.mjs, tests/app.test.mjs, tests/contracts.test.mjs, tests/failure-evidence.test.mjs, tests/fuzz.test.mjs, tests/lifecycle.test.mjs, tests/stress.test.mjs, tests/sync.test.mjs, tests/tags.test.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -335,7 +426,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `core/schema-registry.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: core/lifecycle.mjs, core/page.mjs, core/sync-engine.mjs, core/tag.mjs, features/settings/settings-model.mjs, features/tags/tag-session.mjs, tests/fuzz.test.mjs, tests/sync.test.mjs, tools/contracts.mjs
+- Hands to: core/lifecycle/cleanup.mjs, core/lifecycle/operations.mjs, core/lifecycle/presence.mjs, core/lifecycle/records.mjs, core/lifecycle/snapshot-create.mjs, core/lifecycle/snapshots-read.mjs, core/lifecycle/watermark.mjs, core/page.mjs, core/sync-engine.mjs, core/tag.mjs, features/settings/settings-model.mjs, features/tags/tag-session.mjs, tests/fuzz.test.mjs, tests/sync.test.mjs, tools/contracts.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -626,64 +717,110 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `data/onedrive-store.mjs`
 
-- Listens to: ./provider-contract.mjs
+- Listens to: ./onedrive/paths.mjs, ./onedrive/layout.mjs, ./onedrive/read.mjs, ./onedrive/upload.mjs, ./onedrive/write-small.mjs, ./onedrive/write.mjs, ./onedrive/remove.mjs, ./onedrive/paths.mjs
 - Hands to: app/registry.mjs, tests/connect.test.mjs, tests/contracts.test.mjs, tests/e2e/harness.mjs, tests/simulator/graph-simulator.mjs, tools/contracts.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `quickXorHash` | yes | bytes | btoa(binary) |
-| `pathKind` | internal | path | 'operation-sequence' |
-| `splitPath` | internal | path | segments |
-| `defaultStorage` | internal | none | globalThis.localStorage ?? null |
-| `createOneDriveStore` | yes | { graph, fetchFn = (...args | null |
+| `createOneDriveStore` | yes | { graph, fetchFn = (...args | object { ensureLayout: ctx.ensureLayout, read: ctx.read, readContent: ctx.readContent, stat: ctx.stat, write: ctx.write, list: ctx.list, listEntries: ctx.listEntries, re } |
+| `(const folder of ONEDRIVE_FOLDERS)` | yes | none | { |
+
+## `data/onedrive/layout.mjs`
+
+- Listens to: ./paths.mjs
+- Hands to: data/onedrive-store.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installLayout` | yes | ctx | null |
 | `saveLayout` | internal | none | null |
 | `clearLayoutCache` | internal | none | null |
 | `cacheItem` | internal | path, entry | null |
 | `cachedItem` | internal | path | null |
 | `knownItem` | internal | path, expectedRev | entry?.id && entry.rev === expectedRev |
 | `children` | internal | parentId, { fresh = false, reason = 'children-index' } = {} | cached.items |
-| `invalidateChildren` | internal | parentId | rootId |
-| `appRoot` | internal | none | rootId |
+| `invalidateChildren` | internal | parentId | S.rootId |
+| `appRoot` | internal | none | S.rootId |
 | `ensureFolder` | internal | segments | parentId |
 | `ensureLayout` | internal | none | { folders: [...ONEDRIVE_FOLDERS], cached: true } |
 | `withLayoutRecovery` | internal | action | await action() |
-| `resolveItem` | internal | path, reason = `${pathKind(path | { item, parentId, name, listingAgeMs: now() - listedAt } |
-| `readOnce` | internal | path, { reason = null } = {} | null |
-| `read` | internal | path, options = {} | withLayoutRecovery(() => readOnce(path, options)) |
-| `readContentOnce` | internal | path, { reason = null, knownRev = null } = {} | { text: content.text, rev: cached.rev, id: cached.id } |
-| `readContent` | internal | path, options = {} | withLayoutRecovery(() => readContentOnce(path, options)) |
-| `statOnce` | internal | path, { reason = null } = {} | item && !item.folder ? { rev: item.eTag ?? null, id: item.id } : null |
-| `stat` | internal | path, options = {} | withLayoutRecovery(() => statOnce(path, options)) |
-| `listEntries` | internal | prefix, { reason = null } = {} | (await withLayoutRecovery(() => children(folderId, { |
-| `list` | internal | prefix | (await listEntries(prefix)).map((entry) => entry.path) |
-| `checkedUploadUrl` | internal | uploadUrl | url.toString() |
-| `uploadStatus` | internal | uploadUrl | { gone: true, offset: null } |
-| `uploadBytes` | internal | uploadUrl, bytes, { initialOffset = 0, onProgress = null, beforeFinalChunk = null, } = {} | finalItem |
-| `bytesDigest` | internal | bytes | [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('') |
-| `verifiedByHash` | internal | uploaded, bytes | 'quickxorhash' |
-| `verifiedWrite` | internal | uploaded, bytes, text, path, parentId, readbackReason | { rev: uploaded.eTag, id: uploaded.id, verification } |
-| `conditionalPut` | internal | itemId, expectedRev, bytes, reason | graph.request(`/me/drive/items/${encodeURIComponent(itemId)}/content`, { |
-| `reconcileCreateOnly` | internal | path, text, parentId, name, reason | null |
-| `createSmallPut` | internal | path, text, bytes, parentId, name, reason | adopted |
-| `writeOnce` | internal | path, text, expectedRev, options = {} | verifiedWrite( |
-| `write` | internal | path, text, expectedRev, options = {} | withLayoutRecovery(() => writeOnce(path, text, expectedRev, options)) |
-| `removeOnce` | internal | path, expectedRev, { verify = true, knownItemId = null } = {} | { removed: true, verified: false } |
-| `remove` | internal | path, expectedRev, options = {} | withLayoutRecovery(() => removeOnce(path, expectedRev, options)) |
-| `progress` | internal | none | finalItem |
-| `(code, message)` | yes | none | btoa(binary) |
-| `(let i = 0; i < data.length; i += 1)` | yes | none | btoa(binary) |
-| `(let i = 0; i < 8; i += 1)` | yes | none | btoa(binary) |
-| `(const segment of segments)` | yes | none | segments |
-| `(const folder of ONEDRIVE_FOLDERS)` | yes | none | null |
 | `(next)` | yes | none | items |
 | `(folder)` | yes | none | items |
 | `(const item of items)` | yes | none | items |
 | `(const segment of segments)` | yes | none | parentId |
 | `(existing && !existing.folder)` | yes | none | parentId |
 | `(!existing)` | yes | none | parentId |
+
+## `data/onedrive/paths.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: data/onedrive-store.mjs, data/onedrive-store.mjs, data/onedrive/layout.mjs, data/onedrive/read.mjs, data/onedrive/remove.mjs, data/onedrive/upload.mjs, data/onedrive/write.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `quickXorHash` | yes | bytes | btoa(binary) |
+| `pathKind` | yes | path | 'operation-sequence' |
+| `splitPath` | yes | path | segments |
+| `defaultStorage` | yes | none | globalThis.localStorage ?? null |
+| `(code, message)` | yes | none | btoa(binary) |
+| `(let i = 0; i < data.length; i += 1)` | yes | none | btoa(binary) |
+| `(let i = 0; i < 8; i += 1)` | yes | none | btoa(binary) |
+| `(const segment of segments)` | yes | none | segments |
+| `OneDriveError` | yes | none | btoa(binary) |
+| `ONEDRIVE_FOLDERS` | yes | none | btoa(binary) |
+| `CHUNK_BYTES` | yes | none | btoa(binary) |
+| `SIMPLE_PUT_MAX_BYTES` | yes | none | btoa(binary) |
+| `SELECT` | yes | none | btoa(binary) |
+| `LAYOUT_KEY` | yes | none | globalThis.localStorage ?? null |
+| `ONEDRIVE_CACHE_CONTRACT` | yes | none | globalThis.localStorage ?? null |
+
+## `data/onedrive/read.mjs`
+
+- Listens to: ./paths.mjs
+- Hands to: data/onedrive-store.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installRead` | yes | ctx | { item, parentId, name, listingAgeMs: ctx.now() - listedAt } |
+| `resolveItem` | internal | path, reason = `${pathKind(path | { item, parentId, name, listingAgeMs: ctx.now() - listedAt } |
+| `readOnce` | internal | path, { reason = null } = {} | null |
+| `read` | internal | path, options = {} | ctx.withLayoutRecovery(() => ctx.readOnce(path, options)) |
+| `readContentOnce` | internal | path, { reason = null, knownRev = null } = {} | { text: content.text, rev: cached.rev, id: cached.id } |
+| `readContent` | internal | path, options = {} | ctx.withLayoutRecovery(() => ctx.readContentOnce(path, options)) |
+| `statOnce` | internal | path, { reason = null } = {} | item && !item.folder ? { rev: item.eTag ?? null, id: item.id } : null |
+| `stat` | internal | path, options = {} | ctx.withLayoutRecovery(() => ctx.statOnce(path, options)) |
+| `listEntries` | internal | prefix, { reason = null } = {} | (await ctx.withLayoutRecovery(() => ctx.children(folderId, { |
+| `list` | internal | prefix | (await ctx.listEntries(prefix)).map((entry) => entry.path) |
 | `(let attempt = 0; attempt < 2; attempt += 1)` | yes | none | null |
 | `(listingAgeMs <= FRESH_LISTING_MS)` | yes | none | { text: content.text, rev: item.eTag, id: item.id } |
 | `(cached?.id && knownRev && cached.rev === knownRev)` | yes | none | { text: content.text, rev: cached.rev, id: cached.id } |
+
+## `data/onedrive/remove.mjs`
+
+- Listens to: ./paths.mjs, ../provider-contract.mjs
+- Hands to: data/onedrive-store.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installRemove` | yes | ctx | { removed: true, verified: false } |
+| `removeOnce` | internal | path, expectedRev, { verify = true, knownItemId = null } = {} | { removed: true, verified: false } |
+| `remove` | internal | path, expectedRev, options = {} | ctx.withLayoutRecovery(() => ctx.removeOnce(path, expectedRev, options)) |
+
+## `data/onedrive/upload.mjs`
+
+- Listens to: ./paths.mjs
+- Hands to: data/onedrive-store.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installUpload` | yes | ctx | url.toString() |
+| `checkedUploadUrl` | internal | uploadUrl | url.toString() |
+| `uploadStatus` | internal | uploadUrl | { gone: true, offset: null } |
+| `uploadBytes` | internal | uploadUrl, bytes, { initialOffset = 0, onProgress = null, beforeFinalChunk = null, } = {} | finalItem |
+| `bytesDigest` | internal | bytes | [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('') |
+| `verifiedByHash` | internal | uploaded, bytes | 'quickxorhash' |
+| `verifiedWrite` | internal | uploaded, bytes, text, path, parentId, readbackReason | { rev: uploaded.eTag, id: uploaded.id, verification } |
+| `progress` | internal | none | finalItem |
 | `(offset < bytes.length)` | yes | none | finalItem |
 | `(end === bytes.length && beforeFinalChunk && !finalGuardDone)` | yes | none | finalItem |
 | `(failures > 3)` | yes | none | finalItem |
@@ -697,27 +834,47 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(uploaded?.id && uploaded?.eTag)` | yes | none | { rev: uploaded.eTag, id: uploaded.id, verification: 'read-back-hash-absent' } |
 | `(content.text !== text)` | yes | none | { rev: uploaded.eTag, id: uploaded.id, verification: 'read-back-hash-absent' } |
 | `(!saved || saved.text !== text)` | yes | none | { rev: saved.rev, id: saved.id ?? null, verification: 'read-back' } |
+
+## `data/onedrive/write-small.mjs`
+
+- Listens to: ../provider-contract.mjs
+- Hands to: data/onedrive-store.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installWriteSmall` | yes | ctx | ctx.graph.request(`/me/drive/items/${encodeURIComponent(itemId)}/content`, { |
+| `conditionalPut` | internal | itemId, expectedRev, bytes, reason | ctx.graph.request(`/me/drive/items/${encodeURIComponent(itemId)}/content`, { |
+| `reconcileCreateOnly` | internal | path, text, parentId, name, reason | null |
+| `createSmallPut` | internal | path, text, bytes, parentId, name, reason | adopted |
 | `(adopted)` | yes | none | adopted |
-| `(bytes.length === 0)` | yes | none | verifiedWrite( |
+
+## `data/onedrive/write.mjs`
+
+- Listens to: ./paths.mjs, ../provider-contract.mjs
+- Hands to: data/onedrive-store.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installWrite` | yes | ctx | ctx.verifiedWrite( |
+| `writeOnce` | internal | path, text, expectedRev, options = {} | ctx.verifiedWrite( |
+| `write` | internal | path, text, expectedRev, options = {} | ctx.withLayoutRecovery(() => ctx.writeOnce(path, text, expectedRev, options)) |
+| `(bytes.length === 0)` | yes | none | ctx.verifiedWrite( |
 | `(path === 'trash/sequence.json' && expectedRev && options.knownItemId
-        && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | verifiedWrite( |
-| `(!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev)` | yes | none | verifiedWrite( |
-| `(expectedRev === null && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | createSmallPut(path, text, bytes, parentId, segments.at(-1), reason) |
-| `(item && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | verifiedWrite( |
-| `(error.status === 404 && options.knownItemId)` | yes | none | verifiedWrite( |
-| `(!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev)` | yes | none | verifiedWrite( |
+      && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | ctx.verifiedWrite( |
+| `(!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev)` | yes | none | ctx.verifiedWrite( |
+| `(expectedRev === null && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | ctx.createSmallPut(path, text, bytes, parentId, segments.at(-1), reason) |
+| `(item && bytes.length <= SIMPLE_PUT_MAX_BYTES)` | yes | none | ctx.verifiedWrite( |
+| `(error.status === 404 && options.knownItemId)` | yes | none | ctx.verifiedWrite( |
+| `(!resolved.item || resolved.item.folder || resolved.item.eTag !== expectedRev)` | yes | none | ctx.verifiedWrite( |
 | `(resumable)` | yes | none | an upload session.') |
 | `(!resumable)` | yes | none | an upload session.') |
-| `(current.eTag !== expectedRev)` | yes | none | verifiedWrite( |
-| `(error.code === 'rev-mismatch' || error.code === 'upload-session-gone')` | yes | none | verifiedWrite( |
-| `OneDriveError` | yes | none | btoa(binary) |
-| `ONEDRIVE_FOLDERS` | yes | none | btoa(binary) |
-| `ONEDRIVE_CACHE_CONTRACT` | yes | none | globalThis.localStorage ?? null |
+| `(current.eTag !== expectedRev)` | yes | none | ctx.verifiedWrite( |
+| `(error.code === 'rev-mismatch' || error.code === 'upload-session-gone')` | yes | none | ctx.verifiedWrite( |
 
 ## `data/provider-contract.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: app/registry.mjs, data/dropbox-store.mjs, data/memory-store.mjs, data/onedrive-store.mjs, tests/contracts.test.mjs, tools/contracts.mjs
+- Hands to: app/registry.mjs, data/dropbox-store.mjs, data/memory-store.mjs, data/onedrive/remove.mjs, data/onedrive/write-small.mjs, data/onedrive/write.mjs, tests/contracts.test.mjs, tools/contracts.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -786,7 +943,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/account/account-binding.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, ui/app.mjs, ui/app/home-render.mjs, ui/app/persistence.mjs, ui/app/quarantine.mjs, ui/app/settings-actions.mjs, ui/app/settings-events.mjs, ui/app/settings-render.mjs, ui/app/status.mjs, ui/app/sync-operations.mjs, ui/app/tag-actions.mjs, ui/app/update.mjs
+- Hands to: app/registry.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, tests/account-binding.test.mjs, ui/app.mjs, ui/app/update.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -945,7 +1102,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 ## `features/pages/page-library.mjs`
 
 - Listens to: nothing (leaf / document)
-- Hands to: features/pages/deleted-pages-model.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app/home-render.mjs, ui/app/settings-actions.mjs, ui/app/status.mjs
+- Hands to: features/pages/deleted-pages-model.mjs, features/pages/outline-actions.mjs, features/pages/outline-model.mjs, features/pages/sync-session.mjs, features/pages/sync/metrics.mjs, features/pages/sync/operations.mjs, features/pages/sync/push.mjs, features/pages/sync/session-state.mjs, tests/app.test.mjs, tests/contracts.test.mjs, ui/app/home-render.mjs, ui/app/settings-actions.mjs, ui/app/status.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
@@ -976,119 +1133,13 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `features/pages/sync-session.mjs`
 
-- Listens to: ../../core/page.mjs, ../../core/sync-engine.mjs, ../../core/merge.mjs, ../../core/lifecycle.mjs, ../../core/page-tree.mjs, ./page-library.mjs
+- Listens to: ../../core/page.mjs, ../../core/sync-engine.mjs, ../../core/lifecycle.mjs, ../../core/page-tree.mjs, ./page-library.mjs, ./sync/metrics.mjs, ./sync/session-state.mjs, ./sync/relations.mjs, ./sync/background.mjs, ./sync/presence-guard.mjs, ./sync/transitions.mjs, ./sync/pull.mjs, ./sync/push.mjs, ./sync/operations.mjs, ./sync/maintenance.mjs
 - Hands to: app/registry.mjs
 
 | Function | Exported | Inputs | Outputs |
 |---|---|---|---|
-| `createSyncSession` | yes | { store, deviceId, deviceName = ( | object { graphRequests: stats.graph?.requests ?? null, graphMs: stats.graph?.durationMs ?? null, authMs: stats.graph?.authMs ?? null, childrenRequests: stats.childrenReq } |
-| `requestSnapshot` | internal | none | { |
-| `requestDelta` | internal | before | delta |
-| `attachFailure` | internal | error, started, requestsBefore, operation | error |
-| `measured` | internal | operation, action | await action() |
-| `rememberCard` | internal | card, verified = false | card |
-| `dirtyPageIds` | internal | none | engine.dirtyIds(PROOF_PAGE_ID) |
-| `acknowledgementDebt` | internal | none | deferredWatermarkCheck |
-| `cleanForAcknowledgement` | internal | held = heldIds | !pendingOps.length && !held.length && !conflicts.size |
-| `startPresenceIdentity` | internal | none | presenceRefreshPromise |
-| `startPresenceRefresh` | internal | none | presenceRefreshPromise |
-| `rememberLocallyAuthoredUnknownTags` | internal | none | [...pages.values()] |
-| `candidatePages` | internal | proposed = null | [...pages.values()] |
-| `relationIssues` | internal | proposed = null | analyzePageTree(candidatePages(proposed)).issues |
-| `blockingRelationIssues` | internal | page | [] |
-| `relationConflict` | internal | page, issues | { |
-| `cloudPage` | internal | id | entry ? { page: parsePage(entry.text), rev: entry.rev } : null |
-| `syncPresence` | internal | { lastSyncAt = null, acknowledgeWatermark = false, knownWatermark = null, fresh = false, knownExisting = undefined } = {} | rememberCard(card, !knownExisting \\|\\| card.rev !== knownExisting.rev) |
-| `runBackgroundGuarded` | internal | action | backgroundGuard(action) |
-| `scheduleBackgroundAck` | internal | none | ackPromise |
-| `scheduleBackgroundTagRefresh` | internal | referencedIds | null |
-| `readOwnPresence` | internal | none | card |
-| `ensureOwnPresence` | internal | none | ownCard |
-| `requireActive` | internal | action, { force = false } = {} | activeCheckPromise |
-| `queueFinish` | internal | action | run |
-| `transitionType` | internal | remote, finalPage, hadBaseBefore | 'delete' |
-| `appendPending` | internal | knownFinalPage = null, { skip = null } = {} | appended |
-| `predictedTransition` | internal | page, remoteBefore, hadBaseBefore | transitionType(remoteBefore, normalizePage(page), hadBaseBefore) |
-| `predictedPushTransition` | internal | page, remoteBefore, hadBaseBefore | !hadBaseBefore && !engine.isAbsent(page.id) && local.deleted |
-| `writeWithAllocation` | internal | predicted, writeAction | { result: await writeAction(), allocationOutcome: null } |
-| `finish` | internal | remoteBefore, finalPage, hadBaseBefore, { acknowledgeWatermark = false, allocationOutcome = null, } = {} | { appended, warning, pendingOperation: pendingOps.length > 0 } |
-| `pullInner` | internal | none | side effect / none |
-| `pushOnePageInner` | internal | page, restartDepth = 0 | { |
-| `reviewFromIndex` | internal | none | store.readContent |
-| `reparentChildrenAfterDelete` | internal | finalPage | [] |
-| `worker` | internal | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |
-| `withRelatedResults` | internal | result, relatedResults, started, requestsBefore | { ...result, relatedResults } |
-| `pushPageInner` | internal | page | { ...result, relatedResults: [] } |
-| `pushDirty` | internal | none | depthCache.get(page.id) |
-| `worker` | internal | none | results |
-| `syncAllInner` | internal | none | { |
-| `resolvePageInner` | internal | page | { |
-| `refreshDevicesInner` | internal | none | { |
-| `createSnapshotInner` | internal | { activeAlreadyChecked = false } = {} | object { ...result, devices, durationMs: Math.round(performance.now() - started), requests: requestDelta(requestsBefore), } |
-| `previewSnapshotRetention` | internal | options = {} | { |
-| `cleanupInner` | internal | { activeAlreadyChecked = false } = {} | { |
-| `pruneSnapshotRetention` | internal | options = {} | { |
-| `runAutomation` | internal | { dueAt = null, forceSnapshot = false, weeklySnapshot = true, cleanupAfterSnapshot = true, snapshotRetention = true, } = {} | Number.isFinite(createdMs) |
-| `startWatermark` | internal | none | side effect / none |
-| `timed` | internal | key, action | await action() |
-| `depth` | internal | page | depthCache.get(page.id) |
-| `succeeded` | internal | result | results |
-| `pull` | internal | none | { |
-| `pushPage` | internal | page | { |
-| `syncAll` | internal | none | { |
-| `resolvePage` | internal | page | { |
-| `refreshDevices` | internal | none | { |
-| `createSnapshot` | internal | none | object { ...result, durationMs: Math.round(performance.now() - started), requests: requestDelta(requestsBefore), } |
-| `cleanup` | internal | none | { |
-| `(typeof createTagSession !== 'function')` | yes | none | object { graphRequests: stats.graph?.requests ?? null, graphMs: stats.graph?.durationMs ?? null, authMs: stats.graph?.authMs ?? null, childrenRequests: stats.childrenReq } |
-| `(error && typeof error === 'object')` | yes | none | error |
-| `(resolved?.id && ownCard && resolved.rev === ownCard.rev)` | yes | none | presenceRefreshPromise |
-| `(const id of page.tags ?? [])` | yes | none | [...pages.values()] |
-| `(const id of [...locallyAuthoredUnknownTagIds])` | yes | none | [...pages.values()] |
-| `(guarded.status === 'coalesced')` | yes | none | { checked: false, skipped: true, coalesced: true } |
-| `(queuedTagRefreshIds.size)` | yes | none | result |
-| `(guarded.status === 'coalesced')` | yes | none | { failed: false, coalesced: true } |
-| `(tagRetries < backgroundMaxRetries && queuedTagRefreshIds.size)` | yes | none | { failed: false, coalesced: true } |
-| `(!presenceEnsurePromise)` | yes | none | syncPresence({ |
-| `(!card)` | yes | none | syncPresence({ |
-| `(requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName)` | yes | none | syncPresence({ knownExisting: card }) |
-| `(!activeCheckPromise)` | yes | none | activeCheckPromise |
-| `(!card.active)` | yes | none | activeCheckPromise |
-| `(let index = 0; index < queue.length; index += 1)` | yes | none | appended |
-| `(skip && pending.pageId === skip.pageId && pending.type === skip.type)` | yes | none | appended |
-| `(!matches)` | yes | none | appended |
-| `(!remoteBefore)` | yes | none | !hadBaseBefore && !engine.isAbsent(page.id) && local.deleted |
-| `(type && allocationOutcome?.status === 'fulfilled')` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
-| `(!warning)` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
-| `(ownAppendDeferred)` | yes | none | { appended, warning, pendingOperation: pendingOps.length > 0 } |
-| `(pendingOps.length)` | yes | none | exported value |
-| `(clean && ackPromise && !lifecycleNeeded)` | yes | none | exported value |
-| `(presenceRefreshPromise)` | yes | none | { |
-| `(relationBlock.length)` | yes | none | { |
-| `(deletedTagIds.length)` | yes | none | { |
-| `(!store.listEntries)` | yes | none | store.readContent |
-| `(const entry of entries)` | yes | none | null |
-| `(!entry)` | yes | none | null |
-| `(basePage && entry.rev && entry.rev === baseRev)` | yes | none | { text: serializePage(basePage), rev: baseRev, id: entry.id ?? baseItemId } |
-| `(result.status === 'conflict')` | yes | none | { |
-| `(result.rev)` | yes | none | { |
-| `(cursor < plan.reparent.length)` | yes | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |
-| `(let i = chain.length - 1; i >= 0; i -= 1)` | yes | none | depthCache.get(page.id) |
-| `(const page of dirty)` | yes | none | results |
-| `(pending.size)` | yes | none | results |
-| `(!ready.length)` | yes | none | results |
-| `(cursor < ready.length)` | yes | none | results |
-| `(const related of result.relatedResults ?? [])` | yes | none | results |
-| `(errors.length)` | yes | none | results |
-| `(activePromise)` | yes | none | { |
-| `(relationBlock.length)` | yes | none | { |
-| `(result.status === 'conflict')` | yes | none | { |
-| `(result.rev)` | yes | none | withRelatedResults({ |
-| `(snapshots.length)` | yes | none | { |
-| `(weeklySnapshot)` | yes | none | Number.isFinite(createdMs) |
-| `(!forceSnapshot && dueAt)` | yes | none | Number.isFinite(createdMs) |
-| `(existing)` | yes | none | { |
-| `(!snapshotSkipped)` | yes | none | { |
+| `createSyncSession` | yes | { store, deviceId, deviceName = ( | exported value |
+| `(typeof createTagSession !== 'function')` | yes | none | exported value |
 | `(const id of plan.cascadeIds)` | yes | none | plan |
 | `(descendant && !descendant.deleted)` | yes | none | plan |
 
@@ -1113,6 +1164,197 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 | `(held.length)` | yes | none | { |
 | `(pendingOps.length)` | yes | none | { |
 | `(dirty.length)` | yes | none | { |
+
+## `features/pages/sync/background.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installBackground` | yes | ctx | ctx.rememberCard(card, !knownExisting \\|\\| card.rev !== knownExisting.rev) |
+| `syncPresence` | internal | { lastSyncAt = null, acknowledgeWatermark = false, knownWatermark = null, fresh = false, knownExisting = undefined } = {} | ctx.rememberCard(card, !knownExisting \\|\\| card.rev !== knownExisting.rev) |
+| `runBackgroundGuarded` | internal | action | ctx.backgroundGuard(action) |
+| `scheduleBackgroundAck` | internal | none | S.ackPromise |
+| `scheduleBackgroundTagRefresh` | internal | referencedIds | null |
+| `(guarded.status === 'coalesced')` | yes | none | { checked: false, skipped: true, coalesced: true } |
+| `(S.queuedTagRefreshIds.size)` | yes | none | result |
+| `(guarded.status === 'coalesced')` | yes | none | { failed: false, coalesced: true } |
+| `(tagRetries < ctx.backgroundMaxRetries && S.queuedTagRefreshIds.size)` | yes | none | { failed: false, coalesced: true } |
+
+## `features/pages/sync/maintenance.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installMaintenance` | yes | ctx | { |
+| `createSnapshotInner` | internal | { activeAlreadyChecked = false } = {} | object { ...result, devices, durationMs: Math.round(performance.now() - started), requests: ctx.requestDelta(requestsBefore), } |
+| `previewSnapshotRetention` | internal | options = {} | { |
+| `cleanupInner` | internal | { activeAlreadyChecked = false } = {} | { |
+| `pruneSnapshotRetention` | internal | options = {} | { |
+| `runAutomation` | internal | { dueAt = null, forceSnapshot = false, weeklySnapshot = true, cleanupAfterSnapshot = true, snapshotRetention = true, } = {} | Number.isFinite(createdMs) |
+| `createSnapshot` | internal | none | object { ...result, durationMs: Math.round(performance.now() - started), requests: ctx.requestDelta(requestsBefore), } |
+| `cleanup` | internal | none | { |
+| `(weeklySnapshot)` | yes | none | Number.isFinite(createdMs) |
+| `(!forceSnapshot && dueAt)` | yes | none | Number.isFinite(createdMs) |
+| `(existing)` | yes | none | { |
+| `(!snapshotSkipped)` | yes | none | { |
+
+## `features/pages/sync/metrics.mjs`
+
+- Listens to: ../page-library.mjs
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installMetrics` | yes | ctx | { |
+| `requestSnapshot` | internal | none | { |
+| `requestDelta` | internal | before | delta |
+| `attachFailure` | internal | error, started, requestsBefore, operation | error |
+| `measured` | internal | operation, action | await action() |
+| `(error && typeof error === 'object')` | yes | none | error |
+
+## `features/pages/sync/operations.mjs`
+
+- Listens to: ../page-library.mjs
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installOperations` | yes | ctx | exported value |
+| `syncAllInner` | internal | none | { |
+| `resolvePageInner` | internal | page | { |
+| `refreshDevicesInner` | internal | none | { |
+| `(activePromise)` | yes | none | { |
+| `(relationBlock.length)` | yes | none | { |
+| `(result.status === 'conflict')` | yes | none | { |
+| `(result.rev)` | yes | none | ctx.withRelatedResults({ |
+| `(snapshots.length)` | yes | none | { |
+
+## `features/pages/sync/presence-guard.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installPresenceGuard` | yes | ctx | card |
+| `readOwnPresence` | internal | none | card |
+| `ensureOwnPresence` | internal | none | S.ownCard |
+| `requireActive` | internal | action, { force = false } = {} | S.activeCheckPromise |
+| `(!S.presenceEnsurePromise)` | yes | none | ctx.syncPresence({ |
+| `(!card)` | yes | none | ctx.syncPresence({ |
+| `(requestedName && requestedName !== 'Unnamed device' && card.name !== requestedName)` | yes | none | ctx.syncPresence({ knownExisting: card }) |
+| `(!S.activeCheckPromise)` | yes | none | S.activeCheckPromise |
+| `(!card.active)` | yes | none | S.activeCheckPromise |
+
+## `features/pages/sync/pull.mjs`
+
+- Listens to: nothing (leaf / document)
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installPull` | yes | ctx | exported value |
+| `pullInner` | internal | none | side effect / none |
+| `startWatermark` | internal | none | side effect / none |
+| `(S.pendingOps.length)` | yes | none | exported value |
+| `(clean && S.ackPromise && !lifecycleNeeded)` | yes | none | exported value |
+| `(S.presenceRefreshPromise)` | yes | none | { |
+
+## `features/pages/sync/push.mjs`
+
+- Listens to: ../../../core/page.mjs, ../../../core/page-tree.mjs, ../page-library.mjs
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installPush` | yes | ctx | { |
+| `pushOnePageInner` | internal | page, restartDepth = 0 | { |
+| `reviewFromIndex` | internal | none | ctx.store.readContent |
+| `reparentChildrenAfterDelete` | internal | finalPage | [] |
+| `worker` | internal | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |
+| `withRelatedResults` | internal | result, relatedResults, started, requestsBefore | { ...result, relatedResults } |
+| `pushPageInner` | internal | page | { ...result, relatedResults: [] } |
+| `pushDirty` | internal | none | depthCache.get(page.id) |
+| `worker` | internal | none | results |
+| `timed` | internal | key, action | await action() |
+| `depth` | internal | page | depthCache.get(page.id) |
+| `succeeded` | internal | result | results |
+| `(relationBlock.length)` | yes | none | { |
+| `(deletedTagIds.length)` | yes | none | { |
+| `(!ctx.store.listEntries)` | yes | none | ctx.store.readContent |
+| `(const entry of entries)` | yes | none | null |
+| `(!entry)` | yes | none | null |
+| `(basePage && entry.rev && entry.rev === baseRev)` | yes | none | { text: serializePage(basePage), rev: baseRev, id: entry.id ?? baseItemId } |
+| `(result.status === 'conflict')` | yes | none | { |
+| `(result.rev)` | yes | none | { |
+| `(cursor < plan.reparent.length)` | yes | none | results.sort((a, b) => plan.reparent.findIndex((move) => move.pageId === a.page.id) |
+| `(let i = chain.length - 1; i >= 0; i -= 1)` | yes | none | depthCache.get(page.id) |
+| `(const page of dirty)` | yes | none | results |
+| `(pending.size)` | yes | none | results |
+| `(!ready.length)` | yes | none | results |
+| `(cursor < ready.length)` | yes | none | results |
+| `(const related of result.relatedResults ?? [])` | yes | none | results |
+| `(errors.length)` | yes | none | results |
+
+## `features/pages/sync/relations.mjs`
+
+- Listens to: ../../../core/page.mjs, ../../../core/page-tree.mjs
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installRelations` | yes | ctx | [...pages.values()] |
+| `candidatePages` | internal | proposed = null | [...pages.values()] |
+| `relationIssues` | internal | proposed = null | analyzePageTree(ctx.candidatePages(proposed)).issues |
+| `blockingRelationIssues` | internal | page | [] |
+| `relationConflict` | internal | page, issues | { |
+| `cloudPage` | internal | id | entry ? { page: parsePage(entry.text), rev: entry.rev } : null |
+
+## `features/pages/sync/session-state.mjs`
+
+- Listens to: ../page-library.mjs
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installSessionState` | yes | ctx | card |
+| `rememberCard` | internal | card, verified = false | card |
+| `dirtyPageIds` | internal | none | ctx.engine.dirtyIds(PROOF_PAGE_ID) |
+| `acknowledgementDebt` | internal | none | S.deferredWatermarkCheck |
+| `cleanForAcknowledgement` | internal | held = S.heldIds | !S.pendingOps.length && !held.length && !S.conflicts.size |
+| `startPresenceIdentity` | internal | none | S.presenceRefreshPromise |
+| `startPresenceRefresh` | internal | none | S.presenceRefreshPromise |
+| `rememberLocallyAuthoredUnknownTags` | internal | none | side effect / none |
+| `(resolved?.id && S.ownCard && resolved.rev === S.ownCard.rev)` | yes | none | S.presenceRefreshPromise |
+| `(const id of page.tags ?? [])` | yes | none | exported value |
+| `(const id of [...S.locallyAuthoredUnknownTagIds])` | yes | none | exported value |
+
+## `features/pages/sync/transitions.mjs`
+
+- Listens to: ../../../core/page.mjs, ../../../core/merge.mjs
+- Hands to: features/pages/sync-session.mjs
+
+| Function | Exported | Inputs | Outputs |
+|---|---|---|---|
+| `installTransitions` | yes | ctx | run |
+| `queueFinish` | internal | action | run |
+| `transitionType` | internal | remote, finalPage, hadBaseBefore | 'delete' |
+| `appendPending` | internal | knownFinalPage = null, { skip = null } = {} | appended |
+| `predictedTransition` | internal | page, remoteBefore, hadBaseBefore | ctx.transitionType(remoteBefore, normalizePage(page), hadBaseBefore) |
+| `predictedPushTransition` | internal | page, remoteBefore, hadBaseBefore | !hadBaseBefore && !ctx.engine.isAbsent(page.id) && local.deleted |
+| `writeWithAllocation` | internal | predicted, writeAction | { result: await writeAction(), allocationOutcome: null } |
+| `finish` | internal | remoteBefore, finalPage, hadBaseBefore, { acknowledgeWatermark = false, allocationOutcome = null, } = {} | { appended, warning, pendingOperation: S.pendingOps.length > 0 } |
+| `(let index = 0; index < queue.length; index += 1)` | yes | none | appended |
+| `(skip && pending.pageId === skip.pageId && pending.type === skip.type)` | yes | none | appended |
+| `(!matches)` | yes | none | appended |
+| `(!remoteBefore)` | yes | none | !hadBaseBefore && !ctx.engine.isAbsent(page.id) && local.deleted |
+| `(type && allocationOutcome?.status === 'fulfilled')` | yes | none | { appended, warning, pendingOperation: S.pendingOps.length > 0 } |
+| `(!warning)` | yes | none | { appended, warning, pendingOperation: S.pendingOps.length > 0 } |
+| `(ownAppendDeferred)` | yes | none | { appended, warning, pendingOperation: S.pendingOps.length > 0 } |
 
 ## `features/settings/automation-controller.mjs`
 
@@ -1687,7 +1929,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/home-render.mjs`
 
-- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/outline-model.mjs, ../../features/pages/outline-actions.mjs, ../outline/home-outline.mjs, ../../features/pages/deleted-pages-model.mjs, ../settings/deleted-pages.mjs, ../../features/pages/conflict-summary.mjs, ../../features/account/account-binding.mjs
+- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/outline-model.mjs, ../../features/pages/outline-actions.mjs, ../outline/home-outline.mjs, ../../features/pages/deleted-pages-model.mjs, ../settings/deleted-pages.mjs, ../../features/pages/conflict-summary.mjs
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1705,7 +1947,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/persistence.mjs`
 
-- Listens to: ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs
+- Listens to: ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1725,7 +1967,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/quarantine.mjs`
 
-- Listens to: ../../features/account/account-binding.mjs, event:click, event:beforeinstallprompt, event:online, event:offline
+- Listens to: event:click, event:beforeinstallprompt, event:online, event:offline
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1744,7 +1986,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/settings-actions.mjs`
 
-- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/deleted-pages-model.mjs, ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/settings/automation-controller.mjs, ../../features/account/account-binding.mjs, event:click, event:change
+- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/deleted-pages-model.mjs, ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/settings/automation-controller.mjs, event:click, event:change
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1771,7 +2013,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/settings-events.mjs`
 
-- Listens to: ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs, event:input, event:change, event:click
+- Listens to: ../../features/settings/settings-model.mjs, event:input, event:change, event:click
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1781,7 +2023,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/settings-render.mjs`
 
-- Listens to: ../../features/pages/deleted-pages-model.mjs, ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs, event:click, event:keydown
+- Listens to: ../../features/pages/deleted-pages-model.mjs, ../../features/settings/settings-model.mjs, event:click, event:keydown
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1806,7 +2048,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/status.mjs`
 
-- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/sync-status.mjs, ../../features/pages/sync-history.mjs, ../../features/account/account-binding.mjs
+- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/sync-status.mjs, ../../features/pages/sync-history.mjs
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1843,7 +2085,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/sync-operations.mjs`
 
-- Listens to: ../../features/pages/outline-actions.mjs, ../../features/pages/sync-status.mjs, ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/account/account-binding.mjs, event:click, event:focusout, event:keydown, event:input, event:change
+- Listens to: ../../features/pages/outline-actions.mjs, ../../features/pages/sync-status.mjs, ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, event:click, event:focusout, event:keydown, event:input, event:change
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |
@@ -1879,7 +2121,7 @@ its inputs and outputs. `tools/check.mjs` blocks on drift.
 
 ## `ui/app/tag-actions.mjs`
 
-- Listens to: ../../features/pages/sync-history.mjs, ../../features/account/account-binding.mjs, event:change, event:click, event:input
+- Listens to: ../../features/pages/sync-history.mjs, event:change, event:click, event:input
 - Hands to: ui/app.mjs
 
 | Function | Exported | Inputs | Outputs |

@@ -5,7 +5,7 @@
 
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 
-import { ACCOUNT_BINDING_KEY } from '../../features/account/account-binding.mjs';
+
 
 
 export function installSettingsEvents(ctx) {
