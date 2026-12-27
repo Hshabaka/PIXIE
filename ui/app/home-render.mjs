@@ -94,9 +94,10 @@ function render() {
   // page's own date control steps aside instead of disagreeing with it.
   el['page-date-group'].hidden = Boolean(editingPage && tagOwnsPageDate(editingPage, session.listTags()));
   el['home-outline'].hidden = Boolean(S.focusedPageId);
+  el['home-h'].hidden = Boolean(S.focusedPageId);
   el['home-view'].dataset.fieldsOpen = String(Boolean(S.fieldsOpen && S.focusedPageId));
   el['page-meta'].hidden = !S.focusedPageId;
-  el['page-children'].hidden = !S.focusedPageId;
+  el['page-children'].hidden = !S.focusedPageId || S.pageCollapsed;
   if (S.focusedPageId && editingPage) {
     renderPageView({ meta: el['page-meta'], body: el['page-body'], children: el['page-children'] }, {
       page: editingPage,
