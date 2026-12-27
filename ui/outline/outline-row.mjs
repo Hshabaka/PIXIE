@@ -4,7 +4,7 @@
 // opens the focused page; the circle only selects.
 import { createConnector } from './connector.mjs';
 import { createRowDot } from './row-dot.mjs';
-import { createRowMeta } from './row-meta.mjs';
+import { createRowStatus, createRowTags } from './row-meta.mjs';
 import { createRowArrow } from './row-arrow.mjs';
 import { createSelectionCircle } from './selection-circle.mjs';
 
@@ -24,10 +24,10 @@ export function createOutlineRow(row, { selected, focused, onSelect, onOpen }) {
   const title = document.createElement('span');
   title.className = 'outline-title';
   title.textContent = row.title;
-  titleLine.append(title);
+  titleLine.append(title, ...createRowTags(row));
   text.append(titleLine);
   text.addEventListener('click', () => onOpen(row.id));
-  item.append(text, createRowMeta(row),
+  item.append(text, createRowStatus(row),
     createRowArrow(row, { expanded: focused || row.depth === 0 }),
     createSelectionCircle(row, { selected, onSelect }));
   return item;
