@@ -27,10 +27,11 @@ function dateLabel(row) {
   return `${date}, ${time}`;
 }
 
-export function createRowMeta(row) {
+// The status block: date, its icons and the done mark. The tags ride
+// on the title line instead, so a row reads title, tag, date.
+export function createRowStatus(row) {
   const meta = document.createElement('span');
   meta.className = 'outline-row-meta';
-  meta.append(...(row.tags ?? []).map(createRowTag));
   const label = dateLabel(row);
   if (label) {
     const date = document.createElement('span');
@@ -54,5 +55,15 @@ export function createRowMeta(row) {
     done.textContent = 'Done';
     meta.append(done);
   }
+  return meta;
+}
+
+export function createRowTags(row) {
+  return (row.tags ?? []).map(createRowTag);
+}
+
+export function createRowMeta(row) {
+  const meta = createRowStatus(row);
+  meta.prepend(...createRowTags(row));
   return meta;
 }
