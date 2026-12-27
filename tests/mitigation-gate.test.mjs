@@ -70,6 +70,8 @@ test('mitigation gate catches size, accessibility, and waiver cases', () => {
     `${texts.get('index.html')}\n<button></button>\n`)), 'M17');
   expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
     `${texts.get('ui/app/status.mjs')}\n// ${'mitigation-'}waiver: code=M04 reason=seeded expiry=2020-01-01\n`)), 'M15');
+  expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
+    `${texts.get('ui/app/status.mjs')}\n// ${'mitigation-'}waiver: code=M99 reason=seeded expiry=2026-99-99\n`)), 'M15');
   expectCode(seeded((texts) => texts.set('docs/MITIGATION-PLAN.md',
     texts.get('docs/MITIGATION-PLAN.md').replaceAll('Unknown-case protocol', 'Removed').replaceAll('unknown-case protocol', 'removed'))), 'M15');
   expectCode(seeded((texts) => texts.set('AGENTS.md', '# no binding\n')), 'M10');

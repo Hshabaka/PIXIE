@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.49');
+  assert.equal(pkg.version, '0.6.50');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -376,7 +376,7 @@ test('brand-new local page is pending upload, never held, and status clears afte
     deferredWatermarkCheck: false,
     tagHeld: [], tagUnknownIds: [], tagConflicts: [],
   });
-  const status = deriveSyncStatus({ selectedId: page.id });
+  const status = deriveSyncStatus({ selectedId: page.id, signedIn: true, presenceKnown: true });
   assert.equal(status.pill, 'Synced');
   assert.equal(status.notice, 'Synced with OneDrive.');
   // Diagnostics account for the whole total.
@@ -409,7 +409,8 @@ test('genuinely held page is named with a review action, then clears on merge Pu
   const pushed = await laptop.pushPage(laptop.getLocal('page-held'));
   assert.equal(pushed.status, 'merged');
   assert.deepEqual(laptop.reviewState().held, []);
-  assert.equal(deriveSyncStatus({ selectedId: 'page-held' }).pill, 'Synced');
+  assert.equal(deriveSyncStatus({ selectedId: 'page-held', signedIn: true, presenceKnown: true }).pill, 'Synced');
+  assert.equal(deriveSyncStatus({ selectedId: 'page-held' }).pill, 'Not signed in');
 });
 
 test('status derivation never contradicts: conflict beats held beats dirty', () => {
@@ -561,7 +562,7 @@ test('every sync attempt settles; stale syncing cannot mask terminal state', () 
     { kind: 'retrying', retryInSeconds: 5 });
   assert.deepEqual(settleSyncActivity({ kind: 'failed' }), { kind: 'failed' });
   assert.equal(deriveSyncStatus({
-    selectedId: 'page-a', activity: settleSyncActivity({ kind: 'syncing' }),
+    selectedId: 'page-a', signedIn: true, presenceKnown: true, activity: settleSyncActivity({ kind: 'syncing' }),
   }).pill, 'Synced');
   assert.equal(deriveSyncStatus({
     conflicts: [{ id: 'page-a', title: 'A' }],
@@ -636,7 +637,7 @@ test('both explicit conflict choices clear conflict and settle local state', asy
     assert.deepEqual(laptop.reviewState().conflicts, [], choice);
     assert.deepEqual(laptop.reviewState().dirty, [], choice);
     assert.equal(deriveSyncStatus({
-      selectedId: base.id,
+      selectedId: base.id, signedIn: true, presenceKnown: true,
       activity: settleSyncActivity({ kind: 'syncing' }),
     }).pill, 'Synced', choice);
   }

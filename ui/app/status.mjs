@@ -29,6 +29,8 @@ function currentStatus() {
     selectedId: S.selectedId,
     selectedDeleted: Boolean(page?.deleted),
     persistFailed: S.persistFailed,
+    signedIn: isSignedIn(),
+    presenceKnown: session.status().presenceKnown,
     activity: S.syncActivity?.kind === 'retrying'
       ? { ...S.syncActivity, retryInSeconds: Math.max(1, (S.retryAt - Date.now()) / 1000) }
       : S.syncActivity,
@@ -241,7 +243,7 @@ function renderViewChrome(status = session.status()) {
   setText(el['settings-app-version'], `Version ${APP_VERSION}.`);
   setText(el['update-status'], S.updateStatus);
   setText(el['menu-device-status'],
-    `Device: ${S.settings.deviceName || status.ownName || 'Unnamed device'} · ${status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
+    `Device: ${S.settings.deviceName || status.ownName || 'Unnamed device'} · ${!status.presenceKnown ? 'checking' : status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
 }
 
   Object.assign(ctx, { beginSyncAttempt, clearRetryTimers, currentStatus, drainQueuedOperation, failureDiagnostics, finishSyncAttempt, formatLedger, pageState, recordSyncHistory, renderSyncHistory, renderViewChrome, scheduleRetry, selectedPage, setDiagnostics, setText, setValue });

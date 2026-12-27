@@ -37,6 +37,8 @@ export function deriveSyncStatus({
   selectedDeleted = false,
   activity = null,
   persistFailed = false,
+  signedIn = false,
+  presenceKnown = false,
 } = {}) {
   const named = (items) => items.map((item) => item.title || item.id).join(', ');
   const pendingNote = dirty.length
@@ -115,6 +117,17 @@ export function deriveSyncStatus({
           ? 'Deleted on this device. Push to record the delete operation.'
           : 'Saved on this device. Not synced yet.')
         : `“${named(dirty)}” saved on this device. Not synced yet.`,
+    };
+  }
+  if (!signedIn || !presenceKnown) {
+    return {
+      kind: 'not-synced',
+      pill: signedIn ? 'Checking sync…' : 'Not signed in',
+      notice: selectedDeleted
+        ? 'Deleted page. Restore explicitly if needed.'
+        : signedIn
+          ? 'Checking OneDrive sync state…'
+          : 'Not signed in. Local pages are saved on this device only.',
     };
   }
   return {

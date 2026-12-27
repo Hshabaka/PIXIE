@@ -7,7 +7,7 @@
 
 
 export function installQuarantine(ctx) {
-  const { el, store, auth, dropboxAuth, accountBinding, guardedOperation, localState, isSignedIn, describe, APP_KEY } = ctx;
+  const { el, store, auth, dropboxAuth, accountBinding, guardedOperation, localState, isSignedIn, describe, APP_KEY, DEVICE_KEY } = ctx;
   const S = ctx.state;
 // Quarantine resolution is serialized against sync and mirror
 // in this tab (queued until both settle) and against every

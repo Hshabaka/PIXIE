@@ -20,9 +20,6 @@ export function visiblePages(pages, { filter = 'active', query = '' } = {}) {
       || (page.lines ?? []).join('\n').toLowerCase().includes(needle))
     .sort((a, b) => pageTitle(a).localeCompare(pageTitle(b)) || a.id.localeCompare(b.id));
 }
-export function newPageId(cryptoObj = globalThis.crypto) {
-  return `page-${cryptoObj.randomUUID()}`;
-}
 // One sort + one partition for render: active pages first, then
 // deleted, each title-ordered. Calling visiblePages twice sorted
 // the whole library twice on every render.
