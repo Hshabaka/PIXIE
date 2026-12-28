@@ -232,6 +232,8 @@ function renderViewChrome(status = session.status()) {
   el['open-tags'].disabled = false;
   el['close-tags'].disabled = false;
   el['close-outliner'].disabled = false;
+  el['home-glyph'].disabled = false;
+  el['home-glyph'].setAttribute('aria-expanded', String(S.activeView === 'outliner'));
   el['home-pages'].disabled = false;
   el['home-tags'].disabled = false;
   el['home-add'].disabled = false;
