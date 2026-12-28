@@ -33,6 +33,20 @@ export function shouldSettleAutoSync({ activity = null, syncing = false, quarant
   return activity?.kind !== 'retrying' && activity?.kind !== 'failed';
 }
 
+// The self-sync interval he sets in Sync & backup: sync on its own once
+// the last sync is older than the value he typed. 0 is off, and a busy,
+// signed-out or offline app never starts one.
+export function shouldSyncOnAge({
+  autoSync = false, value = 0, unit = 'minutes', lastSyncAt = null,
+  now = Date.now(), syncing = false, quarantineResolving = false,
+  signedIn = false, online = true,
+} = {}) {
+  if (!autoSync || !value || syncing || quarantineResolving || !signedIn || !online) return false;
+  if (!Number.isFinite(lastSyncAt)) return false;
+  const age = now - lastSyncAt;
+  return age >= (unit === 'seconds' ? value * 1000 : value * 60_000);
+}
+
 export function shouldScheduleAutoSync(review = {}) {
   return autoSyncableDirtyIds(review).length > 0;
 }
