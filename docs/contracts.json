@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.61",
-    "appVersion": "0.6.61",
-    "serviceWorkerCache": "pixie-shell-v0.6.61",
-    "expectedCache": "pixie-shell-v0.6.61"
+    "package": "0.6.62",
+    "appVersion": "0.6.62",
+    "serviceWorkerCache": "pixie-shell-v0.6.62",
+    "expectedCache": "pixie-shell-v0.6.62"
   },
   "registry": {
     "specRows": [
@@ -113,6 +113,7 @@
       "ui/home/home-lines.mjs",
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs",
+      "ui/settings/picker.mjs",
       "theme/pixie-theme.css",
       "app/app-version.mjs",
       "app/auth-warmup.mjs",
@@ -315,13 +316,14 @@
       "ui/app/update.mjs",
       "ui/home/home-lines.mjs",
       "ui/icons.mjs",
-      "ui/settings/deleted-pages.mjs"
+      "ui/settings/deleted-pages.mjs",
+      "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 172,
-      "functionRegistryFiles": 171,
-      "namedFunctionsMethodsValues": 1151,
-      "specRows": 153,
+      "repositoryFiles": 173,
+      "functionRegistryFiles": 172,
+      "namedFunctionsMethodsValues": 1173,
+      "specRows": 154,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -497,7 +499,8 @@
     "ui/app/update.mjs": "ui",
     "ui/home/home-lines.mjs": "ui",
     "ui/icons.mjs": "ui",
-    "ui/settings/deleted-pages.mjs": "ui"
+    "ui/settings/deleted-pages.mjs": "ui",
+    "ui/settings/picker.mjs": "ui"
   },
   "dependencies": {
     "app/app-version.mjs": [],
@@ -1038,7 +1041,10 @@
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs"
     ],
-    "ui/app/settings-tags-render.mjs": [],
+    "ui/app/settings-tags-render.mjs": [
+      "ui/icons.mjs",
+      "ui/settings/picker.mjs"
+    ],
     "ui/app/status.mjs": [
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -1070,7 +1076,10 @@
       "ui/icons.mjs"
     ],
     "ui/icons.mjs": [],
-    "ui/settings/deleted-pages.mjs": []
+    "ui/settings/deleted-pages.mjs": [],
+    "ui/settings/picker.mjs": [
+      "ui/icons.mjs"
+    ]
   },
   "shell": {
     "entries": [
@@ -1115,6 +1124,7 @@
       "./features/device/clear-local-data.mjs",
       "./features/pages/deleted-pages-model.mjs",
       "./ui/settings/deleted-pages.mjs",
+      "./ui/settings/picker.mjs",
       "./app/redirect.mjs",
       "./app/dropbox-redirect.mjs",
       "./features/account/account-binding.mjs",
@@ -1312,7 +1322,8 @@
       "ui/app/update.mjs",
       "ui/home/home-lines.mjs",
       "ui/icons.mjs",
-      "ui/settings/deleted-pages.mjs"
+      "ui/settings/deleted-pages.mjs",
+      "ui/settings/picker.mjs"
     ]
   },
   "provider": {
@@ -1342,7 +1353,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.61",
+      "name": "pixie-shell-v0.6.62",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
