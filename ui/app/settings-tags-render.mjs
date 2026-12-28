@@ -1,40 +1,95 @@
 // PIXIE ui/app/settings-tags-render: Tags panel rendering only.
-// Installed by ui/app.mjs with the shared ctx and S.
+// Installed by ui/app.mjs with the shared ctx and S. The tag, icon,
+// and color choices are square drop lists built from one component;
+// this module feeds them the definitions and paints the preview chip.
+import { createIcon } from '../icons.mjs';
+import { createPicker } from '../settings/picker.mjs';
+
+export const TAG_ICONS = Object.freeze([
+  'star', 'moon', 'heart', 'briefcase', 'check', 'dot', 'tag', 'date',
+  'reminder', 'device', 'sync', 'automation', 'advanced', 'repeat', 'user',
+  'move', 'delete', 'up', 'down', 'indent', 'outdent',
+]);
+export const TAG_COLORS = Object.freeze([
+  'accent', 'green', 'violet', 'amber', 'rose', 'blue', 'teal', 'red', 'neutral',
+]);
+// The tag list offers a new definition as one more choice, so creating
+// a tag never needs a second button next to Save.
+export const NEW_TAG_VALUE = '__new__';
+
 export function installSettingsTagsRender(ctx) {
   const { el, session, accountBinding, isSignedIn } = ctx;
   const S = ctx.state;
+  const tagPicker = createPicker({
+    id: 'tag-picker-button', label: 'Tag', columns: 1,
+    onSelect: (value) => {
+      S.blockedTagId = null;
+      S.selectedTagId = value === NEW_TAG_VALUE ? null : value;
+      S.filledTagId = undefined;
+      ctx.render();
+    },
+  });
+  const iconPicker = createPicker({
+    id: 'tag-icon-button', label: 'Icon', columns: 6,
+    items: [{ value: '', label: 'None' }, ...TAG_ICONS.map((name) => ({
+      value: name, icon: name, label: name,
+    }))],
+    onSelect: () => ctx.render(),
+  });
+  const colorPicker = createPicker({
+    id: 'tag-color-button', label: 'Color', columns: 5,
+    items: [{ value: '', label: 'No color' }, ...TAG_COLORS.map((name) => ({
+      value: name, color: name, label: name,
+    }))],
+    onSelect: () => ctx.render(),
+  });
+  el['tag-picker'].replaceChildren(tagPicker.element);
+  el['tag-icon-picker'].replaceChildren(iconPicker.element);
+  el['tag-color-picker'].replaceChildren(colorPicker.element);
+  ctx.tagPickers = { tag: tagPicker, icon: iconPicker, color: colorPicker };
+
+function renderTagPreview(selected) {
+  const chip = el['tag-preview'];
+  const name = el['tag-name'].value.trim() || selected?.name || 'Tag';
+  const color = colorPicker.value;
+  if (color) chip.dataset.tagColor = color; else delete chip.dataset.tagColor;
+  const icon = iconPicker.value;
+  chip.replaceChildren(
+    ...(icon ? [createIcon(icon, { className: 'picker-option-icon' })] : []),
+    document.createTextNode(name),
+  );
+}
 function renderTagsPanel() {
   const list = session.listTags();
   if (S.selectedTagId && !list.some((tag) => tag.id === S.selectedTagId)) {
     S.selectedTagId = list[0]?.id ?? null;
   }
-  if (!S.selectedTagId && list.length) S.selectedTagId = list[0].id;
-  const selectSignature = JSON.stringify(list.map((tag) =>
-    [tag.id, tag.name, tag.icon, tag.deleted, tag.assignedCount]));
+  const items = list.map((tag) => ({
+    value: tag.id,
+    icon: tag.icon || null,
+    label: `${tag.deleted ? '[deleted] ' : ''}${tag.name} · `
+      + `${tag.assignedCount} ${tag.assignedCount === 1 ? 'page' : 'pages'}`,
+  }));
+  items.push({ value: NEW_TAG_VALUE, label: '+ New tag', kind: 'action' });
+  const selectSignature = JSON.stringify(items);
   if (selectSignature !== S.tagSelectSignature) {
     S.tagSelectSignature = selectSignature;
-    el['tag-select'].replaceChildren(...list.map((tag) => {
-      const option = document.createElement('option');
-      option.value = tag.id;
-      option.textContent = `${tag.deleted ? '[deleted] ' : ''}${tag.icon ? `${tag.icon} ` : ''}${tag.name} · assigned ${tag.assignedCount}`;
-      return option;
-    }));
+    tagPicker.setItems(items, S.selectedTagId ?? NEW_TAG_VALUE);
   }
-  ctx.setValue(el['tag-select'], S.selectedTagId ?? '');
-  el['tag-select'].disabled = !list.length;
+  tagPicker.setValue(S.selectedTagId ?? NEW_TAG_VALUE);
   const selected = list.find((tag) => tag.id === S.selectedTagId) ?? null;
   if (S.filledTagId !== S.selectedTagId) {
     S.filledTagId = S.selectedTagId;
     ctx.setValue(el['tag-name'], selected?.name ?? '');
-    ctx.setValue(el['tag-icon'], selected?.icon ?? '');
-    ctx.setValue(el['tag-color'], selected?.color ?? '');
+    iconPicker.setValue(selected?.icon ?? '');
+    colorPicker.setValue(selected?.color ?? '');
   }
+  renderTagPreview(selected);
   const signedIn = isSignedIn() && !accountBinding.quarantineFor('microsoft');
-  el['tag-refresh'].disabled = !signedIn || S.syncing;
-  el['tag-create'].disabled = !signedIn || S.syncing;
-  el['tag-save'].disabled = !signedIn || S.syncing || !selected;
+  el['tag-save'].disabled = !signedIn || S.syncing;
+  el['tag-save'].textContent = selected ? 'Save changes' : 'Create tag';
   el['tag-delete'].disabled = !signedIn || S.syncing || !selected || selected.deleted;
-  el['tag-unassign-delete'].hidden = S.blockedTagId !== S.selectedTagId;
+  el['tag-unassign-delete'].hidden = !S.selectedTagId || S.blockedTagId !== S.selectedTagId;
   el['tag-unassign-delete'].disabled = !signedIn || S.syncing;
   const held = session.tagHeldIssues();
   const heldDisabled = !signedIn || S.syncing;
@@ -76,5 +131,5 @@ function renderTagsPanel() {
   el['tag-conflict-cloud'].disabled = !signedIn || S.syncing || !conflict;
 }
 
-  Object.assign(ctx, { renderTagsPanel });
+  Object.assign(ctx, { renderTagPreview, renderTagsPanel });
 }
