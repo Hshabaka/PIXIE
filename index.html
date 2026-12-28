@@ -13,39 +13,13 @@
 <link rel="stylesheet" href="./theme/pixie-theme.css">
 </head>
 <body>
-<section id="reset-panel" class="reset-panel" hidden aria-labelledby="reset-title">
-  <h1 id="reset-title" class="reset-title">Clear PIXIE data on this device</h1>
-  <p class="reset-note">This deletes only PIXIE's own data on this device: its pages, its sign-in and its offline copy. Other apps on this address keep their data.</p>
-  <p class="reset-note">Your files on OneDrive are not touched, and nothing is uploaded afterwards.</p>
-  <div class="reset-actions">
-    <button id="reset-confirm" class="primary" type="button" disabled>Clear PIXIE data</button>
-    <a id="reset-cancel" class="reset-cancel" href="./">Cancel and go back to PIXIE</a>
-  </div>
-  <p id="reset-status" class="reset-status" role="status"></p>
-</section>
 <main>
   <header>
     <h1>PIXIE</h1>
-    <p id="sync-pill" role="status" aria-live="polite">Checking…</p>
     <div class="header-actions">
-      <button disabled id="install" type="button" hidden>Install</button>
-      <button disabled id="sync-now" class="primary" type="button">Sync now</button>
-      <div class="user-menu-wrap">
-        <button disabled id="user-menu-button" class="icon-button" type="button" aria-label="User and connection status" aria-expanded="false" aria-controls="user-menu">
-          <span id="user-icon-slot" aria-hidden="true"></span>
-          <span id="user-connection-dot" class="connection-dot" aria-hidden="true"></span>
-        </button>
-        <section id="user-menu" class="user-menu" aria-label="User and connections" hidden>
-          <p class="user-menu-title">Connections</p>
-          <p id="menu-onedrive-status" class="connection-line" role="status">OneDrive: checking…</p>
-          <p id="menu-dropbox-status" class="connection-line" role="status">Dropbox: checking…</p>
-          <p id="menu-device-status" class="connection-line">Device: checking…</p>
-          <p id="menu-app-version" class="connection-line">Version: checking…</p>
-          <button disabled id="update-app" type="button">Check for updates</button>
-          <p id="update-status" class="connection-line" role="status"></p>
-          <button disabled id="open-settings" type="button">Settings</button>
-        </section>
-      </div>
+      <button disabled id="open-settings" class="icon-button" type="button" aria-label="Settings">
+        <span id="user-icon-slot" aria-hidden="true"></span>
+      </button>
     </div>
   </header>
 
@@ -60,30 +34,10 @@
 
   <section id="home-view" class="home-view" aria-labelledby="home-h">
     <h2 id="home-h">Home</h2>
-    <div id="focused-page-bar" class="focused-page-bar" hidden>
-      <button disabled id="focused-back" type="button">All pages</button>
-      <p id="focused-page-title" role="status"></p>
-    </div>
-    <section id="focused-editor" class="focused-editor" aria-label="Focused page editor" hidden>
-      <div class="editor-fields">
-        <label>Title
-          <input id="page-title" type="text" placeholder="Page title" autocomplete="off">
-        </label>
-        <label>Text
-          <input id="page-text" type="text" placeholder="Page text" autocomplete="off">
-        </label>
-      </div>
-      <div class="editor-fields" role="group" aria-label="Page date and reminder">
-        <label>Date
-          <input id="page-date" type="date">
-        </label>
-        <label>Time / reminder
-          <input id="page-reminder" type="datetime-local">
-        </label>
-      </div>
-    </section>
-    <section id="home-outline" class="home-outline" aria-label="Pages outline"></section>
-    <p id="page-state" class="notification" tabindex="-1"></p>
+    <ul id="home-lines" class="home-lines" aria-label="Lines"></ul>
+    <form id="home-input" class="home-input" autocomplete="off">
+      <input id="home-new-line" class="home-input-field" type="text" placeholder="Write a line and press Enter" aria-label="New line">
+    </form>
     <section id="conflict-panel" class="conflict-panel" hidden aria-labelledby="conflict-h">
       <h3 id="conflict-h" tabindex="-1">Conflict — choose the final version</h3>
       <p id="conflict-note" role="alert"></p>
@@ -95,6 +49,7 @@
         <button disabled id="conflict-accept-delete" type="button" hidden>Accept permanent deletion</button>
       </div>
     </section>
+  </section>
   </section>
 
   <section id="settings-view" class="settings-view" aria-labelledby="settings-h" hidden>
@@ -147,7 +102,7 @@
           <div class="settings-panel-head"><h3 id="sync-h">Sync &amp; backup</h3><span class="settings-kind">Daily</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Auto sync</h4><p>Sync shortly after every edit</p></div><label class="settings-switch"><span>Checking</span><input id="auto-sync" type="checkbox" role="switch" aria-label="Auto sync"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Dropbox mirror</h4><p>Mirror after each successful sync</p><p id="dropbox-status" role="status" aria-live="polite"></p></div><label class="settings-switch"><span>Checking</span><input id="mirror-after-sync" type="checkbox" role="switch" aria-label="Dropbox mirror"></label></div>
-          <div class="settings-row"><div class="settings-row-text"><h4>Sync now</h4><p>Manual sync when you want it immediately</p></div><div class="actions settings-row-actions"><button disabled id="dropbox-mirror" type="button">Mirror now</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Sync now</h4><p>Manual sync when you want it immediately</p></div><div class="actions settings-row-actions"><button disabled id="sync-now" type="button">Sync now</button><button disabled id="dropbox-mirror" type="button">Mirror now</button></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Session renewal</h4><p>Renews before expiry and when you return</p></div><span class="settings-status">Automatic</span></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Conflict protection</h4><p id="sync-protection-status" role="status" aria-live="polite">No silent overwrite or deletion choice</p></div><span class="settings-status">Automatic</span></div>
         </section>
@@ -168,6 +123,7 @@
           <div class="settings-row"><div class="settings-row-text"><h4>Manual maintenance</h4><p>Create snapshot · Clean log · Run automation now</p></div><div class="actions settings-row-actions"><button disabled id="snapshot" type="button">Create snapshot</button><button disabled id="cleanup" type="button">Clean up deletion log</button></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Sync delay</h4><p>Testing control · seconds after edit</p></div><label class="settings-row-field"><span class="settings-sr">Auto-sync delay</span><select id="sync-debounce"><option value="1">1 sec</option><option value="2">2 sec</option><option value="5">5 sec</option><option value="15">15 sec</option><option value="30">30 sec</option></select></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>App version</h4><p id="advanced-update-status" role="status" aria-live="polite">Update check</p></div><div class="actions settings-row-actions"><button disabled id="advanced-update" type="button">Check</button></div></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Clear PIXIE data on this device</h4><p>Removes PIXIE's saved pages, settings and offline copy on this device only. Other apps on this site keep theirs.</p><p id="advanced-clear-status" role="status" aria-live="polite"></p></div><div class="actions settings-row-actions"><button disabled id="advanced-clear-data" type="button">Clear this device</button></div></div>
         </section>
       </div>
     </div>
