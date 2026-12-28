@@ -78,6 +78,7 @@ export function createLifecycle({
     knownOperationWatermark: ctx.knownOperationWatermark,
     acknowledgeKnownWatermark: ctx.acknowledgeKnownWatermark,
     setDeviceActive: ctx.setDeviceActive,
+    deleteDevice: ctx.deleteDevice,
     readOperations: ctx.readOperations,
     allocateOperation: ctx.allocateOperation,
     appendAllocatedOperation: ctx.appendAllocatedOperation,
