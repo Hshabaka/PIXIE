@@ -67,7 +67,10 @@ async function tagAction(label, budget, action, describeResult, counts = () => (
     const settled = ctx.finishSyncAttempt(generation);
     ctx.persist();
     ctx.render();
-    if (settled) ctx.drainQueuedOperation();
+    if (settled) {
+      ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
+    }
   }
 }
 function duplicateTagName(name, exceptId = null) {
@@ -90,6 +93,7 @@ function refreshTags() {
       (result.unknownIds.length
         ? `Unknown tag id(s) preserved on pages: ${result.unknownIds.join(', ')}.`
         : 'No unknown tag ids.'),
+    (result) => ({ writes: 0, reads: result.fetched ?? 0 }),
   );
 }
 function createTag() {
