@@ -9,7 +9,10 @@
   Reference / Tags / All, ISOLATE keeps the selected node's chain, subtree
   and tags on screen, arrow keys travel between dots, and every selection
   is announced through one live region. The drawing is a 2D canvas with a
-  read-only snapshot for tests. Why: he asked for the live graph Ultima
+  read-only snapshot for tests. The picture is framed to fill its card:
+  label room is reserved only for the outermost dot on each side, so one
+  long title in the middle no longer shrinks every node, and the canvas
+  takes the picture's proportions instead of a tall empty column. Why: he asked for the live graph Ultima
   has, rebuilt on PIXIE's core rather than copied. Layer: Core, Features,
   UI, Theme.
 - User impact: Home shows the shape of the pages as a moving picture, and a
