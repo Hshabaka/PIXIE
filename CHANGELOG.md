@@ -24,6 +24,12 @@
   square drop list, choosing writes the page's tag ids like any other page
   edit, and the line shows the tag by name and color. Nothing is assigned that
   the page does not carry.
+- What: the Home line's tag button opens its list in one tap instead of
+  revealing a closed drop list, Tags refreshes its definitions on every visit
+  (guarded so a refresh cannot start another), an unnamed device reads
+  "Unnamed device" instead of its raw id, and an edit made while a sync or an
+  automation run is going is rescheduled when that operation settles instead of
+  waiting for Sync now.
 - What: Sync & backup keeps Auto sync, moves Sync delay under it, dims Dropbox
   mirror with "Connect Dropbox in Account" until Dropbox is connected, and ends
   in one footnote. Automation keeps its three switches, one short Next run line
@@ -41,9 +47,11 @@
 - User impact: every Settings tab is shorter and every control is either the
   one action it names or a drop list that shows its value. Nothing about sync,
   mirroring, deletion guards, or tags changed underneath.
-- Tests/QA: 247 unit tests pass; check green with 147 registered source files;
+- Tests/QA: 250 unit tests pass; check green with 148 registered source files;
   browser E2E 94 checks at laptop, mobile, and small-mobile widths; screenshots
   of every tab at 1366 and 390 inspected against the approved mockups.
+- Size: ui/ 124,741 -> 129,265 bytes and theme 25,011 -> 26,043 bytes since
+  the build head e623c38.
 - Evidence level: local unit, gate, and browser evidence on this head.
 
 ## 0.6.61 — 2026-12-28
