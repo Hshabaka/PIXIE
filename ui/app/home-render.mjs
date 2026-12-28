@@ -35,6 +35,8 @@ function render() {
   });
   const status = ctx.currentStatus();
   ctx.renderSyncState(status);
+  el['sync-now'].disabled = !ctx.isSignedIn() || S.syncing
+    || Boolean(accountBinding.quarantineFor('microsoft')) || S.quarantineResolving;
   const conflict = page && session.conflictFor(page.id);
   el['conflict-panel'].hidden = !conflict;
   if (conflict && !S.conflictWasVisible) {
