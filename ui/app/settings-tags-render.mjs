@@ -9,9 +9,13 @@ export const TAG_ICONS = Object.freeze([
   'star', 'moon', 'heart', 'briefcase', 'check', 'dot', 'tag', 'date',
   'reminder', 'device', 'sync', 'automation', 'advanced', 'repeat', 'user',
   'move', 'delete', 'up', 'down', 'indent', 'outdent',
+  'book', 'cart', 'mail', 'camera', 'music', 'home',
+  'money', 'food', 'idea', 'travel', 'call', 'health',
 ]);
 export const TAG_COLORS = Object.freeze([
-  'accent', 'green', 'violet', 'amber', 'rose', 'blue', 'teal', 'red', 'neutral',
+  'accent', 'violet', 'indigo', 'blue', 'sky', 'cyan', 'teal', 'mint',
+  'green', 'lime', 'amber', 'orange', 'sand', 'brown', 'red', 'rose',
+  'pink', 'neutral',
 ]);
 // The tag list offers a new definition as one more choice, so creating
 // a tag never needs a second button next to Save.
@@ -37,7 +41,7 @@ export function installSettingsTagsRender(ctx) {
     onSelect: () => ctx.render(),
   });
   const colorPicker = createPicker({
-    id: 'tag-color-button', label: 'Color', columns: 5,
+    id: 'tag-color-button', label: 'Color', columns: 6,
     items: [{ value: '', label: 'No color' }, ...TAG_COLORS.map((name) => ({
       value: name, color: name, label: name,
     }))],
