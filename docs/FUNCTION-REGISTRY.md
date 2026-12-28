@@ -2536,14 +2536,14 @@ and the return expressions literally found in its body.
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
 | 11 | `normalizePath` | function | internal | path | path.split( ).reduce((parts, part) => { |
-| 18 | `importsIn` | function | internal | file, text | none (side effect) |
+| 18 | `importsIn` | function | internal | file, text | { visible, name: (aria ? aria[1] : visible).trim() } |
 | 22 | `clause` | arrow/function value | internal | match[1] ?? '' | none (side effect) |
 | 45 | `stripCommentsAndStrings` | function | internal | text | text |
 | 51 | `cssRules` | function | internal | text | rules |
 | 78 | `classNamesUsed` | function | internal | texts | problems.sort() |
 | 100 | `analyzeMitigation` | function | yes | input, { now = new Date() } = {} | none (side effect) |
 | 103 | `add` | arrow/function value | internal | code, file, detail | problems.push(`${code} ${file}: ${detail}`); |
-| 499 | `mitigationProblems` | function | yes | root, listFiles, readFile | analyzeMitigation(texts) |
+| 514 | `mitigationProblems` | function | yes | root, listFiles, readFile | analyzeMitigation(texts) |
 
 ## `tools/pr-gate.mjs`
 
