@@ -38,7 +38,6 @@
   --pixie-settings-title: 0.9375rem;
   --pixie-settings-sub: 0.71875rem;
   --pixie-settings-tab-title: 0.78125rem;
-  --pixie-settings-tab-sub: 0.625rem;
   --pixie-settings-tab-icon: 14px;
   --pixie-settings-pill-bg: #1a1e30;
   --pixie-settings-ok: #2f9e63;
@@ -320,10 +319,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   stroke-width: var(--pixie-icon-stroke); stroke-linecap: round; stroke-linejoin: round;
 }
 .settings-tab[aria-selected="true"] .settings-tab-icon { color: var(--pixie-accent); }
-.settings-tab-summary {
-  color: var(--pixie-muted); font-size: var(--pixie-settings-tab-sub);
-  padding-inline-start: 21px; line-height: 1.2;
-}
 .settings-content { min-width: 0; }
 .settings-panel {
   min-width: 0; overflow-wrap: anywhere;
@@ -336,10 +331,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
 }
 .settings-panel-head h3 { font-size: 1.0625rem; margin: 0; }
-.settings-kind {
-  font-size: 0.625rem; color: var(--pixie-accent);
-  border: 1px solid var(--pixie-accent); border-radius: 999px; padding: 2px 9px;
-}
 .settings-row {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   background: var(--pixie-settings-row-bg);
@@ -493,13 +484,15 @@ main[data-view="settings"] { padding-bottom: 72px; }
   .settings-tab { padding: 9px 4px; text-align: center; justify-items: center; }
   .settings-tab-heading { flex-direction: column; align-items: center; gap: 3px; }
   .settings-tab strong { font-size: 0.59375rem; overflow-wrap: normal; hyphens: none; }
-  .settings-tab-summary { display: block; padding: 0; font-size: 0.53125rem; }
   .settings-panel { padding: 12px; min-height: 560px; }
   .settings-row { align-items: flex-start; flex-wrap: wrap; padding: 11px 12px; }
   .settings-row .settings-switch { margin-inline-start: auto; }
   .settings-row-actions { flex: 1 1 100%; margin-inline-start: 0; justify-content: flex-start; }
   .settings-row-field { width: 100%; }
   .settings-panel .actions button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  /* Six columns of unlabeled icons in a phone-width field leaves a
+     thumb about 30px of target; four keeps the same grid tappable. */
+  .picker-columns-6 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .settings-row-actions button { white-space: normal; }
   .settings-field-grid { grid-template-columns: minmax(0, 1fr); }
   .home-line-tag { padding: 0 7px; }
