@@ -727,7 +727,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .graph-filter { padding: 0; color: var(--pixie-muted); background: none; border: 0; font-size: var(--pixie-settings-sub); }
 .graph-filter[aria-pressed="true"] { color: var(--pixie-accent); }
 .graph-all-pages { margin-inline-start: auto; }
-.graph-canvas-host { overflow: auto; }
+.graph-canvas-host { overflow: auto; } .graph-scroll-probe { position: absolute; top: -9999px; width: 100px; height: 100px; overflow: scroll; }
 .graph-canvas { position: relative; width: var(--graph-w); height: var(--graph-h); transform: scale(var(--graph-scale, 1)); transform-origin: top left; }
 .graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; }
 .graph-edge { fill: none; stroke: var(--pixie-border); stroke-width: 1.5; } .graph-edge-parent { stroke-width: 2; }
