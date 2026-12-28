@@ -252,6 +252,22 @@ async function run() {
   check('the tag date field hides the page date control',
     $('page-date-group').hidden && getComputedStyle($('page-date-group')).display === 'none',
   getComputedStyle($('page-date-group')).display);
+  // A hidden element must lose its own display rule too, or a hidden
+  // panel leaks into the layout. Prove it on the computed style.
+  {
+    const probes = ['#home-graph', '#page-fields', '.editor-fields:not(#page-date-group)']
+      .map((selector) => {
+        const node = document.querySelector(selector);
+        if (!node) return `${selector}:missing`;
+        const wasHidden = node.hidden;
+        node.hidden = true;
+        const display = getComputedStyle(node).display;
+        node.hidden = wasHidden;
+        return `${selector}:${display}`;
+      });
+    check('a hidden element never keeps its display rule',
+      probes.every((probe) => probe.endsWith(':none')), probes.join(' '));
+  }
   rowFor('Link').querySelector('.field-row-toggle').click();
   const fieldLink = rowFor('Link').querySelector('input[type="url"]');
   check('the link row opens its own control', Boolean(fieldLink));
@@ -325,6 +341,16 @@ async function run() {
     && Math.abs((horizontalBox.top + horizontalBox.bottom) / 2
       - (dotBox.top + dotBox.bottom) / 2) < 1,
   `${elbowBox.right},${horizontalBox.left},${horizontalBox.right},${dotBox.left},${dotBox.right}`);
+  if (innerWidth >= 900) {
+    const panelBox = document.querySelector('#outliner-panel').getBoundingClientRect();
+    const rowBox = parentRow.getBoundingClientRect();
+    const titleBox = parentRow.querySelector('.outline-text').getBoundingClientRect();
+    check('the side panel gives the row its full width',
+      !document.querySelector('#outliner-panel').hidden
+      && rowBox.width <= panelBox.width + 1 && titleBox.width > 140
+      && getComputedStyle(parentRow.querySelector('.outline-row-meta')).display === 'none',
+    `${panelBox.width}/${rowBox.width}/${titleBox.width}`);
+  }
   check('edit bar availability for only child',
     !editButton('outdent').disabled && editButton('indent').disabled
     && !editButton('move').disabled && !editButton('delete').disabled
