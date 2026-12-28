@@ -57,19 +57,40 @@ function scrollbarThickness(container) {
   return size;
 }
 
-// Centre the strip on the node the user is looking at, once per picture.
-function centreOn(container, positions, selectedId, scale) {
-  if (container.scrollWidth <= container.clientWidth + 1) {
-    container.scrollLeft = 0;
-    return;
-  }
-  const focus = positions.find((spot) => spot.id === selectedId)
+// The node the strip should open on: the selection, else the topmost root page.
+function focusSpot(positions, selectedId) {
+  return positions.find((spot) => spot.id === selectedId)
     ?? positions
       .filter((spot) => spot.kind === 'page')
       .sort((a, b) => a.y - b.y || a.x - b.x)[0]
-    ?? positions[0];
-  if (!focus) return;
-  container.scrollLeft = Math.max(0, (focus.x * scale) - (container.clientWidth / 2));
+    ?? positions[0]
+    ?? null;
+}
+
+// Centre the strip on the node the user is looking at, once per picture.
+// Decided from the picture width this render already knows, never from a
+// scrollWidth that still holds the previous picture's geometry. Returns
+// whether the strip was actually settled, so a call made before layout is not
+// recorded as done.
+function centreOn(container, positions, selectedId, scale, pictureWidth) {
+  const clientWidth = container.clientWidth || 0;
+  if (!(clientWidth > 0)) return false;
+  if (pictureWidth <= clientWidth + 1) {
+    container.scrollLeft = 0;
+    return true;
+  }
+  const focus = focusSpot(positions, selectedId);
+  if (!focus) return false;
+  const half = (focus.w * scale) / 2;
+  const left = (focus.x * scale) - half;
+  // Already on screen: leave the strip at its start so nothing is clipped.
+  if (left >= 0 && (left + (focus.w * scale)) <= clientWidth) {
+    container.scrollLeft = 0;
+    return true;
+  }
+  const furthest = Math.max(0, pictureWidth - clientWidth);
+  container.scrollLeft = Math.min(furthest, Math.max(0, (focus.x * scale) - (clientWidth / 2)));
+  return true;
 }
 
 export function renderGraph(container, {
@@ -126,8 +147,13 @@ export function renderGraph(container, {
   // instead of at x=0 where the first column of children sits.
   const centreKey = `${nodes.map((node) => node.id).join(',')}|${selectedId ?? ''}`;
   if (container.dataset.centreKey !== centreKey) {
-    container.dataset.centreKey = centreKey;
-    // After the paint, so the strip is measured at its final width.
-    requestAnimationFrame(() => centreOn(container, positions, selectedId, finalScale));
+    const pictureWidth = width * finalScale;
+    // Two frames: the first lands after the picture is laid out, the second
+    // after the strip has a scrollable width to set.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (centreOn(container, positions, selectedId, finalScale, pictureWidth)) {
+        container.dataset.centreKey = centreKey;
+      }
+    }));
   }
 }
