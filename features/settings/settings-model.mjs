@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   autoSync: true,
   syncDebounceSeconds: 2,
   syncDebounceExplicit: false,
+  syncMaxAgeValue: 0,
+  syncMaxAgeUnit: 'minutes',
   mirrorAfterSync: true,
   weeklySnapshot: true,
   cleanupAfterSnapshot: true,
@@ -34,6 +36,11 @@ export function normalizeSettings(raw = {}) {
       ? DEFAULT_SETTINGS.syncDebounceSeconds
       : [1, 2, 5, 15, 30].includes(debounce) ? debounce : DEFAULT_SETTINGS.syncDebounceSeconds,
     syncDebounceExplicit: explicit,
+    // Sync on its own when the last sync is older than this. 0 is off;
+    // the unit is what he picked, seconds or minutes.
+    syncMaxAgeValue: Number.isInteger(Number(raw.syncMaxAgeValue))
+      ? Math.min(999, Math.max(0, Number(raw.syncMaxAgeValue))) : 0,
+    syncMaxAgeUnit: raw.syncMaxAgeUnit === 'seconds' ? 'seconds' : 'minutes',
     mirrorAfterSync: raw.mirrorAfterSync !== false,
     weeklySnapshot: raw.weeklySnapshot !== false,
     cleanupAfterSnapshot: raw.cleanupAfterSnapshot !== false,
@@ -56,13 +63,13 @@ export function normalizeSettingsSection(id) {
 }
 export function settingsSections() {
   return [
-    { id: 'account', icon: 'user', title: 'Account', summary: 'Daily' },
-    { id: 'tags', icon: 'tag', title: 'Tags', summary: 'Daily' },
-    { id: 'deleted', icon: 'delete', title: 'Deleted pages', summary: 'Daily' },
-    { id: 'sync', icon: 'sync', title: 'Sync & backup', summary: 'Daily' },
-    { id: 'automation', icon: 'automation', title: 'Automation', summary: 'Automatic' },
-    { id: 'advanced', icon: 'advanced', title: 'Advanced', summary: 'Test tools' },
-    { id: 'diagnostics', icon: 'pulse', title: 'Diagnostics', summary: 'Read only' },
+    { id: 'account', icon: 'user', title: 'Account' },
+    { id: 'tags', icon: 'tag', title: 'Tags' },
+    { id: 'deleted', icon: 'delete', title: 'Deleted pages' },
+    { id: 'sync', icon: 'sync', title: 'Sync & backup' },
+    { id: 'automation', icon: 'automation', title: 'Automation' },
+    { id: 'advanced', icon: 'advanced', title: 'Advanced' },
+    { id: 'diagnostics', icon: 'pulse', title: 'Diagnostics' },
   ];
 }
 
