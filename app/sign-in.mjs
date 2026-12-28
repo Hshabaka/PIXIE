@@ -5,10 +5,7 @@ import { createAppComposition } from './registry.mjs';
 import { assertNotFramed } from './frame-guard.mjs';
 import { createAuthWarmup } from './auth-warmup.mjs';
 import { installConnectionActions } from './connection-actions.mjs';
-import { installResetIfRequested } from './reset-local.mjs';
 
-// A reset visit clears this device's PIXIE data and starts nothing else.
-if (!installResetIfRequested()) {
 assertNotFramed();
 const composition = createAppComposition();
 const { auth, store, guardedOperation } = composition;
@@ -25,4 +22,3 @@ const warmup = createAuthWarmup({
 });
 actions = installConnectionActions({ auth, store, guardedOperation, app, describe, warmup });
 void warmup.warmAuth();
-}
