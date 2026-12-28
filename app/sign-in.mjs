@@ -8,7 +8,7 @@ import { installConnectionActions } from './connection-actions.mjs';
 
 assertNotFramed();
 const composition = createAppComposition();
-const { auth, store, guardedOperation } = composition;
+const { auth, store } = composition;
 function describe(error) {
   if (typeof error?.describe === 'function') return error.describe();
   return `${error?.code ?? 'error'} — ${error?.message ?? String(error)}`;
@@ -20,5 +20,5 @@ let actions = null;
 const warmup = createAuthWarmup({
   auth, describe, onSessionEnded: (message) => actions?.render(message),
 });
-actions = installConnectionActions({ auth, store, guardedOperation, app, describe, warmup });
+actions = installConnectionActions({ auth, store, app, describe, warmup });
 void warmup.warmAuth();
