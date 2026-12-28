@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.64 — 2026-12-28
+
+- What: the Home glyph is alive. A bar at the bottom of the app carries Ultima's
+  animated network as the Home icon, drawn from the page list rather than a
+  fixed picture: one point per top-level page around a Home point, each drifting
+  on its own phase, depth scaling the dots, and the closest pairs tied by lines
+  that are re-chosen on a beat so the shape breathes. Tapping it opens the
+  Outliner screen, every page in the full structure, and tapping it again comes
+  back. The glyph stops when it is off screen and holds one still frame under
+  reduced motion. The pointer drag also moved out of the graph mount into its
+  own state machine with a press/move/release test. Why: he asked for Ultima's
+  Home icon and the full-structure outliner page behind it. Layer: Features, UI,
+  Theme.
+- User impact: the bar at the bottom is the way into every page, and it moves
+  like the app it belongs to.
+- Tests/QA: `npm run verify` 292 tests pass, check green with 203 source files
+  registered, `npm run e2e` 131 checks at 1366, 390 and 360.
+- Evidence level: local.
+
 ## 0.6.63 — 2026-12-28
 
 - What: Home's graph is alive. Dots drift into place under a fixed-step
