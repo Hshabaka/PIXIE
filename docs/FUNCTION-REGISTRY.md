@@ -1271,10 +1271,10 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 9 | `installOperations` | function | yes | ctx | none (side effect) |
-| 14 | `syncAllInner` | function | internal | none | { |
-| 119 | `resolvePageInner` | function | internal | page | { ; ctx.withRelatedResults({ |
-| 184 | `refreshDevicesInner` | function | internal | none | refreshDevices(ctx, S) |
+| 10 | `installOperations` | function | yes | ctx | none (side effect) |
+| 15 | `syncAllInner` | function | internal | none | { |
+| 120 | `resolvePageInner` | function | internal | page | { ; ctx.withRelatedResults({ |
+| 185 | `refreshDevicesInner` | function | internal | none | refreshDevices(ctx, S) |
 
 ## `features/pages/sync/presence-guard.mjs`
 
@@ -1319,9 +1319,9 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 9 | `installPull` | function | yes | ctx | none (side effect) |
-| 11 | `pullInner` | function | internal | none | { |
-| 45 | `onNoFetch` | property function | internal | none | none (side effect) |
+| 11 | `installPull` | function | yes | ctx | none (side effect) |
+| 13 | `pullInner` | function | internal | none | { |
+| 47 | `onNoFetch` | property function | internal | none | none (side effect) |
 
 ## `features/pages/sync/push-guards.mjs`
 
@@ -1376,17 +1376,17 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 15 | `installPush` | function | yes | ctx | none (side effect) |
-| 17 | `pushOnePageInner` | function | internal | page, restartDepth = 0 | { ; ctx.pushOnePageInner(newerLocal, restartDepth + 1) |
-| 36 | `timed` | arrow/function value | internal | key, action | await action() |
-| 65 | `reviewFromIndex` | arrow/function value | internal | none | runIndexReview(ctx, S, page, |
-| 110 | `pushPageInner` | function | internal | page | { ...result, relatedResults: [] } ; relatedWithState(ctx, S, result, relatedResults, started, requestsBefore) |
-| 122 | `pushDirty` | function | internal | none | results |
-| 125 | `depth` | arrow/function value | internal | page | depthCache.get(page.id) |
-| 158 | `succeeded` | arrow/function value | internal | result | ['synced', 'merged', 'already-deleted'].includes(result?.status); |
-| 187 | `worker` | function | internal | none | none (side effect) |
-| 223 | `reparentChildrenAfterDelete` | property function | internal | page | reparentWithState(ctx, S, page) |
-| 224 | `withRelatedResults` | property function | internal | result, related, started, before | — |
+| 18 | `installPush` | function | yes | ctx | none (side effect) |
+| 20 | `pushOnePageInner` | function | internal | page, restartDepth = 0 | { ; ctx.pushOnePageInner(newerLocal, restartDepth + 1) |
+| 39 | `timed` | arrow/function value | internal | key, action | await action() |
+| 68 | `reviewFromIndex` | arrow/function value | internal | none | runIndexReview(ctx, S, page, |
+| 113 | `pushPageInner` | function | internal | page | { ...result, relatedResults: [] } ; relatedWithState(ctx, S, result, relatedResults, started, requestsBefore) |
+| 125 | `pushDirty` | function | internal | none | results |
+| 128 | `depth` | arrow/function value | internal | page | depthCache.get(page.id) |
+| 161 | `succeeded` | arrow/function value | internal | result | ['synced', 'merged', 'already-deleted'].includes(result?.status); |
+| 190 | `worker` | function | internal | none | none (side effect) |
+| 226 | `reparentChildrenAfterDelete` | property function | internal | page | reparentWithState(ctx, S, page) |
+| 227 | `withRelatedResults` | property function | internal | result, related, started, before | — |
 
 ## `features/pages/sync/refresh-devices.mjs`
 
@@ -2520,13 +2520,13 @@ and the return expressions literally found in its body.
 
 ## `ui/app/sync/delete-line.mjs`
 
-- Purpose: Selected-row edit-bar action wiring: flush editor text, apply pure outline plan, immediate delete Push; installed on shared ctx/S
+- Purpose: The Home line delete action: mark the page deleted through the session, persist, re-render, push when signed in
 - Listens to: nothing (leaf / document)
 - Hands to: ui/app/sync-operations.mjs
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 4 | `installSyncOutline` | function | yes | ctx | none (side effect) |
+| 4 | `installDeleteLine` | function | yes | ctx | none (side effect) |
 | 7 | `deletePage` | function | internal | pageId | undefined (bare return) |
 
 ## `ui/app/sync/events.mjs`
