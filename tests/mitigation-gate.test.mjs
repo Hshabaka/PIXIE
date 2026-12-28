@@ -90,6 +90,15 @@ test('mitigation gate catches M08/M12/M13/M14 tripwires', () => {
     `${texts.get('index.html')}\n<button type="button">Sync now</button>\n`)), 'M12');
   expectCode(seeded((texts) => texts.set('SPEC.md',
     `${texts.get('SPEC.md')}\n| \`core/page.mjs\` | duplicate | x | y |\n`)), 'M12');
+  // A bar destination and a filter may both read Tags: they are different
+  // actions, and their accessible names say so. The same label with the same
+  // accessible name is still a duplicate.
+  const sameLabelDifferentName = seeded((texts) => texts.set('index.html',
+    `${texts.get('index.html')}\n<button type="button" disabled aria-label="Tags, every tag">Tags</button>\n`));
+  assert.deepEqual(sameLabelDifferentName, []);
+  const sameLabelSameName = seeded((texts) => texts.set('index.html',
+    `${texts.get('index.html')}\n<button type="button" disabled>Tags</button>\n`));
+  expectCode(sameLabelSameName, 'M12');
   expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
     `${texts.get('ui/app/status.mjs')}\nlocalStorage.setItem('pixie.unversioned', 'x');\n`)), 'M13');
   expectCode(seeded((texts) => texts.set('service-worker.js',
