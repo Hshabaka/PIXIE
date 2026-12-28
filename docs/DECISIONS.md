@@ -620,3 +620,9 @@ The live graph draws a root node that is not a page: id `root`, kind `root`, lab
 Why: Ultima always adds a root (`js/graph.js`) and joins a parentless page to its top anchor rather than to another page (`js/graph-model.js`). Deriving the anchor from the page list instead would let a rename, a delete or a reorder move it, and two devices holding the same pages in a different order would draw different pictures. Nothing about the anchor is stored, so every device draws the same graph.
 
 Consequences: the root is selectable and isolatable like any node, but a tap or Enter on it never opens a page, and its announcement says root rather than offering to open it. A user who also has a page called Home sees both, which is honest: the page is theirs, the root is the anchor.
+
+## 2026-12-28 — M12 compares the accessible name, not only the visible label
+
+The duplicate-label rule flagged any two buttons in the index that read the same, whatever they did. The owner's own spec asks for a bar destination called Tags while the graph filter row already has a control called Tags; both are correct, and they are different actions. The rule now compares the pair (visible label, accessible name): two buttons that read the same are a duplicate only when a screen reader would also announce them the same. A bar destination carries an `aria-label` that names its destination, so it is no longer mistaken for the filter; the same label with the same accessible name is still a duplicate, which is what the seeded guard proves.
+
+Nothing is loosened for the case the rule exists for: two controls that present identically to everyone, sighted or not, still fail.
