@@ -27,6 +27,7 @@ function readColors() {
     'edge-tag': tokens.getPropertyValue('--pixie-border').trim(),
     'edge-reference': tokens.getPropertyValue('--pixie-border').trim(),
     labelSize: Number.parseFloat(tokens.getPropertyValue('--pixie-graph-label-size')),
+    background: tokens.getPropertyValue('--pixie-bg').trim(),
     labelFamily: tokens.getPropertyValue('--pixie-font').trim(),
   };
   for (const token of TOKENS) {
