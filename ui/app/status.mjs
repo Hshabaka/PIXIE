@@ -9,8 +9,6 @@ import { deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync } from '..
 import { appendSyncHistory, formatSyncHistoryEntry } from '../../features/pages/sync-history.mjs';
 
 
-
-
 export function installStatus(ctx) {
   const { el, session, dropboxAuth, APP_VERSION, RETRY_DELAYS_SECONDS, isSignedIn, describe } = ctx;
   const S = ctx.state;
