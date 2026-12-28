@@ -14,9 +14,11 @@ const nodes = [
   { id: 'task', kind: 'page', title: 'Task' },
   { id: 'tag:task', kind: 'tag', title: 'Task' },
 ];
+// A parent edge runs from the parent to the child, the way buildGraph emits
+// it: home -> work -> task.
 const edges = [
-  { from: 'work', to: 'home', kind: 'parent' },
-  { from: 'task', to: 'work', kind: 'parent' },
+  { from: 'home', to: 'work', kind: 'parent' },
+  { from: 'work', to: 'task', kind: 'parent' },
   { from: 'task', to: 'tag:task', kind: 'tag' },
 ];
 
@@ -68,6 +70,25 @@ test('isolation keeps the chain, the subtree and the tags of kept pages', () => 
   const only = isolationSet(nodes, edges, 'task');
   assert.deepEqual(only.keys.sort(), ['home', 'tag:task', 'task', 'work']);
   assert.deepEqual(isolationSet(nodes, edges, 'missing').keys, []);
+});
+
+test('isolation of a fan keeps every child and their subtrees', () => {
+  // One parent with three children, and a grandchild under the middle one:
+  // the shape that exposed the inverted parent map, where a fan collapsed to
+  // a single child because each edge overwrote the last.
+  const fanNodes = ['h', 'a', 'b', 'c', 'd'].map((id) => ({ id, kind: 'page', title: id }));
+  const fanEdges = [
+    { from: 'h', to: 'a', kind: 'parent' },
+    { from: 'h', to: 'b', kind: 'parent' },
+    { from: 'h', to: 'c', kind: 'parent' },
+    { from: 'b', to: 'd', kind: 'parent' },
+  ];
+  const set = isolationSet(fanNodes, fanEdges, 'h');
+  assert.deepEqual(set.keys.sort(), ['a', 'b', 'c', 'd', 'h']);
+  assert.equal(set.edges.length, 4);
+  const leaf = isolationSet(fanNodes, fanEdges, 'd');
+  assert.deepEqual(leaf.keys.sort(), ['b', 'd', 'h']);
+  assert.equal(leaf.edges.length, 2);
 });
 
 test('a tag node isolates every page carrying it', () => {
