@@ -6,8 +6,6 @@
 import { failureSummary, summarizeLedger } from '../../features/pages/sync-history.mjs';
 
 
-
-
 export function installTagActions(ctx) {
   const { el, session, isSignedIn, describe } = ctx;
   const S = ctx.state;
@@ -82,6 +80,20 @@ el['tag-name'].addEventListener('input', () => {
   el['tag-name'].removeAttribute('aria-invalid');
   ctx.renderTagPreview();
 });
+// Opening Tags asks for the definitions this device has not seen, so a
+// tag created on another device shows up without a manual button.
+function refreshTags() {
+  return tagAction(
+    'refresh',
+    '1 tags-index + 1 content read per changed/new definition; warm no-change refresh is 1',
+    () => session.tags.refresh(),
+    (result) => `Tags refreshed: fetched ${result.fetched}, unchanged ${result.unchanged}, removed ${result.removed}. ` +
+      (result.held.length ? `${result.held.length} held assignment(s) below. ` : '') +
+      (result.unknownIds.length
+        ? `Unknown tag id(s) preserved on pages: ${result.unknownIds.join(', ')}.`
+        : 'No unknown tag ids.'),
+  );
+}
 function createTag() {
   const name = el['tag-name'].value.trim();
   if (!name || duplicateTagName(name)) {
@@ -106,7 +118,7 @@ function createTag() {
       if (result.status === 'created') {
         S.selectedTagId = result.tag.id;
         S.filledTagId = undefined;
-        return `Tag "${result.tag.name}" created with stable id ${result.tag.id}. Assign it from Home checkboxes.`;
+        return `Tag "${result.tag.name}" created with stable id ${result.tag.id}. Rename or delete it here.`;
       }
       return 'That tag id already exists in the cloud; the cloud definition was loaded and nothing was overwritten.';
     },
@@ -220,5 +232,5 @@ el['tag-conflict-cloud'].addEventListener('click', () => {
     () => ({ writes: 0, reads: 0 }),
   );
 });
-  Object.assign(ctx, { createTag, duplicateTagName, saveTag, tagAction });
+  Object.assign(ctx, { createTag, duplicateTagName, refreshTags, saveTag, tagAction });
 }
