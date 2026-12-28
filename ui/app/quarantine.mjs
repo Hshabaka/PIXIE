@@ -101,6 +101,7 @@ async function resolveQuarantine(choice, captured) {
       S.quarantineResolving = false;
       ctx.render();
       ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
       ctx.scheduleAutomationTimer();
     }
   }
@@ -127,20 +128,23 @@ el['account-continue-new']?.addEventListener('click', () => {
 el['account-return-previous']?.addEventListener('click', () => {
   requestQuarantineResolution('return');
 });
+// One Dropbox button for both directions: connect when there is no
+// session, disconnect when there is one.
 el['dropbox-connect'].addEventListener('click', async () => {
+  if (dropboxAuth.isSignedIn()) {
+    dropboxAuth.signOut();
+    // Mirror revision pairs stay bound to their account: a
+    // different account quarantines instead of inheriting them,
+    // and reconnecting the same account resumes unchanged.
+    ctx.persist();
+    el['dropbox-status'].textContent = 'Dropbox disconnected on this device. OneDrive pages are untouched.';
+    ctx.render();
+    return;
+  }
   try { location.assign(await dropboxAuth.beginSignIn()); }
   catch (error) { el['dropbox-status'].textContent = describe(error); }
 });
 el['dropbox-mirror'].addEventListener('click', () => { void ctx.mirrorInBackground({ explicit: true }); });
-el['dropbox-sign-out'].addEventListener('click', () => {
-  dropboxAuth.signOut();
-  // Mirror revision pairs stay bound to their account: a
-  // different account quarantines instead of inheriting them,
-  // and reconnecting the same account resumes unchanged.
-  ctx.persist();
-  el['dropbox-status'].textContent = 'Dropbox disconnected on this device. OneDrive pages are untouched.';
-  ctx.render();
-});
 
 globalThis.addEventListener('online', () => {
   ctx.clearRetryTimers();

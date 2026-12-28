@@ -11,6 +11,23 @@ import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 export function installSettingsEvents(ctx) {
   const { el } = ctx;
   const S = ctx.state;
+// The device name is read-only once set; the pencil is the only way in,
+// and leaving the field closes it again.
+el['device-name-edit'].addEventListener('click', () => {
+  S.deviceNameEditing = true;
+  ctx.renderSettings();
+  el['device-name'].focus();
+});
+el['device-name'].addEventListener('blur', () => {
+  if (!S.deviceNameEditing) return;
+  S.deviceNameEditing = false;
+  ctx.renderSettings();
+});
+el['device-name'].addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  el['device-name'].blur();
+});
 el['device-name'].addEventListener('input', () => {
   S.settings = normalizeSettings({ ...S.settings, deviceName: el['device-name'].value });
   ctx.persist();

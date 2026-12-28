@@ -73,9 +73,12 @@ async function upsertPresence({ deviceId, name, appliedOp = 0, lastSyncAt = null
       : await ctx.readPresence(deviceId, { fresh: fresh || attempt > 0, forceContent: attempt > 0 });
     const at = ctx.now();
     const requestedName = name && name !== 'Unnamed device' ? name : '';
+    // A card that only ever had its own id as a name is unnamed; keep it
+    // nameless so the UI can say "Unnamed device" instead of an id.
+    const keptName = existing?.name && existing.name !== deviceId ? existing.name : '';
     const card = {
       deviceId,
-      name: requestedName || existing?.name || deviceId,
+      name: requestedName || keptName,
       active: reactivate ? true : existing?.active !== false,
       appliedOp: Math.max(existing?.appliedOp ?? 0, appliedOp ?? 0),
       lastSyncAt: lastSyncAt ?? existing?.lastSyncAt ?? null,

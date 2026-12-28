@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.61');
+  assert.equal(pkg.version, '0.6.62');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -199,7 +199,7 @@ test('PWA shell caches app files only, never provider data', () => {
 });
 
 test('settings foundation is one normalized persisted model', async () => {
-  const { automationDue, normalizeSettings, settingsSections, weeklySnapshotSchedule } = await import('../features/settings/settings-model.mjs');
+  const { automationDue, normalizeSettings, normalizeSettingsSection, settingsSections, weeklySnapshotSchedule } = await import('../features/settings/settings-model.mjs');
   assert.deepEqual(normalizeSettings({ deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 99 }), {
     schema: 2, deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 2,
     syncDebounceExplicit: false, mirrorAfterSync: true,
@@ -226,8 +226,12 @@ test('settings foundation is one normalized persisted model', async () => {
   assert.equal(weeklySnapshotSchedule(fridayBefore).dueAt.getDate(), 25);
   assert.deepEqual(
     settingsSections().map((section) => section.id),
-    ['account', 'device', 'tags', 'deleted', 'sync', 'automation', 'advanced'],
+    ['account', 'tags', 'deleted', 'sync', 'automation', 'advanced', 'diagnostics'],
   );
+  // A rail id stored by an older build still opens a real panel: the
+  // removed Device tab lands on Account.
+  assert.equal(normalizeSettingsSection('device'), 'account');
+  assert.equal(normalizeSettingsSection('diagnostics'), 'diagnostics');
 });
 
 
@@ -754,7 +758,7 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   assert.match(index, /id="advanced-update"[^>]*>Check</);
   assert.match(index, /id="advanced-update-status"/);
   assert.doesNotMatch(index, /id="sync-pill"|id="user-menu"/);
-  assert.match(index, /id="settings-panel-sync"[\s\S]*?id="sync-now"/);
+  assert.match(index, /id="settings-panel-account"[\s\S]*?id="sync-now"/);
   assert.match(ui, /Version \$\{APP_VERSION\}/);
   // Update flow: check, activate waiting worker, reload once,
   // persist local state first, never clear user data.

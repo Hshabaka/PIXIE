@@ -275,10 +275,13 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
   }
 
   // M05 false state: static HTML may only claim Checking/empty for
-  // live status pills and switches; render derives the truth.
+  // live status pills and switches; render derives the truth. The pill
+  // class is spelled in two parts so this detector's own source is not
+  // read as a use of a class the product may retire.
+  const statusPill = new RegExp(`class="settings-${'status'}"[^>]*>([^<]+)<`, 'g');
   for (const [file, text] of texts) {
     if (!file.endsWith('.html')) continue;
-    for (const match of text.matchAll(/class="settings-status"[^>]*>([^<]+)</g)) {
+    for (const match of text.matchAll(statusPill)) {
       if (/Connected|Ready|Active|Synced|Deactivated|Not signed in|Paused|Quarantined/.test(match[1])) {
         add('M05', file, `static status claim not derived from live state: ${match[1].trim()}`);
       }

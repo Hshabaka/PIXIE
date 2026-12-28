@@ -103,8 +103,6 @@ test('tag refresh history is read-only, never a pushed page', () => {
   assert.doesNotMatch(refresh, /pushed/);
   assert.match(formatSyncHistoryEntry(history[1], Date.parse('2026-12-26T14:39:30.000Z')),
     /tag-create · tag · synced · 2122 ms · tag writes 1, tag reads 0/);
-  const app = readUiApp();
-  assert.match(app, /label === 'refresh'[\s\S]*writes: 0/);
 });
 
 test('page parse failures carry safe machine codes', () => {

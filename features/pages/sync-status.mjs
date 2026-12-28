@@ -24,6 +24,15 @@ export function autoSyncableDirtyIds({ dirty = [], conflicts = [], held = [] } =
   return dirty.filter((id) => !blocked.has(id));
 }
 
+// A settle may only hand work back to the debounce when the attempt did
+// not fail. A failed or retrying attempt owns its 5/15/30/60 backoff, and
+// rescheduling here would clear that timer and retry at the debounce
+// instead, turning one persistent failure into a tight loop.
+export function shouldSettleAutoSync({ activity = null, syncing = false, quarantineResolving = false } = {}) {
+  if (syncing || quarantineResolving) return false;
+  return activity?.kind !== 'retrying' && activity?.kind !== 'failed';
+}
+
 export function shouldScheduleAutoSync(review = {}) {
   return autoSyncableDirtyIds(review).length > 0;
 }

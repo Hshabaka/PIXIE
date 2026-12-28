@@ -1,7 +1,7 @@
 // PIXIE ui/app/sync/scheduling: auto-sync debounce and editor save.
 // Installed by sync-operations.mjs on shared ctx/S; conflict/held
 // work is never rescheduled into an oscillation.
-import { shouldScheduleAutoSync } from '../../../features/pages/sync-status.mjs';
+import { shouldScheduleAutoSync, shouldSettleAutoSync } from '../../../features/pages/sync-status.mjs';
 
 export function installSyncScheduling(ctx) {
   const { session, isSignedIn } = ctx;
@@ -32,10 +32,22 @@ function saveLocal({ schedule = true } = {}) {
   else clearTimeout(S.syncTimer);
   ctx.render();
 }
+// An operation clears the debounce when it starts, so an edit made while
+// it ran has no timer left. Every settle path calls this once it is no
+// longer busy. Only a clean settle reschedules: a failed or retrying
+// attempt keeps its own backoff instead of the debounce.
+function settleAutoSync() {
+  const allowed = shouldSettleAutoSync({
+    activity: S.syncActivity,
+    syncing: S.syncing,
+    quarantineResolving: S.quarantineResolving,
+  });
+  if (allowed) scheduleAutoSync();
+}
 function scheduleSave() {
   clearTimeout(S.saveTimer);
   S.saveTimer = setTimeout(() => ctx.saveLocal(), 250);
 }
 
-  Object.assign(ctx, { scheduleAutoSync, saveLocal, scheduleSave });
+  Object.assign(ctx, { scheduleAutoSync, saveLocal, scheduleSave, settleAutoSync });
 }

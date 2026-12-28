@@ -45,8 +45,10 @@ test('mitigation gate catches stacked styling and false state', () => {
     `${texts.get('theme/pixie-theme.css')}\n.settings-tab { color: red; }\n.settings-tab { color: blue; }\n`)), 'M04');
   expectCode(seeded((texts) => texts.set('theme/pixie-theme.css',
     `${texts.get('theme/pixie-theme.css')}\n.dead-class-xyz { color: red; }\n`)), 'M03');
+  // A status pill hardcoding a live claim is still caught; the class is
+  // spelled in parts so this test is not itself read as a class use.
   expectCode(seeded((texts) => texts.set('index.html',
-    texts.get('index.html').replace('● Checking', '● Connected'))), 'M05');
+    `${texts.get('index.html')}\n<span class="settings-${'status'}">● Connected</span>\n`)), 'M05');
   expectCode(seeded((texts) => texts.set('index.html',
     texts.get('index.html').replace('<span>Checking</span>', '<span>On</span>'))), 'M05');
   expectCode(seeded((texts) => texts.set('index.html',

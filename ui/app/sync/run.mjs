@@ -132,7 +132,10 @@ async function syncNow({ trigger = 'manual' } = {}) {
       );
     }
     ctx.render();
-    if (settled) ctx.drainQueuedOperation();
+    if (settled) {
+      ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
+    }
   }
 }
 
@@ -195,7 +198,10 @@ async function pushSelected(pageOverride = null) {
     const settled = ctx.finishSyncAttempt(generation);
     ctx.persist();
     ctx.render();
-    if (settled) ctx.drainQueuedOperation();
+    if (settled) {
+      ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
+    }
   }
 }
 
@@ -253,7 +259,10 @@ async function resolve(page) {
     const settled = ctx.finishSyncAttempt(generation);
     ctx.persist();
     ctx.render();
-    if (settled) ctx.drainQueuedOperation();
+    if (settled) {
+      ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
+    }
   }
 }
 

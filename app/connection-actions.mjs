@@ -1,38 +1,30 @@
-// PIXIE app/connection-actions: Connect/Verify/sign-in/out actions
-// and their status rendering. Composition lives in sign-in.mjs.
-export function installConnectionActions({ auth, store, guardedOperation, app, describe, warmup }) {
-  const statusEl = document.querySelector('#connection-status');
-  const buttons = {
-    signIn: document.querySelector('#sign-in'),
-    connect: document.querySelector('#connect'),
-    verify: document.querySelector('#verify'),
-    signOut: document.querySelector('#sign-out'),
-  };
+// PIXIE app/connection-actions: the Microsoft sign-in / sign-out action
+// and its status line in Settings > Account. One button reads the live
+// session, so there is never a second control to find. Composition
+// lives in sign-in.mjs.
+export function installConnectionActions({ auth, store, app, describe, warmup }) {
+  const statusEl = document.querySelector('#account-status');
+  const accountButton = document.querySelector('#sign-in');
 function render(message) {
   const signedIn = auth.isSignedIn();
   statusEl.textContent = message;
-  buttons.signIn.disabled = signedIn;
-  buttons.connect.disabled = !signedIn;
-  buttons.verify.disabled = !signedIn;
-  buttons.signOut.disabled = !signedIn;
+  accountButton.disabled = false;
+  accountButton.textContent = signedIn ? 'Log out' : 'Log in';
+  accountButton.setAttribute('aria-label',
+    signedIn ? 'Log out of Microsoft' : 'Log in with Microsoft');
   app.refresh();
 }
 
-async function run(label, action) {
-  render(`${label}…`);
-  try {
-    // Connect/Verify write to the app folder too: same account
-    // gate as sync, rechecked inside the operation lock before
-    // any cloud write; unknown identity/storage failure and
-    // quarantine all fail closed.
-    const locked = await guardedOperation.run(action, { providers: ['microsoft'] });
-    render(locked.value);
-  } catch (error) {
-    render(`${label} failed.\n${describe(error)}`);
+accountButton.addEventListener('click', async () => {
+  if (auth.isSignedIn()) {
+    warmup.stop();
+    auth.signOut();
+    // Cached folder/item IDs belong to the signed-out account;
+    // never let a different account inherit them.
+    store.clearCachedLayout?.();
+    render('Signed out on this device. Your OneDrive files are untouched.');
+    return;
   }
-}
-
-buttons.signIn.addEventListener('click', async () => {
   try {
     location.assign(await auth.beginSignIn());
   } catch (error) {
@@ -40,41 +32,11 @@ buttons.signIn.addEventListener('click', async () => {
   }
 });
 
-buttons.connect.addEventListener('click', () => run('Connecting', async () => {
-  const { folders } = await store.ensureLayout();
-  const pages = await store.list('pages/');
-  return `Connected. App folder ready with folders: ${folders.join(', ')}.\nPages found: ${pages.length}.`;
-}));
-
-buttons.verify.addEventListener('click', () => run('Verifying write', async () => {
-  await store.ensureLayout();
-  const path = 'devices/connection-check.json';
-  const existing = await store.read(path);
-  const text = JSON.stringify({
-    kind: 'pixie-connection-check',
-    note: 'Synthetic check file. Safe to delete.',
-    checkedAt: new Date().toISOString(),
-  }, null, 2) + '\n';
-  const { rev } = await store.write(path, text, existing?.rev ?? null);
-  return `Write verified. ${path} was saved and read back identical.\nRevision: ${rev}`;
-}));
-
-buttons.signOut.addEventListener('click', () => {
-  warmup.stop();
-  auth.signOut();
-  // Cached folder/item IDs belong to the signed-out account;
-  // never let a different account inherit them.
-  store.clearCachedLayout?.();
-  render('Signed out on this device. Your OneDrive files are untouched.');
-});
-
   const params = new URLSearchParams(location.search);
   render(params.has('connected') && auth.isSignedIn()
-    ? 'Signed in. Pages sync in the background; open Sync, devices, and backup to check the app folder.'
+    ? 'Signed in. Your lines sync in the background.'
     : auth.isSignedIn()
-      ? 'Signed in on this device. OneDrive is the sync reference.'
-      : 'Sign in with Microsoft to connect PIXIE to its OneDrive app folder.');
+      ? 'Signed in · session renews automatically'
+      : 'Not signed in · local edits save on this device');
   return { render };
 }
-
-

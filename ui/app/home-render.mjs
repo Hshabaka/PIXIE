@@ -24,8 +24,19 @@ function render() {
     (candidate) => candidate.id === S.editingLineId && !candidate.deleted)) {
     S.editingLineId = null;
   }
-  renderHomeLines(el['home-lines'], homeLines(localPages), {
+  const tagById = new Map(session.listTags().map((tag) => [tag.id, tag]));
+  const rows = homeLines(localPages).map((line) => {
+    const tag = tagById.get((line.tags ?? [])[0]);
+    return {
+      ...line,
+      tag: tag ? { name: tag.name, icon: tag.icon, color: tag.color } : null,
+    };
+  });
+  renderHomeLines(el['home-lines'], rows, {
     editingId: S.editingLineId,
+    onTag: ctx.toggleLineTag,
+    tagPicker: ctx.lineTagPicker,
+    tagPickerLineId: S.tagPickerLineId,
     onEdit: (id) => { S.editingLineId = id; render(); },
     onDelete: (id) => { S.editingLineId = null; ctx.deletePage(id); },
     onRename: (id, text) => {

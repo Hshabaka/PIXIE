@@ -1,0 +1,148 @@
+// PIXIE ui/settings: one square drop list, used by Settings > Tags for
+// the tag, icon, and color choices. It renders a button and a panel of
+// options, keeps selection and keyboard behavior, and reports the chosen
+// value to its owner. Appearance is Theme classes; the owner supplies
+// items and decides what a choice means.
+import { createIcon } from '../icons.mjs';
+
+function optionContent(item) {
+  const parts = [];
+  if (item.icon) {
+    parts.push(createIcon(item.icon, { className: 'picker-option-icon' }));
+  } else if (item.color) {
+    const dot = document.createElement('span');
+    dot.className = 'picker-swatch';
+    dot.dataset.tagColor = item.color;
+    parts.push(dot);
+  }
+  const label = document.createElement('span');
+  label.className = 'picker-option-label';
+  label.textContent = item.label;
+  parts.push(label);
+  return parts;
+}
+
+export function createPicker({
+  id, label, items = [], value = '', columns = 1, onSelect = null, onClose = null,
+}) {
+  const root = document.createElement('div');
+  root.className = 'picker';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = id;
+  button.className = 'picker-button';
+  button.setAttribute('aria-haspopup', 'listbox');
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-label', label);
+  const shown = document.createElement('span');
+  shown.className = 'picker-value';
+  button.append(shown, createIcon('chevron', { className: 'picker-caret' }));
+  const panel = document.createElement('div');
+  panel.className = `picker-panel picker-columns-${columns}`;
+  panel.setAttribute('role', 'listbox');
+  panel.setAttribute('aria-label', label);
+  panel.hidden = true;
+  root.append(button, panel);
+
+  let current = value;
+  let options = [];
+
+  function renderShown() {
+    const item = items.find((entry) => entry.value === current);
+    shown.replaceChildren(...(item ? optionContent(item) : [document.createTextNode('None')]));
+    button.setAttribute('aria-label', `${label}: ${item ? item.label : 'none'}`);
+    for (const option of options) {
+      option.setAttribute('aria-selected', String(option.dataset.pickerValue === current));
+    }
+  }
+
+  function close({ focusButton = false, dismissed = false } = {}) {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onOutside, true);
+    if (focusButton) button.focus();
+    if (dismissed) onClose?.();
+  }
+
+  function onOutside(event) {
+    if (!root.contains(event.target)) close({ dismissed: true });
+  }
+
+  function choose(next) {
+    current = next;
+    renderShown();
+    close({ focusButton: true });
+    onSelect?.(next);
+  }
+
+  function open() {
+    if (!panel.hidden) return;
+    panel.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onOutside, true);
+    const selected = options.find((node) => node.dataset.pickerValue === current)
+      ?? options[0];
+    selected?.focus();
+  }
+
+  function moveFocus(event) {
+    if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const index = options.indexOf(document.activeElement);
+    const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+    const next = event.key === 'Home' ? 0
+      : event.key === 'End' ? options.length - 1
+        : (index + step + options.length) % options.length;
+    options[next]?.focus();
+  }
+
+  function setItems(nextItems, nextValue = current) {
+    items = nextItems;
+    current = nextValue;
+    options = items.map((item) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'picker-option';
+      option.setAttribute('role', 'option');
+      option.dataset.pickerValue = item.value;
+      option.dataset.pickerKind = item.kind ?? 'option';
+      option.setAttribute('aria-selected', String(item.value === current));
+      option.append(...optionContent(item));
+      option.addEventListener('click', () => choose(item.value));
+      option.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          close({ focusButton: true });
+          return;
+        }
+        moveFocus(event);
+      });
+      return option;
+    });
+    panel.replaceChildren(...options);
+    renderShown();
+  }
+
+  button.addEventListener('click', () => {
+    if (panel.hidden) open(); else close();
+  });
+  button.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (panel.hidden) open();
+    }
+    if (event.key === 'Escape') close({ dismissed: true });
+  });
+
+  setItems(items, value);
+
+  return {
+    element: root,
+    get value() { return current; },
+    setItems,
+    setValue: (next) => { current = next; renderShown(); },
+    open,
+    close,
+  };
+}
