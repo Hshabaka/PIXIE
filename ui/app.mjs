@@ -1,7 +1,6 @@
-// PIXIE ui: composition of the Home outline, focused-page
-// editor, user menu, and Settings surface. Home stays clean:
-// outline rows only, editing inside the focused page or the
-// selected-row edit bar. The top-right user icon opens
+// PIXIE ui: composition of the Home line list, user menu, and
+// Settings surface. Home stays clean: one line per page, one
+// input row, edit and delete beside each line. The top-right user icon opens
 // connection state and Settings; Settings keeps tabs on the
 // left and selected content on the right on mobile and laptop
 // alike. Settings state comes from one persisted model.
@@ -29,6 +28,7 @@ import { installStatus } from './app/status.mjs';
 import { installSettingsRender } from './app/settings-render.mjs';
 import { installSettingsTagsRender } from './app/settings-tags-render.mjs';
 import { installHomeRender } from './app/home-render.mjs';
+import { installHomeActions } from './app/home-actions.mjs';
 import { installSyncOperations } from './app/sync-operations.mjs';
 import { installSettingsActions } from './app/settings-actions.mjs';
 import { installSettingsDeviceActions } from './app/settings-device-actions.mjs';
@@ -66,18 +66,13 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   } = deps;
   const APP_VERSION = deps.appVersion;
   const ids = [
-    'sync-pill', 'install', 'sync-now', 'user-menu-button', 'user-menu',
-    'user-icon-slot', 'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
-    'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
+    'user-icon-slot', 'sync-now',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
-    'close-settings', 'home-outline', 'focused-page-bar', 'focused-back',
-    'focused-page-title', 'focused-editor', 'page-title', 'page-text',
-    'page-date', 'page-reminder',
+    'close-settings', 'home-lines', 'home-input', 'home-new-line',
     'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
     'tag-create', 'tag-save', 'tag-delete', 'tag-unassign-delete',
     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
     'tag-conflict-mine', 'tag-conflict-cloud',
-    'page-state',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
     'settings-list', 'account-status', 'account-pill', 'onedrive-pill',
@@ -88,12 +83,12 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'auto-sync', 'sync-debounce', 'weekly-snapshot', 'cleanup-after-snapshot',
     'snapshot-retention', 'automation-run', 'automation-status',
     'deleted-list', 'deleted-status', 'sync-protection-status',
-    'advanced-update', 'advanced-update-status',
+    'advanced-update', 'advanced-update-status', 'advanced-clear-data', 'advanced-clear-status',
     'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
     'account-continue-new', 'account-return-previous',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
-  if (!el['home-outline']) return { refresh() {} };
+  if (!el['home-lines']) return { refresh() {} };
   el['user-icon-slot']?.replaceChildren(createIcon('user', { className: 'user-icon' }));
 
   const deviceId = stableDeviceId();
@@ -102,9 +97,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   const S = {
     settings: normalizeSettings(),
     selectedId: null,
-    outlineSelectedId: null,
-    outlinePanel: null,
-    focusedPageId: null,
+    editingLineId: null,
     activeSection: 'account',
     activeView: 'home',
     userMenuOpen: false,
@@ -176,6 +169,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installStatus(ctx);
   installSettingsRender(ctx);
   installSettingsTagsRender(ctx);
+  installHomeActions(ctx);
   installHomeRender(ctx);
   installSyncOperations(ctx);
   installSettingsActions(ctx);
