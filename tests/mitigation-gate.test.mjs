@@ -96,6 +96,18 @@ test('mitigation gate catches M08/M12/M13/M14 tripwires', () => {
   const sameLabelDifferentName = seeded((texts) => texts.set('index.html',
     `${texts.get('index.html')}\n<button type="button" disabled aria-label="Tags, every tag">Tags</button>\n`));
   assert.deepEqual(sameLabelDifferentName, []);
+  // A single-quoted name that says more than the label is the same allowance.
+  const singleQuoted = seeded((texts) => texts.set('index.html',
+    `${texts.get('index.html')}\n<button type='button' disabled aria-label='Tags, every tag'>Tags</button>\n`));
+  assert.deepEqual(singleQuoted, []);
+  // An empty name and a throwaway name are not a different action: the words a
+  // person sees are what must not repeat.
+  const emptyName = seeded((texts) => texts.set('index.html',
+    `${texts.get('index.html')}\n<button type="button" disabled aria-label="">Tags</button>\n`));
+  expectCode(emptyName, 'M12');
+  const throwawayName = seeded((texts) => texts.set('index.html',
+    `${texts.get('index.html')}\n<button type="button" disabled aria-label="b">Tags</button>\n`));
+  expectCode(throwawayName, 'M12');
   const sameLabelSameName = seeded((texts) => texts.set('index.html',
     `${texts.get('index.html')}\n<button type="button" disabled>Tags</button>\n`));
   expectCode(sameLabelSameName, 'M12');
