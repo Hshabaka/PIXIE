@@ -1,15 +1,17 @@
 // PIXIE features/pages/home-lines: Home is a flat list of lines and every line
 // is a page. The list is the live pages in their stored order, with the words a
-// person sees, and nothing else: no depth, no tags, no dates.
+// person sees and the tag ids that page carries. Depth and dates stay out.
 import { pageTitle } from './page-library.mjs';
 import { createPage } from '../../core/page.mjs';
 
 export function homeLines(pages) {
   return (pages ?? [])
     .filter((page) => page && !page.deleted)
-    .map((page) => ({ id: page.id, text: pageTitle(page), order: page.order ?? 0 }))
+    .map((page) => ({
+      id: page.id, text: pageTitle(page), order: page.order ?? 0, tags: page.tags ?? [],
+    }))
     .sort((left, right) => (left.order - right.order) || left.text.localeCompare(right.text))
-    .map(({ id, text }) => ({ id, text }));
+    .map(({ id, text, tags }) => ({ id, text, tags }));
 }
 
 // What a typed line becomes: the words as typed, trimmed, and never empty.
