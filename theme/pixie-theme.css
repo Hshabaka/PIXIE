@@ -740,10 +740,10 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .outliner-panel:not([hidden]) { order: -1; display: grid; gap: var(--pixie-space-2); align-content: start; padding-inline-end: var(--pixie-space-3); border-inline-end: var(--pixie-hairline-width) solid var(--pixie-border); }
 .outliner-panel:not([hidden]) .outline-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: var(--pixie-space-1); } .outliner-panel:not([hidden]) .outline-row > .outline-dot { grid-area: 1 / 1; } .outliner-panel:not([hidden]) .outline-row > .outline-text { grid-area: 1 / 2; } .outliner-panel:not([hidden]) .outline-row > .outline-arrow { grid-area: 1 / 3; align-self: center; } .outliner-panel:not([hidden]) .outline-row > .outline-select { grid-area: 1 / 4; align-self: center; }
 .outliner-panel:not([hidden]) .outline-row > .outline-row-meta { grid-area: 2 / 2 / 3 / -1; justify-content: flex-start; margin-top: 0; min-height: 0; max-width: none; } }
-.bottom-bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: center; gap: var(--pixie-space-4); padding: var(--pixie-space-2) 0; background: var(--pixie-bg); border-top: var(--pixie-hairline-width) solid var(--pixie-border); }
-.home-glyph { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--pixie-text); background: none; border: 0; border-radius: 999px; }
+.bottom-bar { position: fixed; inset-inline: 0; bottom: 10px; z-index: 30; display: flex; align-items: center; justify-content: center; gap: var(--pixie-space-4); padding: var(--pixie-space-2) 0; background: var(--pixie-bg); border-top: var(--pixie-hairline-width) solid var(--pixie-border); }
+.home-glyph { display: grid; place-items: center; width: 102px; height: 62px; padding: 0; color: var(--pixie-accent); background: none; border: 0; border-radius: 999px; }
 .home-glyph[aria-expanded="true"] { color: var(--pixie-accent); }
-.home-glyph .geo-home { width: 30px; height: 30px; }
+.home-glyph .geo-home { width: 35px; height: 35px; }
 .geo-network-edge { stroke: currentColor; stroke-linecap: round; }
-.geo-network-node { fill: currentColor; }
+.geo-network-node, .geo-network-home { fill: currentColor; } .geo-network-far { fill: var(--pixie-text); } .home-body, .outliner-view, .tags-view, .settings-view { padding-bottom: 84px; }
 .geo-network { color: inherit; } .geo-network-edges, .geo-network-nodes { pointer-events: none; }
