@@ -15,6 +15,12 @@ const FOCUS_RING = 4;
 const LABEL_OFFSET = 2;
 const LABEL_MAX = 22;
 const HALO = 3;
+// A label is drawn at the Theme size down to 1.5x zoom and shrinks with the
+// picture below it, the reference's own rule: a fixed screen size made every
+// title in a small phone fit the same size as the dots, so the titles piled on
+// each other while the dots shrank.
+const LABEL_FULL_SCALE = 1.5;
+const LABEL_MIN_SIZE = 7;
 
 export function drawFrame(ctx, {
   nodes, edges, positions, view, focusId = null, selectedId = null,
@@ -86,7 +92,7 @@ export function drawFrame(ctx, {
   // that would land on one already drawn is dropped for this frame, so the
   // picture never shows two titles on top of each other; the selected dot is
   // drawn first, so it always keeps its title.
-  const size = colors.labelSize;
+  const size = Math.max(LABEL_MIN_SIZE, colors.labelSize * Math.min(1, view.k / LABEL_FULL_SCALE));
   ctx.font = `${size}px ${colors.labelFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
