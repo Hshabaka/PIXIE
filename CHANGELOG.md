@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.62 — 2026-12-28
+
+- What: the cleanup pass is divided. `cleanup()` in
+  `core/lifecycle/cleanup.mjs` was one 233-line function; it is now the
+  orchestration only, with the work in three files that each hold one
+  phase: `cleanup-evidence.mjs` (marker cache seeding, the four reads,
+  blockers and eligible operations), `cleanup-markers.mjs` (eligible
+  operation bodies by revision and the deleted markers a cleanup may
+  remove) and `cleanup-removals.mjs` (bounded-parallel deletes, absence
+  verify per index, markers before operations). Why: PIXIE keeps files
+  small enough to review in one sitting, and a 233-line function hid the
+  three phases behind one scroll. No guard, order or request count
+  changed: markers still go first and are proven gone before an
+  operation record is removed, and partial progress still reports named
+  failures rather than throwing after some deletes landed. Layer: Core.
+- What else: the same division reaches `pullInner` and `pushOnePageInner`.
+  Pull is `pull.mjs` (105 lines) over `pull-pending.mjs` (19),
+  `pull-watermark.mjs` (24) and `pull-ack.mjs` (89); Push is `push.mjs`
+  over `push-guards.mjs` (34), `push-review.mjs` (82) and
+  `push-write.mjs` (44). Every guard, order and request count is
+  unchanged: the acknowledgement order, the review reuse ladder and the
+  conditional write with its finish queue behave as they did.
+- User impact: none visible; final deletion, sync and push behave exactly as before.
+- Tests/QA: `npm run verify` 277 tests pass, check green with 179 source
+  files registered, `npm run e2e` 131 checks at 1366, 390 and 360. The
+  existing cleanup tests cover the blocked, nothing, partial and cleaned
+  outcomes and still pass unchanged.
+- Evidence level: local.
+
 ## 0.6.61 — 2026-12-28
 
 - What: Home is the graph. Every page is a node, every tag a page

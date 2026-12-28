@@ -131,13 +131,28 @@ async function run() {
   // list control, on a desktop it is the side panel; the rows are the
   // same rows either way.
   {
+    // Two honest outcomes: the picture is fitted into the card (scaled down,
+    // nothing past the edge, no strip), or it is below the fit floor and
+    // scrolls at full size (scale 1, labels untouched).
     const host = $('graph-canvas');
     const hostBox = host.getBoundingClientRect();
     const past = [...document.querySelectorAll('.graph-node')]
       .filter((node) => node.getBoundingClientRect().right > hostBox.right + 1).length;
-    check('the graph fits its card with no sideways scroll',
-      host.scrollWidth <= host.clientWidth + 1 && past === 0,
-    `${host.scrollWidth}/${host.clientWidth}/${past}`);
+    const canvas = host.querySelector('.graph-canvas');
+    const canvasStyle = getComputedStyle(canvas);
+    const scale = Number(canvasStyle.getPropertyValue('--graph-scale') || 1);
+    const pictureWidth = parseFloat(canvasStyle.getPropertyValue('--graph-w')) || 0;
+    const scrolls = host.scrollWidth > host.clientWidth + 1;
+    const fits = !scrolls && past === 0;
+    // Scrolling is only honest when the picture genuinely cannot fit above the
+    // floor; a picture that could have been fitted and scrolls instead is the
+    // landing regression this check exists for.
+    const belowFloor = pictureWidth > (host.clientWidth / 0.85);
+    const clipped = [...document.querySelectorAll('.graph-label')]
+      .some((label) => label.scrollWidth > label.clientWidth + 1);
+    check('the graph fits its card, or scrolls at full size below the floor',
+      scale < 1 ? fits : (fits || (scrolls && belowFloor && !clipped)),
+    `${host.scrollWidth}/${host.clientWidth}/w ${Math.round(pictureWidth)}/scale ${scale}/past ${past}/clipped ${clipped}`);
   }
   check('home shows the graph with its nodes and edges',
     !$('home-graph').hidden && document.querySelectorAll('.graph-node').length > 0

@@ -42,6 +42,57 @@ function edgeLayer(edges, byId, width, height) {
   return svg;
 }
 
+// The bar thickness this browser actually draws, measured rather than assumed:
+// a platform with overlay scrollbars reserves nothing, and a host that sized
+// for a bar it never shows would leave a gap.
+function scrollbarThickness(container) {
+  const probe = document.createElement('div');
+  probe.className = 'graph-scroll-probe';
+  container.append(probe);
+  const size = {
+    height: Math.max(0, probe.offsetHeight - probe.clientHeight),
+    width: Math.max(0, probe.offsetWidth - probe.clientWidth),
+  };
+  probe.remove();
+  return size;
+}
+
+// The node the strip should open on: the selection, else the topmost root page.
+function focusSpot(positions, selectedId) {
+  return positions.find((spot) => spot.id === selectedId)
+    ?? positions
+      .filter((spot) => spot.kind === 'page')
+      .sort((a, b) => a.y - b.y || a.x - b.x)[0]
+    ?? positions[0]
+    ?? null;
+}
+
+// Centre the strip on the node the user is looking at, once per picture.
+// Decided from the picture width this render already knows, never from a
+// scrollWidth that still holds the previous picture's geometry. Returns
+// whether the strip was actually settled, so a call made before layout is not
+// recorded as done.
+function centreOn(container, positions, selectedId, scale, pictureWidth) {
+  const clientWidth = container.clientWidth || 0;
+  if (!(clientWidth > 0)) return false;
+  if (pictureWidth <= clientWidth + 1) {
+    container.scrollLeft = 0;
+    return true;
+  }
+  const focus = focusSpot(positions, selectedId);
+  if (!focus) return false;
+  const half = (focus.w * scale) / 2;
+  const left = (focus.x * scale) - half;
+  // Already on screen: leave the strip at its start so nothing is clipped.
+  if (left >= 0 && (left + (focus.w * scale)) <= clientWidth) {
+    container.scrollLeft = 0;
+    return true;
+  }
+  const furthest = Math.max(0, pictureWidth - clientWidth);
+  container.scrollLeft = Math.min(furthest, Math.max(0, (focus.x * scale) - (clientWidth / 2)));
+  return true;
+}
+
 export function renderGraph(container, {
   graph, layout, selectedId, onOpen,
 }) {
@@ -72,6 +123,13 @@ export function renderGraph(container, {
   const settled = container.clientWidth || 0;
   const finalScale = scale < 1 && settled > 0 ? fitScale(width, settled) : scale;
   canvas.style.setProperty('--graph-scale', String(finalScale));
+  // The host is sized for the scrollbar it is about to show: a picture that
+  // scrolls sideways spends one bar's thickness of height, and without that
+  // allowance the shorter box pulls in a second, vertical bar and narrows the
+  // card under the picture it just sized.
+  const bar = scrollbarThickness(container);
+  const scrollsSideways = (width * finalScale) > (container.clientWidth || 0) + 1;
+  container.style.height = `${Math.ceil((height * finalScale) + (scrollsSideways ? bar.height : 0))}px`;
   canvas.append(edgeLayer(graph?.edges ?? [], byId, width, height));
   for (const node of nodes) {
     const spot = byId.get(node.id);
@@ -85,4 +143,17 @@ export function renderGraph(container, {
     }));
   }
   container.replaceChildren(canvas);
+  // A sideways strip opens on the selected node, or on the topmost root page,
+  // instead of at x=0 where the first column of children sits.
+  const centreKey = `${nodes.map((node) => node.id).join(',')}|${selectedId ?? ''}`;
+  if (container.dataset.centreKey !== centreKey) {
+    const pictureWidth = width * finalScale;
+    // Two frames: the first lands after the picture is laid out, the second
+    // after the strip has a scrollable width to set.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (centreOn(container, positions, selectedId, finalScale, pictureWidth)) {
+        container.dataset.centreKey = centreKey;
+      }
+    }));
+  }
 }

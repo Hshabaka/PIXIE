@@ -585,3 +585,16 @@ under the page it had just created whatever the tree had selected. Edge
 kinds are drawn as the mockup draws them: parent 2px solid, tag 1px
 solid, reference dashed, and the legend repeats those three swatches
 vertically at the card's bottom left. Evidence level: local.
+
+The cleanup pass is divided by phase, not by call site. `cleanup()` was
+one 233-line function whose three phases (evidence, marker proof,
+removal) could only be read by scrolling; it is now the orchestration
+only, with `cleanup-evidence.mjs`, `cleanup-markers.mjs` and
+`cleanup-removals.mjs` holding one phase each in the same directory. The
+same division is applied to `pullInner` (pull-pending, pull-watermark,
+pull-ack) and `pushOnePageInner` (push-guards, push-review, push-write) in
+their own commits, so the three oversized functions read alike and a
+reviewer can hold one phase at a time. Guards, removal order and request counts
+are unchanged: markers first and proven absent before an operation
+record is removed, partial progress reported as named failures.
+Evidence level: local.
