@@ -20,7 +20,8 @@ function renderDeviceRows() {
     const name = document.createElement('p');
     name.className = 'settings-device-name';
     const strong = document.createElement('strong');
-    strong.textContent = card.name || 'Unnamed device';
+    const shownName = card.name && card.name !== card.deviceId ? card.name : 'Unnamed device';
+    strong.textContent = shownName;
     name.append(strong);
     if (card.deviceId === deviceId) {
       const mark = document.createElement('span');
@@ -40,7 +41,7 @@ function renderDeviceRows() {
     action.dataset.deviceId = card.deviceId;
     action.textContent = card.active ? 'Disconnect' : 'Connect';
     action.setAttribute('aria-label',
-      `${card.active ? 'Disconnect' : 'Connect'} ${card.name || 'this device'}`);
+      `${card.active ? 'Disconnect' : 'Connect'} ${shownName}`);
     row.append(text, action);
     return row;
   }));
@@ -64,7 +65,7 @@ function renderDevices(result) {
   // The rows are the whole picture; this live line only speaks when an
   // action has something to report, so a refresh leaves it quiet.
   el['devices-status'].textContent = '';
-  if (!S.settings.deviceName && result.ownName) {
+  if (!S.settings.deviceName && result.ownName && result.ownName !== deviceId) {
     S.settings = normalizeSettings({ ...S.settings, deviceName: result.ownName });
     ctx.persist();
   }
@@ -92,7 +93,10 @@ async function settingsAction(label, action) {
     const settled = ctx.finishSyncAttempt(generation);
     ctx.persist();
     ctx.render();
-    if (settled) ctx.drainQueuedOperation();
+    if (settled) {
+      ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
+    }
   }
 }
 // Snapshot/cleanup buttons live in the OneDrive panel, so
@@ -170,7 +174,10 @@ async function lifecycleAction(label, operation, action, describeResult, counts,
     const settled = ctx.finishSyncAttempt(generation);
     ctx.persist();
     ctx.render();
-    if (settled) ctx.drainQueuedOperation();
+    if (settled) {
+      ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
+    }
   }
 }
 
