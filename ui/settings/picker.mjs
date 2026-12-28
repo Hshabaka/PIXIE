@@ -23,7 +23,7 @@ function optionContent(item) {
 }
 
 export function createPicker({
-  id, label, items = [], value = '', columns = 1, onSelect = null,
+  id, label, items = [], value = '', columns = 1, onSelect = null, onClose = null,
 }) {
   const root = document.createElement('div');
   root.className = 'picker';
@@ -56,16 +56,17 @@ export function createPicker({
     }
   }
 
-  function close({ focusButton = false } = {}) {
+  function close({ focusButton = false, dismissed = false } = {}) {
     if (panel.hidden) return;
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onOutside, true);
     if (focusButton) button.focus();
+    if (dismissed) onClose?.();
   }
 
   function onOutside(event) {
-    if (!root.contains(event.target)) close();
+    if (!root.contains(event.target)) close({ dismissed: true });
   }
 
   function choose(next) {
@@ -131,7 +132,7 @@ export function createPicker({
       event.preventDefault();
       if (panel.hidden) open();
     }
-    if (event.key === 'Escape') close();
+    if (event.key === 'Escape') close({ dismissed: true });
   });
 
   setItems(items, value);
