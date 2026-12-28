@@ -12,8 +12,11 @@ import { announce, attachPointer, spatialNext } from './graph-input.mjs';
 
 const STEP_MS = 1000 / 60;
 const ALPHA_START = 0.72;
-const ALPHA_FLOOR = 0.02;
-const ALPHA_COOLING = 0.995;
+const ALPHA_FLOOR = 0.025;
+const ALPHA_COOLING = 0.965;
+const MAX_STEPS = 3;
+const DRAG_SLOP = 4;
+const DRAG_EASE = 0.35;
 const LABEL_CHAR = 7;
 const LABEL_CAP = 22;
 
@@ -31,6 +34,7 @@ export function mountGraph(canvas, {
   const positions = initialPositions(nodes);
   const state = {
     alpha: ALPHA_START, focusId: null, selectedId: null, isolated: null, dragId: null,
+      dragFrom: null, dragTo: null, dragMoved: false,
   };
   let view = { x: 0, y: 0, k: 1 };
   let raf = 0;
@@ -74,12 +78,24 @@ export function mountGraph(canvas, {
     last = now;
     acc += elapsed;
     let stepped = false;
-    while (acc >= STEP_MS && state.alpha > ALPHA_FLOOR) {
+    // The dragged node is eased toward the pointer instead of jumping to it,
+    // so the springs around it have time to pull the neighbours along.
+    if (state.dragId && state.dragTo) {
+      const held = positions.get(state.dragId);
+      if (held) {
+        held.x += (state.dragTo.x - held.x) * DRAG_EASE;
+        held.y += (state.dragTo.y - held.y) * DRAG_EASE;
+        stepped = true;
+      }
+    }
+    let steps = 0;
+    while (acc >= STEP_MS && state.alpha > ALPHA_FLOOR && steps < MAX_STEPS) {
       stepPositions(nodes, edges, positions, {
         alpha: state.alpha, dragId: state.dragId, visible: (id) => !hidden()?.has(id),
       });
       state.alpha *= ALPHA_COOLING;
       acc -= STEP_MS;
+      steps += 1;
       stepped = true;
     }
     if (stepped) { easeFit(0.18); paint(); }
@@ -163,21 +179,37 @@ export function mountGraph(canvas, {
   detach = attachPointer(canvas, {
     at: pointAt,
     hit: (point) => hitTest(nodes, positions, view, point, hidden()),
-    onSelect: (id) => { state.dragId = id; select(id); },
+    onSelect: (id) => {
+      state.dragId = id;
+      state.dragFrom = null;
+      state.dragTo = null;
+      state.dragMoved = false;
+      select(id);
+    },
     onMove: (point) => {
       if (!state.dragId) return;
-      const spot = positions.get(state.dragId);
-      if (!spot) return;
-      spot.x = (point.x - view.x) / view.k;
-      spot.y = (point.y - view.y) / view.k;
+      if (!state.dragFrom) state.dragFrom = point;
+      // A press that never travels past the slop is a tap, and a tap opens the
+      // page; only real travel drags the node.
+      if (!state.dragMoved
+        && Math.hypot(point.x - state.dragFrom.x, point.y - state.dragFrom.y) > DRAG_SLOP) {
+        state.dragMoved = true;
+      }
+      if (!state.dragMoved) return;
+      state.dragTo = { x: (point.x - view.x) / view.k, y: (point.y - view.y) / view.k };
       state.alpha = Math.max(state.alpha, 0.45);
       paint();
       wake();
     },
     onRelease: () => {
       const dragged = state.dragId;
+      const moved = state.dragMoved;
       state.dragId = null;
-      if (dragged) onOpen(dragged);
+      state.dragTo = null;
+      state.dragFrom = null;
+      state.dragMoved = false;
+      if (dragged && !moved) onOpen(dragged);
+      else paint();
     },
   });
   canvas.addEventListener('keydown', keydown);
