@@ -152,6 +152,10 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     // is not erased by a later manual no-change Sync now.
     syncHistory: [],
     syncMaxAgeTimer: null,
+    // Consecutive self-sync failures, so a dead connection backs off
+    // instead of retrying at the first step forever.
+    syncMaxAgeFailures: 0,
+    syncMaxAgeFailedAt: null,
     mirrorState: { entries: {} },
     automationState: {
       handledFor: null, handledRecordedAt: null, lastRunAt: null, lastStatus: '',
