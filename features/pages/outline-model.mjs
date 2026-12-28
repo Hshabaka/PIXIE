@@ -6,22 +6,9 @@
 // each token name to its color. Unknown tokens stay neutral.
 import { analyzePageTree } from '../../core/page-tree.mjs';
 import { pageTitle, PROOF_PAGE_ID } from './page-library.mjs';
+import { tagColorToken, TAG_COLOR_TOKENS } from '../../core/tag-color.mjs';
 
-export const TAG_COLOR_TOKENS = [
-  'neutral', 'accent', 'green', 'violet', 'amber', 'rose',
-  'blue', 'teal', 'red',
-];
-const COLOR_ALIASES = {
-  cyan: 'accent', sky: 'blue', purple: 'violet', pink: 'rose',
-  orange: 'amber', yellow: 'amber', lime: 'green', emerald: 'green',
-  indigo: 'violet', gray: 'neutral', grey: 'neutral', white: 'neutral',
-};
-
-export function tagColorToken(color) {
-  const token = String(color ?? '').trim().toLowerCase();
-  if (TAG_COLOR_TOKENS.includes(token)) return token;
-  return COLOR_ALIASES[token] ?? 'neutral';
-}
+export { tagColorToken, TAG_COLOR_TOKENS };
 
 function rowFor(page, tagsById, depth, guides, hasChildren) {
   const assigned = (page.tags ?? [])
