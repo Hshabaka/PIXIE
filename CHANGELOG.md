@@ -14,7 +14,8 @@
   Home icon and the full-structure outliner page behind it. Layer: Features, UI,
   Theme.
 - User impact: the bar at the bottom is the way into every page, and it moves
-  like the app it belongs to.
+  like the app it belongs to. It stays fixed where the thumb reaches it, and
+  every list is padded so no row hides behind it.
 - Tests/QA: `npm run verify` 292 tests pass, check green with 203 source files
   registered, `npm run e2e` 131 checks at 1366, 390 and 360.
 - Evidence level: local.
