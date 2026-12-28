@@ -2,6 +2,7 @@
 // Installed by ui/app.mjs with the shared ctx and S. UI imports
 // Features and ui components only.
 import { createAutomationController } from '../../features/settings/automation-controller.mjs';
+import { deviceLabel } from '../../features/pages/device-label.mjs';
 
 export function installSettingsAutomationActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
@@ -17,7 +18,7 @@ function describeAutomation(result) {
     : result.cleanup.status === 'blocked'
       ? `Cleanup blocked safely: snapshot covers through #${result.cleanup.blockers.snapshotSeq}, latest operation #${result.cleanup.blockers.latestSeq}` +
         (result.cleanup.blockers.lagging.length
-          ? `; lagging active device(s): ${result.cleanup.blockers.lagging.map((d) => `${d.name} applied op ${d.appliedOp}`).join(', ')}`
+          ? `; lagging active device(s): ${result.cleanup.blockers.lagging.map((d) => `${deviceLabel(d)} applied op ${d.appliedOp}`).join(', ')}`
           : '') + '. It retries on next open/online.'
       : result.cleanup.status === 'nothing'
         ? 'Cleanup: deletion log already empty.'
