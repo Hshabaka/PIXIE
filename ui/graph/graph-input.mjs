@@ -1,8 +1,8 @@
 // PIXIE ui/graph/graph-input: the pointer and keyboard a live graph listens
-// to. A press on a dot selects it and pins it; dragging moves it; releasing
-// opens it. Arrow keys travel to the nearest dot in that direction, brackets
-// cycle, Enter opens, and every selection is announced through one live region
-// so the canvas is usable without a pointer.
+// to. A press on a dot selects it and pins it; dragging past a few pixels
+// moves it, and a press that stays put opens it on release. Arrow keys travel
+// to the nearest dot in that direction and Enter opens the selected one, so
+// the canvas is usable without a pointer.
 // Behavioural reference: Ultima's graph input, over PIXIE's node shape.
 export function spatialNext(nodes, fromIndex, dx, dy, allowed) {
   const from = nodes[fromIndex];
