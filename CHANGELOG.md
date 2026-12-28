@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.58 — 2026-12-28
+
+- What: a temporary, one-purpose build of 0.6.57 that can clear this device's
+  PIXIE data and nothing else. Opening the app with `?reset=pixie` shows a
+  panel that names exactly what goes (PIXIE's pages, sign-in and offline copy)
+  and what does not (other apps on the same address, OneDrive), and does
+  nothing until "Clear PIXIE data" is pressed. The press deletes only keys
+  starting `pixie.`, only caches starting `pixie-shell-`, and only the worker
+  whose scope holds the page. Why: the address is shared with other apps, so a
+  browser-level "clear site data" would take their data with it, and the phone
+  has no console. Layer: app, UI, Theme.
+- User impact: one link and one button clears PIXIE alone on a PC or a phone.
+- Tests/QA: `npm run verify` 251 tests pass, check green with 147 source files,
+  `npm run e2e` green at 1366, 390 and 360; the scoping was proven in a real
+  browser on one origin holding three apps' data.
+- Evidence level: local.
+
 ## 0.6.57 — 2026-12-27
 
 - What: PIXIE now keeps an old-build write fence. Every data upload
