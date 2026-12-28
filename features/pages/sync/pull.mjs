@@ -2,6 +2,8 @@
 // Installed by sync-session.mjs on the shared ctx and S (the one
 // mutable session state object). Cross-module calls go through
 // ctx; no module keeps a private copy of another module's state.
+import { retryPendingOps } from './pull-pending.mjs';
+import { makeWatermarkStarter, resolveWatermark } from './pull-watermark.mjs';
 
 
 export function installPull(ctx) {
@@ -14,20 +16,10 @@ async function pullInner() {
   await ctx.store.ensureLayout();
   timings.layoutMs = Math.round(performance.now() - phase);
 
-  let appended = [];
-  let pendingWarning = '';
-  if (S.pendingOps.length) {
-    phase = performance.now();
-    try {
-      // Pending-record retry is a write: fresh active guard
-      // first, so a deactivated device writes nothing on Pull.
-      await ctx.requireActive('delete/restore log append', { force: true });
-      appended = await ctx.appendPending();
-    } catch (error) {
-      pendingWarning = `Delete/restore operation record is still pending and will retry: ${error.message}`;
-    }
-    timings.pendingMs = Math.round(performance.now() - phase);
-  }
+  const pending = await retryPendingOps(ctx, S);
+  const appended = pending.appended;
+  let pendingWarning = pending.warning;
+  timings.pendingMs = pending.ms;
 
   // Start the sequence-cache refresh as soon as Pull proves a
   // delete/restore/absent signal, overlapping trash/sequence
@@ -35,15 +27,8 @@ async function pullInner() {
   // them serially after Pull (live detection was 3590ms/5).
   // This is read-only accounting; acknowledgement still waits
   // for the clean/held decision below.
-  let watermarkPromise = null;
-  const startWatermark = () => {
-    ctx.startPresenceIdentity();
-    if (ctx.cleanForAcknowledgement()) ctx.startPresenceRefresh();
-    watermarkPromise ??= ctx.lifecycle.readOperationWatermark().then(
-      (watermark) => ({ watermark }),
-      (error) => ({ error }),
-    );
-  };
+  const watermark = makeWatermarkStarter(ctx);
+  const startWatermark = watermark.start;
   // A pre-existing deferred debt must not tax an ordinary
   // fetched Pull: live mobile tag/date Pull paid 2233ms/4
   // Graph (device stat + trash-index overlapped with the two
@@ -116,9 +101,7 @@ async function pullInner() {
     phase = performance.now();
     try {
       const beforeAppliedOp = S.appliedOp;
-      const settled = watermarkPromise ? await watermarkPromise : null;
-      if (settled?.error) throw settled.error;
-      const watermark = settled?.watermark ?? await ctx.lifecycle.readOperationWatermark();
+      const knownWatermark = await resolveWatermark(ctx, watermark.settled());
       S.sequenceRefreshNeeded = false;
       if (S.presenceIdentityPromise) await S.presenceIdentityPromise;
       if (S.presenceRefreshPromise) {
@@ -127,12 +110,12 @@ async function pullInner() {
       }
       if (!S.ownActive) throw new Error('this device is deactivated; acknowledgement deferred');
       await ctx.syncPresence({
-        knownWatermark: watermark,
+        knownWatermark,
         knownExisting: S.ownCard ?? undefined,
       });
       S.deferredWatermarkCheck = false;
       watermarkCheck = {
-        deferred: deferredBefore, checked: true, watermark,
+        deferred: deferredBefore, checked: true, watermark: knownWatermark,
         advanced: S.appliedOp > beforeAppliedOp,
       };
     } catch (error) {
@@ -148,13 +131,11 @@ async function pullInner() {
   } else if (lifecycleNeeded) {
     phase = performance.now();
     try {
-      const settled = watermarkPromise ? await watermarkPromise : null;
-      if (settled?.error) throw settled.error;
-      const watermark = settled?.watermark ?? await ctx.lifecycle.readOperationWatermark();
+      const knownWatermark = await resolveWatermark(ctx, watermark.settled());
       S.sequenceRefreshNeeded = false;
       S.deferredWatermarkCheck = true;
       watermarkCheck = {
-        deferred: true, checked: true, watermark,
+        deferred: true, checked: true, watermark: knownWatermark,
         advanced: false, sequenceRefreshed: true,
       };
     } catch (error) {

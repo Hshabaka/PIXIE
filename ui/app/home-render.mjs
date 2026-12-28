@@ -55,9 +55,9 @@ function render() {
       .includes(conflict.reason);
     const tagConflict = conflict.reason === 'tag-deleted';
     el['conflict-note'].textContent = tagConflict
-      ? 'This edit newly assigns a tag that was deleted. Nothing was uploaded and the assignment is preserved locally; restore the tag in Settings > Tags, or unassign it from the row edit bar and sync.'
+      ? 'This edit newly assigns a tag that was deleted. Nothing was uploaded and the assignment is preserved locally; restore the tag in Settings > Tags, then sync from Settings > Sync & backup.'
       : relationConflict
-      ? 'This move would create a parent cycle or point to a missing/deleted parent. Nothing was uploaded; use the row edit bar move action, then Sync now.'
+      ? 'This move would create a parent cycle or point to a missing/deleted parent. Nothing was uploaded. Restore the missing parent in Settings > Deleted pages, then sync from Settings > Sync & backup; or delete this line.'
       : conflict.remote
         ? 'The cloud changed while you edited. Both versions are preserved.'
         : 'This page was permanently removed from OneDrive. Nothing was uploaded or resurrected.';

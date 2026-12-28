@@ -1,6 +1,6 @@
 /* PIXIE theme:
    Section index: tokens (:root), base, clean Home, user menu,
-   responsive, tag held/conflict, Home outline, edit bar,
+   responsive, tag held/conflict, Home lines,
    deleted pages, Settings (one section, tokens in :root).
    One visual source by design; splitting
    it would scatter the tokens every component must share. single source for visual tokens. Font, colors,
@@ -64,23 +64,7 @@
   --pixie-z-header: 30;
   --pixie-z-menu: 40;
   --pixie-shadow-menu: 0 18px 48px rgb(0 0 0 / .35);
-  /* Outline division: each future tweak is one token here or
-     one component in ui/outline/. Connector color, elbow,
-     dot, selection icon, and arrow never scatter. */
-  --pixie-outline-indent: 36px;
-  --pixie-outline-row-min-height: 64px;
-  --pixie-outline-row-pad-block: 10px;
-  --pixie-outline-title-size: 1.1875rem;
-  --pixie-outline-meta-size: 0.875rem;
-  --pixie-connector-color: #3a4260;
   --pixie-hairline-width: 1px;
-  --pixie-connector-width: 0.75px;
-  --pixie-connector-elbow-radius: 16px;
-  --pixie-row-dot-size: 6px;
-  --pixie-row-dot-root-size: 11px;
-  --pixie-row-dot-offset: 19px;
-  --pixie-row-dot-glow: 7px;
-  --pixie-row-dot-root-glow: 12px;
   --pixie-tag-neutral: #e8eaf2;
   --pixie-tag-accent: #a78bfa;
   --pixie-tag-green: #34d399;
@@ -90,36 +74,11 @@
   --pixie-tag-blue: #93c5fd;
   --pixie-tag-teal: #2dd4bf;
   --pixie-tag-red: #f87171;
-  --pixie-select-circle-size: 18px;
-  --pixie-select-circle-border: #7c849e;
-  --pixie-select-circle-selected: #8f96ad;
-  --pixie-select-icon: "";
-  --pixie-select-icon-size: 0.625rem;
-  --pixie-select-icon-color: #ffffff;
   --pixie-meta-active: #43d17c;
   --pixie-meta-inactive: #8b93ad;
   --pixie-meta-icon-size: 19px;
   --pixie-meta-icon-stroke: 1.7;
   --pixie-meta-max-width: 46%;
-  --pixie-row-arrow-size: 7px;
-  --pixie-row-arrow-color: #8b93ad;
-  --pixie-row-arrow-offset: 2px;
-  --pixie-row-selected-bg: transparent;
-  --pixie-outline-tag-pad-block: 3px;
-  --pixie-outline-tag-pad-inline: 11px;
-  --pixie-outline-tag-size: 0.875rem;
-  --pixie-edit-bar-max: 560px;
-  --pixie-edit-bar-bg: #10131f;
-  --pixie-edit-bar-border: #2b3048;
-  --pixie-edit-bar-radius: 18px;
-  --pixie-edit-bar-pad: 8px;
-  --pixie-edit-button-radius: 13px;
-  --pixie-edit-button-bg: #171b2c;
-  --pixie-edit-button-border: #2e3350;
-  --pixie-edit-icon-size: 26px;
-  --pixie-edit-icon-stroke: 1.7;
-  --pixie-edit-panel-bg: #0c0f18;
-  --pixie-edit-panel-max-height: 320px;
 }
 * { box-sizing: border-box; }
 html {
@@ -201,7 +160,7 @@ label:has(> input[type="checkbox"]:focus-visible) {
 }
 input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 
-/* Clean Home: outline, focused editor, one status line. */
+/* Home: the line list and its input row. */
 .home-view { width: min(var(--pixie-home-max), 100%); margin: 28px auto 0; }
 .editor-fields { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(320px, 1.2fr); gap: 18px; }
 .editor-fields label { margin-bottom: 0; }
@@ -265,12 +224,8 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .tag-held-item p { margin: 0 0 var(--pixie-space-2); }
 #tags-status, #tag-conflict-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Home outline: vertical line + quarter-circle elbow +
-   horizontal line into the tag-colored dot. Depth classes set
-   --row-depth only; all geometry derives from tokens above.
-   Proportions from the direction screenshots: larger glowing
-   root dot, tiny child dots, generous row rhythm, tag pill
-   beside the title, date meta under it, hollow circle right. */
+/* Home: one line per page, the words on the left, edit and delete beside
+   them, and one input row. */
 .home-lines { list-style: none; margin: var(--pixie-space-4) 0; padding: 0; }
 .home-line { display: flex; align-items: center; gap: var(--pixie-space-2); min-height: var(--pixie-touch-target); border-bottom: var(--pixie-hairline-width) solid var(--pixie-border); }
 .home-line-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -296,9 +251,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
    Move/tag panels open under it; nothing here knows sync. */
 @media (max-width: 700px) {
   :root {
-    --pixie-outline-indent: 28px;
-    --pixie-connector-elbow-radius: 12px;
-    --pixie-outline-title-size: 1.0625rem;
   }
 }
 

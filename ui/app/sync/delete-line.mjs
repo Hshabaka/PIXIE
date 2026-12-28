@@ -1,7 +1,7 @@
-// PIXIE ui/app/sync/outline: the Home line delete action. It marks the page
+// PIXIE ui/app/sync/delete-line: the Home line delete action. It marks the page
 // deleted through the session (the engine reparents any child and writes the
 // delete), persists, re-renders, and pushes the page when signed in.
-export function installSyncOutline(ctx) {
+export function installDeleteLine(ctx) {
   const { session, isSignedIn } = ctx;
   const S = ctx.state;
 function deletePage(pageId) {
