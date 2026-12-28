@@ -126,32 +126,6 @@ function renderSyncHistory() {
     })
     : [Object.assign(document.createElement('li'), { textContent: 'No sync attempts recorded yet.' })]));
 }
-function pageState(page, localPages = session.listLocal(), status = currentStatus()) {
-  if (!page && !S.syncActivity) return 'Create a test page or Sync now to pull existing pages.';
-  const issue = page && session.relationIssues().find((item) =>
-    item.pageId === page.id || item.pageIds?.includes(page.id));
-  if (issue?.type === 'parent-cycle') {
-    return 'Parent cycle detected. Stored links are preserved; move one page to Root or another parent.';
-  }
-  if (issue?.type === 'missing-parent' || issue?.type === 'deleted-parent') {
-    return 'Parent is missing or deleted. This page is preserved at effective Root; choose Root, another parent, or restore the parent.';
-  }
-  const children = page && localPages
-    .filter((candidate) => !candidate.deleted && candidate.parentId === page.id);
-  if (page?.deleted && children?.length) {
-    return `Deleted parent: ${children.length} child page(s) will move to the nearest live ancestor or Root when the delete syncs; not cascade-deleted.`;
-  }
-  const tagHeld = page && session.tagHeldIssues()
-    .filter((issue) => issue.pageIds.includes(page.id));
-  if (tagHeld?.length) {
-    return 'A tag assigned to this page was deleted on another device. The assignment is preserved and held: restore the tag or unassign it in Settings > Tags.';
-  }
-  const unknownTags = page?.tags.filter((id) => !session.tags.get(id));
-  if (unknownTags?.length) {
-    return 'This page references a tag definition not loaded yet. Sync now refreshes tags once for the unknown id, or refresh in Settings > Tags.';
-  }
-  return S.mergeConflictNote + status.notice;
-}
 function formatLedger(entries = []) {
   return entries.map((entry, index) =>
     `${index + 1} ${entry.reason} ${entry.method} ${entry.durationMs}ms/${entry.status}` +
@@ -196,12 +170,19 @@ function scheduleRetry(error, retryAction = null, { allowRetry = true } = {}) {
   S.retryAttempt += 1;
   S.retryAt = Date.now() + delaySeconds * 1000;
   S.syncActivity = { kind: 'retrying', retryInSeconds: delaySeconds };
-  S.retryCountdownTimer = setInterval(() => { setText(el['sync-pill'], currentStatus().pill); }, 1000);
+  S.retryCountdownTimer = setInterval(() => { renderSyncState(); }, 1000);
   S.retryTimer = setTimeout(() => {
     clearRetryTimers();
     if (retryAction) void retryAction();
     else void ctx.syncNow({ trigger: 'retry' });
   }, delaySeconds * 1000);
+}
+
+// Sync state is not drawn anywhere outside Settings; the root element
+// carries it as a data attribute so the app and its tests can read it.
+function renderSyncState(status = currentStatus()) {
+  document.documentElement.dataset.sync = status.kind ?? 'unknown';
+  document.documentElement.dataset.syncText = status.pill ?? '';
 }
 
 // Navigation chrome is independent of sync state. Opening the
@@ -222,31 +203,12 @@ function renderViewChrome(status = session.status()) {
   });
   el['home-view'].hidden = S.activeView !== 'home';
   el['settings-view'].hidden = S.activeView !== 'settings';
-  el['user-menu'].hidden = !S.userMenuOpen;
-  el['user-menu-button'].disabled = false;
   el['open-settings'].disabled = false;
-  el['update-app'].disabled = false;
   el['close-settings'].disabled = false;
   el['advanced-update'].disabled = false;
-  el['focused-back'].disabled = false;
-  el['user-menu-button'].setAttribute('aria-expanded', String(S.userMenuOpen));
-  const oneDriveConnected = isSignedIn();
-  const dropboxConnected = dropboxAuth.isSignedIn();
-  el['user-connection-dot'].dataset.connected = String(oneDriveConnected);
-  el['user-menu-button'].setAttribute('aria-label',
-    `User and connections, OneDrive ${oneDriveConnected ? 'connected' : 'not connected'}, Dropbox ${!dropboxAuth.configured ? 'setup required' : dropboxConnected ? 'connected' : 'not connected'}`);
-  setText(el['menu-onedrive-status'], oneDriveConnected
-    ? 'OneDrive: connected'
-    : 'OneDrive: not connected');
-  setText(el['menu-dropbox-status'], !dropboxAuth.configured
-    ? 'Dropbox: setup required'
-    : dropboxConnected ? 'Dropbox: connected' : 'Dropbox: not connected');
-  setText(el['menu-app-version'], `Version ${APP_VERSION}`);
   setText(el['settings-app-version'], `Version ${APP_VERSION}.`);
-  setText(el['update-status'], S.updateStatus);
-  setText(el['menu-device-status'],
-    `Device: ${S.settings.deviceName || status.ownName || 'Unnamed device'} · ${!status.presenceKnown ? 'checking' : status.ownActive ? 'active' : 'deactivated'} · applied op ${status.appliedOp}`);
+  renderSyncState();
 }
 
-  Object.assign(ctx, { beginSyncAttempt, clearRetryTimers, currentStatus, drainQueuedOperation, failureDiagnostics, finishSyncAttempt, formatLedger, pageState, recordSyncHistory, renderSyncHistory, renderViewChrome, scheduleRetry, selectedPage, setDiagnostics, setText, setValue });
+  Object.assign(ctx, { beginSyncAttempt, renderSyncState, clearRetryTimers, currentStatus, drainQueuedOperation, failureDiagnostics, finishSyncAttempt, formatLedger, recordSyncHistory, renderSyncHistory, renderViewChrome, scheduleRetry, selectedPage, setDiagnostics, setText, setValue });
 }
