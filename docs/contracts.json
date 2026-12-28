@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.57",
-    "appVersion": "0.6.57",
-    "serviceWorkerCache": "pixie-shell-v0.6.57",
-    "expectedCache": "pixie-shell-v0.6.57"
+    "package": "0.6.58",
+    "appVersion": "0.6.58",
+    "serviceWorkerCache": "pixie-shell-v0.6.58",
+    "expectedCache": "pixie-shell-v0.6.58"
   },
   "registry": {
     "specRows": [
@@ -118,6 +118,7 @@
       "app/auth-warmup.mjs",
       "app/connection-actions.mjs",
       "app/dropbox-redirect.mjs",
+      "app/reset-local.mjs",
       "app/frame-guard.mjs",
       "app/redirect.mjs",
       "app/registry.mjs",
@@ -131,6 +132,7 @@
       "tests/account-binding.test.mjs",
       "tests/app.test.mjs",
       "tests/e2e-boot.test.mjs",
+      "tests/reset-local.test.mjs",
       "tests/version-fence.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
@@ -169,6 +171,7 @@
       "app/frame-guard.mjs",
       "app/redirect.mjs",
       "app/registry.mjs",
+      "app/reset-local.mjs",
       "app/sign-in.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
@@ -265,6 +268,7 @@
       "tests/outline.test.mjs",
       "tests/pr-gate.test.mjs",
       "tests/request-audit.test.mjs",
+      "tests/reset-local.test.mjs",
       "tests/security.test.mjs",
       "tests/simulator.test.mjs",
       "tests/simulator/dropbox-simulator.mjs",
@@ -316,10 +320,10 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 171,
-      "functionRegistryFiles": 170,
-      "namedFunctionsMethodsValues": 1144,
-      "specRows": 152,
+      "repositoryFiles": 173,
+      "functionRegistryFiles": 172,
+      "namedFunctionsMethodsValues": 1155,
+      "specRows": 154,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -339,6 +343,7 @@
     "app/frame-guard.mjs": "app",
     "app/redirect.mjs": "app",
     "app/registry.mjs": "app",
+    "app/reset-local.mjs": "app",
     "app/sign-in.mjs": "app",
     "assets/pixie-icon.svg": "shell",
     "auth-redirect.html": "shell",
@@ -446,6 +451,7 @@
     "tests/outline.test.mjs": "tests",
     "tests/pr-gate.test.mjs": "tests",
     "tests/request-audit.test.mjs": "tests",
+    "tests/reset-local.test.mjs": "tests",
     "tests/security.test.mjs": "tests",
     "tests/simulator.test.mjs": "tests",
     "tests/simulator/dropbox-simulator.mjs": "tests",
@@ -523,11 +529,13 @@
       "features/pages/sync-session.mjs",
       "features/tags/tag-session.mjs"
     ],
+    "app/reset-local.mjs": [],
     "app/sign-in.mjs": [
       "app/auth-warmup.mjs",
       "app/connection-actions.mjs",
       "app/frame-guard.mjs",
       "app/registry.mjs",
+      "app/reset-local.mjs",
       "ui/app.mjs"
     ],
     "core/bounded-map.mjs": [],
@@ -885,6 +893,9 @@
       "tests/helpers.mjs",
       "tests/simulator/graph-simulator.mjs"
     ],
+    "tests/reset-local.test.mjs": [
+      "app/reset-local.mjs"
+    ],
     "tests/security.test.mjs": [
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
@@ -1076,6 +1087,7 @@
       "./manifest.webmanifest",
       "./assets/pixie-icon.svg",
       "./theme/pixie-theme.css",
+      "./app/reset-local.mjs",
       "./app/sign-in.mjs",
       "./app/frame-guard.mjs",
       "./app/auth-warmup.mjs",
@@ -1197,6 +1209,7 @@
       "app/frame-guard.mjs",
       "app/redirect.mjs",
       "app/registry.mjs",
+      "app/reset-local.mjs",
       "app/sign-in.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
@@ -1337,7 +1350,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.57",
+      "name": "pixie-shell-v0.6.58",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
