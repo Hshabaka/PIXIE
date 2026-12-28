@@ -76,6 +76,7 @@ export function createPicker({
   }
 
   function open() {
+    if (!panel.hidden) return;
     panel.hidden = false;
     button.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onOutside, true);
@@ -140,6 +141,7 @@ export function createPicker({
     get value() { return current; },
     setItems,
     setValue: (next) => { current = next; renderShown(); },
+    open,
     close,
   };
 }
