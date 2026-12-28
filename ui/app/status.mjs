@@ -190,6 +190,7 @@ function renderSyncState(status = currentStatus()) {
 // rebuilt by, a sync ctx.render; otherwise a stuck/repeated sync can
 // swallow the click that would let the user inspect it.
 function renderViewChrome(status = session.status()) {
+  const settingsView = S.activeView === 'settings';
   document.querySelectorAll('.settings-tab').forEach((tab) => {
     const selected = tab.id === `settings-tab-${S.activeSection}`;
     tab.setAttribute('aria-selected', String(selected));
@@ -201,10 +202,18 @@ function renderViewChrome(status = session.status()) {
     panel.setAttribute('aria-labelledby', `settings-tab-${panel.dataset.settingsPanel}`);
     panel.hidden = panel.dataset.settingsPanel !== S.activeSection;
   });
-  el['home-view'].hidden = S.activeView !== 'home';
-  el['settings-view'].hidden = S.activeView !== 'settings';
+  el['home-view'].hidden = settingsView;
+  el['settings-view'].hidden = !settingsView;
+  // One top bar for both views: the title names the view, the divider
+  // under it belongs to Home only, and the way back sits in a small
+  // bottom bar that Settings alone shows.
+  document.querySelector('main').dataset.view = S.activeView;
+  ctx.setText(el['app-title'], settingsView ? 'Settings' : 'PIXIE');
+  el['app-bar'].hidden = !settingsView;
   el['open-settings'].disabled = false;
   el['close-settings'].disabled = false;
+  S.userDots.microsoft.dataset.on = String(isSignedIn());
+  S.userDots.dropbox.dataset.on = String(Boolean(dropboxAuth?.isSignedIn()));
   el['advanced-update'].disabled = false;
   setText(el['settings-app-version'], `Version ${APP_VERSION}.`);
   renderSyncState();
