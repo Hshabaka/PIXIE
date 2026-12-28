@@ -130,6 +130,15 @@ async function run() {
   // The graph is Home. On a phone the page tree lives behind the page
   // list control, on a desktop it is the side panel; the rows are the
   // same rows either way.
+  {
+    const host = $('graph-canvas');
+    const hostBox = host.getBoundingClientRect();
+    const past = [...document.querySelectorAll('.graph-node')]
+      .filter((node) => node.getBoundingClientRect().right > hostBox.right + 1).length;
+    check('the graph fits its card with no sideways scroll',
+      host.scrollWidth <= host.clientWidth + 1 && past === 0,
+    `${host.scrollWidth}/${host.clientWidth}/${past}`);
+  }
   check('home shows the graph with its nodes and edges',
     !$('home-graph').hidden && document.querySelectorAll('.graph-node').length > 0
     && document.querySelectorAll('.graph-edge').length > 0,
@@ -318,7 +327,15 @@ async function run() {
     - (outlineBox.left + outlineBox.right) / 2) < 2,
   `${editBarBox.left},${editBarBox.right},${outlineBox.left},${outlineBox.right}`);
   const parentMeta = parentRow.querySelector('.outline-row-meta');
-  if (innerWidth >= 600) {
+  if (innerWidth >= 900) {
+    const metaBox = parentMeta.getBoundingClientRect();
+    check('the panel row keeps its date under a wide title',
+      metaBox.top >= parentRow.querySelector('.outline-text').getBoundingClientRect().top
+      && parentRow.querySelector('.outline-text').getBoundingClientRect().width > 140
+      && getComputedStyle(parentMeta.querySelector('.outline-meta-date')).display !== 'none'
+      && parentMeta.textContent.includes('27'),
+    `${Math.round(metaBox.top)}/${Math.round(parentRow.querySelector('.outline-text').getBoundingClientRect().width)}`);
+  } else if (innerWidth >= 600) {
     check('metadata right beside arrow and selection',
       parentMeta && parentMeta.getBoundingClientRect().right
         <= parentRow.querySelector('.outline-arrow').getBoundingClientRect().left + 24
@@ -345,10 +362,10 @@ async function run() {
     const panelBox = document.querySelector('#outliner-panel').getBoundingClientRect();
     const rowBox = parentRow.getBoundingClientRect();
     const titleBox = parentRow.querySelector('.outline-text').getBoundingClientRect();
-    check('the side panel gives the row its full width',
+    check('the side panel keeps the row date and a wide title',
       !document.querySelector('#outliner-panel').hidden
       && rowBox.width <= panelBox.width + 1 && titleBox.width > 140
-      && getComputedStyle(parentRow.querySelector('.outline-row-meta')).display === 'none',
+      && getComputedStyle(parentRow.querySelector('.outline-meta-date')).display !== 'none',
     `${panelBox.width}/${rowBox.width}/${titleBox.width}`);
   }
   check('edit bar availability for only child',
