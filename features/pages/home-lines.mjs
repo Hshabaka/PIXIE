@@ -1,0 +1,28 @@
+// PIXIE features/pages/home-lines: Home is a flat list of lines and every line
+// is a page. The list is the live pages in their stored order, with the words a
+// person sees, and nothing else: no depth, no tags, no dates.
+import { pageTitle } from './page-library.mjs';
+import { createPage } from '../../core/page.mjs';
+
+export function homeLines(pages) {
+  return (pages ?? [])
+    .filter((page) => page && !page.deleted)
+    .map((page) => ({ id: page.id, text: pageTitle(page), order: page.order ?? 0 }))
+    .sort((left, right) => (left.order - right.order) || left.text.localeCompare(right.text))
+    .map(({ id, text }) => ({ id, text }));
+}
+
+// What a typed line becomes: the words as typed, trimmed, and never empty.
+export function lineFromText(text) {
+  // One line is one page, so a pasted newline becomes a space instead of
+  // splitting the words across rows nobody can edit.
+  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  return value ? { title: value, lines: [value] } : null;
+}
+
+// A typed line becomes a page whose first line is the typed words.
+export function createLinePage({ id, text, order }) {
+  const spec = lineFromText(text);
+  if (!spec) return null;
+  return createPage({ id, title: spec.title, lines: spec.lines, order });
+}
