@@ -8,7 +8,6 @@ import { buildOutlineActionState } from '../../features/pages/outline-actions.mj
 import { renderHomeOutline } from '../outline/home-outline.mjs';
 import { renderPageView } from '../page/page-view.mjs';
 import { buildGraph } from '../../features/graph/graph-edges.mjs';
-import { fitWidth, layoutGraph } from '../../features/graph/graph-layout.mjs';
 import { renderGraph } from '../graph/graph-view.mjs';
 import { tagOwnsPageDate } from '../../features/pages/field-values.mjs';
 
@@ -61,14 +60,28 @@ function render() {
   // no width, and a picture laid out for zero width never fits.
   el['home-graph'].hidden = Boolean(S.focusedPageId);
   el['outliner-panel'].hidden = Boolean(S.focusedPageId);
-  const natural = layoutGraph(graph);
-  const maxWidth = fitWidth(natural.width, el['graph-canvas'].clientWidth || 0);
+  const graphSelected = S.graphSelectedId ?? S.selectedId ?? null;
   renderGraph(el['graph-canvas'], {
     graph,
-    layout: maxWidth ? layoutGraph(graph, { maxWidth }) : natural,
-    selectedId: S.graphSelectedId ?? S.selectedId,
+    selectedId: graphSelected,
     onOpen: (node) => ctx.openGraphNode(node),
+    onSelect: (id) => { S.graphSelectedId = id; },
   });
+  // ISOLATE acts on the selected node: it keeps that node's chain, subtree and
+  // tags on screen, and a second press brings the whole picture back.
+  const isolate = el['graph-isolate'];
+  if (isolate) {
+    isolate.hidden = !graphSelected;
+    isolate.setAttribute('aria-pressed', String(Boolean(S.graphIsolated)));
+    isolate.textContent = S.graphIsolated ? 'SHOW ALL' : 'ISOLATE';
+    isolate.onclick = () => {
+      if (S.graphIsolated) {
+        ctx.showWholeGraph();
+      } else {
+        ctx.isolateGraph(graphSelected);
+      }
+    };
+  }
   // One copy of a row: while a page is open its lines live in the page
   // view, so the Outliner holds nothing and cannot disagree with it.
   if (S.focusedPageId) {
