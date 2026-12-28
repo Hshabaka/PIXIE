@@ -1903,10 +1903,10 @@ and the return expressions literally found in its body.
 | 39 | `run` | function | internal | none | { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() } |
 | 58 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
 | 61 | `sleep` | property function | internal | none | none (side effect) |
-| 225 | `rowFor` | arrow/function value | internal | name | [...document.querySelectorAll('.field-row')] |
-| 280 | `editButton` | arrow/function value | internal | action | document.querySelector( |
-| 597 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
-| 604 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
+| 236 | `rowFor` | arrow/function value | internal | name | [...document.querySelectorAll('.field-row')] |
+| 293 | `editButton` | arrow/function value | internal | action | document.querySelector( |
+| 610 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
+| 617 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
 
 ## `tests/failure-evidence.test.mjs`
 
@@ -2456,8 +2456,8 @@ and the return expressions literally found in its body.
 | 13 | `openGraphNode` | function | internal | node | undefined (bare return) |
 | 30 | `toggleGraphKind` | function | internal | kind | undefined (bare return) |
 | 39 | `addPageUnderSelected` | function | internal | none | none (side effect) |
-| 58 | `openOutliner` | function | internal | none | none (side effect) |
-| 63 | `closeOutliner` | function | internal | none | none (side effect) |
+| 62 | `openOutliner` | function | internal | none | none (side effect) |
+| 67 | `closeOutliner` | function | internal | none | none (side effect) |
 
 ## `ui/app/home-render.mjs`
 
@@ -2471,13 +2471,13 @@ and the return expressions literally found in its body.
 | 23 | `render` | function | internal | none | none (side effect) |
 | 64 | `onOpen` | property function | internal | node | ctx.openGraphNode(node) |
 | 82 | `onSelect` | property function | internal | id | none (side effect) |
-| 87 | `onOpen` | property function | internal | id | none (side effect) |
-| 95 | `onAction` | property function | internal | action, argument | none (side effect) |
-| 129 | `onOpen` | property function | internal | id | none (side effect) |
-| 182 | `fallback` | arrow/function value | internal | version | version |
-| 229 | `restoreFocus` | function | internal | candidateId = null | undefined (bare return) |
-| 232 | `clear` | arrow/function value | internal | none | none (side effect) |
-| 242 | `currentEditedPage` | function | internal | none | ctx.selectedPage() ; null ; { |
+| 88 | `onOpen` | property function | internal | id | none (side effect) |
+| 96 | `onAction` | property function | internal | action, argument | none (side effect) |
+| 130 | `onOpen` | property function | internal | id | none (side effect) |
+| 183 | `fallback` | arrow/function value | internal | version | version |
+| 230 | `restoreFocus` | function | internal | candidateId = null | undefined (bare return) |
+| 233 | `clear` | arrow/function value | internal | none | none (side effect) |
+| 243 | `currentEditedPage` | function | internal | none | ctx.selectedPage() ; null ; { |
 
 ## `ui/app/page-view-actions.mjs`
 
@@ -2807,7 +2807,7 @@ and the return expressions literally found in its body.
 |---:|---|---|---|---|---|
 | 13 | `curvePath` | function | internal | from, to | undefined (bare return) |
 | 21 | `edgeLayer` | function | internal | edges, byId, width, height | svg |
-| 42 | `renderGraph` | function | yes | container, { graph, layout, selectedId, onOpen, } | undefined (bare return) |
+| 43 | `renderGraph` | function | yes | container, { graph, layout, selectedId, onOpen, } | undefined (bare return) |
 
 ## `ui/icons.mjs`
 
