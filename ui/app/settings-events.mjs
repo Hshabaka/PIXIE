@@ -62,6 +62,7 @@ function saveSyncMaxAge() {
   });
   ctx.persist();
   ctx.render();
+  ctx.startSyncMaxAgeTimer();
   ctx.checkSyncMaxAge();
 }
 el['sync-max-age-value'].addEventListener('change', saveSyncMaxAge);
