@@ -89,11 +89,18 @@ test('settings division: one theme section, derived pills, owned controls', () =
   assert.doesNotMatch(theme, /settings-group|settings-toggle|settings-automatic/,
     'dead pre-parity Settings classes removed');
   const index = read('index.html');
-  for (const id of ['account-pill', 'onedrive-pill', 'device-pill', 'dropbox-pill']) {
-    assert.match(index, new RegExp(`id="${id}" class="settings-status">● Checking`));
+  // One top bar for both views: the title names the view and the
+  // provider dots carry connection state, so no static pill claims it.
+  assert.match(index, /<h1 id="app-title">PIXIE<\/h1>/);
+  assert.match(index, /id="app-bar" hidden/);
+  for (const id of ['account-status', 'dropbox-account-status']) {
+    assert.match(index, new RegExp(`id="${id}" role="status"`),
+      'connection state is a live status line, never a static pill');
   }
-  assert.doesNotMatch(index, /settings-status" data-tone="ok">● (Connected|Ready|Active)/,
-    'status pills derive from live state, never hardcoded ok');
+  const status = read('ui/app/status.mjs');
+  assert.match(status, /S\.userDots\.microsoft\.dataset\.on/);
+  assert.match(status, /S\.userDots\.dropbox\.dataset\.on/);
+  assert.match(status, /el\['app-bar'\]\.hidden = !settingsView/);
   const render = read('ui/app/settings-render.mjs');
   assert.match(render, /renderDeletedPages\(el\['deleted-list'\]/);
   assert.match(render, /previousElementSibling[\s\S]*?'On' : 'Off'/);
