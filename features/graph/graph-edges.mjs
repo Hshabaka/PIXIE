@@ -7,6 +7,7 @@
 // stored links). Deleted pages and tags never reach the graph.
 import { pageTitle } from '../../core/page-title.mjs';
 import { tagColorToken } from '../../core/tag-color.mjs';
+import { ROOT_ID, anchorOf, rootNode } from './graph-root.mjs';
 
 const PROOF_PAGE_ID = 'proof-page';
 
@@ -65,9 +66,16 @@ export function buildGraph(pagesInput, tagsInput = [], { kinds = EDGE_KINDS } = 
     seen.add(key);
     edges.push({ kind, from, to });
   };
+  // The root always exists and is never a page: every page with no live parent
+  // hangs off it, and the root itself has no parent line. Because the anchor
+  // comes from graph-root and not from the page list, renaming, deleting or
+  // reordering pages cannot move it.
+  const root = rootNode(tagColorToken(null));
+  nodes.push(root);
   if (wanted.has('parent')) {
     for (const page of pages) {
-      if (page.parentId && pageIds.has(page.parentId)) add('parent', page.parentId, page.id);
+      if (page.id === ROOT_ID) continue;
+      add('parent', anchorOf(page, pageIds), page.id);
     }
   }
   if (wanted.has('reference')) {

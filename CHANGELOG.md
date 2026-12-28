@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.63 — 2026-12-28
+
+- What: Home's graph is alive. Dots drift into place under a fixed-step
+  physics simulation (inverse-square repulsion, springs to a rest length,
+  a gentle pull to the middle, cooling), they can be dragged, and the
+  picture eases into its frame as it opens. Filters read Parent /
+  Reference / Tags / All, ISOLATE keeps the selected node's chain, subtree
+  and tags on screen, arrow keys travel between dots, and every selection
+  is announced through one live region. The drawing is a 2D canvas with a
+  read-only snapshot for tests. The picture is framed to fill its card:
+  label room is reserved only for the outermost dot on each side, so one
+  long title in the middle no longer shrinks every node, and the canvas
+  takes the picture's proportions instead of a tall empty column. A page
+  with no parent hangs off Home with a parent line, so no page floats with
+  no line to the picture, and a tag node is drawn with the one hash its
+  title carries. Why: he asked for the live graph Ultima
+  has, rebuilt on PIXIE's core rather than copied. Layer: Core, Features,
+  UI, Theme.
+- User impact: Home shows the shape of the pages as a moving picture, and a
+  page or a tag is one tap away.
+- Tests/QA: `npm run verify` 280 tests pass, check green with 192 source
+  files registered, `npm run e2e` 131 checks at 1366, 390 and 360, where
+  the graph is now verified through its snapshot and a real pointer tap.
+- Evidence level: local.
+
 ## 0.6.62 — 2026-12-28
 
 - What: the cleanup pass is divided. `cleanup()` in
