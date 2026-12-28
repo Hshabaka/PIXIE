@@ -209,13 +209,3 @@ registry/contracts movement, anti-tamper record) and blocks
 merge on any violation. `docs/MITIGATION-PLAN.md` is part of this gate: taxonomy,
 unknown-case protocol, seeded guards, sibling sweep, evidence
 level, and waiver expiry all block publish when violated.
-
-## 2026-12-28 — Interaction checks for the live graph
-
-A harness that calls a component's own methods can pass a screen a person
-cannot use. The graph is checked through real pointer input at 1400 and 390 as
-well: a press that travels a few pixels is still a tap and opens the page it
-landed on, every control the screen wires is in the page, in the element map
-and enabled, and a card that comes back on screen is measured and drawn again.
-`tests/graph-interaction.test.mjs` holds the three rules, and the captures for
-each width are attached to the pull request that changes them.
