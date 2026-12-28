@@ -1,6 +1,9 @@
-// PIXIE ui/app/settings-advanced-actions: Advanced tab manual snapshot/cleanup maintenance; removable with the Advanced tab.
+// PIXIE ui/app/settings-advanced-actions: Advanced tab manual snapshot/cleanup
+// maintenance and the device-only data clear; removable with the Advanced tab.
 // Installed by ui/app.mjs with the shared ctx and S. UI imports
 // Features and ui components only.
+
+import { clearPixieLocalData } from '../../features/device/clear-local-data.mjs';
 
 export function installSettingsAdvancedActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
@@ -55,6 +58,30 @@ el.cleanup.addEventListener('click', () => {
       writes: result.cleanedSeqs.length + result.removedPageIds.length,
       reads: result.remainingSeqs.length,
     }));
+});
+el['advanced-clear-data'].disabled = false;
+el['advanced-clear-data'].addEventListener('click', () => {
+  const status = el['advanced-clear-status'];
+  if (!globalThis.confirm('Clear PIXIE data on this device? Pages stay in your account; this device starts clean.')) {
+    status.textContent = 'Cancelled. Nothing was cleared.';
+    return;
+  }
+  void (async () => {
+    status.textContent = 'Clearing…';
+    try {
+      const done = await clearPixieLocalData({
+        localStorage: window.localStorage,
+        sessionStorage: window.sessionStorage,
+        caches: window.caches,
+        serviceWorker: navigator.serviceWorker,
+        pagePath: location.pathname,
+      });
+      status.textContent = `Cleared ${done.keys.length} keys, ${done.cachesGone.length} `
+        + `offline copies and ${done.swGone.length} worker. Reload to start clean.`;
+    } catch (error) {
+      status.textContent = `Could not clear: ${error?.message ?? String(error)}`;
+    }
+  })();
 });
   Object.assign(ctx, {  });
 }
