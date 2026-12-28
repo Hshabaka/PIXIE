@@ -32,10 +32,17 @@ function saveLocal({ schedule = true } = {}) {
   else clearTimeout(S.syncTimer);
   ctx.render();
 }
+// An operation clears the debounce when it starts, so an edit made while
+// it ran has no timer left. Every settle path calls this once it is no
+// longer busy, and the normal guard decides whether work is reschedulable.
+function settleAutoSync() {
+  if (S.syncing || S.quarantineResolving) return;
+  scheduleAutoSync();
+}
 function scheduleSave() {
   clearTimeout(S.saveTimer);
   S.saveTimer = setTimeout(() => ctx.saveLocal(), 250);
 }
 
-  Object.assign(ctx, { scheduleAutoSync, saveLocal, scheduleSave });
+  Object.assign(ctx, { scheduleAutoSync, saveLocal, scheduleSave, settleAutoSync });
 }
