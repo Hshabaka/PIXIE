@@ -12,7 +12,7 @@ el['refresh-devices'].addEventListener('click', () => {
 // Each row carries its own action, so managing a device never needs a
 // selection step: the button you press names the device it flips.
 async function setCardActive(card, active) {
-  if (!globalThis.confirm(`${active ? 'Connect' : 'Disconnect'} ${card.name}?`)) return;
+  if (!globalThis.confirm(`${active ? 'Connect' : 'Disconnect'} ${card.name || 'this device'}?`)) return;
   const updated = await session.setDeviceActive(card.deviceId, active);
   await ctx.refreshDevices();
   el['devices-status'].textContent = `${updated.name} is now ${updated.active ? 'active' : 'deactivated'}.`;
