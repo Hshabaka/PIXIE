@@ -37,7 +37,7 @@
   one action it names or a drop list that shows its value. Nothing about sync,
   mirroring, deletion guards, or tags changed underneath.
 - Tests/QA: 247 unit tests pass; check green with 147 registered source files;
-  browser E2E 91 checks at laptop, mobile, and small-mobile widths; screenshots
+  browser E2E 93 checks at laptop, mobile, and small-mobile widths; screenshots
   of every tab at 1366 and 390 inspected against the approved mockups.
 - Evidence level: local unit, gate, and browser evidence on this head.
 
