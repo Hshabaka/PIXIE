@@ -150,6 +150,7 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `tests/mitigation-gate.test.mjs` | Seeded-violation proof for mitigation gate categories and clean-repository assertion | CLI | CI | Guard cannot silently stop guarding |
 | `tests/onedrive.test.mjs` | OneDrive adapter tests: layout, conditional write/read-back, Graph errors/retry/timeout, scoped index, ledger bounds | CLI | CI | Test division |
 | `tests/home.test.mjs` | Outline model tree/focus/tag-dot, edit-bar availability/action-plan, and Theme one-token division tests | CLI | CI | Design division |
+| `tests/age-timer.test.mjs` | The self-sync timer on a virtual clock: a healthy connection syncs once per typed interval, a dead connection skips checks while the shared retry is pending and doubles its own wait, and a final failed state never stops it | CLI | CI | Test division |
 | `tests/devices-and-age.test.mjs` | The self-sync interval rule (fires only when the last sync is older, 0 is off, never while busy, signed out or offline) and device deletion (a disconnected card is removed from the store and the cache, an active or unknown device is refused) | CLI | CI | Design division |
 | `tests/sync-settle.test.mjs` | Settle-path contract tests: every queue drain reschedules auto sync, the busy guard holds, and a tag refresh records reads only | CLI | CI | Design division |
 | `tests/pr-gate.test.mjs` | Seeded-violation proof for PR gate clauses and clean-PR assertion | CLI | CI | Guard cannot silently stop guarding |
