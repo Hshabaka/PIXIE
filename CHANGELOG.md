@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.61 — 2026-12-28
+
+- What: the sync engine's biggest files are split into single-purpose modules
+  without changing behaviour: push-guards (the two holds a Push takes before
+  uploading), push-related (child reparenting after a proven parent delete, and
+  folding a child's result into the parent's), push-review (which remote
+  revision a Push reviews before its conditional PUT), pull-pending (the
+  pending delete/restore record a Pull owes) and pull-watermark (the sequence
+  refresh a Pull overlaps with its page fetches).
+- What: the theme drops every leftover outline token and comment from the old
+  Home outline, including the mobile indent override.
+- What: the files the 0.6.59/0.6.60 work left behind are now deleted from the
+  branch: ui/outline/connector.mjs, edit-bar.mjs, home-outline.mjs,
+  outline-row.mjs, row-arrow.mjs, row-dot.mjs, row-meta.mjs, row-tag.mjs,
+  selection-circle.mjs, features/pages/outline-model.mjs,
+  features/pages/outline-actions.mjs, app/reset-local.mjs and
+  tests/outline.test.mjs. Nothing referenced them after Home became a line
+  list.
+- Why: the user asked for the code to be split into clear parts and cleaned.
+- Layer: Features and Theme; no Core or Data change, no sync behaviour change.
+- User impact: none visible. Same screens, same sync rules, same data.
+- Tests/QA: check green, 247 unit tests, browser e2e on three widths, all run
+  on a fresh clone of the pushed head.
+- Evidence level: gates and browser runs on the pushed branch.
+
 ## 0.6.60 — 2026-12-28
 
 - What: same build as 0.6.59 with a new shell cache name. Why: the previous
