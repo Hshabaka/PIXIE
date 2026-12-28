@@ -147,6 +147,7 @@
       "tests/mitigation-gate.test.mjs",
       "tests/onedrive.test.mjs",
       "tests/home.test.mjs",
+      "tests/age-timer.test.mjs",
       "tests/devices-and-age.test.mjs",
       "tests/sync-settle.test.mjs",
       "tests/pr-gate.test.mjs",
@@ -262,6 +263,7 @@
       "manifest.webmanifest",
       "service-worker.js",
       "tests/account-binding.test.mjs",
+      "tests/age-timer.test.mjs",
       "tests/app.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
@@ -326,10 +328,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 176,
-      "functionRegistryFiles": 175,
-      "namedFunctionsMethodsValues": 1200,
-      "specRows": 157,
+      "repositoryFiles": 177,
+      "functionRegistryFiles": 176,
+      "namedFunctionsMethodsValues": 1208,
+      "specRows": 158,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -448,6 +450,7 @@
     "package.json": "shell",
     "service-worker.js": "shell",
     "tests/account-binding.test.mjs": "tests",
+    "tests/age-timer.test.mjs": "tests",
     "tests/app.test.mjs": "tests",
     "tests/connect.test.mjs": "tests",
     "tests/contracts.test.mjs": "tests",
@@ -807,6 +810,9 @@
       "data/microsoft-auth.mjs",
       "features/account/account-binding.mjs",
       "features/pages/operation-lock.mjs"
+    ],
+    "tests/age-timer.test.mjs": [
+      "ui/app/sync/scheduling.mjs"
     ],
     "tests/app.test.mjs": [
       "app/registry.mjs",
