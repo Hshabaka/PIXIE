@@ -2,6 +2,7 @@
 // renaming rewrites that page's first line. Deletion goes through the normal
 // page delete path so the line lands in Settings > Deleted pages.
 import { createLinePage, lineFromText } from '../../features/pages/home-lines.mjs';
+import { createPicker } from '../settings/picker.mjs';
 
 export function installHomeActions(ctx) {
   const { el, session, isSignedIn } = ctx;
@@ -36,10 +37,54 @@ function renameLine(id, text) {
   ctx.render();
   if (isSignedIn()) ctx.scheduleAutoSync();
 }
+// A line carries one tag at a time, chosen from the definitions this
+// device knows. The picker is one component, moved under the line that
+// opened it, so Home never builds a list per row.
+const tagPicker = createPicker({
+  id: 'line-tag-picker',
+  label: 'Tag this line',
+  columns: 1,
+  onSelect: (value) => setLineTag(S.tagPickerLineId, value || null),
+});
+function tagItems(assignedId) {
+  const items = [{ value: '', label: 'No tag' }];
+  for (const tag of session.listTags()) {
+    if (tag.deleted) continue;
+    items.push({
+      value: tag.id,
+      icon: tag.icon || null,
+      label: `${tag.name} · ${tag.assignedCount} ${tag.assignedCount === 1 ? 'page' : 'pages'}`,
+    });
+  }
+  tagPicker.setItems(items, assignedId ?? '');
+  return items;
+}
+function toggleLineTag(id) {
+  if (S.tagPickerLineId === id) {
+    S.tagPickerLineId = null;
+    ctx.render();
+    return;
+  }
+  const page = session.getLocal(id);
+  S.tagPickerLineId = id;
+  tagItems((page?.tags ?? [])[0] ?? null);
+  ctx.render();
+}
+function setLineTag(id, tagId) {
+  const page = id ? session.getLocal(id) : null;
+  S.tagPickerLineId = null;
+  if (!page) { ctx.render(); return; }
+  // The assignment is an ordinary page write, exactly like a rename.
+  session.setLocal({ ...page, tags: tagId ? [tagId] : [] });
+  ctx.persist();
+  ctx.render();
+  if (isSignedIn()) ctx.scheduleAutoSync();
+}
 el['home-input']?.addEventListener('submit', (event) => {
   event.preventDefault();
   const field = el['home-new-line'];
   if (field && addLine(field.value)) field.value = '';
 });
-  Object.assign(ctx, { addLine, renameLine });
+  ctx.lineTagPicker = tagPicker;
+  Object.assign(ctx, { addLine, renameLine, setLineTag, toggleLineTag });
 }
