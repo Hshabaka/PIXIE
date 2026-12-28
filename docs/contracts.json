@@ -77,6 +77,9 @@
       "features/pages/sync/operations.mjs",
       "features/pages/sync/presence-guard.mjs",
       "features/pages/sync/version-guard.mjs",
+      "features/pages/sync/pull-ack.mjs",
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/pull.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
@@ -278,6 +281,9 @@
       "features/pages/sync/metrics.mjs",
       "features/pages/sync/operations.mjs",
       "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/pull-ack.mjs",
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/pull.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
@@ -384,10 +390,10 @@
       "ui/tags/tags-screen.mjs"
     ],
     "audit": {
-      "repositoryFiles": 205,
-      "functionRegistryFiles": 204,
-      "namedFunctionsMethodsValues": 1310,
-      "specRows": 186,
+      "repositoryFiles": 208,
+      "functionRegistryFiles": 207,
+      "namedFunctionsMethodsValues": 1317,
+      "specRows": 189,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -492,6 +498,9 @@
     "features/pages/sync/metrics.mjs": "features",
     "features/pages/sync/operations.mjs": "features",
     "features/pages/sync/presence-guard.mjs": "features",
+    "features/pages/sync/pull-ack.mjs": "features",
+    "features/pages/sync/pull-pending.mjs": "features",
+    "features/pages/sync/pull-watermark.mjs": "features",
     "features/pages/sync/pull.mjs": "features",
     "features/pages/sync/push.mjs": "features",
     "features/pages/sync/relations.mjs": "features",
@@ -858,7 +867,16 @@
       "features/pages/page-library.mjs"
     ],
     "features/pages/sync/presence-guard.mjs": [],
-    "features/pages/sync/pull.mjs": [],
+    "features/pages/sync/pull-ack.mjs": [
+      "features/pages/sync/pull-watermark.mjs"
+    ],
+    "features/pages/sync/pull-pending.mjs": [],
+    "features/pages/sync/pull-watermark.mjs": [],
+    "features/pages/sync/pull.mjs": [
+      "features/pages/sync/pull-ack.mjs",
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs"
+    ],
     "features/pages/sync/push.mjs": [
       "core/page-tree.mjs",
       "core/page.mjs",
@@ -1386,6 +1404,9 @@
       "./features/pages/sync/version-guard.mjs",
       "./features/pages/sync/transitions.mjs",
       "./features/pages/sync/pull.mjs",
+      "./features/pages/sync/pull-pending.mjs",
+      "./features/pages/sync/pull-watermark.mjs",
+      "./features/pages/sync/pull-ack.mjs",
       "./features/pages/sync/push.mjs",
       "./features/pages/sync/operations.mjs",
       "./features/pages/sync/maintenance.mjs",
@@ -1534,6 +1555,9 @@
       "features/pages/sync/metrics.mjs",
       "features/pages/sync/operations.mjs",
       "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/pull-ack.mjs",
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/pull.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
