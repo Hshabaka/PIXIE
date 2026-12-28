@@ -24,6 +24,12 @@
 - Fix: leaving the graph and coming back left a canvas measured at 1x1, so the
   picture was empty until a page refresh. `features/graph/graph-size.mjs`
   decides when a card that is back on screen is measured and framed again.
+- What: the review's second pass. A graph label keeps the Theme size down to
+  1.5x zoom and shrinks with the picture below it, the reference's own rule, so
+  a small phone fit no longer draws titles at full size over dots that shrank.
+  The phone header is one row (16-pixel wordmark, 12-pixel buttons, no Install
+  affordance there, the status word kept), and a rail row puts its title on its
+  own line so no word is cut mid-way and no title reads as "Pr...".
 - User impact: Home reads as one screen on a phone and a desktop, a tap opens
   the page it landed on, ISOLATE works, and coming back to the graph shows it.
 - Tests/QA: `npm run verify` 294 tests pass, check green, Theme 745 lines; the
