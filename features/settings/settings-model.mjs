@@ -42,10 +42,13 @@ export function normalizeSettings(raw = {}) {
 }
 
 export const SETTINGS_SECTION_IDS = Object.freeze([
-  'account', 'device', 'tags', 'deleted', 'sync', 'automation', 'advanced',
+  'account', 'tags', 'deleted', 'sync', 'automation', 'advanced', 'diagnostics',
 ]);
+// A stored section id from an older rail still opens something real:
+// the removed Device tab folded into Account, and the old Diagnostics
+// row inside Advanced is now its own read-only tab.
 const LEGACY_SECTIONS = Object.freeze({
-  onedrive: 'account', dropbox: 'account', diagnostics: 'advanced',
+  onedrive: 'account', dropbox: 'account', device: 'account',
 });
 export function normalizeSettingsSection(id) {
   const mapped = LEGACY_SECTIONS[id] ?? id;
@@ -54,12 +57,12 @@ export function normalizeSettingsSection(id) {
 export function settingsSections() {
   return [
     { id: 'account', icon: 'user', title: 'Account', summary: 'Daily' },
-    { id: 'device', icon: 'device', title: 'Device', summary: 'Daily' },
     { id: 'tags', icon: 'tag', title: 'Tags', summary: 'Daily' },
     { id: 'deleted', icon: 'delete', title: 'Deleted pages', summary: 'Daily' },
     { id: 'sync', icon: 'sync', title: 'Sync & backup', summary: 'Daily' },
     { id: 'automation', icon: 'automation', title: 'Automation', summary: 'Automatic' },
     { id: 'advanced', icon: 'advanced', title: 'Advanced', summary: 'Test tools' },
+    { id: 'diagnostics', icon: 'pulse', title: 'Diagnostics', summary: 'Read only' },
   ];
 }
 
