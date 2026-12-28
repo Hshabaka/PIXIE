@@ -19,10 +19,12 @@
   number (0-99) he types and a list for seconds or minutes. 0 turns it off;
   seconds start at 10 and the row says so. The check is armed for the time
   actually left until the last sync is old enough, so a 10 second setting
-  syncs every 10 seconds rather than every 20, and a failed attempt doubles
-  the wait each time up to ten minutes on its own backoff, leaving the
-  shared retry timer alone. It is a setting on that device and it is kept
-  across restarts.
+  syncs every 10 seconds rather than every 20. While the shared retry is
+  pending the age check waits its turn instead of stacking on it, and each
+  failed attempt doubles its own wait up to ten minutes, counted across
+  retry entries and cleared only by a success, so a dead connection keeps
+  backing off rather than retrying at one pace or stopping for good. It is
+  a setting on that device and it is kept across restarts.
 - What: a row action can no longer be squeezed into one letter per line: the
   action keeps its width and its text stays on one line, so "Run automation
   now" reads normally at tablet and unfolded-phone widths while a long Next
@@ -40,10 +42,10 @@
 - User impact: every Settings tab is quieter, a stale device can be removed
   for good, tags have a real palette, and sync can keep itself fresh on a
   timer he sets.
-- Tests/QA: 256 unit tests pass; check green with 150 registered source
+- Tests/QA: 258 unit tests pass; check green with 151 registered source
   files; browser E2E 96 checks green at laptop, mobile and small-mobile
   widths.
-- Size against live 0.6.62: ui/ 131,077 -> 136,721 bytes, theme 26,130 ->
+- Size against live 0.6.62: ui/ 131,077 -> 137,480 bytes, theme 26,130 ->
   27,538 bytes (mjs and css files).
 - Evidence level: local unit, gate, and browser evidence on this head.
 
