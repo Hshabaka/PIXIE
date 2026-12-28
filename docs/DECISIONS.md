@@ -620,3 +620,11 @@ The live graph draws a root node that is not a page: id `root`, kind `root`, lab
 Why: Ultima always adds a root (`js/graph.js`) and joins a parentless page to its top anchor rather than to another page (`js/graph-model.js`). Deriving the anchor from the page list instead would let a rename, a delete or a reorder move it, and two devices holding the same pages in a different order would draw different pictures. Nothing about the anchor is stored, so every device draws the same graph.
 
 Consequences: the root is selectable and isolatable like any node, but a tap or Enter on it never opens a page, and its announcement says root rather than offering to open it. A user who also has a page called Home sees both, which is honest: the page is theirs, the root is the anchor.
+
+## 2026-12-28 — The Home bar is a fixed mark, and the version moves to 0.6.64
+
+The bottom bar is fixed to the viewport (10px above its edge, above the content) rather than laid out after it, because the Home control has to be where a thumb reaches it on a phone, which is where Ultima keeps it. Every scrolling view is padded by the bar's height so no row hides behind it.
+
+The Home glyph draws the same five destinations plus Home whatever the library holds. It is a mark, not a chart: reading the count from the page list drew two dots and one line for a library with a single top-level page, which is not the icon he asked for. The live Ultima glyph draws six circles and eight lines in a 32-unit box at 35px, and this matches that shape and size.
+
+This change also moves `package.json`'s version from 0.6.63 to 0.6.64, the only enforcement-path edit in the pull request; no rule, check, threshold, workflow or binding document changes.
