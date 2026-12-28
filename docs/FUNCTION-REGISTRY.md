@@ -2992,9 +2992,9 @@ and the return expressions literally found in its body.
 | 20 | `x` | property function | internal | spot.x * view.k | view.k <= 1.5 ? base : (base * 1.5) / view.k |
 | 24 | `dotRadius` | arrow/function value | internal | node | view.k <= 1.5 ? base : (base * 1.5) / view.k |
 | 72 | `rank` | arrow/function value | internal | node | (node.id === selectedId \\|\\| node.id === focusId ? 0 : 1); |
-| 99 | `hitTest` | function | yes | nodes, positions, view, point, hidden = null | best |
-| 105 | `x` | arrow/function value | internal | spot.x * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
-| 106 | `y` | arrow/function value | internal | spot.y * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
+| 101 | `hitTest` | function | yes | nodes, positions, view, point, hidden = null | best |
+| 107 | `x` | arrow/function value | internal | spot.x * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
+| 108 | `y` | arrow/function value | internal | spot.y * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
 
 ## `ui/graph/graph-input.mjs`
 
