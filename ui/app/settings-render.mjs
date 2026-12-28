@@ -9,8 +9,6 @@ import { createIcon } from '../icons.mjs';
 import { renderDeletedPages } from '../settings/deleted-pages.mjs';
 
 
-
-
 export function installSettingsRender(ctx) {
   const { el, session, dropboxAuth, accountBinding, isSignedIn } = ctx;
   const S = ctx.state;
@@ -29,6 +27,15 @@ function automationStatusText() {
     ? ` Last run${S.automationState.lastRunAt ? ` ${new Date(S.automationState.lastRunAt).toLocaleString()}` : ''}: ${S.automationState.lastStatus}`
     : '';
   return `${schedule}${last}`;
+}
+// Tags are defined in the cloud, so opening the tab asks for the
+// definitions this device has not seen yet; a tag created on another
+// device arrives without a manual button. One attempt per session.
+function maybeRefreshTags() {
+  if (S.activeSection !== 'tags' || S.tagRefreshRequested) return;
+  if (!isSignedIn() || S.syncing) return;
+  S.tagRefreshRequested = true;
+  void ctx.refreshTags();
 }
 // The device block shows the last known list; opening it once fills that
 // list instead of leaving the block empty until a manual press. One
@@ -71,6 +78,7 @@ function renderSettings() {
       ctx.persistSoon();
       ctx.renderViewChrome();
       ctx.maybeRefreshDevices();
+      ctx.maybeRefreshTags();
     });
     button.addEventListener('keydown', (event) => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -127,6 +135,7 @@ function renderSettings() {
   // Home render only orchestrates the shared render pass.
   el['refresh-devices'].disabled = !signedIn || S.syncing || microsoftQuarantined;
   maybeRefreshDevices();
+  maybeRefreshTags();
   // Device rows outlive a render, so their buttons take their state
   // here instead of at build time.
   // A press during a sync is queued with a visible message by the
@@ -162,6 +171,7 @@ function reminderInputValue(value) {
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
   Object.assign(ctx, {
-    automationStatusText, dateInputValue, maybeRefreshDevices, reminderInputValue, renderSettings,
+    automationStatusText, dateInputValue, maybeRefreshDevices, maybeRefreshTags,
+    reminderInputValue, renderSettings,
   });
 }
