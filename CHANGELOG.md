@@ -12,7 +12,10 @@
   read-only snapshot for tests. The picture is framed to fill its card:
   label room is reserved only for the outermost dot on each side, so one
   long title in the middle no longer shrinks every node, and the canvas
-  takes the picture's proportions instead of a tall empty column. Why: he asked for the live graph Ultima
+  takes the picture's proportions instead of a tall empty column. A page
+  with no parent hangs off Home with a parent line, so no page floats with
+  no line to the picture, and a tag node is drawn with the one hash its
+  title carries. Why: he asked for the live graph Ultima
   has, rebuilt on PIXIE's core rather than copied. Layer: Core, Features,
   UI, Theme.
 - User impact: Home shows the shape of the pages as a moving picture, and a
