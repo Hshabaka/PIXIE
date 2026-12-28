@@ -7,6 +7,7 @@
 // stored links). Deleted pages and tags never reach the graph.
 import { pageTitle } from '../../core/page-title.mjs';
 import { tagColorToken } from '../../core/tag-color.mjs';
+import { ROOT_ID, anchorOf, rootNode } from './graph-root.mjs';
 
 const PROOF_PAGE_ID = 'proof-page';
 
@@ -65,19 +66,16 @@ export function buildGraph(pagesInput, tagsInput = [], { kinds = EDGE_KINDS } = 
     seen.add(key);
     edges.push({ kind, from, to });
   };
-  // The root is the first top-level page: Home. A page with no live parent is
-  // joined to it with a parent line, the way Ultima joins a top-level page to
-  // its top anchor (js/graph-model.js: `else if (!p && !orphan(id)) edges.push(
-  // { a: page, b: topKey })`), so no page floats with no line to the picture.
-  const topLevel = pages
-    .filter((page) => !page.parentId || !pageIds.has(page.parentId))
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const root = topLevel[0] ?? null;
+  // The root always exists and is never a page: every page with no live parent
+  // hangs off it, and the root itself has no parent line. Because the anchor
+  // comes from graph-root and not from the page list, renaming, deleting or
+  // reordering pages cannot move it.
+  const root = rootNode(tagColorToken(null));
+  nodes.push(root);
   if (wanted.has('parent')) {
     for (const page of pages) {
-      if (root && page.id === root.id) continue;
-      if (page.parentId && pageIds.has(page.parentId)) add('parent', page.parentId, page.id);
-      else if (root) add('parent', root.id, page.id);
+      if (page.id === ROOT_ID) continue;
+      add('parent', anchorOf(page, pageIds), page.id);
     }
   }
   if (wanted.has('reference')) {
