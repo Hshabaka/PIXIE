@@ -101,6 +101,7 @@ async function resolveQuarantine(choice, captured) {
       S.quarantineResolving = false;
       ctx.render();
       ctx.drainQueuedOperation();
+      ctx.settleAutoSync();
       ctx.scheduleAutomationTimer();
     }
   }
