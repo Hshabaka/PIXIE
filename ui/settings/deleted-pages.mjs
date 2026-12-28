@@ -10,7 +10,7 @@ export function renderDeletedPages(container, rows, {
   if (!rows.length) {
     const empty = document.createElement('p');
     empty.className = 'deleted-empty';
-    empty.textContent = 'No deleted pages. Pages deleted from a row edit bar land here until restored or finally deleted.';
+    empty.textContent = 'No deleted pages. Pages you delete from Home land here until restored or finally deleted.';
     container.replaceChildren(empty);
     return;
   }
