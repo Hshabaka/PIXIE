@@ -28,7 +28,7 @@ const SHELL = [
   './features/pages/sync/presence-guard.mjs', './features/pages/sync/version-guard.mjs',
   './features/pages/sync/transitions.mjs',
   './features/pages/sync/pull.mjs', './features/pages/sync/pull-pending.mjs', './features/pages/sync/pull-watermark.mjs',  './features/pages/sync/push.mjs', './features/pages/sync/push-guards.mjs', './features/pages/sync/push-related.mjs', './features/pages/sync/push-review.mjs',
-  './features/pages/sync/operations.mjs', './features/pages/sync/maintenance.mjs',
+  './features/pages/sync/operations.mjs', './features/pages/sync/refresh-devices.mjs', './features/pages/sync/maintenance.mjs',
   './features/pages/sync-history.mjs', './features/pages/conflict-summary.mjs',
   './features/pages/operation-lock.mjs',
   './features/settings/settings-model.mjs',
