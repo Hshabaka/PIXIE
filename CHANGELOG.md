@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.59 — 2026-12-28
+
+- What: Home is one list of lines and one input row. Type a line, press Enter,
+  and it is saved above; each line carries an edit and a delete button, and a
+  delete moves the page to Settings > Deleted pages like any other page. The
+  outline rows, depth dots, connectors, tag chips and the focused page editor
+  are gone from Home, and their modules and styles are deleted with them.
+- What: the manual sync control moved out of the header into Settings > Sync &
+  backup, where "Sync now" sits beside "Mirror now".
+- What: "Clear PIXIE data on this device" moved into Settings > Advanced, where
+  it clears only `pixie.` keys, `pixie-shell-` caches and PIXIE's own worker.
+  The `?reset=pixie` link keeps working as the same scoped clear.
+- Why: the user asked for a Home that is only a line, and for the device clear
+  to sit under Settings > Advanced instead of in Home. Layer: UI plus Features;
+  the outline modules and their Theme rules are deleted, not hidden.
+- User impact: Home shows lines only, and the clear control is found in
+  Settings > Advanced.
+- Tests/QA: unit tests for home-lines plus the e2e Home checks (add, rename,
+  delete to Settings > Deleted pages, 44px targets, PC and phone widths).
+- Evidence level: local checks and browser captures; live verification after
+  deploy.
+
 ## 0.6.58 — 2026-12-28
 
 - What: a temporary, one-purpose build of 0.6.57 that can clear this device's
