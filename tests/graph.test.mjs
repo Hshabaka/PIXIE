@@ -1,14 +1,11 @@
-// PIXIE tests: the graph model and its layout, seeded with the demo
-// shape the mockup draws. Every rule here is pure, so a regression
-// shows up as a changed node, edge or coordinate rather than a
-// screenshot nobody compares.
+// PIXIE tests: the graph model, seeded with the demo shape the mockup draws.
+// Every rule here is pure, so a regression shows up as a changed node or edge
+// rather than a screenshot nobody compares. Motion and framing live in
+// tests/graph-sim.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPage } from '../core/page.mjs';
 import { buildGraph, EDGE_KINDS } from '../features/graph/graph-edges.mjs';
-import {
-  fitScale, fitWidth, layoutGraph,
-} from '../features/graph/graph-layout.mjs';
 
 const tags = [
   { id: 'tag-design', name: 'Design', color: 'violet' },
@@ -81,59 +78,8 @@ test('a filter drops its edges and the nodes only it needed', () => {
   assert.deepEqual(EDGE_KINDS, ['parent', 'tag', 'reference']);
 });
 
-test('layout is deterministic and puts a parent over its children', () => {
-  const graph = buildGraph(pages, tags);
-  const first = layoutGraph(graph);
-  const second = layoutGraph(graph);
-  assert.deepEqual(first.positions, second.positions);
-  const at = (id) => first.positions.find((spot) => spot.id === id);
-  assert.ok(at('home').y < at('aurora').y);
-  assert.ok(at('aurora').y < at('wire').y);
-  const children = [at('wire').x, at('icons').x];
-  const middle = (Math.min(...children) + Math.max(...children)) / 2;
-  assert.ok(Math.abs(at('aurora').x - middle) < 1e-9);
-});
-
-test('a tag node sits below the pages that carry it and clear of them', () => {
-  const graph = buildGraph(pages, tags);
-  const { positions } = layoutGraph(graph);
-  const design = positions.find((spot) => spot.id === 'tag:tag-design');
-  const members = ['aurora', 'wire', 'icons'].map((id) => positions.find((spot) => spot.id === id));
-  assert.ok(design.y > Math.max(...members.map((spot) => spot.y)));
-  for (const member of members) {
-    assert.ok(Math.abs(design.x - member.x) > 0.001 || Math.abs(design.y - member.y) > 0.001);
-  }
-});
-
-test('a narrow card narrows the label slots instead of scrolling', () => {
-  const graph = buildGraph(pages, tags);
-  const wide = layoutGraph(graph);
-  const maxWidth = Math.floor(wide.width / 2);
-  const narrow = layoutGraph(graph, { maxWidth });
-  assert.ok(maxWidth > 0);
-  assert.ok(narrow.width < wide.width);
-  const widest = (layout) => Math.max(...layout.positions.map((spot) => spot.w));
-  assert.ok(widest(narrow) < widest(wide));
-  assert.ok(narrow.positions.every((spot) => spot.x - (spot.w / 2) >= 0));
-  assert.deepEqual(layoutGraph(graph, { maxWidth }).positions, narrow.positions);
-});
-
-test('a card too narrow to read scrolls instead of shrinking the text', () => {
-  // The measured cases from the review: 900px of picture in 582 and 340.
-  assert.equal(fitWidth(900, 582), 0);
-  assert.equal(fitScale(900, 582), 1);
-  assert.equal(fitWidth(900, 340), 0);
-  assert.equal(fitScale(900, 340), 1);
-  // A card the picture only just overflows is fitted, not scrolled.
-  assert.equal(fitWidth(387, 340), 340);
-  assert.ok(Math.abs(fitScale(387, 340) - (340 / 387)) < 1e-9);
-  // A picture that already fits is never scaled or narrowed.
-  assert.equal(fitWidth(340, 340), 0);
-  assert.equal(fitScale(340, 340), 1);
-  assert.equal(fitWidth(340, 582), 0);
-});
-
-test('an empty graph lays out nothing instead of failing', () => {
-  assert.deepEqual(layoutGraph({ nodes: [], edges: [] }), { positions: [], width: 0, height: 0 });
-  assert.deepEqual(layoutGraph(null), { positions: [], width: 0, height: 0 });
+test('an empty graph builds no nodes and no edges', () => {
+  const empty = buildGraph([], []);
+  assert.deepEqual(empty.nodes, []);
+  assert.deepEqual(empty.edges, []);
 });
