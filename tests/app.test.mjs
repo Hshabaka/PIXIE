@@ -206,12 +206,12 @@ test('settings foundation is one normalized persisted model', async () => {
     mirrorAfterSync: true,
     weeklySnapshot: true, cleanupAfterSnapshot: true, snapshotRetention: true,
   });
-  // The self-sync interval he sets: a whole number, 0 to 999, seconds or
+  // The self-sync interval he sets: a whole number, 0 to 99 (two digits), seconds or
   // minutes, and anything else falls back to off in minutes.
   assert.equal(normalizeSettings({ syncMaxAgeValue: 30, syncMaxAgeUnit: 'minutes' }).syncMaxAgeValue, 30);
   assert.equal(normalizeSettings({ syncMaxAgeValue: 45, syncMaxAgeUnit: 'seconds' }).syncMaxAgeUnit, 'seconds');
   assert.equal(normalizeSettings({ syncMaxAgeValue: -3 }).syncMaxAgeValue, 0);
-  assert.equal(normalizeSettings({ syncMaxAgeValue: 5000 }).syncMaxAgeValue, 999);
+  assert.equal(normalizeSettings({ syncMaxAgeValue: 5000 }).syncMaxAgeValue, 99);
   assert.equal(normalizeSettings({ syncMaxAgeValue: 'abc' }).syncMaxAgeValue, 0);
   assert.equal(normalizeSettings({ syncMaxAgeUnit: 'hours' }).syncMaxAgeUnit, 'minutes');
   // Schema-1 persisted the old 30s default without a user choice:
