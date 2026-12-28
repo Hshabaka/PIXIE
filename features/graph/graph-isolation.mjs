@@ -11,9 +11,11 @@ export function isolationSet(nodes, edges, key) {
   const children = new Map();
   for (const edge of edges) {
     if (edge.kind !== 'parent') continue;
-    parentOf.set(edge.from, edge.to);
-    if (!children.has(edge.to)) children.set(edge.to, []);
-    children.get(edge.to).push(edge.from);
+    // A parent edge runs from the parent to the child, so the child is what
+    // remembers its parent and the parent is what lists its children.
+    parentOf.set(edge.to, edge.from);
+    if (!children.has(edge.from)) children.set(edge.from, []);
+    children.get(edge.from).push(edge.to);
   }
   const keep = new Set();
   const seed = nodes[index.get(key)];
