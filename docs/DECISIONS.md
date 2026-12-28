@@ -628,3 +628,9 @@ The bottom bar is fixed to the viewport (10px above its edge, above the content)
 The Home glyph draws the same five destinations plus Home whatever the library holds. It is a mark, not a chart: reading the count from the page list drew two dots and one line for a library with a single top-level page, which is not the icon he asked for. The live Ultima glyph draws six circles and eight lines in a 32-unit box at 35px, and this matches that shape and size.
 
 This change also moves `package.json`'s version from 0.6.63 to 0.6.64, the only enforcement-path edit in the pull request; no rule, check, threshold, workflow or binding document changes.
+
+## 2026-12-28 — Tabs are pages, and the pointer already exists
+
+A page's tab is another page: `tabId` holds the id of the tab page, a page with no `tabId` belongs to Default, and the tab list is the children of the Tabs page. This is Ultima's model, which the owner asked to follow, and it keeps "every line is a page" true for tabs as well. Tags stay what they are: named, coloured, ordered labels that a page carries.
+
+Compatibility: no schema bump. `tabId` is already part of the page model — `core/page.mjs` normalises it as a token and `core/merge.mjs` merges it with conflict detection — and every saved page already carries the field. A build from before this change reads a library written after it, because it ignores a field it never showed. Adding a real `tab` flag to mark the tab pages themselves would be a field addition and would move the schema number; the convention above needs no such flag.
