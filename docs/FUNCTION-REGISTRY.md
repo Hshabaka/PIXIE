@@ -1175,7 +1175,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 15 | `fitTarget` | function | yes | positions, { nodes = [], width = 0, height = 0, paddingY = 32, minScale = 0.1, maxScale = 2.2, labelWidth = () => 0, } = {} | { k: 1, cx: 0, cy: 0, px: width / 2, py: height / 2 } ; { |
+| 15 | `fitTarget` | function | yes | positions, { nodes = [], width = 0, height = 0, paddingY = 14, minScale = 0.1, maxScale = 2.2, labelWidth = () => 0, } = {} | { k: 1, cx: 0, cy: 0, px: width / 2, py: height / 2 } ; { |
 | 40 | `labelHalf` | arrow/function value | internal | node | Math.max(DOT_EXTENT, ((labelWidth(node) \\|\\| 0) * LABEL_SCALE_MAX) / 2); |
 | 52 | `cx` | property function | internal | x0 + x1 | none (side effect) |
 | 53 | `cy` | property function | internal | y0 + y1 | none (side effect) |
@@ -3060,13 +3060,13 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 19 | `drawFrame` | function | yes | ctx, { nodes, edges, positions, view, focusId = null, selectedId = null, colors = {}, width = 0, height = 0, hidden = null, } | none (side effect) |
-| 23 | `shown` | arrow/function value | internal | id | positions.has(id) && (!hidden \\|\\| !hidden.has(id)); |
-| 24 | `screen` | arrow/function value | internal | spot | ({ |
-| 25 | `x` | property function | internal | spot.x * view.k | none (side effect) |
-| 37 | `dotRadius` | arrow/function value | internal | node | view.k <= 1.5 ? base : (base * 1.5) / view.k |
-| 47 | `fillFor` | arrow/function value | internal | node | colors[node.colorToken] ?? colors.text ; colors.node ; (token ? colors[token] : null) ?? colors.text |
-| 97 | `rank` | arrow/function value | internal | node | (node.id === selectedId \\|\\| node.id === focusId ? 0 : 1); |
+| 25 | `drawFrame` | function | yes | ctx, { nodes, edges, positions, view, focusId = null, selectedId = null, colors = {}, width = 0, height = 0, hidden = null, } | none (side effect) |
+| 29 | `shown` | arrow/function value | internal | id | positions.has(id) && (!hidden \\|\\| !hidden.has(id)); |
+| 30 | `screen` | arrow/function value | internal | spot | ({ |
+| 31 | `x` | property function | internal | spot.x * view.k | none (side effect) |
+| 43 | `dotRadius` | arrow/function value | internal | node | view.k <= 1.5 ? base : (base * 1.5) / view.k |
+| 53 | `fillFor` | arrow/function value | internal | node | colors[node.colorToken] ?? colors.text ; colors.node ; (token ? colors[token] : null) ?? colors.text |
+| 103 | `rank` | arrow/function value | internal | node | (node.id === selectedId \\|\\| node.id === focusId ? 0 : 1); |
 
 ## `ui/graph/graph-hit.mjs`
 
