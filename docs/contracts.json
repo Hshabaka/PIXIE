@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.63",
-    "appVersion": "0.6.63",
-    "serviceWorkerCache": "pixie-shell-v0.6.63",
-    "expectedCache": "pixie-shell-v0.6.63"
+    "package": "0.6.64",
+    "appVersion": "0.6.64",
+    "serviceWorkerCache": "pixie-shell-v0.6.64",
+    "expectedCache": "pixie-shell-v0.6.64"
   },
   "registry": {
     "specRows": [
@@ -102,6 +102,9 @@
       "features/graph/graph-fit.mjs",
       "features/graph/graph-forces.mjs",
       "features/graph/graph-isolation.mjs",
+      "features/graph/graph-isolate-control.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs",
       "features/graph/graph-root.mjs",
       "features/graph/graph-sim.mjs",
       "features/pages/child-page.mjs",
@@ -208,6 +211,7 @@
       "tests/tag-fields.test.mjs",
       "tests/graph.test.mjs",
       "tests/graph-sim.test.mjs",
+      "tests/graph-interaction.test.mjs",
       "tests/graph-ui.test.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
@@ -283,9 +287,12 @@
       "features/graph/graph-edges.mjs",
       "features/graph/graph-fit.mjs",
       "features/graph/graph-forces.mjs",
+      "features/graph/graph-isolate-control.mjs",
       "features/graph/graph-isolation.mjs",
       "features/graph/graph-root.mjs",
       "features/graph/graph-sim.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/child-page.mjs",
       "features/pages/conflict-summary.mjs",
@@ -338,6 +345,7 @@
       "tests/failure-evidence.test.mjs",
       "tests/field-values.test.mjs",
       "tests/fuzz.test.mjs",
+      "tests/graph-interaction.test.mjs",
       "tests/graph-sim.test.mjs",
       "tests/graph-ui.test.mjs",
       "tests/graph.test.mjs",
@@ -426,10 +434,10 @@
       "ui/tags/tags-screen.mjs"
     ],
     "audit": {
-      "repositoryFiles": 226,
-      "functionRegistryFiles": 225,
-      "namedFunctionsMethodsValues": 1405,
-      "specRows": 207,
+      "repositoryFiles": 230,
+      "functionRegistryFiles": 229,
+      "namedFunctionsMethodsValues": 1412,
+      "specRows": 211,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -518,9 +526,12 @@
     "features/graph/graph-edges.mjs": "features",
     "features/graph/graph-fit.mjs": "features",
     "features/graph/graph-forces.mjs": "features",
+    "features/graph/graph-isolate-control.mjs": "features",
     "features/graph/graph-isolation.mjs": "features",
     "features/graph/graph-root.mjs": "features",
     "features/graph/graph-sim.mjs": "features",
+    "features/graph/graph-size.mjs": "features",
+    "features/graph/graph-tap.mjs": "features",
     "features/local-state/local-state.mjs": "features",
     "features/pages/child-page.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
@@ -574,6 +585,7 @@
     "tests/failure-evidence.test.mjs": "tests",
     "tests/field-values.test.mjs": "tests",
     "tests/fuzz.test.mjs": "tests",
+    "tests/graph-interaction.test.mjs": "tests",
     "tests/graph-sim.test.mjs": "tests",
     "tests/graph-ui.test.mjs": "tests",
     "tests/graph.test.mjs": "tests",
@@ -867,11 +879,14 @@
     ],
     "features/graph/graph-fit.mjs": [],
     "features/graph/graph-forces.mjs": [],
+    "features/graph/graph-isolate-control.mjs": [],
     "features/graph/graph-isolation.mjs": [],
     "features/graph/graph-root.mjs": [],
     "features/graph/graph-sim.mjs": [
       "features/graph/graph-forces.mjs"
     ],
+    "features/graph/graph-size.mjs": [],
+    "features/graph/graph-tap.mjs": [],
     "features/local-state/local-state.mjs": [],
     "features/pages/child-page.mjs": [
       "core/page-tree.mjs",
@@ -1093,6 +1108,11 @@
       "core/schema-registry.mjs",
       "core/tag.mjs"
     ],
+    "tests/graph-interaction.test.mjs": [
+      "features/graph/graph-isolate-control.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs"
+    ],
     "tests/graph-sim.test.mjs": [
       "features/graph/graph-fit.mjs",
       "features/graph/graph-isolation.mjs",
@@ -1266,6 +1286,7 @@
     ],
     "ui/app/home-render.mjs": [
       "features/graph/graph-edges.mjs",
+      "features/graph/graph-isolate-control.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/field-values.mjs",
       "features/pages/outline-actions.mjs",
@@ -1345,6 +1366,7 @@
     "ui/graph/graph-canvas.mjs": [
       "features/graph/graph-fit.mjs",
       "features/graph/graph-sim.mjs",
+      "features/graph/graph-tap.mjs",
       "ui/graph/graph-hit.mjs",
       "ui/graph/graph-input.mjs",
       "ui/graph/graph-isolate.mjs",
@@ -1371,6 +1393,7 @@
       "ui/graph/graph-draw.mjs"
     ],
     "ui/graph/graph-view.mjs": [
+      "features/graph/graph-size.mjs",
       "ui/graph/graph-canvas.mjs",
       "ui/graph/graph-colors.mjs"
     ],
@@ -1490,6 +1513,9 @@
       "./features/graph/graph-isolation.mjs",
       "./features/graph/graph-fit.mjs",
       "./features/graph/graph-root.mjs",
+      "./features/graph/graph-tap.mjs",
+      "./features/graph/graph-size.mjs",
+      "./features/graph/graph-isolate-control.mjs",
       "./features/pages/child-page.mjs",
       "./ui/outline/home-outline.mjs",
       "./ui/outline/outline-row.mjs",
@@ -1670,9 +1696,12 @@
       "features/graph/graph-edges.mjs",
       "features/graph/graph-fit.mjs",
       "features/graph/graph-forces.mjs",
+      "features/graph/graph-isolate-control.mjs",
       "features/graph/graph-isolation.mjs",
       "features/graph/graph-root.mjs",
       "features/graph/graph-sim.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/child-page.mjs",
       "features/pages/conflict-summary.mjs",
@@ -1802,7 +1831,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.63",
+      "name": "pixie-shell-v0.6.64",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
