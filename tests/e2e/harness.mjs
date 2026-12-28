@@ -127,6 +127,18 @@ async function run() {
       `${createdTag.icon}/${createdTag.color}`);
   }
   $('close-settings').click();
+  // The graph is Home. On a phone the page tree lives behind the page
+  // list control, on a desktop it is the side panel; the rows are the
+  // same rows either way.
+  check('home shows the graph with its nodes and edges',
+    !$('home-graph').hidden && document.querySelectorAll('.graph-node').length > 0
+    && document.querySelectorAll('.graph-edge').length > 0,
+  `${document.querySelectorAll('.graph-node').length} nodes`);
+  if (innerWidth < 900) {
+    $('home-pages').click();
+    check('the page list opens the Outliner screen on a phone',
+      !$('outliner-view').hidden && document.querySelectorAll('#outliner-tree .outline-row').length > 0);
+  }
   {
     const dbg = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
     check('outline rows back after settings, in Home only',
@@ -140,6 +152,12 @@ async function run() {
   $('sync-now').click();
   await synced('tag assign sync');
   check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
+  $('close-outliner')?.click();
+  check('a tag node is drawn for a tag a page carries',
+    Boolean(document.querySelector('.graph-node[data-kind="tag"]')));
+  // Back to the tree for the row checks below: on a phone that is the
+  // Outliner screen, on a desktop the side panel.
+  if (innerWidth < 900) $('home-pages').click();
 
   // Tags screen and Fields drawer: the definition gains a typed field
   // from the Tags screen, and the page that carries the tag fills it.
@@ -236,6 +254,9 @@ async function run() {
   check('fields card closes', $('fields-drawer').hidden
     && $('page-fields').getAttribute('aria-expanded') === 'false');
   $('focused-back').click();
+  // The rows live in the Outliner screen on a phone and in the side
+  // panel on a desktop, so the tree checks ask for it first.
+  if (innerWidth < 900) $('home-pages').click();
   // Outline design: elbow connector parts, tag-colored dot,
   // hollow selection circle, arrow, text opens focused page.
   const childRow = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
