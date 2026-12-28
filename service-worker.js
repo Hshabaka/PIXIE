@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.60';
+const CACHE = 'pixie-shell-v0.6.61';
 const SHELL = [
   './',
   './index.html',
@@ -17,6 +17,10 @@ const SHELL = [
   './ui/app.mjs',
   './ui/app/persistence.mjs', './ui/app/status.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/outline.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings-actions.mjs', './ui/app/settings-device-actions.mjs', './ui/app/settings-deleted-actions.mjs', './ui/app/settings-automation-actions.mjs', './ui/app/settings-advanced-actions.mjs', './ui/app/settings-tags-render.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs', './ui/app/external-state.mjs',
   './ui/app/tags-screen-actions.mjs', './ui/app/fields-drawer-actions.mjs',
+  './ui/app/graph-actions.mjs', './ui/graph/graph-view.mjs', './ui/graph/graph-node.mjs',
+  './core/page-title.mjs', './core/tag-color.mjs',
+  './features/graph/graph-edges.mjs', './features/graph/graph-layout.mjs',
+  './features/pages/child-page.mjs',
   './ui/outline/home-outline.mjs', './ui/outline/outline-row.mjs',
   './ui/outline/connector.mjs', './ui/outline/row-dot.mjs',
   './ui/outline/row-arrow.mjs', './ui/outline/selection-circle.mjs',
