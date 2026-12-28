@@ -79,7 +79,9 @@ export function drawFrame(ctx, {
       || spot.y < -LABEL_MAX || spot.y > height + LABEL_MAX) continue;
     const label = node.title.length > LABEL_MAX
       ? `${node.title.slice(0, LABEL_MAX - 1)}\u2026` : node.title;
-    const text = node.kind === 'tag' ? `# ${label}` : label;
+    // A tag node's title already carries its hash (graph-edges builds it as
+    // "# Name"), so the drawer never adds one of its own.
+    const text = node.kind === 'tag' ? node.title : label;
     const y = spot.y + Math.max(2.5, dotRadius(node)) + LABEL_OFFSET;
     const half = ctx.measureText(text).width / 2;
     const box = { x0: spot.x - half, x1: spot.x + half, y0: y, y1: y + size };
