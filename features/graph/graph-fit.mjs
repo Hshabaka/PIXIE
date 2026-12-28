@@ -4,7 +4,6 @@
 // rather than converted into world units: that keeps the fit a single
 // calculation instead of a scale that chases its own label widths.
 const DOT_EXTENT = 12;
-const LABEL_GAP = 10;
 const LABEL_SCALE_MAX = 1.4;
 
 export function fitTarget(positions, {
@@ -29,8 +28,10 @@ export function fitTarget(positions, {
   if (!Number.isFinite(x0) || !Number.isFinite(y0)) {
     return { k: 1, cx: 0, cy: 0, px: width / 2, py: height / 2 };
   }
-  const padLeft = DOT_EXTENT + 8;
-  const padRight = DOT_EXTENT + LABEL_GAP + (widest * LABEL_SCALE_MAX) + 8;
+  // A label is centred under its dot, so it needs half its width on each side.
+  const half = Math.max(DOT_EXTENT, (widest * LABEL_SCALE_MAX) / 2);
+  const padLeft = half + 8;
+  const padRight = half + 8;
   const usableWidth = Math.max(60, width - padLeft - padRight);
   const usableHeight = Math.max(60, height - (paddingY * 2));
   const spanX = Math.max(60, x1 - x0);
