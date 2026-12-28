@@ -5,6 +5,7 @@
 // Writes go through the same session path a row edit uses.
 import { planChildPage } from '../../features/pages/child-page.mjs';
 import { EDGE_KINDS } from '../../features/graph/graph-edges.mjs';
+import { mountGlyph } from '../home/network-glyph.mjs';
 import { isolateGraph } from '../graph/graph-view.mjs';
 
 export function installGraphActions(ctx) {
@@ -82,6 +83,22 @@ export function installGraphActions(ctx) {
     ctx.scheduleAutoSync();
     ctx.render();
     if (isSignedIn()) void ctx.pushSelected(session.getLocal(page.id));
+  }
+
+  // The Home glyph is Ultima's animated network: mounted once, it keeps
+  // moving while the bar is on screen and opens the full structure.
+  const glyphButton = el['home-glyph'];
+  if (glyphButton && !glyphButton.dataset.mounted) {
+    glyphButton.dataset.mounted = '1';
+    const top = session.listLocal().filter((page) => !page.deleted && !page.parentId).length;
+    mountGlyph(glyphButton, {
+      count: Math.max(1, Math.min(5, top || 1)),
+      reducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+    });
+    glyphButton.addEventListener('click', () => {
+      if (S.activeView === 'outliner') closeOutliner();
+      else openOutliner();
+    });
   }
 
   function openOutliner() {
