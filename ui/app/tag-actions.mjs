@@ -74,29 +74,15 @@ async function tagAction(label, budget, action, describeResult, counts = () => (
     if (settled) ctx.drainQueuedOperation();
   }
 }
-el['tag-select'].addEventListener('change', () => {
-  S.selectedTagId = el['tag-select'].value || null;
-  S.blockedTagId = null;
-  ctx.render();
-});
-el['tag-refresh'].addEventListener('click', () => {
-  void tagAction(
-    'refresh',
-    '1 tags-index + 1 content read per changed/new definition; warm no-change refresh is 1',
-    () => session.tags.refresh(),
-    (result) => `Tags refreshed: fetched ${result.fetched}, unchanged ${result.unchanged}, removed ${result.removed}. ` +
-      (result.held.length ? `${result.held.length} held assignment(s) below. ` : '') +
-      (result.unknownIds.length
-        ? `Unknown tag id(s) preserved on pages: ${result.unknownIds.join(', ')}.`
-        : 'No unknown tag ids.'),
-  );
-});
 function duplicateTagName(name, exceptId = null) {
   return session.listTags().some((tag) => !tag.deleted && tag.id !== exceptId
     && tag.name.toLocaleLowerCase() === name.toLocaleLowerCase());
 }
-el['tag-name'].addEventListener('input', () => el['tag-name'].removeAttribute('aria-invalid'));
-el['tag-create'].addEventListener('click', () => {
+el['tag-name'].addEventListener('input', () => {
+  el['tag-name'].removeAttribute('aria-invalid');
+  ctx.renderTagPreview();
+});
+function createTag() {
   const name = el['tag-name'].value.trim();
   if (!name || duplicateTagName(name)) {
     el['tag-name'].setAttribute('aria-invalid', 'true');
@@ -113,8 +99,8 @@ el['tag-create'].addEventListener('click', () => {
     () => session.tags.createTag({
       id: `tag-${globalThis.crypto.randomUUID()}`,
       name,
-      icon: el['tag-icon'].value.trim() || null,
-      color: el['tag-color'].value.trim() || null,
+      icon: ctx.tagPickers.icon.value || null,
+      color: ctx.tagPickers.color.value || null,
     }),
     (result) => {
       if (result.status === 'created') {
@@ -125,9 +111,8 @@ el['tag-create'].addEventListener('click', () => {
       return 'That tag id already exists in the cloud; the cloud definition was loaded and nothing was overwritten.';
     },
   );
-});
-el['tag-save'].addEventListener('click', () => {
-  if (!S.selectedTagId) return;
+}
+function saveTag() {
   const name = el['tag-name'].value.trim();
   if (!name || duplicateTagName(name, S.selectedTagId)) {
     el['tag-name'].setAttribute('aria-invalid', 'true');
@@ -143,14 +128,17 @@ el['tag-save'].addEventListener('click', () => {
     'warm device-active-stat + tag-write-put (2); rename writes no page files',
     () => session.tags.updateTag(S.selectedTagId, {
       name,
-      icon: el['tag-icon'].value.trim() || null,
-      color: el['tag-color'].value.trim() || null,
+      icon: ctx.tagPickers.icon.value || null,
+      color: ctx.tagPickers.color.value || null,
       deleted: false,
     }),
     (result) => result.status === 'conflict'
       ? 'Tag edit conflict: the cloud definition changed too. Nothing was overwritten; choose below.'
       : `Tag "${result.tag.name}" saved (${result.status}). Pages keep the same tag id; no page was rewritten.`,
   );
+}
+el['tag-save'].addEventListener('click', () => {
+  if (S.selectedTagId) saveTag(); else createTag();
 });
 el['tag-delete'].addEventListener('click', () => {
   if (!S.selectedTagId) return;
@@ -232,5 +220,5 @@ el['tag-conflict-cloud'].addEventListener('click', () => {
     () => ({ writes: 0, reads: 0 }),
   );
 });
-  Object.assign(ctx, { duplicateTagName, tagAction });
+  Object.assign(ctx, { createTag, duplicateTagName, saveTag, tagAction });
 }
