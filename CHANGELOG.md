@@ -15,7 +15,14 @@
   changed: markers still go first and are proven gone before an
   operation record is removed, and partial progress still reports named
   failures rather than throwing after some deletes landed. Layer: Core.
-- User impact: none visible; final deletion behaves exactly as before.
+- What else: the same division reaches `pullInner` and `pushOnePageInner`.
+  Pull is `pull.mjs` (105 lines) over `pull-pending.mjs` (19),
+  `pull-watermark.mjs` (24) and `pull-ack.mjs` (89); Push is `push.mjs`
+  over `push-guards.mjs` (34), `push-review.mjs` (82) and
+  `push-write.mjs` (44). Every guard, order and request count is
+  unchanged: the acknowledgement order, the review reuse ladder and the
+  conditional write with its finish queue behave as they did.
+- User impact: none visible; final deletion, sync and push behave exactly as before.
 - Tests/QA: `npm run verify` 277 tests pass, check green with 179 source
   files registered, `npm run e2e` 131 checks at 1366, 390 and 360. The
   existing cleanup tests cover the blocked, nothing, partial and cleaned
