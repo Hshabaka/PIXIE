@@ -14,14 +14,15 @@ const PAD = 16;
 const CHAR = 7.4;
 const MIN_LABEL = 78;
 const MAX_LABEL = 200;
+// When even the smallest gaps do not fit, the label slot gives way
+// next: the DOM truncates it with an ellipsis, so the card never has
+// to scroll sideways to show a title.
+const NARROW_LABEL = 60;
+const LABEL_STEPS = [MAX_LABEL, 170, 140, 116, 92, 74, NARROW_LABEL];
 
 export function labelWidth(title) {
   const length = String(title ?? '').length;
   return Math.min(MAX_LABEL, Math.max(MIN_LABEL, length * CHAR));
-}
-
-export function nodeWidth(title) {
-  return DOT + labelWidth(title);
 }
 
 function childrenIndex(nodes, edges) {
@@ -39,8 +40,8 @@ function childrenIndex(nodes, edges) {
 // Iterative tidy-tree walk in pixels: a leaf takes the next slot, a
 // parent sits over the middle of its children. Iterative so a deep
 // chain never depends on call-stack depth.
-function placePages(pageNodes, byParent, gapX) {
-  const width = new Map(pageNodes.map((node) => [node.id, nodeWidth(node.title)]));
+function placePages(pageNodes, byParent, gapX, widthOf) {
+  const width = new Map(pageNodes.map((node) => [node.id, widthOf(node.title)]));
   const placed = new Map();
   const childOf = new Set();
   for (const list of byParent.values()) for (const id of list) childOf.add(id);
@@ -79,8 +80,9 @@ function clearOf(point, taken) {
 
 // `maxWidth` is the width the picture has to live in. When it only
 // just does not fit, the gaps between siblings give way before the
-// text does; when even the smallest gaps do not fit, the picture
-// stays wide and the card scrolls.
+// text does; when even the smallest gaps do not fit, the label slot
+// narrows and the DOM truncates the title, so the picture always fits
+// the card it is drawn in.
 export function layoutGraph(graph, { maxWidth = 0 } = {}) {
   const nodes = (graph?.nodes ?? []).filter((node) => node && node.id);
   const edges = graph?.edges ?? [];
@@ -89,12 +91,19 @@ export function layoutGraph(graph, { maxWidth = 0 } = {}) {
   const tagNodes = nodes.filter((node) => node.kind === 'tag');
   const byParent = childrenIndex(nodes, edges);
   let gapX = GAP_X;
-  let attempt = placePages(pageNodes, byParent, gapX);
-  for (let round = 0; round < 4 && maxWidth > 0 && attempt.right > maxWidth
+  let cap = MAX_LABEL;
+  const widthOf = (title) => DOT + Math.min(cap, Math.max(NARROW_LABEL, String(title ?? '').length * CHAR));
+  let attempt = placePages(pageNodes, byParent, gapX, widthOf);
+  for (let round = 0; round < 4 && maxWidth > 0 && attempt.right + PAD > maxWidth
     && gapX > MIN_GAP_X; round += 1) {
     const ratio = maxWidth / attempt.right;
     gapX = Math.max(MIN_GAP_X, Math.floor(gapX * ratio));
-    attempt = placePages(pageNodes, byParent, gapX);
+    attempt = placePages(pageNodes, byParent, gapX, widthOf);
+  }
+  for (let step = 1; step < LABEL_STEPS.length && maxWidth > 0
+    && attempt.right + PAD > maxWidth; step += 1) {
+    cap = LABEL_STEPS[step];
+    attempt = placePages(pageNodes, byParent, gapX, widthOf);
   }
   const { placed, right } = attempt;
   const positions = [];
@@ -103,7 +112,7 @@ export function layoutGraph(graph, { maxWidth = 0 } = {}) {
     positions.push({
       id: node.id,
       kind: 'page',
-      w: nodeWidth(node.title),
+      w: widthOf(node.title),
       x: spot.x,
       y: PAD + (spot.depth * GAP_Y),
     });
@@ -116,7 +125,7 @@ export function layoutGraph(graph, { maxWidth = 0 } = {}) {
       .map((edge) => byId.get(edge.from))
       .filter(Boolean);
     if (!members.length) continue;
-    const w = nodeWidth(node.title);
+    const w = widthOf(node.title);
     const x = members.reduce((sum, spot) => sum + spot.x, 0) / members.length;
     let y = members.reduce((sum, spot) => Math.max(sum, spot.y), 0) + GAP_Y;
     let guard = 0;
