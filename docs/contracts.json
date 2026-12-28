@@ -328,7 +328,7 @@
     "audit": {
       "repositoryFiles": 176,
       "functionRegistryFiles": 175,
-      "namedFunctionsMethodsValues": 1194,
+      "namedFunctionsMethodsValues": 1199,
       "specRows": 157,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -887,6 +887,7 @@
       "data/onedrive-store.mjs"
     ],
     "tests/home.test.mjs": [
+      "core/visual-tokens.mjs",
       "features/pages/home-lines.mjs"
     ],
     "tests/lifecycle.test.mjs": [
