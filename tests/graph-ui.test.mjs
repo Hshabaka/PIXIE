@@ -12,6 +12,7 @@ import { hiddenIds, isolateFor } from '../ui/graph/graph-isolate.mjs';
 import { buildSnapshot } from '../ui/graph/graph-snapshot.mjs';
 import { attachKeys } from '../ui/graph/graph-keys.mjs';
 import { createLoop } from '../ui/graph/graph-loop.mjs';
+import { createDrag } from '../ui/graph/graph-drag.mjs';
 import { announce } from '../ui/graph/graph-input.mjs';
 
 const nodes = [
@@ -162,4 +163,27 @@ test('the announcement names a tag once, with one hash', () => {
   assert.doesNotMatch(live.textContent, /Press Enter/);
   announce(live, { kind: 'page', title: 'Aurora' }, 1, 3);
   assert.match(live.textContent, /Aurora, page, 2 of 3\. Press Enter to open\./);
+});
+
+test('the drag machine separates a tap from a drag and eases the held dot', () => {
+  const positions = new Map([['a', { x: 0, y: 0, vx: 0, vy: 0 }]]);
+  const state = { alpha: 0.025, dragId: null, dragFrom: null, dragTo: null, dragMoved: false };
+  const drag = createDrag({ state, positions, view: () => ({ k: 2, x: 10, y: 0 }) });
+  drag.press('a');
+  assert.equal(drag.move({ x: 12, y: 0 }), false, 'a 2px wobble is still a tap');
+  assert.equal(state.dragMoved, false);
+  assert.equal(drag.move({ x: 40, y: 0 }), true, 'real travel becomes a drag');
+  assert.equal(state.dragMoved, true);
+  assert.ok(state.alpha >= 0.45, 'a drag wakes the picture');
+  // The held dot eases toward the pointer instead of jumping to it.
+  assert.equal(drag.follow(), true);
+  assert.ok(positions.get('a').x > 0 && positions.get('a').x < state.dragTo.x);
+  const held = positions.get('a').x;
+  drag.follow();
+  assert.ok(positions.get('a').x > held);
+  assert.deepEqual(drag.release(), { id: 'a', moved: true });
+  assert.equal(drag.follow(), false, 'nothing is held after release');
+  drag.press('a');
+  drag.move({ x: 13, y: 0 });
+  assert.deepEqual(drag.release(), { id: 'a', moved: false });
 });
