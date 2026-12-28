@@ -146,6 +146,7 @@
       "tests/mitigation-gate.test.mjs",
       "tests/onedrive.test.mjs",
       "tests/home.test.mjs",
+      "tests/sync-settle.test.mjs",
       "tests/pr-gate.test.mjs",
       "tests/request-audit.test.mjs",
       "tests/security.test.mjs",
@@ -281,6 +282,7 @@
       "tests/simulator/graph-simulator.mjs",
       "tests/spec-registry.test.mjs",
       "tests/stress.test.mjs",
+      "tests/sync-settle.test.mjs",
       "tests/sync.test.mjs",
       "tests/tags.test.mjs",
       "tests/version-fence.test.mjs",
@@ -320,10 +322,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 173,
-      "functionRegistryFiles": 172,
-      "namedFunctionsMethodsValues": 1180,
-      "specRows": 154,
+      "repositoryFiles": 174,
+      "functionRegistryFiles": 173,
+      "namedFunctionsMethodsValues": 1182,
+      "specRows": 155,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -464,6 +466,7 @@
     "tests/simulator/graph-simulator.mjs": "tests",
     "tests/spec-registry.test.mjs": "tests",
     "tests/stress.test.mjs": "tests",
+    "tests/sync-settle.test.mjs": "tests",
     "tests/sync.test.mjs": "tests",
     "tests/tags.test.mjs": "tests",
     "tests/version-fence.test.mjs": "tests",
@@ -937,6 +940,7 @@
       "core/tag.mjs",
       "data/memory-store.mjs"
     ],
+    "tests/sync-settle.test.mjs": [],
     "tests/sync.test.mjs": [
       "app/registry.mjs",
       "core/deletion-log.mjs",
