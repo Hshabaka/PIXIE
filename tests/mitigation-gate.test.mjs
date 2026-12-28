@@ -87,7 +87,7 @@ test('mitigation gate catches M08/M12/M13/M14 tripwires', () => {
   expectCode(seeded((texts) => texts.set('core/sync-engine.mjs',
     `${texts.get('core/sync-engine.mjs')}\nconst all = store.list('');\n`)), 'M08');
   expectCode(seeded((texts) => texts.set('index.html',
-    `${texts.get('index.html')}\n<button type="button">Sync now</button>\n`)), 'M12');
+    `${texts.get('index.html')}\n<button type="button" disabled>Check</button>\n`)), 'M12');
   expectCode(seeded((texts) => texts.set('SPEC.md',
     `${texts.get('SPEC.md')}\n| \`core/page.mjs\` | duplicate | x | y |\n`)), 'M12');
   expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
