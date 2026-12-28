@@ -3,14 +3,14 @@
 // shared ctx/S: scheduling, line delete, mirror, run, then events.
 // UI imports Features and ui components only.
 import { installSyncScheduling } from './sync/scheduling.mjs';
-import { installSyncOutline } from './sync/delete-line.mjs';
+import { installDeleteLine } from './sync/delete-line.mjs';
 import { installSyncMirror } from './sync/mirror.mjs';
 import { installSyncRun } from './sync/run.mjs';
 import { installSyncEvents } from './sync/events.mjs';
 
 export function installSyncOperations(ctx) {
   installSyncScheduling(ctx);
-  installSyncOutline(ctx);
+  installDeleteLine(ctx);
   installSyncMirror(ctx);
   installSyncRun(ctx);
   installSyncEvents(ctx);
