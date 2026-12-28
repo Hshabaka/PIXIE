@@ -50,6 +50,10 @@ export function createPicker({
   function renderShown() {
     const item = items.find((entry) => entry.value === current);
     shown.replaceChildren(...(item ? optionContent(item) : [document.createTextNode('None')]));
+    button.setAttribute('aria-label', `${label}: ${item ? item.label : 'none'}`);
+    for (const option of options) {
+      option.setAttribute('aria-selected', String(option.dataset.pickerValue === current));
+    }
   }
 
   function close({ focusButton = false } = {}) {
