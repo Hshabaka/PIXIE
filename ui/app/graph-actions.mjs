@@ -90,9 +90,7 @@ export function installGraphActions(ctx) {
   const glyphButton = el['home-glyph'];
   if (glyphButton && !glyphButton.dataset.mounted) {
     glyphButton.dataset.mounted = '1';
-    const top = session.listLocal().filter((page) => !page.deleted && !page.parentId).length;
     mountGlyph(glyphButton, {
-      count: Math.max(1, Math.min(5, top || 1)),
       reducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
     });
     glyphButton.addEventListener('click', () => {
