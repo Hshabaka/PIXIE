@@ -66,30 +66,47 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   } = deps;
   const APP_VERSION = deps.appVersion;
   const ids = [
-    'user-icon-slot', 'sync-now',
+    'app-title', 'app-bar', 'user-icon-slot', 'sync-now',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
     'close-settings', 'home-lines', 'home-input', 'home-new-line',
-    'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
-    'tag-create', 'tag-save', 'tag-delete', 'tag-unassign-delete',
+    'tag-picker', 'tag-icon-picker', 'tag-color-picker', 'tag-preview',
+    'tag-name', 'tag-save', 'tag-delete', 'tag-unassign-delete',
     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
     'tag-conflict-mine', 'tag-conflict-cloud',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
-    'settings-list', 'account-status', 'account-pill', 'onedrive-pill',
-    'device-pill', 'dropbox-pill', 'device-name', 'device-list',
-    'refresh-devices', 'deactivate', 'reactivate', 'devices-status',
-    'snapshot', 'cleanup', 'snapshot-status', 'mirror-after-sync', 'dropbox-connect',
-    'dropbox-mirror', 'dropbox-sign-out', 'dropbox-status', 'dropbox-account-status',
+    'settings-list', 'account-status', 'device-name', 'device-name-edit',
+    'refresh-devices', 'device-rows', 'devices-status',
+    'snapshot', 'cleanup', 'snapshot-status', 'mirror-after-sync', 'mirror-hint',
+    'dropbox-connect',
+    'dropbox-mirror', 'dropbox-status', 'dropbox-account-status',
     'auto-sync', 'sync-debounce', 'weekly-snapshot', 'cleanup-after-snapshot',
     'snapshot-retention', 'automation-run', 'automation-status',
-    'deleted-list', 'deleted-status', 'sync-protection-status',
+    'deleted-list', 'deleted-status',
     'advanced-update', 'advanced-update-status', 'advanced-clear-data', 'advanced-clear-status',
     'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
     'account-continue-new', 'account-return-previous',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['home-lines']) return { refresh() {} };
-  el['user-icon-slot']?.replaceChildren(createIcon('user', { className: 'user-icon' }));
+  // The top-right control is the user icon with one dot per provider;
+  // both dots and the two icon buttons are built here, once, so no
+  // module has to know how they are drawn.
+  const userDots = {};
+  const dotsRow = document.createElement('span');
+  dotsRow.className = 'user-dots';
+  for (const provider of ['microsoft', 'dropbox']) {
+    const dot = document.createElement('span');
+    dot.className = 'user-dot';
+    dot.dataset.provider = provider;
+    dot.dataset.on = 'false';
+    userDots[provider] = dot;
+    dotsRow.append(dot);
+  }
+  el['user-icon-slot']?.replaceChildren(
+    createIcon('user', { className: 'user-icon' }), dotsRow);
+  el['device-name-edit']?.replaceChildren(createIcon('edit'));
+  el['close-settings']?.replaceChildren(createIcon('back'));
 
   const deviceId = stableDeviceId();
   // The one mutable UI state object. Modules read/write S.<field>;
@@ -102,6 +119,9 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     activeView: 'home',
     userMenuOpen: false,
     cards: [],
+    userDots,
+    deviceNameEditing: false,
+    deviceRefreshRequested: false,
     selectedTagId: null,
     filledTagId: undefined,
     blockedTagId: null,
