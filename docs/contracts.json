@@ -65,6 +65,7 @@
       "features/pages/sync/maintenance.mjs",
       "features/pages/sync/metrics.mjs",
       "features/pages/sync/operations.mjs",
+      "features/pages/sync/refresh-devices.mjs",
       "features/pages/sync/presence-guard.mjs",
       "features/pages/sync/version-guard.mjs",
       "features/pages/sync/pull.mjs",
@@ -237,6 +238,7 @@
       "features/pages/sync/push-related.mjs",
       "features/pages/sync/push-review.mjs",
       "features/pages/sync/push.mjs",
+      "features/pages/sync/refresh-devices.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
       "features/pages/sync/transitions.mjs",
@@ -314,10 +316,10 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 170,
-      "functionRegistryFiles": 169,
-      "namedFunctionsMethodsValues": 1148,
-      "specRows": 151,
+      "repositoryFiles": 171,
+      "functionRegistryFiles": 170,
+      "namedFunctionsMethodsValues": 1149,
+      "specRows": 152,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -416,6 +418,7 @@
     "features/pages/sync/push-related.mjs": "features",
     "features/pages/sync/push-review.mjs": "features",
     "features/pages/sync/push.mjs": "features",
+    "features/pages/sync/refresh-devices.mjs": "features",
     "features/pages/sync/relations.mjs": "features",
     "features/pages/sync/session-state.mjs": "features",
     "features/pages/sync/transitions.mjs": "features",
@@ -706,7 +709,8 @@
       "features/pages/page-library.mjs"
     ],
     "features/pages/sync/operations.mjs": [
-      "features/pages/page-library.mjs"
+      "features/pages/page-library.mjs",
+      "features/pages/sync/refresh-devices.mjs"
     ],
     "features/pages/sync/presence-guard.mjs": [],
     "features/pages/sync/pull-pending.mjs": [],
@@ -731,6 +735,7 @@
       "features/pages/sync/push-related.mjs",
       "features/pages/sync/push-review.mjs"
     ],
+    "features/pages/sync/refresh-devices.mjs": [],
     "features/pages/sync/relations.mjs": [
       "core/page-tree.mjs",
       "core/page.mjs"
@@ -1125,6 +1130,7 @@
       "./features/pages/sync/push-related.mjs",
       "./features/pages/sync/push-review.mjs",
       "./features/pages/sync/operations.mjs",
+      "./features/pages/sync/refresh-devices.mjs",
       "./features/pages/sync/maintenance.mjs",
       "./features/pages/sync-history.mjs",
       "./features/pages/conflict-summary.mjs",
@@ -1256,6 +1262,7 @@
       "features/pages/sync/push-related.mjs",
       "features/pages/sync/push-review.mjs",
       "features/pages/sync/push.mjs",
+      "features/pages/sync/refresh-devices.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
       "features/pages/sync/transitions.mjs",
