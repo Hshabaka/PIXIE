@@ -3034,13 +3034,13 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 14 | `readColors` | function | internal | none | colors |
-| 40 | `canvasFor` | function | internal | container | existing ; canvas |
-| 51 | `renderGraph` | function | yes | container, { graph, selectedId, onOpen = () => {}, onSelect = () => {}, } | null ; controller |
-| 78 | `reducedMotion` | property function | internal | none | window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false |
-| 79 | `onOpen` | property function | internal | id | none (side effect) |
-| 96 | `graphSnapshot` | function | yes | none | controller?.snapshot() ?? null |
-| 100 | `isolateGraph` | function | yes | seedId | none (side effect) |
+| 15 | `readColors` | function | internal | none | colors |
+| 41 | `canvasFor` | function | internal | container | existing ; canvas |
+| 54 | `renderGraph` | function | yes | container, { graph, selectedId, onOpen = () => {}, onSelect = () => {}, } | null ; controller |
+| 81 | `reducedMotion` | property function | internal | none | window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false |
+| 82 | `onOpen` | property function | internal | id | none (side effect) |
+| 102 | `graphSnapshot` | function | yes | none | controller?.snapshot() ?? null |
+| 106 | `isolateGraph` | function | yes | seedId | none (side effect) |
 
 ## `ui/icons.mjs`
 
