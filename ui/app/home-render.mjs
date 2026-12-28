@@ -8,7 +8,7 @@ import { buildOutlineActionState } from '../../features/pages/outline-actions.mj
 import { renderHomeOutline } from '../outline/home-outline.mjs';
 import { renderPageView } from '../page/page-view.mjs';
 import { buildGraph } from '../../features/graph/graph-edges.mjs';
-import { layoutGraph } from '../../features/graph/graph-layout.mjs';
+import { fitWidth, layoutGraph } from '../../features/graph/graph-layout.mjs';
 import { renderGraph } from '../graph/graph-view.mjs';
 import { tagOwnsPageDate } from '../../features/pages/field-values.mjs';
 
@@ -57,14 +57,18 @@ function render() {
   // side tree on a desktop and its own screen on a phone.
   const graph = buildGraph(localPages, session.listTags(),
     { kinds: S.graphKinds ?? ['parent', 'tag'] });
+  // Home is shown before the graph is measured: a hidden card reports
+  // no width, and a picture laid out for zero width never fits.
+  el['home-graph'].hidden = Boolean(S.focusedPageId);
+  el['outliner-panel'].hidden = Boolean(S.focusedPageId);
+  const natural = layoutGraph(graph);
+  const maxWidth = fitWidth(natural.width, el['graph-canvas'].clientWidth || 0);
   renderGraph(el['graph-canvas'], {
     graph,
-    layout: layoutGraph(graph, { maxWidth: el['graph-canvas'].clientWidth || 0 }),
+    layout: maxWidth ? layoutGraph(graph, { maxWidth }) : natural,
     selectedId: S.graphSelectedId ?? S.selectedId,
     onOpen: (node) => ctx.openGraphNode(node),
   });
-  el['home-graph'].hidden = Boolean(S.focusedPageId);
-  el['outliner-panel'].hidden = Boolean(S.focusedPageId);
   // One copy of a row: while a page is open its lines live in the page
   // view, so the Outliner holds nothing and cannot disagree with it.
   if (S.focusedPageId) {
