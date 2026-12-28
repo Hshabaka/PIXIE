@@ -13,15 +13,17 @@ const page = (id, extra = {}) => ({
 
 test('home lines: live pages only, in stored order, one flat row each', () => {
   const pages = [
-    page('b', { order: 2, title: 'Second line' }),
+    page('b', { order: 2, title: 'Second line', tags: ['tag-work'] }),
     page('a', { order: 1, title: 'First line', parentId: 'missing-parent' }),
     page('c', { order: 3, parentId: 'a' }),
     page('gone', { order: 4, deleted: true }),
   ];
+  // A line carries its own tag ids; the tag's name and colour are the
+  // definition's job, resolved where the list is drawn.
   assert.deepEqual(homeLines(pages), [
-    { id: 'a', text: 'First line' },
-    { id: 'b', text: 'Second line' },
-    { id: 'c', text: 'c' },
+    { id: 'a', text: 'First line', tags: [] },
+    { id: 'b', text: 'Second line', tags: ['tag-work'] },
+    { id: 'c', text: 'c', tags: [] },
   ]);
   assert.deepEqual(homeLines(null), []);
 });
