@@ -324,7 +324,7 @@
     "audit": {
       "repositoryFiles": 174,
       "functionRegistryFiles": 173,
-      "namedFunctionsMethodsValues": 1182,
+      "namedFunctionsMethodsValues": 1184,
       "specRows": 155,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -940,7 +940,9 @@
       "core/tag.mjs",
       "data/memory-store.mjs"
     ],
-    "tests/sync-settle.test.mjs": [],
+    "tests/sync-settle.test.mjs": [
+      "features/pages/sync-status.mjs"
+    ],
     "tests/sync.test.mjs": [
       "app/registry.mjs",
       "core/deletion-log.mjs",
