@@ -661,3 +661,9 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .settings-row-field, .settings-row-control { width: 100%; }
   .settings-panel .actions button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 }
+.reset-panel { display: grid; gap: var(--pixie-space-3); max-width: 520px; margin: 48px auto; }
+.reset-title { margin: 0; font-size: var(--pixie-font-size-heading); color: var(--pixie-text); }
+.reset-note { margin: 0; color: var(--pixie-muted); }
+.reset-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pixie-space-3); }
+.reset-cancel { color: var(--pixie-accent); min-height: var(--pixie-touch-target); display: inline-flex; align-items: center; }
+.reset-status { margin: 0; color: var(--pixie-text); min-height: 1.55em; }
