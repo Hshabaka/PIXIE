@@ -127,6 +127,27 @@ async function run() {
       `${createdTag.icon}/${createdTag.color}`);
   }
   $('close-settings').click();
+  // The graph is Home. On a phone the page tree lives behind the page
+  // list control, on a desktop it is the side panel; the rows are the
+  // same rows either way.
+  {
+    const host = $('graph-canvas');
+    const hostBox = host.getBoundingClientRect();
+    const past = [...document.querySelectorAll('.graph-node')]
+      .filter((node) => node.getBoundingClientRect().right > hostBox.right + 1).length;
+    check('the graph fits its card with no sideways scroll',
+      host.scrollWidth <= host.clientWidth + 1 && past === 0,
+    `${host.scrollWidth}/${host.clientWidth}/${past}`);
+  }
+  check('home shows the graph with its nodes and edges',
+    !$('home-graph').hidden && document.querySelectorAll('.graph-node').length > 0
+    && document.querySelectorAll('.graph-edge').length > 0,
+  `${document.querySelectorAll('.graph-node').length} nodes`);
+  if (innerWidth < 900) {
+    $('home-pages').click();
+    check('the page list opens the Outliner screen on a phone',
+      !$('outliner-view').hidden && document.querySelectorAll('#outliner-tree .outline-row').length > 0);
+  }
   {
     const dbg = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
     check('outline rows back after settings, in Home only',
@@ -140,6 +161,23 @@ async function run() {
   $('sync-now').click();
   await synced('tag assign sync');
   check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
+  $('close-outliner')?.click();
+  const tagNode = document.querySelector('.graph-node[data-kind="tag"]');
+  check('a tag node is drawn for a tag a page carries', Boolean(tagNode));
+  const legendStyles = ['.graph-legend-parent', '.graph-legend-tag', '.graph-legend-reference']
+    .map((selector) => getComputedStyle(document.querySelector(selector), '::before'));
+  check('the legend draws three different edge kinds',
+    legendStyles[0].height === '2px' && legendStyles[1].height === '1px'
+    && legendStyles[2].borderTopStyle === 'dashed',
+  `${legendStyles.map((style) => style.height).join('/')} ${legendStyles[2].borderTopStyle}`);
+  tagNode.click();
+  check('a tag node opens the Tags screen with its rows',
+    !$('tags-view').hidden && document.querySelectorAll('.tag-row[data-tag-id]').length > 0,
+  `${document.querySelectorAll('.tag-row[data-tag-id]').length} rows`);
+  $('close-tags').click();
+  // Back to the tree for the row checks below: on a phone that is the
+  // Outliner screen, on a desktop the side panel.
+  if (innerWidth < 900) $('home-pages').click();
 
   // Tags screen and Fields drawer: the definition gains a typed field
   // from the Tags screen, and the page that carries the tag fills it.
@@ -220,7 +258,25 @@ async function run() {
   check('field value stored in the page file',
     Object.keys(valuedPage.values[tagRow.dataset.tagId] ?? {}).length === 1);
   check('the date field drives the row date', valuedPage.date === '2026-12-15');
-  check('the tag date field hides the page date control', $('page-date-group').hidden);
+  check('the tag date field hides the page date control',
+    $('page-date-group').hidden && getComputedStyle($('page-date-group')).display === 'none',
+  getComputedStyle($('page-date-group')).display);
+  // A hidden element must lose its own display rule too, or a hidden
+  // panel leaks into the layout. Prove it on the computed style.
+  {
+    const probes = ['#home-graph', '#page-fields', '.editor-fields:not(#page-date-group)']
+      .map((selector) => {
+        const node = document.querySelector(selector);
+        if (!node) return `${selector}:missing`;
+        const wasHidden = node.hidden;
+        node.hidden = true;
+        const display = getComputedStyle(node).display;
+        node.hidden = wasHidden;
+        return `${selector}:${display}`;
+      });
+    check('a hidden element never keeps its display rule',
+      probes.every((probe) => probe.endsWith(':none')), probes.join(' '));
+  }
   rowFor('Link').querySelector('.field-row-toggle').click();
   const fieldLink = rowFor('Link').querySelector('input[type="url"]');
   check('the link row opens its own control', Boolean(fieldLink));
@@ -236,6 +292,9 @@ async function run() {
   check('fields card closes', $('fields-drawer').hidden
     && $('page-fields').getAttribute('aria-expanded') === 'false');
   $('focused-back').click();
+  // The rows live in the Outliner screen on a phone and in the side
+  // panel on a desktop, so the tree checks ask for it first.
+  if (innerWidth < 900) $('home-pages').click();
   // Outline design: elbow connector parts, tag-colored dot,
   // hollow selection circle, arrow, text opens focused page.
   const childRow = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
@@ -268,7 +327,15 @@ async function run() {
     - (outlineBox.left + outlineBox.right) / 2) < 2,
   `${editBarBox.left},${editBarBox.right},${outlineBox.left},${outlineBox.right}`);
   const parentMeta = parentRow.querySelector('.outline-row-meta');
-  if (innerWidth >= 600) {
+  if (innerWidth >= 900) {
+    const metaBox = parentMeta.getBoundingClientRect();
+    check('the panel row keeps its date under a wide title',
+      metaBox.top >= parentRow.querySelector('.outline-text').getBoundingClientRect().top
+      && parentRow.querySelector('.outline-text').getBoundingClientRect().width > 140
+      && getComputedStyle(parentMeta.querySelector('.outline-meta-date')).display !== 'none'
+      && parentMeta.textContent.includes('27'),
+    `${Math.round(metaBox.top)}/${Math.round(parentRow.querySelector('.outline-text').getBoundingClientRect().width)}`);
+  } else if (innerWidth >= 600) {
     check('metadata right beside arrow and selection',
       parentMeta && parentMeta.getBoundingClientRect().right
         <= parentRow.querySelector('.outline-arrow').getBoundingClientRect().left + 24
@@ -291,6 +358,16 @@ async function run() {
     && Math.abs((horizontalBox.top + horizontalBox.bottom) / 2
       - (dotBox.top + dotBox.bottom) / 2) < 1,
   `${elbowBox.right},${horizontalBox.left},${horizontalBox.right},${dotBox.left},${dotBox.right}`);
+  if (innerWidth >= 900) {
+    const panelBox = document.querySelector('#outliner-panel').getBoundingClientRect();
+    const rowBox = parentRow.getBoundingClientRect();
+    const titleBox = parentRow.querySelector('.outline-text').getBoundingClientRect();
+    check('the side panel keeps the row date and a wide title',
+      !document.querySelector('#outliner-panel').hidden
+      && rowBox.width <= panelBox.width + 1 && titleBox.width > 140
+      && getComputedStyle(parentRow.querySelector('.outline-meta-date')).display !== 'none',
+    `${panelBox.width}/${rowBox.width}/${titleBox.width}`);
+  }
   check('edit bar availability for only child',
     !editButton('outdent').disabled && editButton('indent').disabled
     && !editButton('move').disabled && !editButton('delete').disabled

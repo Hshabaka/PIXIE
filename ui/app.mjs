@@ -44,6 +44,7 @@ import { installExternalState } from './app/external-state.mjs';
 import { installTagsScreen } from './app/tags-screen-actions.mjs';
 import { installFieldsDrawer } from './app/fields-drawer-actions.mjs';
 import { installPageViewActions } from './app/page-view-actions.mjs';
+import { installGraphActions } from './app/graph-actions.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -75,6 +76,10 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
     'close-settings', 'home-outline', 'focused-page-bar', 'focused-back', 'page-edit',
+    'home-pages', 'home-tags', 'home-add', 'home-graph', 'graph-canvas',
+    'graph-parent', 'graph-tag', 'graph-reference',
+    'outliner-panel', 'outliner-panel-add', 'outliner-view', 'close-outliner',
+    'outliner-add', 'outliner-tree', 'outliner-slot',
     'page-meta', 'page-body', 'page-children', 'page-date-group', 'page-fields', 'home-h',
     'focused-page-title', 'focused-editor', 'page-title', 'page-text',
     'page-date', 'page-reminder',
@@ -105,6 +110,11 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   if (!el['home-outline']) return { refresh() {} };
   el['user-icon-slot']?.replaceChildren(createIcon('user', { className: 'user-icon' }));
   el['open-tags-icon']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
+  el['home-pages']?.replaceChildren(createIcon('menu', { className: 'header-icon' }));
+  el['home-tags']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
+  el['home-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
+  el['outliner-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
+  el['outliner-panel-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
 
   const deviceId = stableDeviceId();
   // The one mutable UI state object. Modules read/write S.<field>;
@@ -113,6 +123,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     settings: normalizeSettings(),
     selectedId: null,
     outlineSelectedId: null,
+    graphKinds: ['parent', 'tag'],
+    graphSelectedId: null,
     outlinePanel: null,
     focusedPageId: null,
     activeSection: 'account',
@@ -201,6 +213,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installTagsScreen(ctx);
   installFieldsDrawer(ctx);
   installPageViewActions(ctx);
+  installGraphActions(ctx);
   installSettingsEvents(ctx);
   installQuarantine(ctx);
   installUpdate(ctx);

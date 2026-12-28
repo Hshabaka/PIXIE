@@ -559,3 +559,29 @@ same anti-tamper rules, now reachable on a long branch. Evidence:
 local, with the failure reproduced in a depth-1 clone of the branch
 and the fix verified on that same clone. Gate change:
 `tools/pr-gate.mjs` and `tools/check.mjs`.
+
+## 2026-12-28 — The graph is Home, the tree moves beside it
+
+Home draws the pages as a graph instead of a list. A node is a page or
+a tag a page carries, drawn as `# Name`; a parent edge joins a page to
+its parent, a tag edge joins a page to its tag node, and a reference
+edge joins two pages that link to each other. The page tree is not
+deleted, it moves: a side panel on a desktop and its own Outliner
+screen behind the page-list control on a phone, one set of rows in
+whichever host is on screen. Layout is deterministic pixels, not
+random placement: every node reserves its dot plus an estimated label
+width, leaves take the next slot, a parent sits over the middle of its
+children, and a tag node sits under the pages that carry it, so the
+same pages always draw the same picture and a test can assert it. The
+page-title and tag-color rules moved into `core/` so the graph feature
+reads them from the model layer instead of reaching across to another
+feature. Evidence level: local.
+
+One selection, one add target. A row's selection circle, a graph node and
+a page opened from either all write the same id, so the ring and the
+circle always agree and + adds under the node both are showing; before
+this, + preferred the graph's own id, so every add after the first nested
+under the page it had just created whatever the tree had selected. Edge
+kinds are drawn as the mockup draws them: parent 2px solid, tag 1px
+solid, reference dashed, and the legend repeats those three swatches
+vertically at the card's bottom left. Evidence level: local.

@@ -122,7 +122,18 @@ async function runBrowser(binary, width, height) {
   } finally {
     child.kill('SIGTERM');
     await sleep(100);
-    rmSync(profile, { recursive: true, force: true });
+    // Chrome writes its profile until it is really gone, so a single
+    // rmdir can race it and fail with ENOTEMPTY on a busy runner.
+    // Retry a few times instead of failing the run on cleanup.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        rmSync(profile, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        if (error.code !== 'ENOTEMPTY' && error.code !== 'EBUSY') throw error;
+        await sleep(200 * (attempt + 1));
+      }
+    }
   }
 }
 

@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.60",
-    "appVersion": "0.6.60",
-    "serviceWorkerCache": "pixie-shell-v0.6.60",
-    "expectedCache": "pixie-shell-v0.6.60"
+    "package": "0.6.61",
+    "appVersion": "0.6.61",
+    "serviceWorkerCache": "pixie-shell-v0.6.61",
+    "expectedCache": "pixie-shell-v0.6.61"
   },
   "registry": {
     "specRows": [
@@ -54,6 +54,8 @@
       "core/tag.mjs",
       "core/tag-field.mjs",
       "core/visual-tokens.mjs",
+      "core/page-title.mjs",
+      "core/tag-color.mjs",
       "features/account/account-binding.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
@@ -87,6 +89,9 @@
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
       "features/tags/tag-session.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-layout.mjs",
+      "features/pages/child-page.mjs",
       "ui/app.mjs",
       "ui/app/external-state.mjs",
       "ui/app/home-render.mjs",
@@ -133,6 +138,9 @@
       "ui/tags/tag-field-editor.mjs",
       "ui/tags/tag-visuals.mjs",
       "ui/tags/tags-screen.mjs",
+      "ui/graph/graph-node.mjs",
+      "ui/graph/graph-view.mjs",
+      "ui/app/graph-actions.mjs",
       "theme/pixie-theme.css",
       "app/app-version.mjs",
       "app/auth-warmup.mjs",
@@ -176,6 +184,7 @@
       "tests/tags.test.mjs",
       "tests/field-values.test.mjs",
       "tests/tag-fields.test.mjs",
+      "tests/graph.test.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
       "dropbox-redirect.html",
@@ -211,6 +220,7 @@
       "core/lifecycle/watermark.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
+      "core/page-title.mjs",
       "core/page-tree.mjs",
       "core/page-values.mjs",
       "core/page.mjs",
@@ -220,6 +230,7 @@
       "core/sync/pull.mjs",
       "core/sync/push.mjs",
       "core/sync/state.mjs",
+      "core/tag-color.mjs",
       "core/tag-field.mjs",
       "core/tag.mjs",
       "core/version-fence.mjs",
@@ -242,7 +253,10 @@
       "data/update-client.mjs",
       "dropbox-redirect.html",
       "features/account/account-binding.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-layout.mjs",
       "features/local-state/local-state.mjs",
+      "features/pages/child-page.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/field-values.mjs",
@@ -287,6 +301,7 @@
       "tests/failure-evidence.test.mjs",
       "tests/field-values.test.mjs",
       "tests/fuzz.test.mjs",
+      "tests/graph.test.mjs",
       "tests/helpers.mjs",
       "tests/lifecycle.test.mjs",
       "tests/local-state.test.mjs",
@@ -315,6 +330,7 @@
       "ui/app.mjs",
       "ui/app/external-state.mjs",
       "ui/app/fields-drawer-actions.mjs",
+      "ui/app/graph-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/page-view-actions.mjs",
       "ui/app/persistence.mjs",
@@ -337,6 +353,8 @@
       "ui/app/tag-actions.mjs",
       "ui/app/tags-screen-actions.mjs",
       "ui/app/update.mjs",
+      "ui/graph/graph-node.mjs",
+      "ui/graph/graph-view.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/edit-bar.mjs",
@@ -360,10 +378,10 @@
       "ui/tags/tags-screen.mjs"
     ],
     "audit": {
-      "repositoryFiles": 193,
-      "functionRegistryFiles": 192,
-      "namedFunctionsMethodsValues": 1265,
-      "specRows": 174,
+      "repositoryFiles": 202,
+      "functionRegistryFiles": 201,
+      "namedFunctionsMethodsValues": 1302,
+      "specRows": 183,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -403,6 +421,7 @@
     "core/lifecycle/watermark.mjs": "core",
     "core/merge.mjs": "core",
     "core/mirror.mjs": "core",
+    "core/page-title.mjs": "core",
     "core/page-tree.mjs": "core",
     "core/page-values.mjs": "core",
     "core/page.mjs": "core",
@@ -412,6 +431,7 @@
     "core/sync/pull.mjs": "core",
     "core/sync/push.mjs": "core",
     "core/sync/state.mjs": "core",
+    "core/tag-color.mjs": "core",
     "core/tag-field.mjs": "core",
     "core/tag.mjs": "core",
     "core/version-fence.mjs": "core",
@@ -444,7 +464,10 @@
     "docs/contracts.json": "shell",
     "dropbox-redirect.html": "shell",
     "features/account/account-binding.mjs": "features",
+    "features/graph/graph-edges.mjs": "features",
+    "features/graph/graph-layout.mjs": "features",
     "features/local-state/local-state.mjs": "features",
+    "features/pages/child-page.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/deleted-pages-model.mjs": "features",
     "features/pages/field-values.mjs": "features",
@@ -490,6 +513,7 @@
     "tests/failure-evidence.test.mjs": "tests",
     "tests/field-values.test.mjs": "tests",
     "tests/fuzz.test.mjs": "tests",
+    "tests/graph.test.mjs": "tests",
     "tests/helpers.mjs": "tests",
     "tests/lifecycle.test.mjs": "tests",
     "tests/local-state.test.mjs": "tests",
@@ -518,6 +542,7 @@
     "ui/app.mjs": "ui",
     "ui/app/external-state.mjs": "ui",
     "ui/app/fields-drawer-actions.mjs": "ui",
+    "ui/app/graph-actions.mjs": "ui",
     "ui/app/home-render.mjs": "ui",
     "ui/app/page-view-actions.mjs": "ui",
     "ui/app/persistence.mjs": "ui",
@@ -540,6 +565,8 @@
     "ui/app/tag-actions.mjs": "ui",
     "ui/app/tags-screen-actions.mjs": "ui",
     "ui/app/update.mjs": "ui",
+    "ui/graph/graph-node.mjs": "ui",
+    "ui/graph/graph-view.mjs": "ui",
     "ui/icons.mjs": "ui",
     "ui/outline/connector.mjs": "ui",
     "ui/outline/edit-bar.mjs": "ui",
@@ -659,6 +686,7 @@
     "core/mirror.mjs": [
       "core/bounded-map.mjs"
     ],
+    "core/page-title.mjs": [],
     "core/page-tree.mjs": [
       "core/page.mjs"
     ],
@@ -694,6 +722,7 @@
     "core/sync/state.mjs": [
       "core/page.mjs"
     ],
+    "core/tag-color.mjs": [],
     "core/tag-field.mjs": [],
     "core/tag.mjs": [
       "core/field-merge.mjs",
@@ -750,7 +779,17 @@
     "data/provider-contract.mjs": [],
     "data/update-client.mjs": [],
     "features/account/account-binding.mjs": [],
+    "features/graph/graph-edges.mjs": [
+      "core/page-title.mjs",
+      "core/tag-color.mjs"
+    ],
+    "features/graph/graph-layout.mjs": [],
     "features/local-state/local-state.mjs": [],
+    "features/pages/child-page.mjs": [
+      "core/page-tree.mjs",
+      "core/page.mjs",
+      "features/pages/page-library.mjs"
+    ],
     "features/pages/conflict-summary.mjs": [],
     "features/pages/deleted-pages-model.mjs": [
       "features/pages/page-library.mjs"
@@ -766,9 +805,12 @@
     ],
     "features/pages/outline-model.mjs": [
       "core/page-tree.mjs",
+      "core/tag-color.mjs",
       "features/pages/page-library.mjs"
     ],
-    "features/pages/page-library.mjs": [],
+    "features/pages/page-library.mjs": [
+      "core/page-title.mjs"
+    ],
     "features/pages/sync-history.mjs": [],
     "features/pages/sync-session.mjs": [
       "core/lifecycle.mjs",
@@ -942,6 +984,11 @@
       "core/schema-registry.mjs",
       "core/tag.mjs"
     ],
+    "tests/graph.test.mjs": [
+      "core/page.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-layout.mjs"
+    ],
     "tests/helpers.mjs": [
       "core/lifecycle.mjs",
       "data/graph-client.mjs",
@@ -1061,6 +1108,7 @@
       "features/settings/settings-model.mjs",
       "ui/app/external-state.mjs",
       "ui/app/fields-drawer-actions.mjs",
+      "ui/app/graph-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/page-view-actions.mjs",
       "ui/app/persistence.mjs",
@@ -1087,12 +1135,19 @@
       "features/pages/field-values.mjs",
       "ui/page/fields-drawer.mjs"
     ],
+    "ui/app/graph-actions.mjs": [
+      "features/graph/graph-edges.mjs",
+      "features/pages/child-page.mjs"
+    ],
     "ui/app/home-render.mjs": [
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-layout.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/field-values.mjs",
       "features/pages/outline-actions.mjs",
       "features/pages/outline-model.mjs",
       "features/pages/page-library.mjs",
+      "ui/graph/graph-view.mjs",
       "ui/outline/home-outline.mjs",
       "ui/page/page-view.mjs"
     ],
@@ -1163,6 +1218,11 @@
       "ui/tags/tags-screen.mjs"
     ],
     "ui/app/update.mjs": [],
+    "ui/graph/graph-node.mjs": [],
+    "ui/graph/graph-view.mjs": [
+      "features/graph/graph-layout.mjs",
+      "ui/graph/graph-node.mjs"
+    ],
     "ui/icons.mjs": [],
     "ui/outline/connector.mjs": [],
     "ui/outline/edit-bar.mjs": [
@@ -1259,6 +1319,14 @@
       "./ui/app/external-state.mjs",
       "./ui/app/tags-screen-actions.mjs",
       "./ui/app/fields-drawer-actions.mjs",
+      "./ui/app/graph-actions.mjs",
+      "./ui/graph/graph-view.mjs",
+      "./ui/graph/graph-node.mjs",
+      "./core/page-title.mjs",
+      "./core/tag-color.mjs",
+      "./features/graph/graph-edges.mjs",
+      "./features/graph/graph-layout.mjs",
+      "./features/pages/child-page.mjs",
       "./ui/outline/home-outline.mjs",
       "./ui/outline/outline-row.mjs",
       "./ui/outline/connector.mjs",
@@ -1391,6 +1459,7 @@
       "core/lifecycle/watermark.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
+      "core/page-title.mjs",
       "core/page-tree.mjs",
       "core/page-values.mjs",
       "core/page.mjs",
@@ -1400,6 +1469,7 @@
       "core/sync/pull.mjs",
       "core/sync/push.mjs",
       "core/sync/state.mjs",
+      "core/tag-color.mjs",
       "core/tag-field.mjs",
       "core/tag.mjs",
       "core/version-fence.mjs",
@@ -1421,7 +1491,10 @@
       "data/update-client.mjs",
       "dropbox-redirect.html",
       "features/account/account-binding.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-layout.mjs",
       "features/local-state/local-state.mjs",
+      "features/pages/child-page.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/field-values.mjs",
@@ -1459,6 +1532,7 @@
       "ui/app.mjs",
       "ui/app/external-state.mjs",
       "ui/app/fields-drawer-actions.mjs",
+      "ui/app/graph-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/page-view-actions.mjs",
       "ui/app/persistence.mjs",
@@ -1481,6 +1555,8 @@
       "ui/app/tag-actions.mjs",
       "ui/app/tags-screen-actions.mjs",
       "ui/app/update.mjs",
+      "ui/graph/graph-node.mjs",
+      "ui/graph/graph-view.mjs",
       "ui/icons.mjs",
       "ui/outline/connector.mjs",
       "ui/outline/edit-bar.mjs",
@@ -1531,7 +1607,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.60",
+      "name": "pixie-shell-v0.6.61",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

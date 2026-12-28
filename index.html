@@ -52,7 +52,14 @@
   </section>
 
   <section id="home-view" class="home-view" aria-labelledby="home-h">
-    <h2 id="home-h">Home</h2>
+    <div class="home-head">
+      <h2 id="home-h">Home</h2>
+      <div class="home-head-actions">
+        <button disabled id="home-pages" class="page-head-icon" type="button" aria-label="Page list"></button>
+        <button disabled id="home-tags" class="page-head-icon" type="button" aria-label="Tags"></button>
+        <button disabled id="home-add" class="page-head-icon primary" type="button" aria-label="Add a page"></button>
+      </div>
+    </div>
     <div id="focused-page-bar" class="page-head" hidden>
       <button disabled id="focused-back" class="page-head-back" type="button" aria-label="All pages"></button>
       <h2 id="focused-page-title" class="page-head-title"></h2>
@@ -88,7 +95,31 @@
         </label>
       </div>
     </section>
-    <section id="home-outline" class="home-outline" aria-label="Pages outline"></section>
+    <div class="home-body">
+    <section id="home-graph" class="home-graph" aria-label="Pages graph">
+      <div class="graph-filters" role="group" aria-label="Graph edges">
+        <button disabled id="graph-parent" class="graph-filter" type="button" aria-pressed="true">Parent</button>
+        <button disabled id="graph-tag" class="graph-filter" type="button" aria-pressed="true">Tag</button>
+        <button disabled id="graph-reference" class="graph-filter" type="button" aria-pressed="false">Reference</button>
+        <span class="graph-all-pages">All pages</span>
+      </div>
+      <div id="graph-canvas" class="graph-canvas-host"></div>
+      <div class="graph-legend" aria-hidden="true">
+        <span class="graph-legend-parent">Parent</span>
+        <span class="graph-legend-tag">Tag</span>
+        <span class="graph-legend-reference">Reference</span>
+      </div>
+    </section>
+    <aside id="outliner-panel" class="outliner-panel" aria-labelledby="outliner-panel-h">
+      <div class="tags-heading">
+        <h3 id="outliner-panel-h">Outliner</h3>
+        <button disabled id="outliner-panel-add" class="page-head-icon" type="button" aria-label="Add a page"></button>
+      </div>
+      <div id="outliner-slot">
+        <section id="home-outline" class="home-outline" aria-label="Pages outline"></section>
+      </div>
+    </aside>
+    </div>
     <p id="page-state" class="notification" tabindex="-1"></p>
     <section id="conflict-panel" class="conflict-panel" hidden aria-labelledby="conflict-h">
       <h3 id="conflict-h" tabindex="-1">Conflict — choose the final version</h3>
@@ -101,6 +132,15 @@
         <button disabled id="conflict-accept-delete" type="button" hidden>Accept permanent deletion</button>
       </div>
     </section>
+  </section>
+
+  <section id="outliner-view" class="outliner-view" aria-labelledby="outliner-screen-h" hidden>
+    <div class="tags-heading">
+      <button disabled id="close-outliner" class="page-head-back" type="button" aria-label="Back"></button>
+      <h2 id="outliner-screen-h">Outliner</h2>
+      <button disabled id="outliner-add" class="page-head-icon primary" type="button" aria-label="Add a page"></button>
+    </div>
+    <section id="outliner-tree" class="outliner-tree" aria-label="Every page"></section>
   </section>
 
   <section id="tags-view" class="tags-view" aria-labelledby="tags-screen-h" hidden>
