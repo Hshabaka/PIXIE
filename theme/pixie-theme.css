@@ -745,5 +745,5 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .graph-legend-tag::before { content: ""; display: inline-block; width: 16px; height: 1px; margin-inline-end: 6px; background: var(--pixie-border); vertical-align: middle; }
 .graph-legend-reference::before { content: ""; display: inline-block; width: 16px; height: 0; margin-inline-end: 6px; border-top: var(--pixie-hairline-width) dashed var(--pixie-border); vertical-align: middle; }
 .outliner-panel, .outliner-view[hidden] { display: none; }
-@media (min-width: 900px) { .home-body:has(#outliner-panel:not([hidden])) { grid-template-columns: 320px minmax(0, 1fr); gap: var(--pixie-space-4); } .outliner-panel:not([hidden]) .outline-meta-icon { display: none; }
+@media (min-width: 900px) { .home-body:has(#outliner-panel:not([hidden])) { grid-template-columns: 320px minmax(0, 1fr); gap: var(--pixie-space-4); } .outliner-panel:not([hidden]) .outline-row-meta { display: none; }
 .outliner-panel:not([hidden]) { order: -1; display: grid; gap: var(--pixie-space-2); align-content: start; padding-inline-end: var(--pixie-space-3); border-inline-end: var(--pixie-hairline-width) solid var(--pixie-border); } }
