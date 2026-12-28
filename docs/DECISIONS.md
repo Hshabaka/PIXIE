@@ -591,9 +591,10 @@ one 233-line function whose three phases (evidence, marker proof,
 removal) could only be read by scrolling; it is now the orchestration
 only, with `cleanup-evidence.mjs`, `cleanup-markers.mjs` and
 `cleanup-removals.mjs` holding one phase each in the same directory. The
-same division is applied to `pullInner` and `pushOnePageInner` next, one
-commit each, so the three oversized functions read alike and a reviewer
-can hold one phase at a time. Guards, removal order and request counts
+same division is applied to `pullInner` (pull-pending, pull-watermark,
+pull-ack) and `pushOnePageInner` (push-guards, push-review, push-write) in
+their own commits, so the three oversized functions read alike and a
+reviewer can hold one phase at a time. Guards, removal order and request counts
 are unchanged: markers first and proven absent before an operation
 record is removed, partial progress reported as named failures.
 Evidence level: local.
