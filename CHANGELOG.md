@@ -18,7 +18,12 @@
 - What: Tags is one card with square drop lists for the tag, its icon, and its
   color, a live preview chip, Save changes, and Delete tag. The tag list offers
   a new definition as one more choice, so Create tag, Refresh tags, and the
-  explainer rows are gone.
+  explainer rows are gone. Opening the tab refreshes definitions, so a tag made
+  on another device arrives on its own.
+- What: a Home line carries one tag. A tag button on the line opens the same
+  square drop list, choosing writes the page's tag ids like any other page
+  edit, and the line shows the tag by name and color. Nothing is assigned that
+  the page does not carry.
 - What: Sync & backup keeps Auto sync, moves Sync delay under it, dims Dropbox
   mirror with "Connect Dropbox in Account" until Dropbox is connected, and ends
   in one footnote. Automation keeps its three switches, one short Next run line
@@ -37,7 +42,7 @@
   one action it names or a drop list that shows its value. Nothing about sync,
   mirroring, deletion guards, or tags changed underneath.
 - Tests/QA: 247 unit tests pass; check green with 147 registered source files;
-  browser E2E 93 checks at laptop, mobile, and small-mobile widths; screenshots
+  browser E2E 94 checks at laptop, mobile, and small-mobile widths; screenshots
   of every tab at 1366 and 390 inspected against the approved mockups.
 - Evidence level: local unit, gate, and browser evidence on this head.
 
