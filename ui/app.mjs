@@ -115,6 +115,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   el['home-tags']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
   el['home-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
   el['outliner-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
+  el['close-outliner']?.replaceChildren(createIcon('back', { className: 'header-icon' }));
   el['outliner-panel-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
 
   const deviceId = stableDeviceId();
