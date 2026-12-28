@@ -45,6 +45,13 @@ const tagPicker = createPicker({
   label: 'Tag this line',
   columns: 1,
   onSelect: (value) => setLineTag(S.tagPickerLineId, value || null),
+  // A dismissed list closes the row with it, so the next tap on the tag
+  // icon opens the list again instead of closing a stale row.
+  onClose: () => {
+    if (S.tagPickerLineId === null) return;
+    S.tagPickerLineId = null;
+    ctx.render();
+  },
 });
 function tagItems(assignedId) {
   const items = [{ value: '', label: 'No tag' }];
