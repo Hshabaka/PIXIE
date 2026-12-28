@@ -24,7 +24,9 @@
 - Fix: leaving the graph and coming back left a canvas measured at 1x1, so the
   picture was empty until a page refresh. `features/graph/graph-size.mjs`
   decides when a card that is back on screen is measured and framed again.
-- What: the review's second pass. A graph label keeps the Theme size down to
+- What: the review's second pass. Every header control keeps a 44-pixel touch
+target while the glyph inside it is 16 pixels, so the bar reads compact without
+shrinking the thing a finger has to hit. A graph label keeps the Theme size down to
   1.5x zoom and shrinks with the picture below it, the reference's own rule, so
   a small phone fit no longer draws titles at full size over dots that shrank.
   The phone header is one row (16-pixel wordmark, 12-pixel buttons, no Install
