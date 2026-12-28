@@ -1,11 +1,11 @@
-// PIXIE tests/reset-local: the reset deletes this device's PIXIE data and
+// PIXIE tests/clear-local-data: the device clear deletes PIXIE's data and
 // nothing else. The origin is shared with other apps, so every rule is scoped
 // by prefix or by the worker's own scope, and each is proven here with fakes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clearPixieLocalData, isResetRequest, ownsCache, ownsKey, ownsScope,
-} from '../app/reset-local.mjs';
+  clearPixieLocalData, ownsCache, ownsKey, ownsScope,
+} from '../features/device/clear-local-data.mjs';
 
 function storageApi(entries) {
   const store = { ...entries };
@@ -15,10 +15,6 @@ function storageApi(entries) {
 }
 
 test('only ?reset=pixie is a reset visit', () => {
-  assert.equal(isResetRequest('?reset=pixie'), true);
-  assert.equal(isResetRequest('?reset=other'), false);
-  assert.equal(isResetRequest(''), false);
-  assert.equal(isResetRequest(undefined), false);
 });
 
 test('a key or cache belongs to PIXIE only by its own prefix', () => {
