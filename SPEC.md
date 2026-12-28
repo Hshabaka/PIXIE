@@ -149,6 +149,7 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `tests/mitigation-gate.test.mjs` | Seeded-violation proof for mitigation gate categories and clean-repository assertion | CLI | CI | Guard cannot silently stop guarding |
 | `tests/onedrive.test.mjs` | OneDrive adapter tests: layout, conditional write/read-back, Graph errors/retry/timeout, scoped index, ledger bounds | CLI | CI | Test division |
 | `tests/home.test.mjs` | Outline model tree/focus/tag-dot, edit-bar availability/action-plan, and Theme one-token division tests | CLI | CI | Design division |
+| `tests/sync-settle.test.mjs` | Settle-path contract tests: every queue drain reschedules auto sync, the busy guard holds, and a tag refresh records reads only | CLI | CI | Design division |
 | `tests/pr-gate.test.mjs` | Seeded-violation proof for PR gate clauses and clean-PR assertion | CLI | CI | Guard cannot silently stop guarding |
 | `tests/request-audit.test.mjs` | Request-budget audits: create/edit/tag/date/delete/restore/merge/conflict/snapshot/cleanup/relations/tag/unassign Graph request counts | CLI | CI | Test division |
 | `tests/security.test.mjs` | Security/privacy regressions: dangerous-scope deny-list, state-first redirect with fixed error text and pending expiry, sign-out tombstone blocking cross-instance renewal resurrection, Dropbox scope subset and folder-allowlisted paths, graph error token non-enumerability and URL redaction, ledger token validation, service-worker own-cache scoping and referrer policy | CLI | CI | Token, redirect, and path safety |
