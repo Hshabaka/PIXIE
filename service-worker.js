@@ -43,6 +43,8 @@ const SHELL = [
   './features/pages/sync/relations.mjs', './features/pages/sync/background.mjs',
   './features/pages/sync/presence-guard.mjs', './features/pages/sync/version-guard.mjs',
   './features/pages/sync/transitions.mjs',
+  './features/pages/sync/push-guards.mjs', './features/pages/sync/push-review.mjs',
+  './features/pages/sync/push-write.mjs',
   './features/pages/sync/pull.mjs', './features/pages/sync/pull-pending.mjs',
   './features/pages/sync/pull-watermark.mjs', './features/pages/sync/pull-ack.mjs',
   './features/pages/sync/push.mjs',
