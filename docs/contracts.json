@@ -380,7 +380,7 @@
     "audit": {
       "repositoryFiles": 202,
       "functionRegistryFiles": 201,
-      "namedFunctionsMethodsValues": 1299,
+      "namedFunctionsMethodsValues": 1302,
       "specRows": 183,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -1220,6 +1220,7 @@
     "ui/app/update.mjs": [],
     "ui/graph/graph-node.mjs": [],
     "ui/graph/graph-view.mjs": [
+      "features/graph/graph-layout.mjs",
       "ui/graph/graph-node.mjs"
     ],
     "ui/icons.mjs": [],
