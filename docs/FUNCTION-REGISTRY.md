@@ -1175,7 +1175,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 15 | `fitTarget` | function | yes | positions, { nodes = [], width = 0, height = 0, paddingY = 32, minScale = 0.1, maxScale = 6, labelWidth = () => 0, } = {} | { k: 1, cx: 0, cy: 0, px: width / 2, py: height / 2 } ; { |
+| 15 | `fitTarget` | function | yes | positions, { nodes = [], width = 0, height = 0, paddingY = 32, minScale = 0.1, maxScale = 2.2, labelWidth = () => 0, } = {} | { k: 1, cx: 0, cy: 0, px: width / 2, py: height / 2 } ; { |
 | 40 | `labelHalf` | arrow/function value | internal | node | Math.max(DOT_EXTENT, ((labelWidth(node) \\|\\| 0) * LABEL_SCALE_MAX) / 2); |
 | 52 | `cx` | property function | internal | x0 + x1 | none (side effect) |
 | 53 | `cy` | property function | internal | y0 + y1 | none (side effect) |
