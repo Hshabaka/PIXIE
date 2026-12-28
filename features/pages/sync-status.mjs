@@ -44,7 +44,9 @@ export function shouldSyncOnAge({
   if (!autoSync || !value || syncing || quarantineResolving || !signedIn || !online) return false;
   if (!Number.isFinite(lastSyncAt)) return false;
   const age = now - lastSyncAt;
-  return age >= (unit === 'seconds' ? value * 1000 : value * 60_000);
+  // Seconds mode starts at 10: the check runs on a timer, so a smaller
+  // number could never be honoured and would only read as a lie.
+  return age >= (unit === 'seconds' ? Math.max(10, value) * 1000 : value * 60_000);
 }
 
 export function shouldScheduleAutoSync(review = {}) {
