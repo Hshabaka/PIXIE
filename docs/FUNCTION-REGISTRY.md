@@ -1889,7 +1889,7 @@ and the return expressions literally found in its body.
 ## `tests/e2e/harness.mjs`
 
 - Purpose: Browser E2E scenario over real DOM inputs/buttons against the Graph simulator with a second sync session as remote device: settings/user menu, focused-page edit/date/reminder, clean-Home absence checks, tags, auto-off, merge, conflicts, delete-vs-edit, delete-parent child-to-root and restore-stays-root, edit-bar delet…
-- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../app/registry.mjs, ../../ui/app.mjs, ../../app/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #settings-tab-sync, #settings-tab-deleted, #settings-tab-advanced, #settings-tab-device, #settings-tab-automation, #settings-tab-account
+- Listens to: ../../data/graph-client.mjs, ../../data/onedrive-store.mjs, ../../app/registry.mjs, ../../ui/app.mjs, ../../app/app-version.mjs, ../simulator/graph-simulator.mjs, ../simulator/dropbox-simulator.mjs, #settings-tab-tags, #outliner-panel, #settings-tab-sync, #settings-tab-deleted, #settings-tab-advanced, #settings-tab-device, #settings-tab-automation, #settings-tab-account
 - Hands to: entry point / reader
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
@@ -1904,9 +1904,9 @@ and the return expressions literally found in its body.
 | 58 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
 | 61 | `sleep` | property function | internal | none | none (side effect) |
 | 236 | `rowFor` | arrow/function value | internal | name | [...document.querySelectorAll('.field-row')] |
-| 293 | `editButton` | arrow/function value | internal | action | document.querySelector( |
-| 610 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
-| 617 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
+| 309 | `editButton` | arrow/function value | internal | action | document.querySelector( |
+| 636 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
+| 643 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
 
 ## `tests/failure-evidence.test.mjs`
 
