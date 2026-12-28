@@ -1211,8 +1211,8 @@ and the return expressions literally found in its body.
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
 | 7 | `isolationSet` | function | yes | nodes, edges, key | { keys: [], edges: [] } ; { |
-| 26 | `chain` | arrow/function value | internal | id | none (side effect) |
-| 35 | `subtree` | arrow/function value | internal | id | none (side effect) |
+| 28 | `chain` | arrow/function value | internal | id | none (side effect) |
+| 37 | `subtree` | arrow/function value | internal | id | none (side effect) |
 
 ## `features/graph/graph-sim.mjs`
 
@@ -2119,7 +2119,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 41 | `rest` | arrow/function value | internal | kind | Math.abs(positions.get( ).x - positions.get( ).x) |
+| 43 | `rest` | arrow/function value | internal | kind | Math.abs(positions.get( ).x - positions.get( ).x) |
 
 ## `tests/graph.test.mjs`
 
@@ -2955,28 +2955,28 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 22 | `labelWidth` | function | internal | node | 10 + (Math.min(LABEL_CAP, node.title.length) * LABEL_CHAR) |
-| 26 | `mountGraph` | function | yes | canvas, { nodes, edges, colors = {}, reducedMotion = () => false, onOpen = () => {}, onSelect = () => {}, live = null, } | { |
-| 39 | `detach` | arrow/function value | internal | none | none (side effect) |
-| 41 | `hidden` | arrow/function value | internal | none | (state.isolated |
-| 45 | `rect` | function | internal | none | canvas.getBoundingClientRect() |
-| 49 | `easeFit` | function | internal | amount = 1 | none (side effect) |
-| 60 | `paint` | function | internal | none | none (side effect) |
-| 71 | `tick` | function | internal | now | none (side effect) |
-| 90 | `wake` | function | internal | none | none (side effect) |
-| 94 | `settle` | function | internal | none | none (side effect) |
-| 101 | `pointAt` | function | internal | event | { x: event.clientX - box.left, y: event.clientY - box.top } |
-| 106 | `select` | function | internal | id | none (side effect) |
-| 115 | `snapshot` | function | internal | none | { |
-| 131 | `isolate` | function | internal | seedId | none (side effect) |
-| 139 | `keydown` | function | internal | event | undefined (bare return) |
-| 165 | `hit` | property function | internal | point | hitTest(nodes, positions, view, point, hidden()) |
-| 166 | `onSelect` | property function | internal | id | none (side effect) |
-| 167 | `onMove` | property function | internal | point | undefined (bare return) |
-| 177 | `onRelease` | property function | internal | none | none (side effect) |
-| 184 | `resize` | arrow/function value | internal | none | none (side effect) |
-| 189 | `clearIsolation` | property function | internal | none | isolate(null) |
-| 190 | `destroy` | property function | internal | none | none (side effect) |
+| 25 | `labelWidth` | function | internal | node | 10 + (Math.min(LABEL_CAP, node.title.length) * LABEL_CHAR) |
+| 29 | `mountGraph` | function | yes | canvas, { nodes, edges, colors = {}, reducedMotion = () => false, onOpen = () => {}, onSelect = () => {}, live = null, } | { |
+| 43 | `detach` | arrow/function value | internal | none | none (side effect) |
+| 45 | `hidden` | arrow/function value | internal | none | (state.isolated |
+| 49 | `rect` | function | internal | none | canvas.getBoundingClientRect() |
+| 53 | `easeFit` | function | internal | amount = 1 | none (side effect) |
+| 64 | `paint` | function | internal | none | none (side effect) |
+| 75 | `tick` | function | internal | now | none (side effect) |
+| 106 | `wake` | function | internal | none | none (side effect) |
+| 110 | `settle` | function | internal | none | none (side effect) |
+| 117 | `pointAt` | function | internal | event | { x: event.clientX - box.left, y: event.clientY - box.top } |
+| 122 | `select` | function | internal | id | none (side effect) |
+| 131 | `snapshot` | function | internal | none | { |
+| 147 | `isolate` | function | internal | seedId | none (side effect) |
+| 155 | `keydown` | function | internal | event | undefined (bare return) |
+| 181 | `hit` | property function | internal | point | hitTest(nodes, positions, view, point, hidden()) |
+| 182 | `onSelect` | property function | internal | id | none (side effect) |
+| 189 | `onMove` | property function | internal | point | undefined (bare return) |
+| 204 | `onRelease` | property function | internal | none | none (side effect) |
+| 216 | `resize` | arrow/function value | internal | none | none (side effect) |
+| 221 | `clearIsolation` | property function | internal | none | isolate(null) |
+| 222 | `destroy` | property function | internal | none | none (side effect) |
 
 ## `ui/graph/graph-draw.mjs`
 
@@ -2989,12 +2989,12 @@ and the return expressions literally found in its body.
 | 14 | `drawFrame` | function | yes | ctx, { nodes, edges, positions, view, focusId = null, selectedId = null, colors = {}, width = 0, height = 0, hidden = null, } | none (side effect) |
 | 18 | `shown` | arrow/function value | internal | id | positions.has(id) && (!hidden \\|\\| !hidden.has(id)); |
 | 19 | `screen` | arrow/function value | internal | spot | ({ |
-| 20 | `x` | property function | internal | spot.x * view.k | none (side effect) |
-| 40 | `radius` | arrow/function value | internal | node.kind === 'tag' ? DOT_TAG : DOT_PAGE | none (side effect) |
-| 66 | `rank` | arrow/function value | internal | node | (node.id === selectedId \\|\\| node.id === focusId ? 0 : 1); |
-| 93 | `hitTest` | function | yes | nodes, positions, view, point, hidden = null | best |
-| 99 | `x` | arrow/function value | internal | spot.x * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
-| 100 | `y` | arrow/function value | internal | spot.y * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
+| 20 | `x` | property function | internal | spot.x * view.k | view.k <= 1.5 ? base : (base * 1.5) / view.k |
+| 24 | `dotRadius` | arrow/function value | internal | node | view.k <= 1.5 ? base : (base * 1.5) / view.k |
+| 72 | `rank` | arrow/function value | internal | node | (node.id === selectedId \\|\\| node.id === focusId ? 0 : 1); |
+| 99 | `hitTest` | function | yes | nodes, positions, view, point, hidden = null | best |
+| 105 | `x` | arrow/function value | internal | spot.x * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
+| 106 | `y` | arrow/function value | internal | spot.y * view.k | / PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas. |
 
 ## `ui/graph/graph-input.mjs`
 
