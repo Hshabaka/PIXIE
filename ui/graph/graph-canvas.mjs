@@ -8,6 +8,7 @@ import { hitTest } from './graph-hit.mjs';
 import { surface } from './graph-surface.mjs';
 import { announce, attachPointer } from './graph-input.mjs';
 import { attachKeys } from './graph-keys.mjs';
+import { createDrag } from './graph-drag.mjs';
 import { buildSnapshot } from './graph-snapshot.mjs';
 import { createLoop } from './graph-loop.mjs';
 import { hiddenIds, isolateFor } from './graph-isolate.mjs';
@@ -67,8 +68,11 @@ export function mountGraph(canvas, {
     canvas.dataset.selected = state.selectedId ?? '';
   }
 
+  const drag = createDrag({ state, positions, view: () => view });
+
   const loop = createLoop({
     nodes, edges, positions, state, hidden, reducedMotion,
+    beforeStep: () => drag.follow(),
     onFrame: () => { easeFit(0.18); paint(); },
   });
 
@@ -100,36 +104,15 @@ export function mountGraph(canvas, {
       return { x: event.clientX - box.left, y: event.clientY - box.top };
     },
     hit: (point) => hitTest(nodes, positions, view, point, hidden()),
-    onSelect: (id) => {
-      state.dragId = id;
-      state.dragFrom = null;
-      state.dragTo = null;
-      state.dragMoved = false;
-      select(id);
-    },
+    onSelect: (id) => { drag.press(id); select(id); },
     onMove: (point) => {
-      if (!state.dragId) return;
-      if (!state.dragFrom) state.dragFrom = point;
-      // A press that never travels past the slop is a tap, and a tap opens the
-      // page; only real travel drags the node.
-      if (!state.dragMoved
-        && Math.hypot(point.x - state.dragFrom.x, point.y - state.dragFrom.y) > 4) {
-        state.dragMoved = true;
-      }
-      if (!state.dragMoved) return;
-      state.dragTo = { x: (point.x - view.x) / view.k, y: (point.y - view.y) / view.k };
-      state.alpha = Math.max(state.alpha, 0.45);
+      if (!drag.move(point)) return;
       paint();
       loop.wake();
     },
     onRelease: () => {
-      const dragged = state.dragId;
-      const moved = state.dragMoved;
-      state.dragId = null;
-      state.dragTo = null;
-      state.dragFrom = null;
-      state.dragMoved = false;
-      if (dragged && !moved) openNode(dragged);
+      const { id, moved } = drag.release();
+      if (id && !moved) openNode(id);
       else paint();
     },
   });
