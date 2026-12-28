@@ -201,6 +201,34 @@ async function run() {
   check('created tag selectable', Boolean(createdTag), $('tags-status').textContent);
   createdTag.click();
   await sleep(20);
+  const createdTagId = createdTag.dataset.pickerValue;
+  // Put that tag on a line from Home: the line carries it, and the
+  // assignment is an ordinary page write.
+  $('close-settings').click();
+  lineItem(parentId).querySelector('[data-line-action="tag"]').click();
+  await sleep(60);
+  document.querySelector('#line-tag-picker').parentElement
+    .querySelector(`[data-picker-value="${createdTagId}"]`).click();
+  await waitFor('tag shows on the line',
+    () => Boolean(lineItem(parentId).querySelector('.home-line-tag')));
+  await waitFor('tag assignment uploaded',
+    () => (JSON.parse(simulator.readPath(`pages/${parentId}.json`)).tags ?? []).length === 1);
+  check('line shows the tag by name',
+    lineItem(parentId).querySelector('.home-line-tag').textContent.includes('Task'),
+    lineItem(parentId).textContent);
+  lineItem(parentId).querySelector('[data-line-action="tag"]').click();
+  await sleep(60);
+  document.querySelector('#line-tag-picker').parentElement
+    .querySelector('[data-picker-value=""]').click();
+  await waitFor('tag leaves the line',
+    () => !lineItem(parentId).querySelector('.home-line-tag'));
+  await waitFor('tag unassignment uploaded',
+    () => (JSON.parse(simulator.readPath(`pages/${parentId}.json`)).tags ?? []).length === 0);
+  $('open-settings').click();
+  document.querySelector('#settings-tab-tags').click();
+  await sleep(200);
+  createdTag.click();
+  await sleep(20);
   setValue('tag-name', 'Task Renamed');
   $('tag-save').click();
   await waitFor('tag renamed', () => $('tags-status').textContent.includes('saved'));
