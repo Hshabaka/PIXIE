@@ -55,7 +55,7 @@
       <nav id="settings-list" class="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical"></nav>
       <div id="settings-content" class="settings-content">
         <section class="settings-panel" id="settings-panel-account" data-settings-panel="account" role="tabpanel" tabindex="0" aria-labelledby="account-h">
-          <div class="settings-panel-head"><h3 id="account-h">Account</h3><span class="settings-kind">Daily</span></div>
+          <div class="settings-panel-head"><h3 id="account-h">Account</h3></div>
           <div class="settings-row">
             <div class="settings-row-text"><h4>Device name</h4><p>This name is used when the device registers on login</p></div>
             <div class="settings-row-field settings-name-field">
@@ -78,7 +78,7 @@
           </div>
         </section>
         <section class="settings-panel" id="settings-panel-tags" data-settings-panel="tags" role="tabpanel" tabindex="0" aria-labelledby="tags-h" hidden>
-          <div class="settings-panel-head"><h3 id="tags-h">Tags</h3><span class="settings-kind">Daily</span></div>
+          <div class="settings-panel-head"><h3 id="tags-h">Tags</h3></div>
           <div class="settings-card">
             <div class="settings-field">
               <span class="settings-field-label">Tag</span>
@@ -114,20 +114,21 @@
           </div>
         </section>
         <section class="settings-panel" id="settings-panel-deleted" data-settings-panel="deleted" role="tabpanel" tabindex="0" aria-labelledby="deleted-h" hidden>
-          <div class="settings-panel-head"><h3 id="deleted-h">Deleted pages</h3><span class="settings-kind">Daily</span></div>
+          <div class="settings-panel-head"><h3 id="deleted-h">Deleted pages</h3></div>
           <div id="deleted-list" class="deleted-list"></div>
           <p id="deleted-status" role="status" aria-live="polite"></p>
           <p class="settings-footnote">Final deletion waits for every active device to apply it and for a snapshot to cover it.</p>
         </section>
         <section class="settings-panel" id="settings-panel-sync" data-settings-panel="sync" role="tabpanel" tabindex="0" aria-labelledby="sync-h" hidden>
-          <div class="settings-panel-head"><h3 id="sync-h">Sync &amp; backup</h3><span class="settings-kind">Daily</span></div>
+          <div class="settings-panel-head"><h3 id="sync-h">Sync &amp; backup</h3></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Auto sync</h4><p>Sync shortly after every edit</p></div><label class="settings-switch"><span>Checking</span><input id="auto-sync" type="checkbox" role="switch" aria-label="Auto sync"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Sync delay</h4><p>How long PIXIE waits after an edit before syncing</p></div><label class="settings-row-field"><span class="settings-sr">Sync delay</span><select id="sync-debounce"><option value="1">1 sec</option><option value="2">2 sec</option><option value="5">5 sec</option><option value="15">15 sec</option><option value="30">30 sec</option></select></label></div>
+          <div class="settings-row"><div class="settings-row-text"><h4>Sync if the last sync is older than</h4><p>The device syncs on its own once this much time has passed. 0 turns it off.</p></div><div class="settings-row-field settings-interval"><input id="sync-max-age-value" type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="Sync if the last sync is older than, value"><select id="sync-max-age-unit" aria-label="Unit"><option value="minutes">minutes</option><option value="seconds">seconds</option></select></div></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Dropbox mirror</h4><p>Mirror after each successful sync</p><p id="dropbox-status" role="status" aria-live="polite"></p><p id="mirror-hint">Connect Dropbox in Account</p></div><label class="settings-switch"><span>Checking</span><input id="mirror-after-sync" type="checkbox" role="switch" aria-label="Dropbox mirror"></label></div>
           <p class="settings-footnote">Session renewal and conflict protection run on their own. Mirror now is on Account, dimmed until Dropbox is connected.</p>
         </section>
         <section class="settings-panel" id="settings-panel-automation" data-settings-panel="automation" role="tabpanel" tabindex="0" aria-labelledby="automation-h" hidden>
-          <div class="settings-panel-head"><h3 id="automation-h">Automation</h3><span class="settings-kind">Automatic</span></div>
+          <div class="settings-panel-head"><h3 id="automation-h">Automation</h3></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Weekly snapshot</h4><p>Every Friday at 09:00 local time</p></div><label class="settings-switch"><span>Checking</span><input id="weekly-snapshot" type="checkbox" role="switch" aria-label="Weekly snapshot"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Cleanup after snapshot</h4><p>Only after every active device applies deletions</p></div><label class="settings-switch"><span>Checking</span><input id="cleanup-after-snapshot" type="checkbox" role="switch" aria-label="Cleanup after snapshot"></label></div>
           <div class="settings-row"><div class="settings-row-text"><h4>Snapshot retention</h4><p>Latest 4 weekly, then monthly for 6 months</p></div><label class="settings-switch"><span>Checking</span><input id="snapshot-retention" type="checkbox" role="switch" aria-label="Snapshot retention"></label></div>
@@ -135,7 +136,7 @@
           <p class="settings-footnote">Catch-up runs on first open if the app was closed. Cleanup waits for every active device, and retention never drops the snapshot covering an incomplete deletion.</p>
         </section>
         <section class="settings-panel" id="settings-panel-advanced" data-settings-panel="advanced" role="tabpanel" tabindex="0" aria-labelledby="advanced-h" hidden>
-          <div class="settings-panel-head"><h3 id="advanced-h">Advanced</h3><span class="settings-kind">Test tools</span></div>
+          <div class="settings-panel-head"><h3 id="advanced-h">Advanced</h3></div>
           <div class="settings-device-card">
             <div class="settings-device-head">
               <div class="settings-row-text"><h4>Devices</h4><p>Every device signed in to your account</p></div>
@@ -149,7 +150,7 @@
           <div class="settings-row"><div class="settings-row-text"><h4>Clear PIXIE data on this device</h4><p>Removes PIXIE's saved pages, settings and offline copy on this device only. Other apps on this site keep theirs.</p><p id="advanced-clear-status" role="status" aria-live="polite"></p></div><div class="actions settings-row-actions"><button disabled id="advanced-clear-data" type="button">Clear this device</button></div></div>
         </section>
         <section class="settings-panel" id="settings-panel-diagnostics" data-settings-panel="diagnostics" role="tabpanel" tabindex="0" aria-labelledby="diagnostics-h" hidden>
-          <div class="settings-panel-head"><h3 id="diagnostics-h">Diagnostics</h3><span class="settings-kind">Read only</span></div>
+          <div class="settings-panel-head"><h3 id="diagnostics-h">Diagnostics</h3></div>
           <div class="settings-row settings-row-stack"><div class="settings-row-text"><h4>Status</h4><p id="diagnostics" role="status" aria-live="polite">Checking…</p></div></div>
           <div class="settings-row settings-row-stack"><div class="settings-row-text"><h4>Recent syncs (last 5)</h4><p>Timing, requests and result history</p></div><ol id="sync-history"></ol></div>
         </section>
