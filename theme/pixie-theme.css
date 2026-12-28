@@ -719,8 +719,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .outline-row > .outline-text .outline-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .outline-row > .outline-text .outline-tag { flex: none; }
   #page-meta .outline-row-meta { max-width: none; flex-wrap: nowrap; }
-  .outline-row > .outline-row-meta { grid-area: 2 / 2 / 3 / -1; justify-content: flex-start; margin-top: 0; min-height: 0; max-width: none; }
-  .outline-row > .outline-row-meta { flex-wrap: nowrap; }
+  .outline-row > .outline-row-meta { grid-area: 2 / 2 / 3 / -1; justify-content: flex-start; margin-top: 0; min-height: 0; max-width: none; flex-wrap: nowrap; }
   .outline-row > .outline-row-meta .outline-meta-icon[data-meta-kind="reminder"], .outline-row > .outline-row-meta .outline-meta-icon[data-meta-kind="repeat"], #page-meta .outline-meta-icon[data-meta-kind="reminder"], #page-meta .outline-meta-icon[data-meta-kind="repeat"] { display: none; }
 }
 .home-head, .home-head-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--pixie-space-2); }
@@ -729,10 +728,9 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .graph-filter[aria-pressed="true"] { color: var(--pixie-accent); }
 .graph-all-pages { margin-inline-start: auto; }
 .graph-canvas-host { overflow: auto; }
-.graph-canvas { position: relative; width: var(--graph-w); height: var(--graph-h); }
+.graph-canvas { position: relative; width: var(--graph-w); height: var(--graph-h); transform: scale(var(--graph-scale, 1)); transform-origin: top left; }
 .graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; }
-.graph-edge { fill: none; stroke: var(--pixie-border); stroke-width: 1.5; }
-.graph-edge-parent { stroke-width: 2; }
+.graph-edge { fill: none; stroke: var(--pixie-border); stroke-width: 1.5; } .graph-edge-parent { stroke-width: 2; }
 .graph-edge-tag { stroke-width: 1; }
 .graph-edge-reference { stroke-dasharray: 5 5; }
 .graph-node { position: absolute; left: var(--graph-x); top: var(--graph-y); width: var(--graph-w); transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--pixie-space-1); padding: 0; color: var(--pixie-text); background: none; border: 0; }
@@ -745,5 +743,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .graph-legend-tag::before { content: ""; display: inline-block; width: 16px; height: 1px; margin-inline-end: 6px; background: var(--pixie-border); vertical-align: middle; }
 .graph-legend-reference::before { content: ""; display: inline-block; width: 16px; height: 0; margin-inline-end: 6px; border-top: var(--pixie-hairline-width) dashed var(--pixie-border); vertical-align: middle; }
 .outliner-panel, .outliner-view[hidden] { display: none; }
-@media (min-width: 900px) { .home-body:has(#outliner-panel:not([hidden])) { grid-template-columns: 320px minmax(0, 1fr); gap: var(--pixie-space-4); } .outliner-panel:not([hidden]) .outline-row-meta { display: none; }
-.outliner-panel:not([hidden]) { order: -1; display: grid; gap: var(--pixie-space-2); align-content: start; padding-inline-end: var(--pixie-space-3); border-inline-end: var(--pixie-hairline-width) solid var(--pixie-border); } }
+@media (min-width: 900px) { .home-body:has(#outliner-panel:not([hidden])) { grid-template-columns: 320px minmax(0, 1fr); gap: var(--pixie-space-4); } .outliner-panel:not([hidden]) .outline-meta-icon { display: none; }
+.outliner-panel:not([hidden]) { order: -1; display: grid; gap: var(--pixie-space-2); align-content: start; padding-inline-end: var(--pixie-space-3); border-inline-end: var(--pixie-hairline-width) solid var(--pixie-border); }
+.outliner-panel:not([hidden]) .outline-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: start; gap: var(--pixie-space-1); } .outliner-panel:not([hidden]) .outline-row > .outline-dot { grid-area: 1 / 1; } .outliner-panel:not([hidden]) .outline-row > .outline-text { grid-area: 1 / 2; } .outliner-panel:not([hidden]) .outline-row > .outline-arrow { grid-area: 1 / 3; align-self: center; } .outliner-panel:not([hidden]) .outline-row > .outline-select { grid-area: 1 / 4; align-self: center; }
+.outliner-panel:not([hidden]) .outline-row > .outline-row-meta { grid-area: 2 / 2 / 3 / -1; justify-content: flex-start; margin-top: 0; min-height: 0; max-width: none; } }
