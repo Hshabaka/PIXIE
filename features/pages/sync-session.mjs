@@ -171,6 +171,7 @@ export function createSyncSession({
     absentIds: () => ctx.engine.exportState().absent ?? [],
     setDeviceActive: (targetDeviceId, active) =>
       ctx.lifecycle.setDeviceActive(targetDeviceId, active),
+    deleteDevice: (targetDeviceId) => ctx.lifecycle.deleteDevice(targetDeviceId),
     readOperations: () => ctx.lifecycle.readOperations(),
     getLocal: (id) => ctx.engine.getLocal(id),
     listLocal: () => ctx.engine.listLocal(),
