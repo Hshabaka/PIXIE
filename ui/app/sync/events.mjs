@@ -5,6 +5,7 @@
 export function installSyncEvents(ctx) {
   const { el, session } = ctx;
   const S = ctx.state;
+el['sync-now'].addEventListener('click', () => { void ctx.syncNow(); });
 el['open-settings'].addEventListener('click', () => {
   S.activeView = 'settings';
   // Signature-stable, so this is cheap; it guarantees the
