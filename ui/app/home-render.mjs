@@ -81,6 +81,7 @@ function render() {
       panel: S.outlinePanel,
       onSelect: (id) => {
         S.outlineSelectedId = S.outlineSelectedId === id ? null : id;
+        S.graphSelectedId = S.outlineSelectedId;
         S.outlinePanel = null;
         render();
       },
