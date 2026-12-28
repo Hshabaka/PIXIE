@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { shouldSettleAutoSync } from '../features/pages/sync-status.mjs';
 
 function readUiApp() {
   const parts = [readFileSync(new URL('../ui/app.mjs', import.meta.url), 'utf8')];
@@ -24,12 +25,21 @@ test('every settle path that drains the queue reschedules auto sync', () => {
     'a drain without settleAutoSync leaves dirty work with no timer');
 });
 
-test('settling never schedules while the app is busy', () => {
+test('a settle reschedules only when the attempt did not fail', () => {
+  assert.equal(shouldSettleAutoSync({ activity: null }), true);
+  assert.equal(shouldSettleAutoSync({ activity: { kind: 'syncing' } }), true);
+  assert.equal(shouldSettleAutoSync({ activity: { kind: 'retrying', retryInSeconds: 5 } }), false);
+  assert.equal(shouldSettleAutoSync({ activity: { kind: 'failed' } }), false);
+  assert.equal(shouldSettleAutoSync({ activity: null, syncing: true }), false);
+  assert.equal(shouldSettleAutoSync({ activity: null, quarantineResolving: true }), false);
+});
+
+test('the settle hook asks that rule before it schedules', () => {
   const scheduling = readFileSync(
     new URL('../ui/app/sync/scheduling.mjs', import.meta.url), 'utf8',
   );
   assert.match(scheduling,
-    /function settleAutoSync\(\) \{\s*if \(S\.syncing \|\| S\.quarantineResolving\) return;\s*scheduleAutoSync\(\);/);
+    /function settleAutoSync\(\) \{\s*const allowed = shouldSettleAutoSync\(\{[\s\S]*?\}\);\s*if \(allowed\) scheduleAutoSync\(\);/);
 });
 
 test('a tag refresh records reads only, never a tag write', () => {
