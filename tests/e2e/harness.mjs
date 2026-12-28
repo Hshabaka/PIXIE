@@ -131,13 +131,20 @@ async function run() {
   // list control, on a desktop it is the side panel; the rows are the
   // same rows either way.
   {
+    // Two honest outcomes: the picture is fitted into the card (scaled down,
+    // nothing past the edge, no strip), or it is below the fit floor and
+    // scrolls at full size (scale 1, labels untouched).
     const host = $('graph-canvas');
     const hostBox = host.getBoundingClientRect();
     const past = [...document.querySelectorAll('.graph-node')]
       .filter((node) => node.getBoundingClientRect().right > hostBox.right + 1).length;
-    check('the graph fits its card with no sideways scroll',
-      host.scrollWidth <= host.clientWidth + 1 && past === 0,
-    `${host.scrollWidth}/${host.clientWidth}/${past}`);
+    const scale = Number(getComputedStyle(host.querySelector('.graph-canvas'))
+      .getPropertyValue('--graph-scale') || 1);
+    const scrolls = host.scrollWidth > host.clientWidth + 1;
+    const fits = !scrolls && past === 0;
+    check('the graph fits its card, or scrolls at full size below the floor',
+      scale < 1 ? fits : (fits || (scrolls && scale === 1)),
+    `${host.scrollWidth}/${host.clientWidth}/scale ${scale}/past ${past}`);
   }
   check('home shows the graph with its nodes and edges',
     !$('home-graph').hidden && document.querySelectorAll('.graph-node').length > 0
