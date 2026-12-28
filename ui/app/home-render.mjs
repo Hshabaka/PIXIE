@@ -10,6 +10,7 @@ import { renderPageView } from '../page/page-view.mjs';
 import { buildGraph } from '../../features/graph/graph-edges.mjs';
 import { renderGraph } from '../graph/graph-view.mjs';
 import { tagOwnsPageDate } from '../../features/pages/field-values.mjs';
+import { isolateControlState } from '../../features/graph/graph-isolate-control.mjs';
 
 import { summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
 
@@ -61,27 +62,33 @@ function render() {
   el['home-graph'].hidden = Boolean(S.focusedPageId);
   el['outliner-panel'].hidden = Boolean(S.focusedPageId);
   const graphSelected = S.graphSelectedId ?? S.selectedId ?? null;
+  // ISOLATE acts on the selected node: it keeps that node's chain, subtree and
+  // tags on screen, and a second press brings the whole picture back. The
+  // control is updated the moment a dot is tapped, and the press reads the
+  // live selection, because a tap does not re-render the screen.
+  function syncIsolateControl() {
+    const isolate = el['graph-isolate'];
+    if (!isolate) return;
+    const live = S.graphSelectedId ?? S.selectedId ?? null;
+    const state = isolateControlState(live, S.graphIsolated ?? null);
+    isolate.hidden = state.hidden;
+    isolate.setAttribute('aria-pressed', String(state.pressed));
+    isolate.textContent = state.label;
+    isolate.onclick = () => {
+      const seed = S.graphIsolated ?? S.graphSelectedId ?? S.selectedId ?? null;
+      if (!seed) return;
+      if (S.graphIsolated) ctx.showWholeGraph();
+      else ctx.isolateGraph(seed);
+    };
+  }
+  ctx.syncIsolateControl = syncIsolateControl;
+  syncIsolateControl();
   renderGraph(el['graph-canvas'], {
     graph,
     selectedId: graphSelected,
     onOpen: (node) => ctx.openGraphNode(node),
-    onSelect: (id) => { S.graphSelectedId = id; },
+    onSelect: (id) => { S.graphSelectedId = id; syncIsolateControl(); },
   });
-  // ISOLATE acts on the selected node: it keeps that node's chain, subtree and
-  // tags on screen, and a second press brings the whole picture back.
-  const isolate = el['graph-isolate'];
-  if (isolate) {
-    isolate.hidden = !graphSelected;
-    isolate.setAttribute('aria-pressed', String(Boolean(S.graphIsolated)));
-    isolate.textContent = S.graphIsolated ? 'SHOW ALL' : 'ISOLATE';
-    isolate.onclick = () => {
-      if (S.graphIsolated) {
-        ctx.showWholeGraph();
-      } else {
-        ctx.isolateGraph(graphSelected);
-      }
-    };
-  }
   // One copy of a row: while a page is open its lines live in the page
   // view, so the Outliner holds nothing and cannot disagree with it.
   if (S.focusedPageId) {
