@@ -68,12 +68,21 @@
   --pixie-tag-neutral: #e8eaf2;
   --pixie-tag-accent: #a78bfa;
   --pixie-tag-green: #34d399;
-  --pixie-tag-violet: #a78bfa;
+  --pixie-tag-violet: #7c3aed;
   --pixie-tag-amber: #fbbf24;
   --pixie-tag-rose: #fb7185;
   --pixie-tag-blue: #93c5fd;
   --pixie-tag-teal: #2dd4bf;
   --pixie-tag-red: #f87171;
+  --pixie-tag-indigo: #4f46e5;
+  --pixie-tag-sky: #7dd3fc;
+  --pixie-tag-cyan: #22d3ee;
+  --pixie-tag-mint: #6ee7b7;
+  --pixie-tag-lime: #a3e635;
+  --pixie-tag-orange: #f59e42;
+  --pixie-tag-sand: #e2c799;
+  --pixie-tag-brown: #b08968;
+  --pixie-tag-pink: #f472b6;
   --pixie-meta-active: #43d17c;
   --pixie-meta-inactive: #8b93ad;
   --pixie-meta-icon-size: 19px;
@@ -186,6 +195,8 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 
 /* Mobile: compact and touch-friendly, same left-tabs model. */
 @media (max-width: 700px) {
+  .settings-device-row { flex-wrap: wrap; }
+  .settings-device-row .settings-device-actions { flex: 1 1 100%; justify-content: flex-start; }
   :root {
     --pixie-page-pad: 12px;
   }
@@ -248,6 +259,15 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 [data-tag-color="teal"] { --tag-color: var(--pixie-tag-teal); }
 [data-tag-color="red"] { --tag-color: var(--pixie-tag-red); }
 [data-tag-color="neutral"] { --tag-color: var(--pixie-tag-neutral); }
+[data-tag-color="indigo"] { --tag-color: var(--pixie-tag-indigo); }
+[data-tag-color="sky"] { --tag-color: var(--pixie-tag-sky); }
+[data-tag-color="cyan"] { --tag-color: var(--pixie-tag-cyan); }
+[data-tag-color="mint"] { --tag-color: var(--pixie-tag-mint); }
+[data-tag-color="lime"] { --tag-color: var(--pixie-tag-lime); }
+[data-tag-color="orange"] { --tag-color: var(--pixie-tag-orange); }
+[data-tag-color="sand"] { --tag-color: var(--pixie-tag-sand); }
+[data-tag-color="brown"] { --tag-color: var(--pixie-tag-brown); }
+[data-tag-color="pink"] { --tag-color: var(--pixie-tag-pink); }
 
 /* Selected-row edit bar: one panel, seven square actions.
    Move/tag panels open under it; nothing here knows sync. */
@@ -332,15 +352,22 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .settings-row p {
   font-size: var(--pixie-settings-sub); margin: 0; line-height: 1.4; overflow-wrap: anywhere;
 }
-.settings-row-actions { margin: 0; justify-content: flex-end; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; }
+.settings-row-actions { margin: 0; justify-content: flex-end; flex: 0 0 auto; flex-wrap: wrap; min-width: 0; }
 .settings-row-actions button {
   min-height: var(--pixie-touch-target); padding: 5px 13px; font-size: var(--pixie-settings-sub);
   background: var(--pixie-settings-pill-bg); border-color: transparent;
+  white-space: nowrap;
 }
 .settings-row-actions button.primary {
   background: var(--pixie-accent); color: var(--pixie-on-accent); border-color: transparent;
 }
 .settings-row-field { flex: none; width: min(260px, 45%); }
+.settings-interval { display: flex; align-items: center; gap: 6px; width: auto; }
+.settings-interval input {
+  width: 72px; min-height: var(--pixie-touch-target); text-align: center;
+  font: inherit; color: inherit; background: var(--pixie-settings-panel-bg);
+  border: 1px solid var(--pixie-settings-border); border-radius: 8px;
+}
 .settings-row-field input, .settings-row-field select {
   margin: 0; min-height: var(--pixie-touch-target); padding: 7px 11px;
   font-size: var(--pixie-font-size-input); border-radius: 10px;
@@ -415,6 +442,8 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .settings-device-name strong { font-size: var(--pixie-settings-title); overflow-wrap: break-word; }
 .settings-device-meta { font-size: var(--pixie-settings-sub); color: var(--pixie-muted); margin: 1px 0 0; overflow-wrap: anywhere; }
 .settings-this-device { flex: none; font-size: 0.5625rem; color: var(--pixie-accent); border: 1px solid var(--pixie-accent); border-radius: 999px; padding: 1px 7px; }
+.settings-device-actions { display: flex; gap: 6px; flex: none; }
+.settings-device-action.delete { color: var(--pixie-disconnected); }
 .settings-device-action { flex: none; min-height: var(--pixie-touch-target); padding: 4px 12px; font-size: var(--pixie-settings-sub); border-radius: 999px; background: var(--pixie-settings-pill-bg); border-color: transparent; }
 .settings-device-card .settings-footnote { margin-top: 6px; white-space: pre-wrap; }
 .settings-device-card .settings-footnote:empty { display: none; }
@@ -467,10 +496,11 @@ main[data-view="settings"] { padding-bottom: 72px; }
   .settings-tab-summary { display: block; padding: 0; font-size: 0.53125rem; }
   .settings-panel { padding: 12px; min-height: 560px; }
   .settings-row { align-items: flex-start; flex-wrap: wrap; padding: 11px 12px; }
-  .settings-row .settings-switch,
-  .settings-row-actions { margin-inline-start: auto; }
+  .settings-row .settings-switch { margin-inline-start: auto; }
+  .settings-row-actions { flex: 1 1 100%; margin-inline-start: 0; justify-content: flex-start; }
   .settings-row-field { width: 100%; }
   .settings-panel .actions button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .settings-row-actions button { white-space: normal; }
   .settings-field-grid { grid-template-columns: minmax(0, 1fr); }
   .home-line-tag { padding: 0 7px; }
   .home-line-tag-name { display: none; }
