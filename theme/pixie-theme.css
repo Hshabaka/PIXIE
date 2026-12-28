@@ -264,7 +264,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
    derived status pills, and switches. This is the only
    Settings section; every value above is a Theme token. */
 .settings-view { margin-top: 18px; }
-.settings-version { display: none; }
+.settings-version { display: inline; color: var(--pixie-muted); }
 .settings-shell {
   display: grid; grid-template-columns: var(--pixie-settings-rail) minmax(0, 1fr);
   gap: var(--pixie-settings-gap); align-items: start; margin-top: 16px;
@@ -327,6 +327,9 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .settings-row-actions button {
   min-height: var(--pixie-touch-target); padding: 5px 13px; font-size: var(--pixie-settings-sub);
   background: var(--pixie-settings-pill-bg); border-color: transparent;
+}
+.settings-row-actions button.primary {
+  background: var(--pixie-accent); color: var(--pixie-on-accent); border-color: transparent;
 }
 .settings-row-field { flex: none; width: min(260px, 45%); }
 .settings-row-field input, .settings-row-field select {
@@ -409,12 +412,12 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 button.primary:disabled { opacity: 1; background: var(--pixie-settings-pill-bg); color: var(--pixie-muted); border-color: transparent; }
 
 /* Square drop list: one button, one panel of options. */
-.picker { position: relative; min-width: 0; }
+.picker { position: relative; min-width: 0; max-width: 100%; }
 .picker-button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: start; background: var(--pixie-settings-panel-bg); border-color: var(--pixie-settings-border); color: var(--pixie-text); }
 .picker-value { display: flex; align-items: center; gap: 7px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .picker-caret { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--pixie-muted); stroke-width: var(--pixie-icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .picker-panel {
-  position: absolute; z-index: var(--pixie-z-menu); inset-inline: 0; top: calc(100% + 4px);
+  position: absolute; z-index: var(--pixie-z-menu); inset-inline: 0; top: calc(100% + 4px); max-width: 100%;
   display: grid; gap: 4px; padding: 6px; max-height: 260px; overflow: auto;
   background: var(--pixie-settings-panel-bg); border: 1px solid var(--pixie-settings-border);
   border-radius: 10px; box-shadow: var(--pixie-shadow-menu);
@@ -460,7 +463,8 @@ main[data-view="settings"] { padding-bottom: 72px; }
   .settings-row-field { width: 100%; }
   .settings-panel .actions button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .settings-field-grid { grid-template-columns: minmax(0, 1fr); }
-  .deleted-actions button { padding: 4px 10px; font-size: var(--pixie-settings-sub); }
+  .deleted-actions { flex-wrap: nowrap; }
+  .deleted-actions button { flex: 1 1 0; min-width: 0; padding: 4px 8px; font-size: var(--pixie-settings-sub); overflow-wrap: normal; }
   .settings-device-head { flex-wrap: wrap; }
   .app-bar { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
 }
