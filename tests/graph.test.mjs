@@ -45,7 +45,31 @@ test('parent edges follow the stored parent and skip a missing one', () => {
   const graph = buildGraph(pages, tags);
   const parents = graph.edges.filter((edge) => edge.kind === 'parent')
     .map((edge) => `${edge.from}>${edge.to}`).sort();
-  assert.deepEqual(parents, ['aurora>icons', 'aurora>wire', 'german>research', 'home>aurora', 'home>german']);
+  assert.deepEqual(parents, ['aurora>icons', 'aurora>wire', 'german>research', 'home>aurora', 'home>german', 'home>reading']);
+});
+
+test('a page with no parent hangs off the root, so nothing floats', () => {
+  // Ultima joins a top-level page to its top anchor with a parent line; the
+  // root itself gets none, and a page whose stored parent is gone hangs off
+  // the root rather than off nothing.
+  const orphan = createPage({ id: 'lost', title: 'Lost', parentId: 'deleted-parent', order: 4 });
+  const graph = buildGraph([...pages, orphan], tags);
+  const parents = graph.edges.filter((edge) => edge.kind === 'parent')
+    .map((edge) => `${edge.from}>${edge.to}`);
+  assert.ok(parents.includes('home>lost'));
+  assert.ok(parents.includes('home>reading'));
+  assert.ok(!parents.some((pair) => pair.startsWith('home>home')));
+  const linked = new Set(graph.edges.flatMap((edge) => [edge.from, edge.to]));
+  for (const node of graph.nodes.filter((item) => item.kind === 'page')) {
+    assert.ok(linked.has(node.id), `${node.id} has no line to the picture`);
+  }
+});
+
+test('a tag node carries exactly one hash in its title', () => {
+  const graph = buildGraph(pages, tags);
+  const titles = graph.nodes.filter((node) => node.kind === 'tag').map((node) => node.title);
+  assert.deepEqual(titles.sort(), ['# Design', '# Work']);
+  for (const title of titles) assert.equal((title.match(/#/g) ?? []).length, 1);
 });
 
 test('tag edges join a page to its tag node, once per pair', () => {
