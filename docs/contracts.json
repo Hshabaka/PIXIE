@@ -322,7 +322,7 @@
     "audit": {
       "repositoryFiles": 173,
       "functionRegistryFiles": 172,
-      "namedFunctionsMethodsValues": 1173,
+      "namedFunctionsMethodsValues": 1175,
       "specRows": 154,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
