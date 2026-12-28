@@ -68,6 +68,8 @@ function lineItem(line, {
     holder.className = 'home-line-tag-picker';
     holder.append(tagPicker.element);
     item.append(holder);
+    // One tap opens the list: the picker is mounted already expanded.
+    tagPicker.open();
   }
   return item;
 }
