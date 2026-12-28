@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.58');
+  assert.equal(pkg.version, '0.6.59');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -185,11 +185,9 @@ test('PWA shell caches app files only, never provider data', () => {
   for (const origin of ['https://*.sharepoint.com', 'https://*.1drv.com', 'https://my.microsoftpersonalcontent.com']) {
     assert.ok(index.includes(origin), `CSP must allow Graph content redirect host ${origin}`);
   }
-  assert.match(index, /id="user-menu-button"/);
-  assert.match(index, /aria-label="User and connection status"/);
-  assert.match(index, /id="menu-onedrive-status"/);
-  assert.match(index, /id="menu-dropbox-status"/);
   assert.match(index, /id="open-settings"/);
+  assert.match(index, /aria-label="Settings"/);
+  assert.doesNotMatch(index, /id="user-menu-button"|id="menu-onedrive-status"/);
   assert.ok(index.indexOf('id="home-view"') < index.indexOf('id="settings-view"'));
   assert.doesNotMatch(index.slice(index.indexOf('id="home-view"'), index.indexOf('id="settings-view"')), /settings-list|diagnostics/);
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
@@ -592,10 +590,8 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   assert.match(theme, /min-height: 100svh/);
   assert.match(theme, /font-size: var\(--pixie-font-size-input\)/);
   assert.match(ui, /function renderViewChrome/);
-  assert.match(ui, /el\['user-menu-button'\]\.disabled = false/);
   assert.match(ui, /el\['open-settings'\]\.disabled = false/);
-  assert.match(ui, /userMenuOpen = !userMenuOpen;\s+renderViewChrome\(\);/);
-  assert.match(ui, /activeView = 'settings';\s+userMenuOpen = false;[\s\S]*?renderSettings\(\);/);
+  assert.match(ui, /activeView = 'settings';[\s\S]*?renderSettings\(\);/);
   assert.match(theme, /--pixie-z-menu/);
 });
 
@@ -752,12 +748,13 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   // even during sync/conflict; navigation stays enabled.
   assert.match(ui, /childElementCount !== sections\.length/);
   assert.match(ui, /el\['open-settings'\]\.disabled = false/);
-  assert.match(ui, /el\['update-app'\]\.disabled = false/);
-  // Current version is visible in the user menu and Settings.
-  assert.match(index, /id="menu-app-version"/);
+  // Current version is visible in Settings only: the header keeps just
+  // the control that opens Settings.
   assert.match(index, /id="settings-app-version"/);
-  assert.match(index, /id="update-app"[^>]*>Check for updates</);
-  assert.match(index, /id="update-status"/);
+  assert.match(index, /id="advanced-update"[^>]*>Check</);
+  assert.match(index, /id="advanced-update-status"/);
+  assert.doesNotMatch(index, /id="sync-pill"|id="user-menu"/);
+  assert.match(index, /id="settings-panel-sync"[\s\S]*?id="sync-now"/);
   assert.match(ui, /Version \$\{APP_VERSION\}/);
   // Update flow: check, activate waiting worker, reload once,
   // persist local state first, never clear user data.
