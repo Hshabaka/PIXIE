@@ -17,10 +17,12 @@
   distinct from each other.
 - What: Sync & backup gains "Sync if the last sync is older than", a two-digit
   number (0-99) he types and a list for seconds or minutes. 0 turns it off;
-  seconds start at 10 and the row says so. The check runs on the interval he
-  set rather than on a fixed tick, so 12 seconds means 12, and it re-arms
-  only after each check, doubling the wait after a failed attempt. It is a
-  setting on that device and it is kept across restarts.
+  seconds start at 10 and the row says so. The check is armed for the time
+  actually left until the last sync is old enough, so a 10 second setting
+  syncs every 10 seconds rather than every 20, and a failed attempt doubles
+  the wait each time up to ten minutes on its own backoff, leaving the
+  shared retry timer alone. It is a setting on that device and it is kept
+  across restarts.
 - What: a row action can no longer be squeezed into one letter per line: the
   action keeps its width and its text stays on one line, so "Run automation
   now" reads normally at tablet and unfolded-phone widths while a long Next
@@ -38,9 +40,11 @@
 - User impact: every Settings tab is quieter, a stale device can be removed
   for good, tags have a real palette, and sync can keep itself fresh on a
   timer he sets.
-- Tests/QA: 254 unit tests pass; check green with 150 registered source
+- Tests/QA: 256 unit tests pass; check green with 150 registered source
   files; browser E2E 96 checks green at laptop, mobile and small-mobile
   widths.
+- Size against live 0.6.62: ui/ 131,077 -> 136,721 bytes, theme 26,130 ->
+  27,538 bytes (mjs and css files).
 - Evidence level: local unit, gate, and browser evidence on this head.
 
 ## 0.6.62 — 2026-12-28
