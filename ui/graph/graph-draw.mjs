@@ -19,6 +19,12 @@ export function drawFrame(ctx, {
   const screen = (spot) => ({
     x: (spot.x * view.k) + view.x, y: (spot.y * view.k) + view.y,
   });
+  // A dot keeps its drawn size up to k 1.5 and shrinks with the picture above
+  // it, so a zoomed fit never turns a dot into a disc.
+  const dotRadius = (node) => {
+    const base = node.kind === 'tag' ? DOT_TAG : DOT_PAGE;
+    return view.k <= 1.5 ? base : (base * 1.5) / view.k;
+  };
   ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.lineWidth = 1.2;
@@ -37,7 +43,7 @@ export function drawFrame(ctx, {
   for (const node of nodes) {
     if (!shown(node.id)) continue;
     const spot = screen(positions.get(node.id));
-    const radius = (node.kind === 'tag' ? DOT_TAG : DOT_PAGE) * view.k;
+    const radius = dotRadius(node);
     if (node.id === selectedId || node.id === focusId) {
       ctx.beginPath();
       ctx.arc(spot.x, spot.y, radius + FOCUS_RING, 0, Math.PI * 2);
@@ -74,7 +80,7 @@ export function drawFrame(ctx, {
     const label = node.title.length > LABEL_MAX
       ? `${node.title.slice(0, LABEL_MAX - 1)}\u2026` : node.title;
     const text = node.kind === 'tag' ? `# ${label}` : label;
-    const y = spot.y + Math.max(2.5, (node.kind === 'tag' ? DOT_TAG : DOT_PAGE) * view.k) + LABEL_OFFSET;
+    const y = spot.y + Math.max(2.5, dotRadius(node)) + LABEL_OFFSET;
     const half = ctx.measureText(text).width / 2;
     const box = { x0: spot.x - half, x1: spot.x + half, y0: y, y1: y + size };
     const collides = placed.some((other) => box.x0 < other.x1 && box.x1 > other.x0
