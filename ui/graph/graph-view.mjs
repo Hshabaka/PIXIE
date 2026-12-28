@@ -3,40 +3,11 @@
 // and the mount lifecycle. A tap reports the node it landed on; a new picture
 // (different pages) remounts, the same picture keeps its motion.
 import { mountGraph } from './graph-canvas.mjs';
+import { readColors } from './graph-colors.mjs';
 
-const TOKENS = ['green', 'purple', 'pink', 'amber', 'rose', 'blue', 'teal', 'red', 'neutral'];
 let controller = null;
 let mountedKey = '';
 let lastSelected = '';
-let probe = null;
-
-// Theme owns every colour: read the tag tokens once per mount through a probe
-// element carrying data-tag-color, never by hardcoding a value here.
-function readColors() {
-  if (!probe) {
-    probe = document.createElement('span');
-    probe.hidden = true;
-    document.body.append(probe);
-  }
-  const tokens = getComputedStyle(document.documentElement);
-  const colors = {
-    node: tokens.getPropertyValue('--pixie-muted').trim(),
-    text: tokens.getPropertyValue('--pixie-text').trim(),
-    accent: tokens.getPropertyValue('--pixie-accent').trim(),
-    edge: tokens.getPropertyValue('--pixie-border').trim(),
-    'edge-parent': tokens.getPropertyValue('--pixie-border').trim(),
-    'edge-tag': tokens.getPropertyValue('--pixie-border').trim(),
-    'edge-reference': tokens.getPropertyValue('--pixie-border').trim(),
-    labelSize: Number.parseFloat(tokens.getPropertyValue('--pixie-graph-label-size')),
-    background: tokens.getPropertyValue('--pixie-bg').trim(),
-    labelFamily: tokens.getPropertyValue('--pixie-font').trim(),
-  };
-  for (const token of TOKENS) {
-    probe.dataset.tagColor = token;
-    colors[token] = getComputedStyle(probe).getPropertyValue('--tag-color').trim() || colors.node;
-  }
-  return colors;
-}
 
 function canvasFor(container) {
   const existing = container.querySelector('canvas.graph-surface');
@@ -58,7 +29,9 @@ export function renderGraph(container, {
   const edges = graph?.edges ?? [];
   const key = nodes.map((node) => node.id).join(',') + `|${edges.length}`;
   const canvas = canvasFor(container);
-  if (!nodes.length) {
+  // The root is always in the model; a picture of the root alone is still an
+  // empty library, so the empty state counts everything but the anchor.
+  if (!nodes.some((node) => node.kind !== 'root')) {
     controller?.destroy();
     controller = null;
     mountedKey = '';
