@@ -30,12 +30,18 @@ function automationStatusText() {
 }
 // Tags are defined in the cloud, so opening the tab asks for the
 // definitions this device has not seen yet; a tag created on another
-// device arrives without a manual button. One attempt per session.
+// device arrives without a manual button. One refresh per visit: the
+// visit flag is cleared when the tab is left, and the in-flight flag
+// keeps a refresh's own renders from starting another.
 function maybeRefreshTags() {
-  if (S.activeSection !== 'tags' || S.tagRefreshRequested) return;
+  if (S.activeSection !== 'tags') { S.tagRefreshVisit = false; return; }
+  if (S.tagRefreshVisit || S.tagRefreshInFlight) return;
   if (!isSignedIn() || S.syncing) return;
-  S.tagRefreshRequested = true;
-  void ctx.refreshTags();
+  S.tagRefreshVisit = true;
+  S.tagRefreshInFlight = true;
+  void Promise.resolve(ctx.refreshTags())
+    .catch(() => null)
+    .finally(() => { S.tagRefreshInFlight = false; });
 }
 // The device block shows the last known list; opening it once fills that
 // list instead of leaving the block empty until a manual press. One
