@@ -103,6 +103,19 @@ test('a tag node sits below the pages that carry it and clear of them', () => {
   }
 });
 
+test('a narrow card narrows the label slots instead of scrolling', () => {
+  const graph = buildGraph(pages, tags);
+  const wide = layoutGraph(graph);
+  const maxWidth = Math.floor(wide.width / 2);
+  const narrow = layoutGraph(graph, { maxWidth });
+  assert.ok(maxWidth > 0);
+  assert.ok(narrow.width < wide.width);
+  const widest = (layout) => Math.max(...layout.positions.map((spot) => spot.w));
+  assert.ok(widest(narrow) < widest(wide));
+  assert.ok(narrow.positions.every((spot) => spot.x - (spot.w / 2) >= 0));
+  assert.deepEqual(layoutGraph(graph, { maxWidth }).positions, narrow.positions);
+});
+
 test('an empty graph lays out nothing instead of failing', () => {
   assert.deepEqual(layoutGraph({ nodes: [], edges: [] }), { positions: [], width: 0, height: 0 });
   assert.deepEqual(layoutGraph(null), { positions: [], width: 0, height: 0 });
