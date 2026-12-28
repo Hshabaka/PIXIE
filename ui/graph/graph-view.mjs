@@ -42,6 +42,36 @@ function edgeLayer(edges, byId, width, height) {
   return svg;
 }
 
+// The bar thickness this browser actually draws, measured rather than assumed:
+// a platform with overlay scrollbars reserves nothing, and a host that sized
+// for a bar it never shows would leave a gap.
+function scrollbarThickness(container) {
+  const probe = document.createElement('div');
+  probe.className = 'graph-scroll-probe';
+  container.append(probe);
+  const size = {
+    height: Math.max(0, probe.offsetHeight - probe.clientHeight),
+    width: Math.max(0, probe.offsetWidth - probe.clientWidth),
+  };
+  probe.remove();
+  return size;
+}
+
+// Centre the strip on the node the user is looking at, once per picture.
+function centreOn(container, positions, selectedId, scale) {
+  if (container.scrollWidth <= container.clientWidth + 1) {
+    container.scrollLeft = 0;
+    return;
+  }
+  const focus = positions.find((spot) => spot.id === selectedId)
+    ?? positions
+      .filter((spot) => spot.kind === 'page')
+      .sort((a, b) => a.y - b.y || a.x - b.x)[0]
+    ?? positions[0];
+  if (!focus) return;
+  container.scrollLeft = Math.max(0, (focus.x * scale) - (container.clientWidth / 2));
+}
+
 export function renderGraph(container, {
   graph, layout, selectedId, onOpen,
 }) {
@@ -72,6 +102,13 @@ export function renderGraph(container, {
   const settled = container.clientWidth || 0;
   const finalScale = scale < 1 && settled > 0 ? fitScale(width, settled) : scale;
   canvas.style.setProperty('--graph-scale', String(finalScale));
+  // The host is sized for the scrollbar it is about to show: a picture that
+  // scrolls sideways spends one bar's thickness of height, and without that
+  // allowance the shorter box pulls in a second, vertical bar and narrows the
+  // card under the picture it just sized.
+  const bar = scrollbarThickness(container);
+  const scrollsSideways = (width * finalScale) > (container.clientWidth || 0) + 1;
+  container.style.height = `${Math.ceil((height * finalScale) + (scrollsSideways ? bar.height : 0))}px`;
   canvas.append(edgeLayer(graph?.edges ?? [], byId, width, height));
   for (const node of nodes) {
     const spot = byId.get(node.id);
@@ -85,4 +122,12 @@ export function renderGraph(container, {
     }));
   }
   container.replaceChildren(canvas);
+  // A sideways strip opens on the selected node, or on the topmost root page,
+  // instead of at x=0 where the first column of children sits.
+  const centreKey = `${nodes.map((node) => node.id).join(',')}|${selectedId ?? ''}`;
+  if (container.dataset.centreKey !== centreKey) {
+    container.dataset.centreKey = centreKey;
+    // After the paint, so the strip is measured at its final width.
+    requestAnimationFrame(() => centreOn(container, positions, selectedId, finalScale));
+  }
 }
