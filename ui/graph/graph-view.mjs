@@ -33,6 +33,7 @@ function edgeLayer(edges, byId, width, height) {
     path.setAttribute('d', curvePath(from, to));
     path.classList.add('graph-edge');
     if (edge.kind === 'parent') path.classList.add('graph-edge-parent');
+    else if (edge.kind === 'tag') path.classList.add('graph-edge-tag');
     else path.classList.add('graph-edge-reference');
     svg.append(path);
   }
