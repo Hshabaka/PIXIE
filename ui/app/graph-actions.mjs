@@ -13,8 +13,7 @@ export function installGraphActions(ctx) {
   function openGraphNode(node) {
     if (!node) return;
     if (node.kind === 'tag') {
-      S.activeView = 'tags';
-      ctx.render();
+      ctx.openTagsScreen();
       return;
     }
     clearTimeout(S.saveTimer);
@@ -24,6 +23,7 @@ export function installGraphActions(ctx) {
     S.focusedPageId = node.pageId;
     S.selectedId = node.pageId;
     S.graphSelectedId = node.pageId;
+    S.outlineSelectedId = node.pageId;
     ctx.render();
   }
 
@@ -40,12 +40,16 @@ export function installGraphActions(ctx) {
     clearTimeout(S.saveTimer);
     const edited = ctx.currentEditedPage();
     if (edited) session.setLocal(edited);
-    const parentId = S.graphSelectedId ?? S.selectedId ?? null;
+    // One selection model: the row circle, a graph node and a page
+    // opened from either all write the same id, so + always adds under
+    // the node the ring and the selection circle are both showing.
+    const parentId = S.outlineSelectedId ?? S.graphSelectedId ?? S.selectedId ?? null;
     const { page } = planChildPage(session.listLocal(), parentId,
       `page-${globalThis.crypto.randomUUID()}`);
     session.setLocal(page);
     S.selectedId = page.id;
     S.graphSelectedId = page.id;
+    S.outlineSelectedId = page.id;
     S.focusedPageId = page.id;
     S.pageEditing = true;
     S.activeView = 'home';
@@ -74,7 +78,7 @@ export function installGraphActions(ctx) {
   el['home-add']?.addEventListener('click', addPageUnderSelected);
   el['outliner-add']?.addEventListener('click', addPageUnderSelected);
   el['outliner-panel-add']?.addEventListener('click', addPageUnderSelected);
-  el['home-tags']?.addEventListener('click', () => { S.activeView = 'tags'; ctx.render(); });
+  el['home-tags']?.addEventListener('click', () => ctx.openTagsScreen());
 
   Object.assign(ctx, {
     openGraphNode, toggleGraphKind, addPageUnderSelected, openOutliner, closeOutliner,
