@@ -123,6 +123,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     deviceNameEditing: false,
     deviceRefreshRequested: false,
     tagRefreshRequested: false,
+    tagPickerLineId: null,
     selectedTagId: null,
     filledTagId: undefined,
     blockedTagId: null,
