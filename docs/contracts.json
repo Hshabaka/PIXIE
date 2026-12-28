@@ -322,7 +322,7 @@
     "audit": {
       "repositoryFiles": 173,
       "functionRegistryFiles": 172,
-      "namedFunctionsMethodsValues": 1175,
+      "namedFunctionsMethodsValues": 1180,
       "specRows": 154,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -1004,7 +1004,8 @@
       "features/local-state/local-state.mjs"
     ],
     "ui/app/home-actions.mjs": [
-      "features/pages/home-lines.mjs"
+      "features/pages/home-lines.mjs",
+      "ui/settings/picker.mjs"
     ],
     "ui/app/home-render.mjs": [
       "features/pages/conflict-summary.mjs",
