@@ -153,8 +153,19 @@ async function run() {
   await synced('tag assign sync');
   check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
   $('close-outliner')?.click();
-  check('a tag node is drawn for a tag a page carries',
-    Boolean(document.querySelector('.graph-node[data-kind="tag"]')));
+  const tagNode = document.querySelector('.graph-node[data-kind="tag"]');
+  check('a tag node is drawn for a tag a page carries', Boolean(tagNode));
+  const legendStyles = ['.graph-legend-parent', '.graph-legend-tag', '.graph-legend-reference']
+    .map((selector) => getComputedStyle(document.querySelector(selector), '::before'));
+  check('the legend draws three different edge kinds',
+    legendStyles[0].height === '2px' && legendStyles[1].height === '1px'
+    && legendStyles[2].borderTopStyle === 'dashed',
+  `${legendStyles.map((style) => style.height).join('/')} ${legendStyles[2].borderTopStyle}`);
+  tagNode.click();
+  check('a tag node opens the Tags screen with its rows',
+    !$('tags-view').hidden && document.querySelectorAll('.tag-row[data-tag-id]').length > 0,
+  `${document.querySelectorAll('.tag-row[data-tag-id]').length} rows`);
+  $('close-tags').click();
   // Back to the tree for the row checks below: on a phone that is the
   // Outliner screen, on a desktop the side panel.
   if (innerWidth < 900) $('home-pages').click();
@@ -238,7 +249,9 @@ async function run() {
   check('field value stored in the page file',
     Object.keys(valuedPage.values[tagRow.dataset.tagId] ?? {}).length === 1);
   check('the date field drives the row date', valuedPage.date === '2026-12-15');
-  check('the tag date field hides the page date control', $('page-date-group').hidden);
+  check('the tag date field hides the page date control',
+    $('page-date-group').hidden && getComputedStyle($('page-date-group')).display === 'none',
+  getComputedStyle($('page-date-group')).display);
   rowFor('Link').querySelector('.field-row-toggle').click();
   const fieldLink = rowFor('Link').querySelector('input[type="url"]');
   check('the link row opens its own control', Boolean(fieldLink));
