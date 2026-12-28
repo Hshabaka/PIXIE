@@ -407,8 +407,14 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     if (!file.endsWith('.html')) continue;
     const buttons = [...text.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => {
       const visible = m[2].replace(/<[^>]+>/g, '').trim();
-      const aria = /aria-label\s*=\s*"([^"]*)"/.exec(m[1]);
-      return { visible, name: (aria ? aria[1] : visible).trim() };
+      const aria = /aria-label\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(m[1]);
+      const named = (aria?.[1] ?? aria?.[2] ?? '').trim();
+      // An empty name, or a name that does not contain the visible label, is
+      // not a different action: it is the same words under another wrapper, so
+      // the visible label is what the rule compares. Only a name that says more
+      // than the label, and says the label, marks a different destination.
+      const name = named && named.toLowerCase().includes(visible.toLowerCase()) ? named : visible;
+      return { visible, name };
     }).filter((button) => button.visible);
     const seen = new Set();
     const reported = new Set();
