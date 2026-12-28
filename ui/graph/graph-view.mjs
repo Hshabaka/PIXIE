@@ -5,6 +5,7 @@
 // after the layout narrows its labels is scaled once to the card, so
 // no node ever sits past the card edge. Rendering only: the model
 // and the layout arrive as data, and a node tap reports that node.
+import { fitScale } from '../../features/graph/graph-layout.mjs';
 import { createGraphNode } from './graph-node.mjs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -62,11 +63,15 @@ export function renderGraph(container, {
   const height = Math.max(1, layout?.height ?? 0);
   const canvas = document.createElement('div');
   canvas.className = 'graph-canvas';
-  const scale = hostWidth > 0 && width > hostWidth ? hostWidth / width : 1;
+  const scale = fitScale(width, hostWidth);
   canvas.style.setProperty('--graph-w', `${Math.ceil(width)}px`);
   canvas.style.setProperty('--graph-h', `${Math.ceil(height)}px`);
-  canvas.style.setProperty('--graph-scale', String(scale));
   container.style.height = `${Math.ceil(height * scale)}px`;
+  // A vertical scrollbar that arrives with the new height narrows the
+  // card, so fit once more against the width that is actually left.
+  const settled = container.clientWidth || 0;
+  const finalScale = scale < 1 && settled > 0 ? fitScale(width, settled) : scale;
+  canvas.style.setProperty('--graph-scale', String(finalScale));
   canvas.append(edgeLayer(graph?.edges ?? [], byId, width, height));
   for (const node of nodes) {
     const spot = byId.get(node.id);
