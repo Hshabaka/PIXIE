@@ -2,10 +2,11 @@
 // Installed by sync-session.mjs on the shared ctx and S (the one
 // mutable session state object). Cross-module calls go through
 // ctx; no module keeps a private copy of another module's state.
-import { parsePage, serializePage } from '../../../core/page.mjs';
+import { serializePage } from '../../../core/page.mjs';
 import { PROOF_PAGE_ID } from '../page-library.mjs';
 import { deletedTagGuard, relationGuard } from './push-guards.mjs';
 import { planReview, runIndexReview } from './push-review.mjs';
+import { finishWrite, writePage } from './push-write.mjs';
 import {
   reparentChildrenAfterDelete as reparentWithState,
   withRelatedResults as relatedWithState,
@@ -77,16 +78,8 @@ async function pushOnePageInner(page, restartDepth = 0) {
     return ctx.pushOnePageInner(newerLocal, restartDepth + 1);
   }
   const hadBaseBefore = Boolean(basePage);
-  const remoteBeforePredicted = remoteEntry
-    ? { page: parsePage(remoteEntry.text), rev: remoteEntry.rev } : null;
-  const predicted = ctx.predictedPushTransition(page, remoteBeforePredicted, hadBaseBefore);
-  phase = performance.now();
-  const { result, allocationOutcome } = await ctx.writeWithAllocation(
-    predicted,
-    () => ctx.engine.push(page, { reviewedEntry: remoteEntry }),
-  );
-  timings.writeMs = Math.round(performance.now() - phase);
-  S.heldIds.delete(page.id);
+  const written = await writePage(ctx, S, page, { remoteEntry, basePage, timings });
+  const { result, allocationOutcome } = written;
   if (result.status === 'conflict') {
     S.conflicts.set(page.id, result);
     return {
@@ -94,24 +87,8 @@ async function pushOnePageInner(page, restartDepth = 0) {
       requests: ctx.requestDelta(requestsBefore), appliedOp: S.appliedOp, ownName: S.ownName, reviewReason,
     };
   }
-  S.conflicts.delete(page.id);
-  S.pullHeldEntries.delete(page.id); // proven write supersedes held remote copy
-  // The conditional write just proved the new cloud revision.
-  // Record it in the Pull index so the next explicit Push of
-  // this page (for example Restore right after Delete) reuses
-  // it instead of paying a fresh review read for a revision
-  // this device itself just wrote.
-  if (result.rev) {
-    if (!S.pullIndex) S.pullIndex = new Map();
-    S.pullIndex.set(page.id, result.rev);
-    if (result.id) S.pullItemIds.set(page.id, result.id);
-  }
-  const finalPage = result.page ?? page;
-  phase = performance.now();
-  const { appended, warning, pendingOperation } = await ctx.queueFinish(() => ctx.finish(
-    result.remoteBefore ?? null, finalPage, hadBaseBefore, { allocationOutcome },
-  ));
-  timings.finishMs = Math.round(performance.now() - phase);
+  const { finalPage, appended, warning, pendingOperation } = await finishWrite(
+    ctx, page, { result, allocationOutcome, hadBaseBefore, timings });
   return {
     ...result,
     // Never report synced/merged until the operation record
