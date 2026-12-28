@@ -65,9 +65,19 @@ export function buildGraph(pagesInput, tagsInput = [], { kinds = EDGE_KINDS } = 
     seen.add(key);
     edges.push({ kind, from, to });
   };
+  // The root is the first top-level page: Home. A page with no live parent is
+  // joined to it with a parent line, the way Ultima joins a top-level page to
+  // its top anchor (js/graph-model.js: `else if (!p && !orphan(id)) edges.push(
+  // { a: page, b: topKey })`), so no page floats with no line to the picture.
+  const topLevel = pages
+    .filter((page) => !page.parentId || !pageIds.has(page.parentId))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const root = topLevel[0] ?? null;
   if (wanted.has('parent')) {
     for (const page of pages) {
+      if (root && page.id === root.id) continue;
       if (page.parentId && pageIds.has(page.parentId)) add('parent', page.parentId, page.id);
+      else if (root) add('parent', root.id, page.id);
     }
   }
   if (wanted.has('reference')) {
