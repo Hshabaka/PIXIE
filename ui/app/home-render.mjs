@@ -7,6 +7,9 @@ import { buildOutlineRows } from '../../features/pages/outline-model.mjs';
 import { buildOutlineActionState } from '../../features/pages/outline-actions.mjs';
 import { renderHomeOutline } from '../outline/home-outline.mjs';
 import { renderPageView } from '../page/page-view.mjs';
+import { buildGraph } from '../../features/graph/graph-edges.mjs';
+import { layoutGraph } from '../../features/graph/graph-layout.mjs';
+import { renderGraph } from '../graph/graph-view.mjs';
 import { tagOwnsPageDate } from '../../features/pages/field-values.mjs';
 
 import { summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
@@ -49,11 +52,26 @@ function render() {
     S.outlinePanel = null;
   }
   const outlineRows = buildOutlineRows(localPages, session.listTags(), { focusId: S.focusedPageId });
+  // The graph is Home: pages and their tags, with the parent tree as
+  // the backbone. The same rows also feed the Outliner, which is the
+  // side tree on a desktop and its own screen on a phone.
+  const graph = buildGraph(localPages, session.listTags(),
+    { kinds: S.graphKinds ?? ['parent', 'tag'] });
+  renderGraph(el['graph-canvas'], {
+    graph,
+    layout: layoutGraph(graph, { maxWidth: el['graph-canvas'].clientWidth || 0 }),
+    selectedId: S.graphSelectedId ?? S.selectedId,
+    onOpen: (node) => ctx.openGraphNode(node),
+  });
+  el['home-graph'].hidden = Boolean(S.focusedPageId);
+  el['outliner-panel'].hidden = Boolean(S.focusedPageId);
   // One copy of a row: while a page is open its lines live in the page
-  // view, so Home's outline holds nothing and cannot disagree with it.
+  // view, so the Outliner holds nothing and cannot disagree with it.
   if (S.focusedPageId) {
     el['home-outline'].replaceChildren();
     el['home-outline'].dataset.signature = '';
+    el['outliner-tree'].replaceChildren();
+    el['outliner-tree'].dataset.signature = '';
   } else renderHomeOutline(el['home-outline'], outlineRows, {
       selectedId: S.outlineSelectedId,
       focusedId: S.focusedPageId,
@@ -69,6 +87,7 @@ function render() {
       onOpen: (id) => {
         S.selectedId = id;
         S.focusedPageId = id;
+        S.activeView = 'home';
         S.outlinePanel = null;
         render();
         el['page-title'].focus();
@@ -79,6 +98,10 @@ function render() {
         }
       },
     });
+  // One copy of the rows, moved to whichever host is on screen: the
+  // side panel on a desktop, the Outliner screen on a phone.
+  const treeHost = S.activeView === 'outliner' ? el['outliner-tree'] : el['outliner-slot'];
+  if (el['home-outline'].parentElement !== treeHost) treeHost.append(el['home-outline']);
   const editingPage = S.focusedPageId
     ? localPages.find((candidate) => candidate.id === S.focusedPageId) ?? null
     : null;
