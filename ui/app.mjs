@@ -80,7 +80,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'snapshot', 'cleanup', 'snapshot-status', 'mirror-after-sync', 'mirror-hint',
     'dropbox-connect',
     'dropbox-mirror', 'dropbox-status', 'dropbox-account-status',
-    'auto-sync', 'sync-debounce', 'weekly-snapshot', 'cleanup-after-snapshot',
+    'auto-sync', 'sync-debounce', 'sync-max-age-value', 'sync-max-age-unit',
+    'weekly-snapshot', 'cleanup-after-snapshot',
     'snapshot-retention', 'automation-run', 'automation-status',
     'deleted-list', 'deleted-status',
     'advanced-update', 'advanced-update-status', 'advanced-clear-data', 'advanced-clear-status',
@@ -150,6 +151,11 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     // Last five sync attempts (content-free) so an auto-sync push
     // is not erased by a later manual no-change Sync now.
     syncHistory: [],
+    syncMaxAgeTimer: null,
+    // Consecutive self-sync failures, so a dead connection backs off
+    // instead of retrying at the first step forever.
+    syncMaxAgeFailures: 0,
+    syncMaxAgeFailedAt: null,
     mirrorState: { entries: {} },
     automationState: {
       handledFor: null, handledRecordedAt: null, lastRunAt: null, lastStatus: '',
@@ -208,6 +214,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
 
   ctx.render();
   ctx.scheduleAutomationTimer();
+  ctx.startSyncMaxAgeTimer();
   // Startup sync is automatic sync, named as such in history,
   // and Auto sync off suppresses it entirely (manual Sync now
   // remains available).

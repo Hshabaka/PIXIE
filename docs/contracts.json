@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.62",
-    "appVersion": "0.6.62",
-    "serviceWorkerCache": "pixie-shell-v0.6.62",
-    "expectedCache": "pixie-shell-v0.6.62"
+    "package": "0.6.63",
+    "appVersion": "0.6.63",
+    "serviceWorkerCache": "pixie-shell-v0.6.63",
+    "expectedCache": "pixie-shell-v0.6.63"
   },
   "registry": {
     "specRows": [
@@ -54,6 +54,7 @@
       "features/device/clear-local-data.mjs",
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
+      "features/pages/device-label.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
@@ -146,6 +147,8 @@
       "tests/mitigation-gate.test.mjs",
       "tests/onedrive.test.mjs",
       "tests/home.test.mjs",
+      "tests/age-timer.test.mjs",
+      "tests/devices-and-age.test.mjs",
       "tests/sync-settle.test.mjs",
       "tests/pr-gate.test.mjs",
       "tests/request-audit.test.mjs",
@@ -223,6 +226,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
+      "features/pages/device-label.mjs",
       "features/pages/home-lines.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
@@ -259,9 +263,11 @@
       "manifest.webmanifest",
       "service-worker.js",
       "tests/account-binding.test.mjs",
+      "tests/age-timer.test.mjs",
       "tests/app.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
+      "tests/devices-and-age.test.mjs",
       "tests/dropbox.test.mjs",
       "tests/e2e-boot.test.mjs",
       "tests/e2e/harness.mjs",
@@ -322,10 +328,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 174,
-      "functionRegistryFiles": 173,
-      "namedFunctionsMethodsValues": 1184,
-      "specRows": 155,
+      "repositoryFiles": 177,
+      "functionRegistryFiles": 176,
+      "namedFunctionsMethodsValues": 1208,
+      "specRows": 158,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -406,6 +412,7 @@
     "features/local-state/local-state.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/deleted-pages-model.mjs": "features",
+    "features/pages/device-label.mjs": "features",
     "features/pages/home-lines.mjs": "features",
     "features/pages/operation-lock.mjs": "features",
     "features/pages/page-library.mjs": "features",
@@ -443,9 +450,11 @@
     "package.json": "shell",
     "service-worker.js": "shell",
     "tests/account-binding.test.mjs": "tests",
+    "tests/age-timer.test.mjs": "tests",
     "tests/app.test.mjs": "tests",
     "tests/connect.test.mjs": "tests",
     "tests/contracts.test.mjs": "tests",
+    "tests/devices-and-age.test.mjs": "tests",
     "tests/dropbox.test.mjs": "tests",
     "tests/e2e-boot.test.mjs": "tests",
     "tests/e2e/harness.mjs": "tests",
@@ -686,6 +695,7 @@
     "features/pages/deleted-pages-model.mjs": [
       "features/pages/page-library.mjs"
     ],
+    "features/pages/device-label.mjs": [],
     "features/pages/home-lines.mjs": [
       "core/page.mjs",
       "features/pages/page-library.mjs"
@@ -801,6 +811,9 @@
       "features/account/account-binding.mjs",
       "features/pages/operation-lock.mjs"
     ],
+    "tests/age-timer.test.mjs": [
+      "ui/app/sync/scheduling.mjs"
+    ],
     "tests/app.test.mjs": [
       "app/registry.mjs",
       "core/lifecycle.mjs",
@@ -835,6 +848,10 @@
       "tests/simulator/graph-simulator.mjs",
       "tools/contracts.mjs",
       "tools/spec-registry.mjs"
+    ],
+    "tests/devices-and-age.test.mjs": [
+      "core/lifecycle/watermark.mjs",
+      "features/pages/sync-status.mjs"
     ],
     "tests/dropbox.test.mjs": [
       "core/mirror.mjs",
@@ -876,6 +893,7 @@
       "data/onedrive-store.mjs"
     ],
     "tests/home.test.mjs": [
+      "core/visual-tokens.mjs",
       "features/pages/home-lines.mjs"
     ],
     "tests/lifecycle.test.mjs": [
@@ -1029,16 +1047,20 @@
       "features/settings/settings-model.mjs"
     ],
     "ui/app/settings-advanced-actions.mjs": [
-      "features/device/clear-local-data.mjs"
+      "features/device/clear-local-data.mjs",
+      "features/pages/device-label.mjs"
     ],
     "ui/app/settings-automation-actions.mjs": [
+      "features/pages/device-label.mjs",
       "features/settings/automation-controller.mjs"
     ],
     "ui/app/settings-deleted-actions.mjs": [
       "features/pages/deleted-pages-model.mjs",
       "features/pages/page-library.mjs"
     ],
-    "ui/app/settings-device-actions.mjs": [],
+    "ui/app/settings-device-actions.mjs": [
+      "features/pages/device-label.mjs"
+    ],
     "ui/app/settings-events.mjs": [
       "features/settings/settings-model.mjs"
     ],
@@ -1132,6 +1154,7 @@
       "./features/pages/deleted-pages-model.mjs",
       "./ui/settings/deleted-pages.mjs",
       "./ui/settings/picker.mjs",
+      "./features/pages/device-label.mjs",
       "./app/redirect.mjs",
       "./app/dropbox-redirect.mjs",
       "./features/account/account-binding.mjs",
@@ -1269,6 +1292,7 @@
       "features/local-state/local-state.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
+      "features/pages/device-label.mjs",
       "features/pages/home-lines.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
@@ -1360,7 +1384,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.62",
+      "name": "pixie-shell-v0.6.63",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

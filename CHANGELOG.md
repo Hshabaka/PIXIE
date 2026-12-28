@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.6.63 — 2026-12-29
+
+- What: the left tabs carry only their icon and name, and the same word is
+  gone from the top of each page, so no tab reads "Daily", "Automatic",
+  "Test tools" or "Read only" twice.
+- What: a disconnected device carries Delete beside Connect. Delete asks
+  first, then removes the device's presence card from the account, so it
+  leaves the list on every device. A device that signs in again after that
+  registers as a new device; nothing blocks it. On a phone the two buttons
+  sit under the device name instead of squeezing it.
+- What: the tag icon list grows from 21 to 33, with shapes that read as tags
+  (book, cart, mail, camera, music, home, money, food, idea, travel, call,
+  health), and the colour list from 9 to 18. Violet was exactly the accent
+  lavender (#a78bfa); it is now a real violet, and the new colours are
+  distinct from each other.
+- What: Sync & backup gains "Sync if the last sync is older than", a two-digit
+  number (0-99) he types and a list for seconds or minutes. 0 turns it off;
+  seconds start at 10 and the row says so. The check is armed for the time
+  actually left until the last sync is old enough, so a 10 second setting
+  syncs every 10 seconds rather than every 20. While the shared retry is
+  pending the age check waits its turn instead of stacking on it, and each
+  failed attempt doubles its own wait up to ten minutes, counted across
+  retry entries and cleared only by a success, so a dead connection keeps
+  backing off rather than retrying at one pace or stopping for good. It is
+  a setting on that device and it is kept across restarts.
+- What: a row action can no longer be squeezed into one letter per line: the
+  action keeps its width and its text stays on one line, so "Run automation
+  now" reads normally at tablet and unfolded-phone widths while a long Next
+  run text wraps beside it.
+- What: Next run and cleanup text name a device the way the device list does,
+  never a raw device id. Delete stays off this device's own row, and the
+  self-sync trigger shows as its own entry in Recent syncs rather than as a
+  manual sync.
+- What: every icon and colour the tag picker offers is a registered token,
+  so saving any of them works; a test saves all 33 icons and 18 colours.
+- Why: his notes of 2026-12-29 (Telegram 292504080, 292517921, 292533481,
+  292535187, 292575584, 292718763).
+- Layer: Features settings model and sync-status, Core lifecycle presence,
+  UI settings modules, Theme, index.html, service-worker shell, tests, docs.
+- User impact: every Settings tab is quieter, a stale device can be removed
+  for good, tags have a real palette, and sync can keep itself fresh on a
+  timer he sets.
+- Tests/QA: 258 unit tests pass; check green with 151 registered source
+  files; browser E2E 96 checks green at laptop, mobile and small-mobile
+  widths.
+- Size against live 0.6.62: ui/ 131,077 -> 137,480 bytes, theme 26,130 ->
+  27,538 bytes (mjs and css files).
+- Evidence level: local unit, gate, and browser evidence on this head.
+
 ## 0.6.62 — 2026-12-28
 
 - What: Settings is rebuilt tab by tab as agreed. Account holds the device name

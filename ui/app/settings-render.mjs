@@ -75,10 +75,7 @@ function renderSettings() {
     const title = document.createElement('strong');
     title.textContent = section.title;
     heading.append(title);
-    const summary = document.createElement('span');
-    summary.className = 'settings-tab-summary';
-    summary.textContent = section.summary;
-    button.append(heading, summary);
+    button.append(heading);
     button.addEventListener('click', () => {
       S.activeSection = section.id;
       ctx.persistSoon();
@@ -111,6 +108,8 @@ function renderSettings() {
   if (document.activeElement !== el['device-name']) ctx.setValue(el['device-name'], S.settings.deviceName);
   el['auto-sync'].checked = S.settings.autoSync;
   ctx.setValue(el['sync-debounce'], String(S.settings.syncDebounceSeconds));
+  ctx.setValue(el['sync-max-age-value'], String(S.settings.syncMaxAgeValue));
+  ctx.setValue(el['sync-max-age-unit'], S.settings.syncMaxAgeUnit);
   el['mirror-after-sync'].checked = S.settings.mirrorAfterSync;
   el['weekly-snapshot'].checked = S.settings.weeklySnapshot;
   el['cleanup-after-snapshot'].checked = S.settings.cleanupAfterSnapshot;

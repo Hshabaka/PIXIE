@@ -130,5 +130,19 @@ async function setDeviceActive(deviceId, active) {
   }
   throw new Error('device activation update kept conflicting');
 }
-  Object.assign(ctx, { readOperationWatermark, acknowledgeOperationWatermark, knownOperationWatermark, acknowledgeKnownWatermark, setDeviceActive });
+// Deleting a device removes its presence card from the account, so it
+// leaves the list everywhere. Only a deactivated card may be deleted; a
+// device that signs in again after that registers itself as a new card.
+async function deleteDevice(deviceId) {
+  const existing = await ctx.readPresence(deviceId, { fresh: true });
+  if (!existing) throw new Error(`unknown device: ${deviceId}`);
+  if (existing.active !== false) throw new Error('disconnect the device before deleting it');
+  await ctx.store.remove(existing.path, existing.rev, {
+    reason: 'presence-delete', knownItemId: existing.id ?? null,
+  });
+  S.presenceCache.delete(deviceId);
+  return { deviceId, name: existing.name };
+}
+
+  Object.assign(ctx, { readOperationWatermark, acknowledgeOperationWatermark, knownOperationWatermark, acknowledgeKnownWatermark, setDeviceActive, deleteDevice });
 }

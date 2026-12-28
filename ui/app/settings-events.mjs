@@ -52,6 +52,21 @@ el['sync-debounce'].addEventListener('change', () => {
   ctx.persist();
   ctx.render();
 });
+// The interval is kept as he typed it: a whole number of seconds or of
+// minutes, and 0 means the device never syncs on its own for this reason.
+function saveSyncMaxAge() {
+  S.settings = normalizeSettings({
+    ...S.settings,
+    syncMaxAgeValue: Number(el['sync-max-age-value'].value),
+    syncMaxAgeUnit: el['sync-max-age-unit'].value,
+  });
+  ctx.persist();
+  ctx.render();
+  ctx.startSyncMaxAgeTimer();
+  ctx.checkSyncMaxAge();
+}
+el['sync-max-age-value'].addEventListener('change', saveSyncMaxAge);
+el['sync-max-age-unit'].addEventListener('change', saveSyncMaxAge);
 el['mirror-after-sync'].addEventListener('change', () => {
   S.settings = normalizeSettings({ ...S.settings, mirrorAfterSync: el['mirror-after-sync'].checked });
   ctx.persist();

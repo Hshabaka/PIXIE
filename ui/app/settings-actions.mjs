@@ -42,7 +42,22 @@ function renderDeviceRows() {
     action.textContent = card.active ? 'Disconnect' : 'Connect';
     action.setAttribute('aria-label',
       `${card.active ? 'Disconnect' : 'Connect'} ${shownName}`);
-    row.append(text, action);
+    const actions = document.createElement('div');
+    actions.className = 'settings-device-actions';
+    actions.append(action);
+    // Delete hides on this device: removing the card of the device you are
+    // holding would just re-register it on the next sync.
+    if (!card.active && card.deviceId !== deviceId) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'settings-device-action delete';
+      remove.dataset.deviceAction = 'delete';
+      remove.dataset.deviceId = card.deviceId;
+      remove.textContent = 'Delete';
+      remove.setAttribute('aria-label', `Delete ${shownName} from the account`);
+      actions.append(remove);
+    }
+    row.append(text, actions);
     return row;
   }));
 }

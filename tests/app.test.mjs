@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.62');
+  assert.equal(pkg.version, '0.6.63');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -202,9 +202,18 @@ test('settings foundation is one normalized persisted model', async () => {
   const { automationDue, normalizeSettings, normalizeSettingsSection, settingsSections, weeklySnapshotSchedule } = await import('../features/settings/settings-model.mjs');
   assert.deepEqual(normalizeSettings({ deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 99 }), {
     schema: 2, deviceName: 'Phone', autoSync: false, syncDebounceSeconds: 2,
-    syncDebounceExplicit: false, mirrorAfterSync: true,
+    syncDebounceExplicit: false, syncMaxAgeValue: 0, syncMaxAgeUnit: 'minutes',
+    mirrorAfterSync: true,
     weeklySnapshot: true, cleanupAfterSnapshot: true, snapshotRetention: true,
   });
+  // The self-sync interval he sets: a whole number, 0 to 99 (two digits), seconds or
+  // minutes, and anything else falls back to off in minutes.
+  assert.equal(normalizeSettings({ syncMaxAgeValue: 30, syncMaxAgeUnit: 'minutes' }).syncMaxAgeValue, 30);
+  assert.equal(normalizeSettings({ syncMaxAgeValue: 45, syncMaxAgeUnit: 'seconds' }).syncMaxAgeUnit, 'seconds');
+  assert.equal(normalizeSettings({ syncMaxAgeValue: -3 }).syncMaxAgeValue, 0);
+  assert.equal(normalizeSettings({ syncMaxAgeValue: 5000 }).syncMaxAgeValue, 99);
+  assert.equal(normalizeSettings({ syncMaxAgeValue: 'abc' }).syncMaxAgeValue, 0);
+  assert.equal(normalizeSettings({ syncMaxAgeUnit: 'hours' }).syncMaxAgeUnit, 'minutes');
   // Schema-1 persisted the old 30s default without a user choice:
   // migrate it to the fast default. An explicitly chosen 30s stays.
   assert.equal(normalizeSettings({ schema: 1, syncDebounceSeconds: 30 }).syncDebounceSeconds, 2);

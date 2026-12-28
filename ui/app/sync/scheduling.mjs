@@ -1,7 +1,9 @@
 // PIXIE ui/app/sync/scheduling: auto-sync debounce and editor save.
 // Installed by sync-operations.mjs on shared ctx/S; conflict/held
 // work is never rescheduled into an oscillation.
-import { shouldScheduleAutoSync, shouldSettleAutoSync } from '../../../features/pages/sync-status.mjs';
+import {
+  nextAgeCheckDelayMs, shouldScheduleAutoSync, shouldSettleAutoSync, shouldSyncOnAge,
+} from '../../../features/pages/sync-status.mjs';
 
 export function installSyncScheduling(ctx) {
   const { session, isSignedIn } = ctx;
@@ -44,10 +46,82 @@ function settleAutoSync() {
   });
   if (allowed) scheduleAutoSync();
 }
+// A device syncs on its own when its last sync is older than the interval
+// he set in Sync & backup. The last sync is the newest entry in Recent
+// syncs, so this needs no extra request; 0 means off.
+function lastSyncedAt() {
+  const newest = S.syncHistory?.[0];
+  return newest ? Date.parse(newest.at) : null;
+}
+function checkSyncMaxAge() {
+  // While the shared retry is pending it owns the connection; the age
+  // check waits its turn rather than stacking a second attempt on it.
+  if (S.syncActivity?.kind === 'retrying') return;
+  const due = shouldSyncOnAge({
+    autoSync: S.settings.autoSync,
+    value: S.settings.syncMaxAgeValue,
+    unit: S.settings.syncMaxAgeUnit,
+    lastSyncAt: lastSyncedAt(),
+    now: Date.now(),
+    syncing: S.syncing,
+    quarantineResolving: S.quarantineResolving,
+    signedIn: isSignedIn(),
+    online: navigator.onLine,
+  });
+  if (due) void ctx.syncNow({ trigger: 'auto-age' });
+}
+// The check runs on the interval he typed, not on a fixed tick: a fixed
+// 30s tick made 1-29 seconds behave as 30. Each fire arms the next one for
+// the time actually left until the last sync is old enough, so a 10 second
+// setting syncs every 10 seconds rather than every 20. A failed self-sync
+// doubles the wait each time (its own backoff, capped at ten minutes); the
+// shared retry timer is untouched, and a check never starts on top of a
+// sync that is still running.
+// Consecutive auto-age failures, counted once per failed attempt. The
+// shared retry writes its own 'retry' entries between them; those neither
+// reset the count nor stand in for a success, so a dead connection keeps
+// backing off instead of restarting at the first step every time a retry
+// lands. Only a successful auto-age sync clears it.
+function ageFailureCount() {
+  const newest = (S.syncHistory ?? []).find((entry) => entry.trigger === 'auto-age');
+  if (!newest) return S.syncMaxAgeFailures ?? 0;
+  if (newest.outcome !== 'failed') {
+    S.syncMaxAgeFailures = 0;
+    S.syncMaxAgeFailedAt = null;
+    return 0;
+  }
+  if (newest.at !== S.syncMaxAgeFailedAt) {
+    S.syncMaxAgeFailures = Math.min((S.syncMaxAgeFailures ?? 0) + 1, 6);
+    S.syncMaxAgeFailedAt = newest.at;
+  }
+  return S.syncMaxAgeFailures ?? 1;
+}
+function armSyncMaxAge() {
+  clearTimeout(S.syncMaxAgeTimer);
+  S.syncMaxAgeTimer = null;
+  const delay = nextAgeCheckDelayMs({
+    value: S.settings.syncMaxAgeValue,
+    unit: S.settings.syncMaxAgeUnit,
+    lastSyncAt: lastSyncedAt(),
+    now: Date.now(),
+    failures: ageFailureCount(),
+  });
+  if (!delay) return;
+  S.syncMaxAgeTimer = setTimeout(() => {
+    checkSyncMaxAge();
+    armSyncMaxAge();
+  }, delay);
+}
+function startSyncMaxAgeTimer() {
+  armSyncMaxAge();
+}
 function scheduleSave() {
   clearTimeout(S.saveTimer);
   S.saveTimer = setTimeout(() => ctx.saveLocal(), 250);
 }
 
-  Object.assign(ctx, { scheduleAutoSync, saveLocal, scheduleSave, settleAutoSync });
+  Object.assign(ctx, {
+    scheduleAutoSync, saveLocal, scheduleSave, settleAutoSync,
+    checkSyncMaxAge, startSyncMaxAgeTimer,
+  });
 }

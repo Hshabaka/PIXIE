@@ -3,6 +3,8 @@
 // Installed by ui/app.mjs with the shared ctx and S. UI imports
 // Features and ui components only.
 
+import { deviceLabel } from '../../features/pages/device-label.mjs';
+
 export function installSettingsDeviceActions(ctx) {
   const { el, session } = ctx;
   const S = ctx.state;
@@ -17,11 +19,28 @@ async function setCardActive(card, active) {
   await ctx.refreshDevices();
   el['devices-status'].textContent = `${updated.name} is now ${updated.active ? 'active' : 'deactivated'}.`;
 }
+// Deleting is offered only on a disconnected device, and it removes the
+// card from the account, so the device leaves the list everywhere. A
+// device that signs in again after that registers as a new card.
+async function deleteCard(card) {
+  const label = deviceLabel(card);
+  if (!globalThis.confirm(
+    `Delete ${label} from the account?\n\nIt is removed from the device list and from `
+    + 'the cloud. If that device opens PIXIE again it registers as a new device.',
+  )) return;
+  await session.deleteDevice(card.deviceId);
+  await ctx.refreshDevices();
+  el['devices-status'].textContent = `${label} was deleted.`;
+}
 el['device-rows'].addEventListener('click', (event) => {
   const button = event.target.closest('[data-device-action]');
   if (!button) return;
   const card = S.cards.find((item) => item.deviceId === button.dataset.deviceId);
   if (!card) return;
+  if (button.dataset.deviceAction === 'delete') {
+    void ctx.settingsAction('Delete device', () => deleteCard(card));
+    return;
+  }
   void ctx.settingsAction(card.active ? 'Disconnect' : 'Connect',
     () => setCardActive(card, !card.active));
 });

@@ -34,7 +34,11 @@ function setValue(id, value, event = 'input') {
 const syncKind = () => document.documentElement.dataset.sync;
 const syncText = () => document.documentElement.dataset.syncText ?? '';
 async function synced(name) {
-  await waitFor(name, () => syncKind() === 'synced');
+  try {
+    await waitFor(name, () => syncKind() === 'synced');
+  } catch (error) {
+    throw new Error(`${error.message} || diag=${($('diagnostics')?.textContent ?? '').slice(-400)}`);
+  }
 }
 async function syncNow() {
   window.dispatchEvent(new Event('online'));
@@ -104,7 +108,23 @@ async function run() {
   // User menu, settings tabs, version, update control presence.
   $('open-settings').click();
   check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
-  check('settings tab summaries match sample kinds', [...document.querySelectorAll('.settings-tab-summary')].map((n) => n.textContent).join('|') === 'Daily|Daily|Daily|Daily|Automatic|Test tools|Read only');
+  // No second word under a tab, and no kind pill on the page it opens.
+  check('settings tabs carry no sub-label', document.querySelectorAll('.settings-tab-summary').length === 0
+    && document.querySelectorAll('.settings-kind').length === 0);
+  // The self-sync interval he sets: a number and a unit, saved as typed.
+  const ageValue = $('sync-max-age-value');
+  const ageUnit = $('sync-max-age-unit');
+  ageValue.value = '45';
+  ageUnit.value = 'seconds';
+  ageValue.dispatchEvent(new Event('change', { bubbles: true }));
+  const savedAge = JSON.parse(localStorage.getItem('pixie.app.v1') ?? '{}').state?.settings ?? {};
+  check('self-sync interval saves value and unit', savedAge.syncMaxAgeValue === 45 && savedAge.syncMaxAgeUnit === 'seconds');
+  // Back to off, so the rest of this run is driven by its own steps and not
+  // by the interval firing a sync in the middle of them.
+  ageValue.value = '0';
+  ageUnit.value = 'minutes';
+  ageValue.dispatchEvent(new Event('change', { bubbles: true }));
+  check('self-sync interval turns off at 0', (JSON.parse(localStorage.getItem('pixie.app.v1') ?? '{}').state?.settings ?? {}).syncMaxAgeValue === 0);
   check('settings panels use sample row cards', document.querySelectorAll('.settings-panel .settings-row').length >= 14 && document.querySelectorAll('.settings-switch input[role="switch"]').length === 5);
   check('one top bar names the view', $('app-title').textContent === 'Settings' && !$('app-bar').hidden);
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {

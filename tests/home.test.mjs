@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { homeLines, lineFromText, createLinePage } from '../features/pages/home-lines.mjs';
+import { assertRegisteredVisualTokens } from '../core/visual-tokens.mjs';
 
 const page = (id, extra = {}) => ({
   id, title: id, lines: [], tags: [], parentId: null, order: 0,
@@ -77,7 +78,7 @@ test('design division: icons single-sourced, panels styled, tokens decoupled', (
     'quarantine and conflict panels share styled class');
   assert.doesNotMatch(theme, /tag-assign|test-inputs|relation-inputs/,
     'dead/stale editor classes removed');
-  assert.equal((theme.match(/--tag-color: var\(--pixie-tag-/g) ?? []).length, 9,
+  assert.equal((theme.match(/--tag-color: var\(--pixie-tag-/g) ?? []).length, 18,
     'tag color mapped once per token for dot/pill/toggle');
 });
 
@@ -114,4 +115,26 @@ test('settings division: one theme section, derived pills, owned controls', () =
   assert.doesNotMatch(read('features/settings/settings-model.mjs'),
     /settingsSections\(state|void state/,
     'section registry takes no fake state input');
+});
+
+test('every tag icon and colour the picker offers is a registered token', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  const source = read('ui/app/settings-tags-render.mjs');
+  const list = (name) => {
+    const block = source.slice(source.indexOf(`export const ${name} = Object.freeze([`));
+    const body = block.slice(0, block.indexOf(']'));
+    return [...body.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  };
+  const icons = list('TAG_ICONS');
+  const colors = list('TAG_COLORS');
+  assert.equal(icons.length, 33, 'every icon the picker offers');
+  assert.equal(colors.length, 18, 'every colour the picker offers');
+  // Saving a tag runs these two assertions; an option the registry does not
+  // know would fail here, not in his hands.
+  const fail = (message) => { throw new Error(message); };
+  for (const icon of icons) assert.doesNotThrow(() => assertRegisteredVisualTokens({ icon }, fail));
+  for (const color of colors) assert.doesNotThrow(() => assertRegisteredVisualTokens({ color }, fail));
+  for (const icon of icons) {
+    assert.doesNotThrow(() => assertRegisteredVisualTokens({ icon, color: colors[0] }, fail));
+  }
 });
