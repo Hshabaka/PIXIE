@@ -18,6 +18,9 @@ const MAX_LABEL = 200;
 // next: the DOM truncates it with an ellipsis, so the card never has
 // to scroll sideways to show a title.
 const NARROW_LABEL = 60;
+// Below this the labels stop being readable, so the picture keeps its
+// natural size and the card scrolls instead of shrinking further.
+export const FIT_FLOOR = 0.85;
 const LABEL_STEPS = [MAX_LABEL, 170, 140, 116, 92, 74, NARROW_LABEL];
 
 export function labelWidth(title) {
@@ -83,6 +86,22 @@ function clearOf(point, taken) {
 // text does; when even the smallest gaps do not fit, the label slot
 // narrows and the DOM truncates the title, so the picture always fits
 // the card it is drawn in.
+// The width the picture may narrow itself into, or 0 to keep its
+// natural width: a card so narrow that the labels would fall below the
+// floor is not worth fitting, so it scrolls at full size instead.
+export function fitWidth(naturalWidth, hostWidth) {
+  if (!(hostWidth > 0) || naturalWidth <= hostWidth) return 0;
+  return hostWidth / naturalWidth >= FIT_FLOOR ? hostWidth : 0;
+}
+
+// How much the finished picture is scaled into its card, 1 when it
+// already fits or when fitting would fall below the floor.
+export function fitScale(pictureWidth, hostWidth) {
+  if (!(hostWidth > 0) || pictureWidth <= hostWidth) return 1;
+  const scale = hostWidth / pictureWidth;
+  return scale >= FIT_FLOOR ? scale : 1;
+}
+
 export function layoutGraph(graph, { maxWidth = 0 } = {}) {
   const nodes = (graph?.nodes ?? []).filter((node) => node && node.id);
   const edges = graph?.edges ?? [];
