@@ -17,7 +17,6 @@ let updateReloading = false;
 let explicitActivation = false;
 function setUpdateStatus(text) {
   S.updateStatus = text;
-  ctx.setText(el['update-status'], text);
   ctx.setText(el['advanced-update-status'], text);
 }
 function reloadForUpdate() {
@@ -70,8 +69,7 @@ async function checkForAppUpdate() {
     setUpdateStatus(`Update check failed. ${describe(error)}`);
   }
 }
-el['update-app'].addEventListener('click', () => { void checkForAppUpdate(); });
-el['advanced-update']?.addEventListener('click', () => { void checkForAppUpdate(); });
+el['advanced-update'].addEventListener('click', () => { void checkForAppUpdate(); });
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     // Activation/reload is explicit-only: a worker that activates
