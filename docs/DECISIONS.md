@@ -620,3 +620,11 @@ The live graph draws a root node that is not a page: id `root`, kind `root`, lab
 Why: Ultima always adds a root (`js/graph.js`) and joins a parentless page to its top anchor rather than to another page (`js/graph-model.js`). Deriving the anchor from the page list instead would let a rename, a delete or a reorder move it, and two devices holding the same pages in a different order would draw different pictures. Nothing about the anchor is stored, so every device draws the same graph.
 
 Consequences: the root is selectable and isolatable like any node, but a tap or Enter on it never opens a page, and its announcement says root rather than offering to open it. A user who also has a page called Home sees both, which is honest: the page is theirs, the root is the anchor.
+
+## 2026-12-28 — A graph label shrinks with the picture
+
+A label keeps the Theme size down to 1.5x zoom and shrinks with the picture
+below it, and the fit reserves label room in proportion. Behavioural reference:
+Ultima draws its labels the same way. A fixed screen size drew full-size titles
+over dots that had shrunk in a small fit, so a phone's titles piled on each
+other while the dots read as specks.
