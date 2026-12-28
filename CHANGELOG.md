@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.60 — 2026-12-28
+
+- What: same build as 0.6.59 with a new shell cache name. Why: the previous
+  release landed while the site's edge cache still served the old page, so a
+  device that updated in that window could keep the old screen under the new
+  cache. A fresh cache name makes every device install a clean shell. Layer:
+  shell/version only, no code change. User impact: none beyond the clean
+  install. Tests/QA: the same gate run as 0.6.59 (check green, unit tests,
+  browser e2e on three widths). Evidence level: live byte check after deploy.
+
 ## 0.6.59 — 2026-12-28
 
 - What: Home is one list of lines and one input row. Type a line, press Enter,
