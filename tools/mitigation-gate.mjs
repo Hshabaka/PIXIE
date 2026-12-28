@@ -413,6 +413,8 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
       // not a different action: it is the same words under another wrapper, so
       // the visible label is what the rule compares. Only a name that says more
       // than the label, and says the label, marks a different destination.
+      // Seeded cases: name says more (clean, both quote styles), empty name
+      // (M12), throwaway name (M12).
       const name = named && named.toLowerCase().includes(visible.toLowerCase()) ? named : visible;
       return { visible, name };
     }).filter((button) => button.visible);
