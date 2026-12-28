@@ -6,7 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPage } from '../core/page.mjs';
 import { buildGraph, EDGE_KINDS } from '../features/graph/graph-edges.mjs';
-import { layoutGraph } from '../features/graph/graph-layout.mjs';
+import {
+  fitScale, fitWidth, layoutGraph,
+} from '../features/graph/graph-layout.mjs';
 
 const tags = [
   { id: 'tag-design', name: 'Design', color: 'violet' },
@@ -114,6 +116,21 @@ test('a narrow card narrows the label slots instead of scrolling', () => {
   assert.ok(widest(narrow) < widest(wide));
   assert.ok(narrow.positions.every((spot) => spot.x - (spot.w / 2) >= 0));
   assert.deepEqual(layoutGraph(graph, { maxWidth }).positions, narrow.positions);
+});
+
+test('a card too narrow to read scrolls instead of shrinking the text', () => {
+  // The measured cases from the review: 900px of picture in 582 and 340.
+  assert.equal(fitWidth(900, 582), 0);
+  assert.equal(fitScale(900, 582), 1);
+  assert.equal(fitWidth(900, 340), 0);
+  assert.equal(fitScale(900, 340), 1);
+  // A card the picture only just overflows is fitted, not scrolled.
+  assert.equal(fitWidth(387, 340), 340);
+  assert.ok(Math.abs(fitScale(387, 340) - (340 / 387)) < 1e-9);
+  // A picture that already fits is never scaled or narrowed.
+  assert.equal(fitWidth(340, 340), 0);
+  assert.equal(fitScale(340, 340), 1);
+  assert.equal(fitWidth(340, 582), 0);
 });
 
 test('an empty graph lays out nothing instead of failing', () => {
