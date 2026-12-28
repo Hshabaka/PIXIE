@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.61 — 2026-12-28
+
+- What: Home is the graph. Every page is a node, every tag a page
+  carries is its own `# Name` node, and three edge kinds say how they
+  are joined: parent (a page under its parent), tag (a page to a tag it
+  carries) and reference (a page to a page it links to). A node tap
+  opens that page; a tag node opens Tags; the + control adds a page
+  under the selected node and opens it for naming. The page tree moves
+  to where the mockups put it: a side panel on a desktop and its own
+  Outliner screen behind the page-list control on a phone. Why: the
+  approved direction is a graph as Home with the tree beside it rather
+  than a list on every width. Layer: Core, Features, UI, Theme, docs.
+  User impact: Home shows the shape of the pages at a glance, a page is
+  one tap away, and the tree is still there, in its own place.
+- Tests/QA: `npm run verify` green; `tests/graph.test.mjs` covers page
+  and tag nodes, the three edge kinds, deleted pages and tags, filter
+  effects, deterministic coordinates, a parent over its children and a
+  tag node clear of its pages; the E2E checks the graph renders with
+  nodes and edges, that a tag node appears once a tag is assigned, that
+  the page list opens the Outliner screen on a phone, and keeps every
+  existing row and page assertion green at 1366, 390 and 360.
+- Docs: `SPEC.md` gains rows for the graph model, the layout, the node
+  and view, the graph wiring and the new page rule, plus the two rules
+  that moved into `core/` (`page-title.mjs`, `tag-color.mjs`);
+  `docs/DECISIONS.md` records the graph decision. Evidence level:
+  local.
+
 ## 0.6.60 — 2026-12-28
 
 - What: The page is clean. Its title sits in the page header with the
