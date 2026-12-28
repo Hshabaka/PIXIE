@@ -5,6 +5,7 @@
 // Writes go through the same session path a row edit uses.
 import { planChildPage } from '../../features/pages/child-page.mjs';
 import { EDGE_KINDS } from '../../features/graph/graph-edges.mjs';
+import { isolateGraph } from '../graph/graph-view.mjs';
 
 export function installGraphActions(ctx) {
   const { session, isSignedIn, el } = ctx;
@@ -33,6 +34,30 @@ export function installGraphActions(ctx) {
     S.graphKinds = current.includes(kind)
       ? current.filter((entry) => entry !== kind)
       : [...current, kind];
+    ctx.render();
+  }
+
+  // ISOLATE keeps the selected node's chain, subtree and tags; showing the
+  // whole picture again clears both the filter and the remembered state.
+  function isolateSelected(seedId) {
+    if (!seedId) return;
+    S.graphIsolated = seedId;
+    S.graphSelectedId = seedId;
+    isolateGraph(seedId);
+    ctx.render();
+  }
+
+  function showWholeGraph() {
+    S.graphIsolated = null;
+    isolateGraph(null);
+    ctx.render();
+  }
+
+  // "All" is the plain reading of the filter row: every edge kind drawn.
+  function showAllKinds() {
+    S.graphKinds = [...EDGE_KINDS];
+    S.graphIsolated = null;
+    isolateGraph(null);
     ctx.render();
   }
 
@@ -69,6 +94,8 @@ export function installGraphActions(ctx) {
     ctx.render();
   }
 
+  const allButton = el['graph-all'];
+  if (allButton) allButton.addEventListener('click', showAllKinds);
   for (const [id, kind] of [['graph-parent', 'parent'], ['graph-tag', 'tag'],
     ['graph-reference', 'reference']]) {
     el[id]?.addEventListener('click', () => toggleGraphKind(kind));
@@ -81,6 +108,8 @@ export function installGraphActions(ctx) {
   el['home-tags']?.addEventListener('click', () => ctx.openTagsScreen());
 
   Object.assign(ctx, {
+    isolateGraph: isolateSelected,
+    showWholeGraph,
     openGraphNode, toggleGraphKind, addPageUnderSelected, openOutliner, closeOutliner,
   });
 }
