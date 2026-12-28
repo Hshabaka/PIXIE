@@ -138,13 +138,21 @@ async function run() {
     const hostBox = host.getBoundingClientRect();
     const past = [...document.querySelectorAll('.graph-node')]
       .filter((node) => node.getBoundingClientRect().right > hostBox.right + 1).length;
-    const scale = Number(getComputedStyle(host.querySelector('.graph-canvas'))
-      .getPropertyValue('--graph-scale') || 1);
+    const canvas = host.querySelector('.graph-canvas');
+    const canvasStyle = getComputedStyle(canvas);
+    const scale = Number(canvasStyle.getPropertyValue('--graph-scale') || 1);
+    const pictureWidth = parseFloat(canvasStyle.getPropertyValue('--graph-w')) || 0;
     const scrolls = host.scrollWidth > host.clientWidth + 1;
     const fits = !scrolls && past === 0;
+    // Scrolling is only honest when the picture genuinely cannot fit above the
+    // floor; a picture that could have been fitted and scrolls instead is the
+    // landing regression this check exists for.
+    const belowFloor = pictureWidth > (host.clientWidth / 0.85);
+    const clipped = [...document.querySelectorAll('.graph-label')]
+      .some((label) => label.scrollWidth > label.clientWidth + 1);
     check('the graph fits its card, or scrolls at full size below the floor',
-      scale < 1 ? fits : (fits || (scrolls && scale === 1)),
-    `${host.scrollWidth}/${host.clientWidth}/scale ${scale}/past ${past}`);
+      scale < 1 ? fits : (fits || (scrolls && belowFloor && !clipped)),
+    `${host.scrollWidth}/${host.clientWidth}/w ${Math.round(pictureWidth)}/scale ${scale}/past ${past}/clipped ${clipped}`);
   }
   check('home shows the graph with its nodes and edges',
     !$('home-graph').hidden && document.querySelectorAll('.graph-node').length > 0
