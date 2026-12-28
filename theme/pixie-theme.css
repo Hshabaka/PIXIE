@@ -120,7 +120,6 @@
   --pixie-edit-icon-stroke: 1.7;
   --pixie-edit-panel-bg: #0c0f18;
   --pixie-edit-panel-max-height: 320px;
-
   /* Tags screen and Fields drawer surfaces. */
   --pixie-tag-row-bg: #0b0e1a;
   --pixie-tag-chip-bg: #131829;
@@ -208,16 +207,13 @@ label:has(> input[type="checkbox"]:focus-visible) {
   outline: 2px solid var(--pixie-accent); outline-offset: 2px; border-radius: var(--pixie-radius);
 }
 input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
-
 /* Clean Home: outline, focused editor, one status line. */
 .home-view { width: min(var(--pixie-home-max), 100%); margin: 28px auto 0; }
 .editor-fields { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(320px, 1.2fr); gap: 18px; }
 .editor-fields label { margin-bottom: 0; }
 .editor-fields-tag { grid-template-columns: minmax(140px,.7fr) minmax(200px,1.3fr) minmax(110px,.5fr); }
-
 .notification { min-height: 1.55em; overflow-wrap: anywhere; }
 .conflict-panel { border: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: var(--pixie-radius); padding: 16px; }
-
 /* User icon and connection menu, anchored top-right. */
 .user-menu-wrap { position: relative; }
 .icon-button {
@@ -244,7 +240,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .user-menu-title { margin: 0 0 10px; color: var(--pixie-text); font-weight: 700; }
 .connection-line { margin: 8px 0; }
 .user-menu button { width: 100%; margin-top: 14px; }
-
 #status, #devices-status, #dropbox-status, #diagnostics, #account-status,
 #connection-status, #snapshot-status, #sync-pill, .conflict-panel p,
 .tag-held-item p, .connection-line {
@@ -253,7 +248,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 #sync-history { margin: 8px 0 0; padding-left: 22px; }
 #sync-history li { overflow-wrap: anywhere; margin: 6px 0; }
 .redirect-card { margin-top: 12vh; }
-
 /* Mobile: compact and touch-friendly, same left-tabs model. */
 @media (max-width: 700px) {
   :root {
@@ -274,13 +268,11 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .editor-fields input { min-width: 0; }
   .editor-fields label { margin-bottom: 14px; }
 }
-
 /* Laptop: use the available width; never a stretched mobile column. */
 @media (min-width: 1000px) {
   body { padding-block: 36px; }
   .home-view { padding-block: 12px 20px; }
 }
-
 /* Settings > Tags: held and conflict choices. */
 .tag-held { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
 .tag-held-item {
@@ -289,7 +281,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 }
 .tag-held-item p { margin: 0 0 var(--pixie-space-2); }
 #tags-status, #tag-conflict-note { white-space: pre-wrap; overflow-wrap: anywhere; }
-
 /* Home outline: vertical line + quarter-circle elbow +
    horizontal line into the tag-colored dot. Depth classes set
    --row-depth only; all geometry derives from tokens above.
@@ -468,13 +459,12 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .page-body { margin: var(--pixie-space-3) 0 0; color: var(--pixie-text); }
 .page-children { margin: var(--pixie-space-3) 0 0; }
 .fields-note { margin: var(--pixie-space-2) 0 0; color: var(--pixie-muted); font-size: var(--pixie-settings-sub); }
-@media (min-width: 900px) { .page-head-title { font-size: 1.4rem; } .home-view[data-fields-open="true"] { position: relative; padding-right: 364px; min-height: min(78vh, 900px); } .home-view[data-fields-open="true"] > .fields-drawer { position: absolute; top: 0; bottom: 0; right: 0; width: 340px; overflow: auto; margin: 0; padding-inline: var(--pixie-space-3); background: none; border: 0; border-left: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: 0; } }
+@media (min-width: 900px) { .page-head-title { font-size: 1.4rem; } .fields-drawer-head { display: none; } .home-view[data-fields-open="true"] { position: relative; padding-right: 364px; min-height: min(78vh, 900px); } .home-view[data-fields-open="true"] > .fields-drawer { position: absolute; top: 0; bottom: 0; right: 0; width: 340px; overflow: auto; margin: 0; padding-inline: var(--pixie-space-3); background: none; border: 0; border-left: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: 0; } }
 @media (max-width: 599px) {
   .page-head-title { font-size: 1.05rem; }
   .page-head-back, .page-head-edit, .page-head-icon { width: 38px; min-height: 38px; }
 }
 .focused-editor { display: grid; gap: var(--pixie-space-3); margin: var(--pixie-space-4) 0; }
-
 /* Selected-row edit bar: one panel, seven square actions.
    Move/tag panels open under it; nothing here knows sync. */
 .outline-edit {
@@ -529,13 +519,10 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .outline-tag-toggle[aria-pressed="true"] { background: var(--pixie-edit-button-bg); }
 @media (max-width: 700px) {
   :root {
-    --pixie-outline-indent: 28px;
-    --pixie-connector-elbow-radius: 12px;
-    --pixie-outline-title-size: 1.0625rem;
+    --pixie-outline-indent: 28px; --pixie-connector-elbow-radius: 12px; --pixie-outline-title-size: 1.0625rem;
   }
   .outline-edit { padding-inline-start: 0; }
 }
-
 /* Deleted pages: one card per deleted page, restore/final actions. */
 .deleted-list { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
 .deleted-item {
@@ -547,7 +534,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .deleted-actions { margin-bottom: 0; }
 .deleted-empty { color: var(--pixie-muted); }
 #deleted-status { white-space: pre-wrap; overflow-wrap: anywhere; }
-
 /* Settings: seven tabs on the left, selected content on the
    right; compact rail, outer panel card, inner row cards,
    derived status pills, and switches. This is the only
@@ -677,7 +663,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .settings-row-field, .settings-row-control { width: 100%; }
   .settings-panel .actions button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 }
-
 /* Tags screen and Fields drawer. Reuses the shared space, radius,
    muted, accent and settings-type tokens; the tokens above add only
    the row, chip, drawer and input surfaces plus two sizes. */
@@ -696,9 +681,7 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .tag-empty { margin: 0; }
 .fields-drawer { position: relative; display: grid; gap: var(--pixie-space-2); align-content: start; margin-block: var(--pixie-space-3); padding: var(--pixie-space-3); background: var(--pixie-tag-row-bg); border: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: var(--pixie-settings-radius); }
 .fields-drawer-head { position: absolute; top: var(--pixie-space-2); right: var(--pixie-space-3); display: flex; align-items: center; }
-
 .fields-chevron { display: inline-flex; align-items: center; justify-content: center; width: var(--pixie-touch-target); min-height: var(--pixie-touch-target); padding: 0; color: var(--pixie-accent); background: none; border: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: 999px; }
-
 .fields-drawer-body, .field-group { display: grid; gap: var(--pixie-space-1); }
 .field-row { display: grid; gap: var(--pixie-space-1); align-content: center; padding-block: 2px; border-bottom: var(--pixie-hairline-width) solid var(--pixie-border); }
 .field-row-toggle { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr) auto; align-items: center; gap: var(--pixie-space-2); min-height: var(--pixie-touch-target); padding: 0; text-align: left; color: var(--pixie-text); background: none; border: 0; }
@@ -729,7 +712,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .tag-page-row { width: 100%; min-height: var(--pixie-touch-target); background: transparent; border: 0; color: var(--pixie-text); text-align: start; }
 .header-icon { width: var(--pixie-icon-size); height: var(--pixie-icon-size); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 700px) { .tag-field-row { flex-wrap: wrap; } }
-
 .user-menu[hidden], .tag-held[hidden], .page-head[hidden], .page-meta[hidden], .page-body[hidden],
 .page-children[hidden], .focused-editor[hidden], .settings-panel[hidden], .fields-drawer[hidden],
 .tags-view[hidden] { display: none; }
@@ -746,4 +728,22 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   .outline-row > .outline-row-meta { flex-wrap: nowrap; }
   .outline-row > .outline-row-meta .outline-meta-icon[data-meta-kind="reminder"], .outline-row > .outline-row-meta .outline-meta-icon[data-meta-kind="repeat"], #page-meta .outline-meta-icon[data-meta-kind="reminder"], #page-meta .outline-meta-icon[data-meta-kind="repeat"] { display: none; }
 }
-@media (min-width: 900px) { .fields-drawer-head { display: none; } }
+.home-icon-glyph { width: var(--pixie-icon-size); height: var(--pixie-icon-size); fill: none; stroke: currentColor; stroke-width: var(--pixie-icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+.home-head, .home-head-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--pixie-space-2); }
+.home-body, .home-graph, .outliner-view, .outliner-tree { display: grid; gap: var(--pixie-space-2); align-items: start; align-content: start; }
+.graph-filter { padding: 0; color: var(--pixie-muted); background: none; border: 0; font-size: var(--pixie-settings-sub); }
+.graph-filter[aria-pressed="true"] { color: var(--pixie-accent); }
+.graph-canvas-host { overflow: auto; }
+.graph-canvas { position: relative; width: var(--graph-w); height: var(--graph-h); }
+.graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; }
+.graph-edge { fill: none; stroke: var(--pixie-border); stroke-width: 1.5; }
+.graph-edge-parent { stroke-width: 2; }
+.graph-edge-reference { stroke-dasharray: 5 5; }
+.graph-node { position: absolute; left: var(--graph-x); top: var(--graph-y); width: var(--graph-w); transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--pixie-space-1); padding: 0; color: var(--pixie-text); background: none; border: 0; }
+.graph-dot { flex: none; width: 14px; height: 14px; background: var(--tag-color, var(--pixie-muted)); border-radius: 999px; }
+.graph-node[data-selected="true"] .graph-dot { box-shadow: 0 0 0 4px var(--pixie-border); }
+.graph-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pixie-settings-sub); }
+.graph-filters, .graph-legend { display: flex; align-items: center; gap: var(--pixie-space-3); color: var(--pixie-muted); font-size: var(--pixie-settings-sub); }
+.graph-legend span::before { content: ""; display: inline-block; width: 16px; height: 2px; margin-inline-end: 6px; background: var(--pixie-border); vertical-align: middle; }
+.outliner-panel, .outliner-view[hidden] { display: none; }
+@media (min-width: 900px) { .home-body:has(#outliner-panel:not([hidden])) { grid-template-columns: 264px minmax(0, 1fr); gap: var(--pixie-space-4); } .outliner-panel:not([hidden]) { order: -1; display: grid; gap: var(--pixie-space-2); align-content: start; padding-inline-end: var(--pixie-space-3); border-inline-end: var(--pixie-hairline-width) solid var(--pixie-border); } }
