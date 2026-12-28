@@ -4,6 +4,7 @@
 // Features and ui components only.
 
 import { clearPixieLocalData } from '../../features/device/clear-local-data.mjs';
+import { deviceLabel } from '../../features/pages/device-label.mjs';
 
 export function installSettingsAdvancedActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
@@ -49,7 +50,7 @@ el.cleanup.addEventListener('click', () => {
           ? `Cleanup blocked safely: snapshot covers through #${result.blockers.snapshotSeq}, ` +
             `latest operation #${result.blockers.latestSeq}` +
             (result.blockers.lagging.length
-              ? `; lagging active device(s): ${result.blockers.lagging.map((d) => `${d.name} applied op ${d.appliedOp}`).join(', ')}`
+              ? `; lagging active device(s): ${result.blockers.lagging.map((d) => `${deviceLabel(d)} applied op ${d.appliedOp}`).join(', ')}`
               : '') +
             '. Nothing was removed.'
           : `Cleanup ${result.status}: removed operation(s) ${result.cleanedSeqs.map((seq) => `#${seq}`).join(', ')}` +
