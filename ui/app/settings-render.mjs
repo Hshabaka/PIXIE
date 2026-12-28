@@ -22,13 +22,22 @@ function automationStatusText() {
   });
   const schedule = S.settings.weeklySnapshot
     ? due
-      ? `Weekly snapshot due since ${new Date(dueAt).toLocaleString()}; it runs on open/online and after sync.`
-      : `Next weekly snapshot: ${new Date(nextAt).toLocaleString()}.`
+      ? `Due since ${new Date(dueAt).toLocaleString()}; runs on open, online, and after sync.`
+      : `Next run: ${new Date(nextAt).toLocaleString()}.`
     : 'Weekly snapshot is off.';
   const last = S.automationState.lastStatus
     ? ` Last run${S.automationState.lastRunAt ? ` ${new Date(S.automationState.lastRunAt).toLocaleString()}` : ''}: ${S.automationState.lastStatus}`
     : '';
-  return `${schedule}${last} Cleanup stays guarded by every active device plus snapshot coverage; retention keeps latest 4 weekly, then monthly for 6 months, never the snapshot covering an incomplete deletion.`;
+  return `${schedule}${last}`;
+}
+// The device block shows the last known list; opening it once fills that
+// list instead of leaving the block empty until a manual press. One
+// attempt per session, so a failing refresh cannot loop.
+function maybeRefreshDevices() {
+  if (S.activeSection !== 'advanced' || S.deviceRefreshRequested || S.cards.length) return;
+  if (!isSignedIn() || S.syncing) return;
+  S.deviceRefreshRequested = true;
+  void ctx.settingsAction('Refresh devices', ctx.refreshDevices);
 }
 function renderSettings() {
   const status = session.status();
@@ -61,6 +70,7 @@ function renderSettings() {
       S.activeSection = section.id;
       ctx.persistSoon();
       ctx.renderViewChrome();
+      ctx.maybeRefreshDevices();
     });
     button.addEventListener('keydown', (event) => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -78,9 +88,12 @@ function renderSettings() {
     }));
   }
   ctx.renderViewChrome(status);
-  ctx.setText(el['account-status'], isSignedIn()
-    ? 'Signed in · session renews automatically'
-    : 'Not signed in · local edits save on this device');
+  // The device name is set once and then stays read-only behind the
+  // pencil, so a stray tap cannot rename a registered device.
+  el['device-name'].disabled = !S.deviceNameEditing && Boolean(S.settings.deviceName);
+  el['device-name-edit'].disabled = S.deviceNameEditing;
+  el['device-name-edit'].setAttribute('aria-label',
+    S.deviceNameEditing ? 'Device name is being edited' : 'Edit device name');
   if (document.activeElement !== el['device-name']) ctx.setValue(el['device-name'], S.settings.deviceName);
   el['auto-sync'].checked = S.settings.autoSync;
   ctx.setValue(el['sync-debounce'], String(S.settings.syncDebounceSeconds));
@@ -89,27 +102,22 @@ function renderSettings() {
   el['cleanup-after-snapshot'].checked = S.settings.cleanupAfterSnapshot;
   el['snapshot-retention'].checked = S.settings.snapshotRetention;
   ctx.setText(el['automation-status'], automationStatusText());
-  ctx.setText(el['dropbox-account-status'], !dropboxAuth.configured
-    ? 'Dropbox mirror setup is not finished on this build.'
-    : dropboxAuth.isSignedIn()
-      ? 'Connected · runs after OneDrive sync'
-      : 'Ready to connect');
-  ctx.setText(el['sync-protection-status'],
-    'Automatic: session renewal, conditional writes, three-way merge, visible conflicts, device acknowledgement, and deletion guards. '
-    + (isSignedIn() ? 'Microsoft session is active on this device.' : 'Sign in to activate cloud sync.'));
   const signedIn = isSignedIn();
   const microsoftQuarantined = Boolean(accountBinding.quarantineFor('microsoft'));
-  const setPill = (id, ok, text) => {
-    ctx.setText(el[id], `● ${text}`);
-    if (ok) el[id].dataset.tone = 'ok'; else delete el[id].dataset.tone;
-  };
-  setPill('account-pill', signedIn && !microsoftQuarantined,
-    microsoftQuarantined ? 'Quarantined' : signedIn ? 'Connected' : 'Not signed in');
-  setPill('onedrive-pill', signedIn && !microsoftQuarantined,
-    microsoftQuarantined ? 'Paused' : signedIn ? 'Ready' : 'Sign in first');
-  setPill('device-pill', status.presenceKnown && status.ownActive, !status.presenceKnown ? 'Checking' : status.ownActive ? 'Active' : 'Deactivated');
-  setPill('dropbox-pill', dropboxAuth.isSignedIn(),
-    !dropboxAuth.configured ? 'Not configured' : dropboxAuth.isSignedIn() ? 'Connected' : 'Ready');
+  const dropboxOn = dropboxAuth.isSignedIn();
+  ctx.setText(el['dropbox-account-status'], !dropboxAuth.configured
+    ? 'Dropbox mirror setup is not finished on this build.'
+    : dropboxOn
+      ? 'Connected · runs after OneDrive sync'
+      : 'Ready to connect');
+  // One button per account row: it reads Log in or Log out from the
+  // live session and never needs a second control.
+  ctx.setText(el['dropbox-connect'], dropboxOn ? 'Log out' : 'Log in');
+  el['dropbox-connect'].setAttribute('aria-label',
+    dropboxOn ? 'Log out of Dropbox' : 'Log in to Dropbox');
+  el['dropbox-connect'].disabled = !dropboxAuth.configured;
+  el['mirror-hint'].hidden = dropboxOn;
+  el['mirror-after-sync'].disabled = !dropboxOn;
   for (const id of ['auto-sync', 'mirror-after-sync', 'weekly-snapshot',
     'cleanup-after-snapshot', 'snapshot-retention']) {
     const label = el[id].previousElementSibling;
@@ -118,17 +126,20 @@ function renderSettings() {
   // Settings owns its controls' disabled state and Deleted list;
   // Home render only orchestrates the shared render pass.
   el['refresh-devices'].disabled = !signedIn || S.syncing || microsoftQuarantined;
+  maybeRefreshDevices();
+  // Device rows outlive a render, so their buttons take their state
+  // here instead of at build time.
+  // A press during a sync is queued with a visible message by the
+  // action runner, so these stay live; only a missing session or a
+  // quarantine takes them away.
+  for (const button of el['device-rows'].querySelectorAll('[data-device-action]')) {
+    button.disabled = !signedIn || microsoftQuarantined;
+  }
   el.snapshot.disabled = !signedIn || S.syncing || microsoftQuarantined;
   el.cleanup.disabled = !signedIn || S.syncing || microsoftQuarantined;
   el['automation-run'].disabled = !signedIn || S.syncing || microsoftQuarantined || S.quarantineResolving;
-  const selectedCard = S.cards.find((card) => card.deviceId === el['device-list'].value);
-  el['device-list'].disabled = !signedIn || !S.cards.length;
-  el.deactivate.disabled = !signedIn || !selectedCard?.active;
-  el.reactivate.disabled = !signedIn || !selectedCard || selectedCard.active;
-  el['dropbox-connect'].disabled = !dropboxAuth.configured || dropboxAuth.isSignedIn();
-  el['dropbox-mirror'].disabled = !dropboxAuth.isSignedIn() || !signedIn || S.mirrorRunning
+  el['dropbox-mirror'].disabled = !dropboxOn || !signedIn || S.mirrorRunning
     || accountBinding.quarantines().length > 0 || S.quarantineResolving;
-  el['dropbox-sign-out'].disabled = !dropboxAuth.isSignedIn();
   renderDeletedPages(el['deleted-list'],
     deletedPageRows(session.listLocal(), session.absentIds()), {
       busy: S.syncing || S.quarantineResolving,
@@ -150,5 +161,7 @@ function reminderInputValue(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
-  Object.assign(ctx, { automationStatusText, dateInputValue, reminderInputValue, renderSettings });
+  Object.assign(ctx, {
+    automationStatusText, dateInputValue, maybeRefreshDevices, reminderInputValue, renderSettings,
+  });
 }
