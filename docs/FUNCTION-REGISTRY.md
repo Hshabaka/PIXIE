@@ -3054,7 +3054,7 @@ and the return expressions literally found in its body.
 
 ## `ui/graph/graph-draw.mjs`
 
-- Purpose: Live graph painting: one frame of edges, dots, labels, focus ring, and the hit-test under a point
+- Purpose: Live graph painting: one frame of edges, dots sized by the lines they carry, labels that keep the Theme size down to 1.5x zoom and shrink with the picture below it, the focus ring, and the hit-test under a point
 - Listens to: nothing (leaf / document)
 - Hands to: ui/graph/graph-surface.mjs
 
