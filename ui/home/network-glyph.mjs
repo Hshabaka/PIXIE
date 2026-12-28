@@ -15,7 +15,12 @@ function element(name, attrs) {
   return node;
 }
 
-export function mountGlyph(host, { count = 4, reducedMotion = () => false } = {}) {
+// Ultima's glyph always draws the same five destinations and a Home point,
+// whatever the app happens to hold: the icon is a mark, not a chart of the
+// data, so the count is fixed here rather than read from the page list.
+export const GLYPH_DESTINATIONS = 5;
+
+export function mountGlyph(host, { count = GLYPH_DESTINATIONS, reducedMotion = () => false } = {}) {
   const svg = element('svg', { viewBox: '0 0 32 32', 'aria-hidden': 'true' });
   svg.classList.add('geo-home');
   svg.classList.add('geo-network');
@@ -27,6 +32,10 @@ export function mountGlyph(host, { count = 4, reducedMotion = () => false } = {}
   for (let index = 0; index <= count; index += 1) {
     const dot = dotLayer.appendChild(element('circle', {}));
     dot.classList.add('geo-network-node');
+    // Two shades, the way Ultima alternates its dots: the Home point sits in
+    // the accent and the destinations take the quieter tone.
+    if (index === count) dot.classList.add('geo-network-home');
+    else dot.classList.add('geo-network-far');
     dots.push(dot);
   }
   host.replaceChildren(svg);
