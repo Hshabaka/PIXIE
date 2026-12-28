@@ -576,3 +576,12 @@ same pages always draw the same picture and a test can assert it. The
 page-title and tag-color rules moved into `core/` so the graph feature
 reads them from the model layer instead of reaching across to another
 feature. Evidence level: local.
+
+One selection, one add target. A row's selection circle, a graph node and
+a page opened from either all write the same id, so the ring and the
+circle always agree and + adds under the node both are showing; before
+this, + preferred the graph's own id, so every add after the first nested
+under the page it had just created whatever the tree had selected. Edge
+kinds are drawn as the mockup draws them: parent 2px solid, tag 1px
+solid, reference dashed, and the legend repeats those three swatches
+vertically at the card's bottom left. Evidence level: local.
