@@ -1,0 +1,82 @@
+// PIXIE ui/app/graph: Home graph wiring. A page node opens that page
+// exactly as a row does; a tag node opens the Tags screen. The three
+// filter buttons decide which edge kinds are drawn, and the add
+// button puts a new page under the selected node, ready to name.
+// Writes go through the same session path a row edit uses.
+import { planChildPage } from '../../features/pages/child-page.mjs';
+import { EDGE_KINDS } from '../../features/graph/graph-edges.mjs';
+
+export function installGraphActions(ctx) {
+  const { session, isSignedIn, el } = ctx;
+  const S = ctx.state;
+
+  function openGraphNode(node) {
+    if (!node) return;
+    if (node.kind === 'tag') {
+      S.activeView = 'tags';
+      ctx.render();
+      return;
+    }
+    clearTimeout(S.saveTimer);
+    const edited = ctx.currentEditedPage();
+    if (edited) session.setLocal(edited);
+    S.activeView = 'home';
+    S.focusedPageId = node.pageId;
+    S.selectedId = node.pageId;
+    S.graphSelectedId = node.pageId;
+    ctx.render();
+  }
+
+  function toggleGraphKind(kind) {
+    if (!EDGE_KINDS.includes(kind)) return;
+    const current = S.graphKinds ?? ['parent', 'tag'];
+    S.graphKinds = current.includes(kind)
+      ? current.filter((entry) => entry !== kind)
+      : [...current, kind];
+    ctx.render();
+  }
+
+  function addPageUnderSelected() {
+    clearTimeout(S.saveTimer);
+    const edited = ctx.currentEditedPage();
+    if (edited) session.setLocal(edited);
+    const parentId = S.graphSelectedId ?? S.selectedId ?? null;
+    const { page } = planChildPage(session.listLocal(), parentId,
+      `page-${globalThis.crypto.randomUUID()}`);
+    session.setLocal(page);
+    S.selectedId = page.id;
+    S.graphSelectedId = page.id;
+    S.focusedPageId = page.id;
+    S.pageEditing = true;
+    S.activeView = 'home';
+    ctx.persist();
+    ctx.scheduleAutoSync();
+    ctx.render();
+    if (isSignedIn()) void ctx.pushSelected(session.getLocal(page.id));
+  }
+
+  function openOutliner() {
+    S.activeView = 'outliner';
+    ctx.render();
+  }
+
+  function closeOutliner() {
+    S.activeView = 'home';
+    ctx.render();
+  }
+
+  for (const [id, kind] of [['graph-parent', 'parent'], ['graph-tag', 'tag'],
+    ['graph-reference', 'reference']]) {
+    el[id]?.addEventListener('click', () => toggleGraphKind(kind));
+  }
+  el['home-pages']?.addEventListener('click', openOutliner);
+  el['close-outliner']?.addEventListener('click', closeOutliner);
+  el['home-add']?.addEventListener('click', addPageUnderSelected);
+  el['outliner-add']?.addEventListener('click', addPageUnderSelected);
+  el['outliner-panel-add']?.addEventListener('click', addPageUnderSelected);
+  el['home-tags']?.addEventListener('click', () => { S.activeView = 'tags'; ctx.render(); });
+
+  Object.assign(ctx, {
+    openGraphNode, toggleGraphKind, addPageUnderSelected, openOutliner, closeOutliner,
+  });
+}
