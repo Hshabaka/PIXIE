@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.6.62 — 2026-12-28
+
+- What: Settings is rebuilt tab by tab as agreed. Account holds the device name
+  (set once, then read-only behind a pencil), one Microsoft row and one Dropbox
+  row with a single Log in / Log out button each, and a Quick actions row with
+  Sync now and Mirror now. The protection row, the OneDrive row, and the
+  separate Dropbox disconnect button are gone; connection state is two dots
+  under the top-right user icon plus each row's live status line.
+- What: one top bar for both views. It names the view (PIXIE on Home, Settings
+  in Settings), keeps its divider on Home only, and the way back is a small
+  bottom bar that Settings alone shows. The second heading block is gone from
+  both views.
+- What: the Device tab is removed. Device management is a block at the top of
+  Advanced: one card, one compact line per device with Disconnect or Connect
+  beside it, and Refresh list in the block header.
+- What: Tags is one card with square drop lists for the tag, its icon, and its
+  color, a live preview chip, Save changes, and Delete tag. The tag list offers
+  a new definition as one more choice, so Create tag, Refresh tags, and the
+  explainer rows are gone.
+- What: Sync & backup keeps Auto sync, moves Sync delay under it, dims Dropbox
+  mirror with "Connect Dropbox in Account" until Dropbox is connected, and ends
+  in one footnote. Automation keeps its three switches, one short Next run line
+  with Run automation now beside it, and one footnote covering catch-up,
+  cleanup, and retention.
+- What: a read-only Diagnostics tab sits last under Advanced with the status
+  line and the last five syncs, and nothing to press. Advanced keeps the device
+  block, Manual maintenance, App version, and Clear this device; Manual checks,
+  the sync delay, the diagnostics rows, and the orange test-tools note are gone.
+- Why: the owner reviewed every tab as a picture and asked for fewer rows,
+  fewer explainer lines, and read-only material in its own place before any
+  code changed.
+- Layer: Features settings model, UI settings modules, one new UI component
+  (ui/settings/picker.mjs), Theme, index.html, tests, docs.
+- User impact: every Settings tab is shorter and every control is either the
+  one action it names or a drop list that shows its value. Nothing about sync,
+  mirroring, deletion guards, or tags changed underneath.
+- Tests/QA: 247 unit tests pass; check green with 147 registered source files;
+  browser E2E 91 checks at laptop, mobile, and small-mobile widths; screenshots
+  of every tab at 1366 and 390 inspected against the approved mockups.
+- Evidence level: local unit, gate, and browser evidence on this head.
+
 ## 0.6.61 — 2026-12-28
 
 - What: the sync engine's biggest files are split into single-purpose modules
