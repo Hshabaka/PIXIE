@@ -29,6 +29,8 @@ const ICON_PATHS = {
   briefcase: ['M4 8h16v11H4z', 'M9 8V5h6v3', 'M4 13h16'],
   check: ['M4 12.5l5 5L20 6.5'],
   dot: ['M12 12h.01'],
+  menu: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
+  plus: ['M12 5v14', 'M5 12h14'],
   back: ['M15 5l-7 7 7 7'],
   chevron: ['M6 9l6 6 6-6'],
   edit: ['M4 20h4L20 8l-4-4L4 16v4z', 'M14 6l4 4'],
