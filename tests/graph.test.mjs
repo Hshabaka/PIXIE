@@ -45,7 +45,7 @@ test('parent edges follow the stored parent and skip a missing one', () => {
   const graph = buildGraph(pages, tags);
   const parents = graph.edges.filter((edge) => edge.kind === 'parent')
     .map((edge) => `${edge.from}>${edge.to}`).sort();
-  assert.deepEqual(parents, ['aurora>icons', 'aurora>wire', 'german>research', 'home>aurora', 'home>german', 'home>reading']);
+  assert.deepEqual(parents, ['aurora>icons', 'aurora>wire', 'german>research', 'home>aurora', 'home>german', 'root>home', 'root>reading']);
 });
 
 test('a page with no parent hangs off the root, so nothing floats', () => {
@@ -56,9 +56,9 @@ test('a page with no parent hangs off the root, so nothing floats', () => {
   const graph = buildGraph([...pages, orphan], tags);
   const parents = graph.edges.filter((edge) => edge.kind === 'parent')
     .map((edge) => `${edge.from}>${edge.to}`);
-  assert.ok(parents.includes('home>lost'));
-  assert.ok(parents.includes('home>reading'));
-  assert.ok(!parents.some((pair) => pair.startsWith('home>home')));
+  assert.ok(parents.includes('root>lost'));
+  assert.ok(parents.includes('root>reading'));
+  assert.ok(!parents.some((pair) => pair.startsWith('root>root')));
   const linked = new Set(graph.edges.flatMap((edge) => [edge.from, edge.to]));
   for (const node of graph.nodes.filter((item) => item.kind === 'page')) {
     assert.ok(linked.has(node.id), `${node.id} has no line to the picture`);
@@ -102,8 +102,11 @@ test('a filter drops its edges and the nodes only it needed', () => {
   assert.deepEqual(EDGE_KINDS, ['parent', 'tag', 'reference']);
 });
 
-test('an empty graph builds no nodes and no edges', () => {
+test('an empty graph is the root alone, with no edges', () => {
+  // The root always exists (Ultima's graph adds it before any page), so an
+  // empty library draws nothing but the anchor and has no lines to draw.
   const empty = buildGraph([], []);
-  assert.deepEqual(empty.nodes, []);
+  assert.deepEqual(empty.nodes.map((node) => node.id), ['root']);
+  assert.equal(empty.nodes[0].kind, 'root');
   assert.deepEqual(empty.edges, []);
 });
