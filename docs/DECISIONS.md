@@ -598,3 +598,17 @@ reviewer can hold one phase at a time. Guards, removal order and request counts
 are unchanged: markers first and proven absent before an operation
 record is removed, partial progress reported as named failures.
 Evidence level: local.
+
+The Home graph is a canvas simulation, not a laid-out diagram. Ultima's live
+graph is the reference he named, and its behaviour is what the new modules
+reproduce: repulsion with a reach, springs at a rest length (tag lines longer
+than parent lines), a gentle pull to the middle, damping and cooling, all in a
+fixed 1/60s step so the motion is the same at 60Hz and 120Hz. The physics,
+the isolation set and the framing are pure modules under features/graph; the
+canvas, its input and its announcement are separate files under ui/graph, so a
+change to one never reaches into another. The graph exposes a read-only
+snapshot (positions, visible dots, drawn lines, view, cooling) because a canvas
+has no DOM to query: the E2E verifies the picture through that snapshot and a
+real pointer tap rather than by looking for elements. Theme keeps every colour
+and the label size; the drawing reads them and hardcodes none.
+Evidence level: local.
