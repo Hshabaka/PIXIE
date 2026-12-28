@@ -1,8 +1,9 @@
 // PIXIE ui/graph: the Home graph canvas. Edges are drawn once in an
 // SVG layer the size of the whole picture; nodes are real buttons
 // placed in pixels, each with the width the layout reserved for it,
-// so labels never share a slot. A picture wider than the card scrolls
-// sideways instead of shrinking the text. Rendering only: the model
+// so labels never share a slot. A picture still wider than its card
+// after the layout narrows its labels is scaled once to the card, so
+// no node ever sits past the card edge. Rendering only: the model
 // and the layout arrive as data, and a node tap reports that node.
 import { createGraphNode } from './graph-node.mjs';
 
@@ -46,7 +47,8 @@ export function renderGraph(container, {
   const nodes = graph?.nodes ?? [];
   const positions = layout?.positions ?? [];
   const byId = new Map(positions.map((spot) => [spot.id, spot]));
-  const signature = JSON.stringify([nodes, graph?.edges, positions, selectedId]);
+  const hostWidth = container.clientWidth || 0;
+  const signature = JSON.stringify([nodes, graph?.edges, positions, selectedId, hostWidth]);
   if (container.dataset.signature === signature) return;
   container.dataset.signature = signature;
   if (!nodes.length) {
@@ -60,8 +62,11 @@ export function renderGraph(container, {
   const height = Math.max(1, layout?.height ?? 0);
   const canvas = document.createElement('div');
   canvas.className = 'graph-canvas';
+  const scale = hostWidth > 0 && width > hostWidth ? hostWidth / width : 1;
   canvas.style.setProperty('--graph-w', `${Math.ceil(width)}px`);
   canvas.style.setProperty('--graph-h', `${Math.ceil(height)}px`);
+  canvas.style.setProperty('--graph-scale', String(scale));
+  container.style.height = `${Math.ceil(height * scale)}px`;
   canvas.append(edgeLayer(graph?.edges ?? [], byId, width, height));
   for (const node of nodes) {
     const spot = byId.get(node.id);
