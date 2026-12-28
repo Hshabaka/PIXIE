@@ -142,18 +142,6 @@ el['dropbox-sign-out'].addEventListener('click', () => {
   ctx.render();
 });
 
-globalThis.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  S.installPrompt = event;
-  el.install.hidden = false;
-  el.install.disabled = false;
-});
-el.install.addEventListener('click', async () => {
-  if (!S.installPrompt) return;
-  await S.installPrompt.prompt();
-  S.installPrompt = null;
-  el.install.hidden = true;
-});
 globalThis.addEventListener('online', () => {
   ctx.clearRetryTimers();
   S.retryAttempt = 0;
