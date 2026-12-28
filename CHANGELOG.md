@@ -47,11 +47,11 @@
 - User impact: every Settings tab is shorter and every control is either the
   one action it names or a drop list that shows its value. Nothing about sync,
   mirroring, deletion guards, or tags changed underneath.
-- Tests/QA: 250 unit tests pass; check green with 148 registered source files;
+- Tests/QA: 251 unit tests pass; check green with 148 registered source files;
   browser E2E 94 checks at laptop, mobile, and small-mobile widths; screenshots
   of every tab at 1366 and 390 inspected against the approved mockups.
-- Size: ui/ 124,741 -> 129,265 bytes and theme 25,011 -> 26,043 bytes since
-  the build head e623c38.
+- Size against live 0.6.61: ui/ 115,154 -> 131,077 bytes, theme 18,631 ->
+  26,130 bytes, index.html 17,034 -> 14,443 bytes.
 - Evidence level: local unit, gate, and browser evidence on this head.
 
 ## 0.6.61 — 2026-12-28
