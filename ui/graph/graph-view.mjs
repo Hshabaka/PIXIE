@@ -7,6 +7,7 @@ import { mountGraph } from './graph-canvas.mjs';
 const TOKENS = ['green', 'purple', 'pink', 'amber', 'rose', 'blue', 'teal', 'red', 'neutral'];
 let controller = null;
 let mountedKey = '';
+let lastSelected = '';
 let probe = null;
 
 // Theme owns every colour: read the tag tokens once per mount through a probe
@@ -43,7 +44,9 @@ function canvasFor(container) {
   const canvas = document.createElement('canvas');
   canvas.className = 'graph-surface';
   canvas.tabIndex = 0;
-  canvas.setAttribute('role', 'img');
+  // The canvas takes the arrow keys and Enter itself, so it reads as a widget
+  // that handles its own keyboard rather than as a picture of one.
+  canvas.setAttribute('role', 'application');
   container.replaceChildren(canvas);
   return canvas;
 }
@@ -89,7 +92,10 @@ export function renderGraph(container, {
     fresh.graphSnapshot = () => controller.snapshot();
     fresh.graphIsolate = (seedId) => controller.isolate(seedId);
   }
-  if (selectedId) controller.select(selectedId);
+  // Only a changed selection is pushed in: selecting the same node again would
+  // re-announce it to the live region on every render of the Home screen.
+  if (selectedId && selectedId !== lastSelected) controller.select(selectedId);
+  lastSelected = selectedId ?? '';
   return controller;
 }
 
