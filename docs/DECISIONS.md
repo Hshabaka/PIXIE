@@ -625,4 +625,4 @@ Consequences: the root is selectable and isolatable like any node, but a tap or 
 
 The duplicate-label rule flagged any two buttons in the index that read the same, whatever they did. The owner's own spec asks for a bar destination called Tags while the graph filter row already has a control called Tags; both are correct, and they are different actions. The rule now compares the pair (visible label, accessible name): two buttons that read the same are a duplicate only when a screen reader would also announce them the same. A bar destination carries an `aria-label` that names its destination, so it is no longer mistaken for the filter; the same label with the same accessible name is still a duplicate, which is what the seeded guard proves.
 
-Nothing is loosened for the case the rule exists for: two controls that present identically to everyone, sighted or not, still fail.
+Nothing is loosened for the case the rule exists for: two controls that present identically to everyone, sighted or not, still fail. A button whose accessible name is its visible text, which is every button that does not set one, is compared exactly as it was before.
