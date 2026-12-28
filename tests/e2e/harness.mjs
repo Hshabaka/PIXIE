@@ -130,34 +130,26 @@ async function run() {
   // The graph is Home. On a phone the page tree lives behind the page
   // list control, on a desktop it is the side panel; the rows are the
   // same rows either way.
+  const graphSurface = () => $('graph-canvas').querySelector('canvas');
+  const graphSnap = () => graphSurface().graphSnapshot();
   {
-    // Two honest outcomes: the picture is fitted into the card (scaled down,
-    // nothing past the edge, no strip), or it is below the fit floor and
-    // scrolls at full size (scale 1, labels untouched).
-    const host = $('graph-canvas');
-    const hostBox = host.getBoundingClientRect();
-    const past = [...document.querySelectorAll('.graph-node')]
-      .filter((node) => node.getBoundingClientRect().right > hostBox.right + 1).length;
-    const canvas = host.querySelector('.graph-canvas');
-    const canvasStyle = getComputedStyle(canvas);
-    const scale = Number(canvasStyle.getPropertyValue('--graph-scale') || 1);
-    const pictureWidth = parseFloat(canvasStyle.getPropertyValue('--graph-w')) || 0;
-    const scrolls = host.scrollWidth > host.clientWidth + 1;
-    const fits = !scrolls && past === 0;
-    // Scrolling is only honest when the picture genuinely cannot fit above the
-    // floor; a picture that could have been fitted and scrolls instead is the
-    // landing regression this check exists for.
-    const belowFloor = pictureWidth > (host.clientWidth / 0.85);
-    const clipped = [...document.querySelectorAll('.graph-label')]
-      .some((label) => label.scrollWidth > label.clientWidth + 1);
-    check('the graph fits its card, or scrolls at full size below the floor',
-      scale < 1 ? fits : (fits || (scrolls && belowFloor && !clipped)),
-    `${host.scrollWidth}/${host.clientWidth}/w ${Math.round(pictureWidth)}/scale ${scale}/past ${past}/clipped ${clipped}`);
+    // The live picture: dots and lines are drawn, and the whole thing is
+    // framed inside its card (scale set, every dot inside the canvas box).
+    const snap = graphSnap();
+    const box = graphSurface().getBoundingClientRect();
+    const outside = snap.visible.filter((id) => {
+      const spot = snap.positions[id];
+      const x = (spot.x * snap.view.k) + snap.view.x;
+      const y = (spot.y * snap.view.k) + snap.view.y;
+      return x < -1 || y < -1 || x > box.width + 1 || y > box.height + 1;
+    }).length;
+    check('the live graph draws its nodes and edges inside the card',
+      snap.visible.length > 0 && snap.edges.length > 0 && snap.view.k > 0 && outside === 0,
+    `${snap.visible.length} dots/${snap.edges.length} lines/k ${snap.view.k.toFixed(2)}/outside ${outside}`);
   }
-  check('home shows the graph with its nodes and edges',
-    !$('home-graph').hidden && document.querySelectorAll('.graph-node').length > 0
-    && document.querySelectorAll('.graph-edge').length > 0,
-  `${document.querySelectorAll('.graph-node').length} nodes`);
+  check('home shows the live graph',
+    !$('home-graph').hidden && Boolean(graphSurface()) && graphSnap().visible.length > 0,
+  `${graphSnap().visible.length} visible dots`);
   if (innerWidth < 900) {
     $('home-pages').click();
     check('the page list opens the Outliner screen on a phone',
@@ -177,16 +169,28 @@ async function run() {
   await synced('tag assign sync');
   check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
   $('close-outliner')?.click();
-  const tagNode = document.querySelector('.graph-node[data-kind="tag"]');
-  check('a tag node is drawn for a tag a page carries', Boolean(tagNode));
+  const tagNodeId = graphSnap().visible.find((id) => id.startsWith('tag:'));
+  check('a tag dot is drawn for a tag a page carries', Boolean(tagNodeId), String(tagNodeId));
   const legendStyles = ['.graph-legend-parent', '.graph-legend-tag', '.graph-legend-reference']
     .map((selector) => getComputedStyle(document.querySelector(selector), '::before'));
   check('the legend draws three different edge kinds',
     legendStyles[0].height === '2px' && legendStyles[1].height === '1px'
     && legendStyles[2].borderTopStyle === 'dashed',
   `${legendStyles.map((style) => style.height).join('/')} ${legendStyles[2].borderTopStyle}`);
-  tagNode.click();
-  check('a tag node opens the Tags screen with its rows',
+  {
+    // Tap the tag dot where it is actually drawn.
+    const snap = graphSnap();
+    const spot = snap.positions[tagNodeId];
+    const box = graphSurface().getBoundingClientRect();
+    const point = {
+      clientX: box.left + (spot.x * snap.view.k) + snap.view.x,
+      clientY: box.top + (spot.y * snap.view.k) + snap.view.y,
+    };
+    const canvas = graphSurface();
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, ...point }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, ...point }));
+  }
+  check('a tag dot opens the Tags screen with its rows',
     !$('tags-view').hidden && document.querySelectorAll('.tag-row[data-tag-id]').length > 0,
   `${document.querySelectorAll('.tag-row[data-tag-id]').length} rows`);
   $('close-tags').click();
