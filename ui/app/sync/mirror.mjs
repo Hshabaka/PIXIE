@@ -48,6 +48,7 @@ async function mirrorInBackground({ explicit = false } = {}) {
     S.mirrorRunning = false;
     ctx.render();
     ctx.drainQueuedOperation();
+    ctx.settleAutoSync();
   }
 }
 
