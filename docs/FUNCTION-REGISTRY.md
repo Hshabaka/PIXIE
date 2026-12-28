@@ -1140,13 +1140,13 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 17 | `labelWidth` | function | yes | title | Math.min(MAX_LABEL, Math.max(MIN_LABEL, length * CHAR)) |
-| 22 | `nodeWidth` | function | yes | title | DOT + labelWidth(title) |
-| 26 | `childrenIndex` | function | internal | nodes, edges | byParent |
-| 41 | `placePages` | function | internal | pageNodes, byParent | { placed, right: cursor } |
-| 74 | `clearOf` | function | internal | point, taken | !taken.some((other) => Math.abs(other.x - point.x) < (other.w / 2) + (point.w / 2) + 8 |
-| 79 | `layoutGraph` | function | yes | graph | { positions: [], width: 0, height: 0 } ; { positions, width, height } |
-| 80 | `nodes` | arrow/function value | internal | graph?.nodes ?? [] | node && node.id); |
+| 18 | `labelWidth` | function | yes | title | Math.min(MAX_LABEL, Math.max(MIN_LABEL, length * CHAR)) |
+| 23 | `nodeWidth` | function | yes | title | DOT + labelWidth(title) |
+| 27 | `childrenIndex` | function | internal | nodes, edges | byParent |
+| 42 | `placePages` | function | internal | pageNodes, byParent, gapX | { placed, right: cursor } |
+| 75 | `clearOf` | function | internal | point, taken | !taken.some((other) => Math.abs(other.x - point.x) < (other.w / 2) + (point.w / 2) + 8 |
+| 84 | `layoutGraph` | function | yes | graph, { maxWidth = 0 } = {} | { positions: [], width: 0, height: 0 } ; { positions, width, height } |
+| 85 | `nodes` | arrow/function value | internal | graph?.nodes ?? [] | node && node.id); |
 
 ## `features/local-state/local-state.mjs`
 
