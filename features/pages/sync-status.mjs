@@ -49,6 +49,22 @@ export function shouldSyncOnAge({
   return age >= (unit === 'seconds' ? Math.max(10, value) * 1000 : value * 60_000);
 }
 
+// How long to wait before the next self-sync check. It is armed for the
+// time left until the last sync is old enough, never for a whole interval:
+// re-arming a full interval after each check made a 10 second setting sync
+// every 20. A failed attempt doubles the wait each time, which is this
+// setting's own backoff and does not touch the shared retry timer.
+export function nextAgeCheckDelayMs({
+  value = 0, unit = 'minutes', lastSyncAt = null, now = Date.now(),
+  failures = 0, minMs = 1000, maxMs = 600_000,
+} = {}) {
+  if (!value || value <= 0) return 0;
+  const interval = unit === 'seconds' ? Math.max(10, value) * 1000 : value * 60_000;
+  if (failures > 0) return Math.min(interval * 2 ** Math.min(failures, 6), maxMs);
+  const due = Number.isFinite(lastSyncAt) ? lastSyncAt + interval : now + interval;
+  return Math.max(minMs, due - now);
+}
+
 export function shouldScheduleAutoSync(review = {}) {
   return autoSyncableDirtyIds(review).length > 0;
 }
