@@ -1,7 +1,9 @@
 // PIXIE ui/app/sync/scheduling: auto-sync debounce and editor save.
 // Installed by sync-operations.mjs on shared ctx/S; conflict/held
 // work is never rescheduled into an oscillation.
-import { shouldScheduleAutoSync, shouldSettleAutoSync } from '../../../features/pages/sync-status.mjs';
+import {
+  shouldScheduleAutoSync, shouldSettleAutoSync, shouldSyncOnAge,
+} from '../../../features/pages/sync-status.mjs';
 
 export function installSyncScheduling(ctx) {
   const { session, isSignedIn } = ctx;
@@ -44,10 +46,40 @@ function settleAutoSync() {
   });
   if (allowed) scheduleAutoSync();
 }
+// A device syncs on its own when its last sync is older than the interval
+// he set in Sync & backup. The last sync is the newest entry in Recent
+// syncs, so this needs no extra request; 0 means off.
+function lastSyncedAt() {
+  const newest = S.syncHistory?.[0];
+  return newest ? Date.parse(newest.at) : null;
+}
+function checkSyncMaxAge() {
+  const due = shouldSyncOnAge({
+    autoSync: S.settings.autoSync,
+    value: S.settings.syncMaxAgeValue,
+    unit: S.settings.syncMaxAgeUnit,
+    lastSyncAt: lastSyncedAt(),
+    now: Date.now(),
+    syncing: S.syncing,
+    quarantineResolving: S.quarantineResolving,
+    signedIn: isSignedIn(),
+    online: navigator.onLine,
+  });
+  if (due) void ctx.syncNow({ trigger: 'auto-age' });
+}
+// One timer for the open app; it never stacks, and the check itself
+// decides whether there is anything to do.
+function startSyncMaxAgeTimer() {
+  clearInterval(S.syncMaxAgeTimer);
+  S.syncMaxAgeTimer = setInterval(() => ctx.checkSyncMaxAge(), 30_000);
+}
 function scheduleSave() {
   clearTimeout(S.saveTimer);
   S.saveTimer = setTimeout(() => ctx.saveLocal(), 250);
 }
 
-  Object.assign(ctx, { scheduleAutoSync, saveLocal, scheduleSave, settleAutoSync });
+  Object.assign(ctx, {
+    scheduleAutoSync, saveLocal, scheduleSave, settleAutoSync,
+    checkSyncMaxAge, startSyncMaxAgeTimer,
+  });
 }
