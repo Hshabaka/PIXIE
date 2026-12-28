@@ -398,12 +398,27 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
   }
 
   // M12 duplicate visible actions / ownership / automatic controls.
+  // Two buttons that read the same are only a duplicate when they also present
+  // as the same thing to a screen reader. A bar destination called Tags and a
+  // filter called Tags are different actions, and the accessible name is where
+  // that difference is stated, so the rule compares the pair (visible text,
+  // accessible name) rather than the visible text alone.
   for (const [file, text] of texts) {
     if (!file.endsWith('.html')) continue;
-    const labels = [...text.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)]
-      .map((m) => m[1].replace(/<[^>]+>/g, '').trim()).filter(Boolean);
-    for (const label of new Set(labels.filter((v, i) => labels.indexOf(v) !== i))) {
-      add('M12', file, `duplicate visible button label: ${label}`);
+    const buttons = [...text.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => {
+      const visible = m[2].replace(/<[^>]+>/g, '').trim();
+      const aria = /aria-label\s*=\s*"([^"]*)"/.exec(m[1]);
+      return { visible, name: (aria ? aria[1] : visible).trim() };
+    }).filter((button) => button.visible);
+    const seen = new Set();
+    const reported = new Set();
+    for (const button of buttons) {
+      const key = `${button.visible}\u0000${button.name}`;
+      if (seen.has(key) && !reported.has(key)) {
+        reported.add(key);
+        add('M12', file, `duplicate visible button label: ${button.visible}`);
+      }
+      seen.add(key);
     }
     if (/data-automatic[^>]*>[\s\S]{0,400}?<button\b/.test(text)) {
       add('M12', file, 'automatic/status-only control is interactive');
