@@ -34,9 +34,7 @@ async function tagAction(label, budget, action, describeResult, counts = () => (
       `Graph requests ${result.requests?.graphRequests ?? 'n/a'}; ` +
       `Ledger: ${ctx.formatLedger(result.requests?.ledger ?? [])}. Budget: ${budget}.`,
     );
-    const tagCounts = label === 'refresh'
-      ? { writes: 0, reads: result.fetched ?? 0 }
-      : held ? { writes: 0, reads: result.fetched ?? 0 } : counts(result);
+    const tagCounts = held ? { writes: 0, reads: result.fetched ?? 0 } : counts(result);
     ctx.recordSyncHistory({
       operation: `tag-${label.replaceAll(' ', '-')}`,
       writes: tagCounts.writes, reads: tagCounts.reads,
