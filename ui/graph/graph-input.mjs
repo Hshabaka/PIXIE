@@ -52,6 +52,10 @@ export function attachPointer(canvas, { at, hit, onSelect, onMove, onRelease }) 
 export function announce(live, node, index, total) {
   if (!live) return;
   if (!node) { live.textContent = ''; return; }
-  const kind = node.kind === 'tag' ? `tag ${node.title}` : 'page';
-  live.textContent = `${node.title}, ${kind}, ${index + 1} of ${total}. Press Enter to open.`;
+  // The tag title already carries its hash, so the kind is named once and the
+  // title is never prefixed a second time. The root is not a page, so it is
+  // never offered as something Enter opens.
+  const kind = node.kind === 'tag' ? 'tag' : node.kind === 'root' ? 'root' : 'page';
+  const openable = node.kind === 'root' ? '' : ' Press Enter to open.';
+  live.textContent = `${node.title}, ${kind}, ${index + 1} of ${total}.${openable}`;
 }
