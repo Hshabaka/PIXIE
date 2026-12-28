@@ -39,7 +39,7 @@ export function normalizeSettings(raw = {}) {
     // Sync on its own when the last sync is older than this. 0 is off;
     // the unit is what he picked, seconds or minutes.
     syncMaxAgeValue: Number.isInteger(Number(raw.syncMaxAgeValue))
-      ? Math.min(999, Math.max(0, Number(raw.syncMaxAgeValue))) : 0,
+      ? Math.min(99, Math.max(0, Number(raw.syncMaxAgeValue))) : 0,
     syncMaxAgeUnit: raw.syncMaxAgeUnit === 'seconds' ? 'seconds' : 'minutes',
     mirrorAfterSync: raw.mirrorAfterSync !== false,
     weeklySnapshot: raw.weeklySnapshot !== false,
