@@ -2,7 +2,7 @@
 // Installed by sync-operations.mjs on shared ctx/S; conflict/held
 // work is never rescheduled into an oscillation.
 import {
-  shouldScheduleAutoSync, shouldSettleAutoSync, shouldSyncOnAge,
+  nextAgeCheckDelayMs, shouldScheduleAutoSync, shouldSettleAutoSync, shouldSyncOnAge,
 } from '../../../features/pages/sync-status.mjs';
 
 export function installSyncScheduling(ctx) {
@@ -68,30 +68,44 @@ function checkSyncMaxAge() {
   if (due) void ctx.syncNow({ trigger: 'auto-age' });
 }
 // The check runs on the interval he typed, not on a fixed tick: a fixed
-// 30s tick made 1-29 seconds behave as 30. Seconds start at 10, the row
-// says so, and 0 leaves no timer at all. One timer for the open app; it
-// re-arms only after the check returns, so a running sync is never
-// stacked on, and a failed attempt doubles the wait instead of retrying
-// at the same pace.
-function syncMaxAgeDelayMs() {
-  const value = Number(S.settings.syncMaxAgeValue) || 0;
-  if (value <= 0) return 0;
-  if (S.settings.syncMaxAgeUnit === 'seconds') return Math.max(10, value) * 1000;
-  return value * 60_000;
+// 30s tick made 1-29 seconds behave as 30. Each fire arms the next one for
+// the time actually left until the last sync is old enough, so a 10 second
+// setting syncs every 10 seconds rather than every 20. A failed self-sync
+// doubles the wait each time (its own backoff, capped at ten minutes); the
+// shared retry timer is untouched, and a check never starts on top of a
+// sync that is still running.
+function ageFailureCount() {
+  const newest = S.syncHistory?.[0];
+  const failed = newest?.trigger === 'auto-age' && newest.outcome === 'failed';
+  if (!failed) {
+    S.syncMaxAgeFailures = 0;
+    S.syncMaxAgeFailedAt = null;
+    return 0;
+  }
+  if (newest.at !== S.syncMaxAgeFailedAt) {
+    S.syncMaxAgeFailures = Math.min((S.syncMaxAgeFailures ?? 0) + 1, 6);
+    S.syncMaxAgeFailedAt = newest.at;
+  }
+  return S.syncMaxAgeFailures ?? 1;
 }
-function startSyncMaxAgeTimer() {
+function armSyncMaxAge() {
   clearTimeout(S.syncMaxAgeTimer);
   S.syncMaxAgeTimer = null;
-  const arm = (delay) => {
-    S.syncMaxAgeTimer = setTimeout(() => {
-      ctx.checkSyncMaxAge();
-      const base = syncMaxAgeDelayMs();
-      if (!base) { S.syncMaxAgeTimer = null; return; }
-      arm(S.syncActivity?.kind === 'failed' ? Math.min(base * 2, 600_000) : base);
-    }, delay);
-  };
-  const base = syncMaxAgeDelayMs();
-  if (base) arm(base);
+  const delay = nextAgeCheckDelayMs({
+    value: S.settings.syncMaxAgeValue,
+    unit: S.settings.syncMaxAgeUnit,
+    lastSyncAt: lastSyncedAt(),
+    now: Date.now(),
+    failures: ageFailureCount(),
+  });
+  if (!delay) return;
+  S.syncMaxAgeTimer = setTimeout(() => {
+    checkSyncMaxAge();
+    armSyncMaxAge();
+  }, delay);
+}
+function startSyncMaxAgeTimer() {
+  armSyncMaxAge();
 }
 function scheduleSave() {
   clearTimeout(S.saveTimer);
