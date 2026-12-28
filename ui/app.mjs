@@ -122,6 +122,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     userDots,
     deviceNameEditing: false,
     deviceRefreshRequested: false,
+    tagRefreshRequested: false,
     selectedTagId: null,
     filledTagId: undefined,
     blockedTagId: null,
