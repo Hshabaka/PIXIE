@@ -104,14 +104,16 @@ async function run() {
   // User menu, settings tabs, version, update control presence.
   $('open-settings').click();
   check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
-  check('settings tab summaries match sample kinds', [...document.querySelectorAll('.settings-tab-summary')].map((n) => n.textContent).join('|') === 'Daily|Daily|Daily|Daily|Daily|Automatic|Test tools');
-  check('settings panels use sample row cards', document.querySelectorAll('.settings-panel .settings-row').length >= 20 && document.querySelectorAll('.settings-status').length >= 8 && document.querySelectorAll('.settings-switch input[role="switch"]').length === 5);
+  check('settings tab summaries match sample kinds', [...document.querySelectorAll('.settings-tab-summary')].map((n) => n.textContent).join('|') === 'Daily|Daily|Daily|Daily|Automatic|Test tools|Read only');
+  check('settings panels use sample row cards', document.querySelectorAll('.settings-panel .settings-row').length >= 14 && document.querySelectorAll('.settings-switch input[role="switch"]').length === 5);
+  check('one top bar names the view', $('app-title').textContent === 'Settings' && !$('app-bar').hidden);
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
     tab.click();
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
     check(`settings tab ${tab.id.replace('settings-tab-','')}`, panel && !panel.hidden);
   }
   $('close-settings').click();
+  check('Home title and no bottom bar', $('app-title').textContent === 'PIXIE' && $('app-bar').hidden);
 
   // Home is a flat list of lines and one input row: no page editor, no
   // outline rows, dots, connectors or edit bar.
@@ -171,14 +173,31 @@ async function run() {
 
   $('open-settings').click();
   document.querySelector('#settings-tab-tags').click();
-  $('tag-refresh').click();
-  await waitFor('tag refresh', () => $('tags-status').textContent.includes('refreshed'));
-  setValue('tag-name', 'Task'); setValue('tag-icon', 'check'); setValue('tag-color', 'accent');
-  $('tag-create').click();
+  const pickOption = async (buttonId, value) => {
+    $(buttonId).click();
+    await sleep(20);
+    const option = document.querySelector(`#${buttonId}`).parentElement
+      .querySelector(`[data-picker-value="${value}"]`);
+    check(`picker ${buttonId} offers ${value}`, Boolean(option));
+    option.click();
+    await sleep(20);
+  };
+  check('tags panel is one card with three drop lists',
+    Boolean(document.querySelector('#settings-panel-tags .settings-card'))
+    && Boolean($('tag-picker-button')) && Boolean($('tag-icon-button'))
+    && Boolean($('tag-color-button')));
+  await pickOption('tag-icon-button', 'check');
+  await pickOption('tag-color-button', 'accent');
+  setValue('tag-name', 'Task');
+  check('preview follows the typed name', $('tag-preview').textContent.includes('Task'));
+  $('tag-save').click();
   await waitFor('tag created', () => $('tags-status').textContent.includes('created'));
-  const tagOption = document.querySelector('#tag-select option:not([value=""])');
-  check('created tag selectable', Boolean(tagOption));
-  setValue('tag-select', tagOption.value, 'change');
+  const createdTag = [...document.querySelectorAll('#tag-picker-button')].length
+    && document.querySelector('#tag-picker-button').parentElement
+      .querySelector('[data-picker-value^="tag-"]');
+  check('created tag selectable', Boolean(createdTag), $('tags-status').textContent);
+  createdTag.click();
+  await sleep(20);
   setValue('tag-name', 'Task Renamed');
   $('tag-save').click();
   await waitFor('tag renamed', () => $('tags-status').textContent.includes('saved'));
@@ -201,7 +220,7 @@ async function run() {
   // No manual sync control any more: turning auto-sync back on and
   // returning online is the only way work leaves the device.
   $('open-settings').click();
-  document.querySelector('#settings-tab-sync').click();
+  document.querySelector('#settings-tab-account').click();
   $('sync-now').click();
   await synced('manual sync from Settings');
   check('settings sync now uploads while auto is off',
@@ -329,14 +348,23 @@ async function run() {
     $('deleted-status').textContent);
   $('close-settings').click();
 
-  // Devices, snapshot, cleanup, deactivate/reactivate remote.
+  // Devices, snapshot, cleanup, connect/disconnect remote.
   await remote.syncAll();
   $('open-settings').click();
-  document.querySelector('#settings-tab-device').click();
+  document.querySelector('#settings-tab-account').click();
+  $('device-name-edit').click();
+  await sleep(20);
   setValue('device-name', 'E2E Browser');
-  $('refresh-devices').click();
-  await waitFor('devices refreshed', () => $('devices-status').textContent.includes('applied op'));
   document.querySelector('#settings-tab-advanced').click();
+  $('refresh-devices').click();
+  await waitFor('devices refreshed', () => document.querySelectorAll('#device-rows .settings-device-row').length >= 2);
+  check('one compact line per device',
+    document.querySelectorAll('#device-rows .settings-device-row').length >= 2
+    && Boolean(document.querySelector('#device-rows .settings-this-device')));
+  check('device line reads like a sentence',
+    /^(Active|Deactivated) · synced (just now|\d+ (minute|hour|day)s? ago|not yet)$/.test(
+      document.querySelector('#device-rows .settings-device-meta').textContent));
+  check('no debug block under the device rows', $('devices-status').textContent === '');
   $('snapshot').click();
   await waitFor('snapshot visible result', () => /snapshot/i.test($('snapshot-status').textContent)
     && !/running/i.test($('snapshot-status').textContent), 12000);
@@ -350,9 +378,14 @@ async function run() {
   check('automation controls default on',
     $('weekly-snapshot').checked && $('cleanup-after-snapshot').checked
     && $('snapshot-retention').checked);
-  check('automation status names schedule and retention',
-    /Friday|Next weekly|due/i.test($('automation-status').textContent)
-    && $('automation-status').textContent.includes('latest 4 weekly'));
+  check('automation status names the next run',
+    /Next run|Due since|off/i.test($('automation-status').textContent));
+  const autoFootnote = document.querySelector('#settings-panel-automation .settings-footnote');
+  const retentionRow = $('snapshot-retention').closest('.settings-row');
+  check('automation guards sit in one footnote',
+    /Catch-up/.test(autoFootnote?.textContent ?? '')
+    && /latest 4 weekly/i.test(retentionRow?.textContent ?? ''),
+    `${autoFootnote?.textContent ?? 'no footnote'} | ${retentionRow?.textContent ?? 'no row'}`);
   $('automation-run').click();
   await waitFor('automation run result',
     () => /Snapshot|Retention/i.test($('automation-status').textContent)
@@ -361,15 +394,15 @@ async function run() {
     /Cleanup/i.test($('automation-status').textContent)
     && /Retention/i.test($('automation-status').textContent),
     $('automation-status').textContent);
-  document.querySelector('#settings-tab-device').click();
+  document.querySelector('#settings-tab-advanced').click();
   $('refresh-devices').click();
-  await waitFor('devices after cleanup', () => $('devices-status').textContent.includes('Delete/restore log: empty'));
-  const remoteOption = [...$('device-list').options].find((o) => o.textContent.includes('Remote'));
-  check('remote device listed', remoteOption);
-  $('device-list').value = remoteOption.value;
-  $('deactivate').click();
-  await waitFor('remote deactivated', () => $('devices-status').textContent.includes('is now deactivated'));
-  $('reactivate').click();
+  await waitFor('devices after cleanup', () => /empty|removed|nothing/i.test($('snapshot-status').textContent));
+  const remoteRow = () => document.querySelector('#device-rows .settings-device-row[data-device-id="device-remote"]');
+  check('remote device listed', Boolean(remoteRow()));
+  remoteRow().querySelector('[data-device-action="disconnect"]').click();
+  await waitFor('remote deactivated',
+    () => $('devices-status').textContent.includes('is now deactivated'), 12000);
+  remoteRow().querySelector('[data-device-action="connect"]').click();
   await waitFor('remote reactivated', () => $('devices-status').textContent.includes('is now active'));
 
   // Failure injection: manual sync fails visibly, local edit kept,
@@ -391,7 +424,7 @@ async function run() {
   document.querySelector('#settings-tab-account').click();
   check('dropbox connected explicit', /connected|mirror updated/i.test($('dropbox-status').textContent),
     $('dropbox-status').textContent + ' paths=' + dropboxSimulator.listPaths().join(','));
-  document.querySelector('#settings-tab-sync').click();
+  document.querySelector('#settings-tab-account').click();
   $('dropbox-mirror').click();
   await waitFor('dropbox mirror updated',
     () => $('dropbox-status').textContent.includes('mirror updated')
@@ -462,8 +495,8 @@ async function run() {
   check('header keeps only the settings opener',
     Boolean($('open-settings'))
     && !document.querySelector('header #sync-now, header #install, header #user-menu, header #sync-pill'));
-  check('sync now lives in Settings > Sync & backup',
-    Boolean(document.querySelector('#settings-panel-sync #sync-now')));
+  check('sync now is one of the Account quick actions',
+    Boolean(document.querySelector('#settings-panel-account #sync-now')));
   check('no horizontal overflow with settings closed', noOverflow());
   $('open-settings').focus();
   await syncNow();
