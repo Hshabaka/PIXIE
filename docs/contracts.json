@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.60",
-    "appVersion": "0.6.60",
-    "serviceWorkerCache": "pixie-shell-v0.6.60",
-    "expectedCache": "pixie-shell-v0.6.60"
+    "package": "0.6.61",
+    "appVersion": "0.6.61",
+    "serviceWorkerCache": "pixie-shell-v0.6.61",
+    "expectedCache": "pixie-shell-v0.6.61"
   },
   "registry": {
     "specRows": [
@@ -68,7 +68,12 @@
       "features/pages/sync/presence-guard.mjs",
       "features/pages/sync/version-guard.mjs",
       "features/pages/sync/pull.mjs",
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/push.mjs",
+      "features/pages/sync/push-guards.mjs",
+      "features/pages/sync/push-related.mjs",
+      "features/pages/sync/push-review.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
       "features/pages/sync/transitions.mjs",
@@ -225,7 +230,12 @@
       "features/pages/sync/metrics.mjs",
       "features/pages/sync/operations.mjs",
       "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/pull.mjs",
+      "features/pages/sync/push-guards.mjs",
+      "features/pages/sync/push-related.mjs",
+      "features/pages/sync/push-review.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
@@ -304,10 +314,10 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "audit": {
-      "repositoryFiles": 165,
-      "functionRegistryFiles": 164,
-      "namedFunctionsMethodsValues": 1139,
-      "specRows": 146,
+      "repositoryFiles": 170,
+      "functionRegistryFiles": 169,
+      "namedFunctionsMethodsValues": 1148,
+      "specRows": 151,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -399,7 +409,12 @@
     "features/pages/sync/metrics.mjs": "features",
     "features/pages/sync/operations.mjs": "features",
     "features/pages/sync/presence-guard.mjs": "features",
+    "features/pages/sync/pull-pending.mjs": "features",
+    "features/pages/sync/pull-watermark.mjs": "features",
     "features/pages/sync/pull.mjs": "features",
+    "features/pages/sync/push-guards.mjs": "features",
+    "features/pages/sync/push-related.mjs": "features",
+    "features/pages/sync/push-review.mjs": "features",
     "features/pages/sync/push.mjs": "features",
     "features/pages/sync/relations.mjs": "features",
     "features/pages/sync/session-state.mjs": "features",
@@ -694,11 +709,27 @@
       "features/pages/page-library.mjs"
     ],
     "features/pages/sync/presence-guard.mjs": [],
-    "features/pages/sync/pull.mjs": [],
+    "features/pages/sync/pull-pending.mjs": [],
+    "features/pages/sync/pull-watermark.mjs": [],
+    "features/pages/sync/pull.mjs": [
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs"
+    ],
+    "features/pages/sync/push-guards.mjs": [
+      "core/page.mjs"
+    ],
+    "features/pages/sync/push-related.mjs": [
+      "core/page-tree.mjs"
+    ],
+    "features/pages/sync/push-review.mjs": [
+      "core/page.mjs"
+    ],
     "features/pages/sync/push.mjs": [
-      "core/page-tree.mjs",
       "core/page.mjs",
-      "features/pages/page-library.mjs"
+      "features/pages/page-library.mjs",
+      "features/pages/sync/push-guards.mjs",
+      "features/pages/sync/push-related.mjs",
+      "features/pages/sync/push-review.mjs"
     ],
     "features/pages/sync/relations.mjs": [
       "core/page-tree.mjs",
@@ -1087,7 +1118,12 @@
       "./features/pages/sync/version-guard.mjs",
       "./features/pages/sync/transitions.mjs",
       "./features/pages/sync/pull.mjs",
+      "./features/pages/sync/pull-pending.mjs",
+      "./features/pages/sync/pull-watermark.mjs",
       "./features/pages/sync/push.mjs",
+      "./features/pages/sync/push-guards.mjs",
+      "./features/pages/sync/push-related.mjs",
+      "./features/pages/sync/push-review.mjs",
       "./features/pages/sync/operations.mjs",
       "./features/pages/sync/maintenance.mjs",
       "./features/pages/sync-history.mjs",
@@ -1213,7 +1249,12 @@
       "features/pages/sync/metrics.mjs",
       "features/pages/sync/operations.mjs",
       "features/pages/sync/presence-guard.mjs",
+      "features/pages/sync/pull-pending.mjs",
+      "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/pull.mjs",
+      "features/pages/sync/push-guards.mjs",
+      "features/pages/sync/push-related.mjs",
+      "features/pages/sync/push-review.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
@@ -1285,7 +1326,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.60",
+      "name": "pixie-shell-v0.6.61",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
