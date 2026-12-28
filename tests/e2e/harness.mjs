@@ -135,6 +135,14 @@ async function run() {
   {
     // The live picture: dots and lines are drawn, and the whole thing is
     // framed inside its card (scale set, every dot inside the canvas box).
+    // The layout opens by moving, so the check waits for it to cool first;
+    // a picture still in motion is framed for where it is going, not for
+    // where a frame happened to catch it.
+    for (let waited = 0; waited < 2000; waited += 50) {
+      const live = graphSnap();
+      if (live.alpha <= 0.03) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const snap = graphSnap();
     const box = graphSurface().getBoundingClientRect();
     const outside = snap.visible.filter((id) => {
