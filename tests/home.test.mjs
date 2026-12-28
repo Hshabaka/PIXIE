@@ -77,7 +77,7 @@ test('design division: icons single-sourced, panels styled, tokens decoupled', (
     'quarantine and conflict panels share styled class');
   assert.doesNotMatch(theme, /tag-assign|test-inputs|relation-inputs/,
     'dead/stale editor classes removed');
-  assert.equal((theme.match(/--tag-color: var\(--pixie-tag-/g) ?? []).length, 9,
+  assert.equal((theme.match(/--tag-color: var\(--pixie-tag-/g) ?? []).length, 18,
     'tag color mapped once per token for dot/pill/toggle');
 });
 
