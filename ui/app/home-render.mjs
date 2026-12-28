@@ -1,94 +1,40 @@
-// PIXIE ui/app/home-render: Home outline + focused-page rendering and current edited page.
-// Installed by ui/app.mjs with the shared ctx (elements, session,
-// injected deps) and S (the one mutable UI state object). UI imports
-// Features and ui components only.
-import { pageTitle, partitionVisiblePages } from '../../features/pages/page-library.mjs';
-import { buildOutlineRows } from '../../features/pages/outline-model.mjs';
-import { buildOutlineActionState } from '../../features/pages/outline-actions.mjs';
-import { renderHomeOutline } from '../outline/home-outline.mjs';
+// PIXIE ui/app/home-render: Home list rendering. Home is one line per page and
+// one input row: type a line, press Enter, it is saved above. Installed by
+// ui/app.mjs with the shared ctx and S.
+import { partitionVisiblePages } from '../../features/pages/page-library.mjs';
+import { homeLines } from '../../features/pages/home-lines.mjs';
+import { renderHomeLines } from '../home/home-lines.mjs';
 
 import { summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
 
 
-
-
 export function installHomeRender(ctx) {
-  const { el, session, dropboxAuth, accountBinding, isSignedIn } = ctx;
+  const { el, session, accountBinding } = ctx;
   const S = ctx.state;
 function render() {
-  // Focus preservation: rebuilding the focused control drops focus to
-  // <body> in this task, and disabling it drops focus in a later task
-  // (Blink moves focus after the element becomes disabled), so neither
-  // case can be judged by reading document.activeElement after the
-  // change. Remember the control here, then restore it once it exists,
-  // is enabled, and nothing else has taken focus deliberately.
+  // Focus preservation: rebuilding a control drops focus to <body>, so
+  // remember it here and restore it once the replacement exists.
   const focusedId = document.activeElement?.id || null;
-  const signedIn = isSignedIn();
   const localPages = session.listLocal();
   const pages = partitionVisiblePages(localPages).all;
   if (S.selectedId && !pages.some((page) => page.id === S.selectedId)) S.selectedId = pages[0]?.id ?? null;
   if (!S.selectedId && pages.length) S.selectedId = pages[0].id;
   const page = ctx.selectedPage();
-  if (S.focusedPageId && !localPages.some(
-    (candidate) => candidate.id === S.focusedPageId && !candidate.deleted)) {
-    S.focusedPageId = null;
+  if (S.editingLineId && !localPages.some(
+    (candidate) => candidate.id === S.editingLineId && !candidate.deleted)) {
+    S.editingLineId = null;
   }
-  el['focused-page-bar'].hidden = !S.focusedPageId;
-  el['focused-editor'].hidden = !S.focusedPageId;
-  if (S.focusedPageId) S.selectedId = S.focusedPageId;
-  if (S.focusedPageId) {
-    const focused = localPages.find((candidate) => candidate.id === S.focusedPageId);
-    ctx.setText(el['focused-page-title'], focused ? pageTitle(focused) : '');
-  }
-  if (S.outlineSelectedId && !localPages.some(
-    (candidate) => candidate.id === S.outlineSelectedId && !candidate.deleted)) {
-    S.outlineSelectedId = null;
-    S.outlinePanel = null;
-  }
-  renderHomeOutline(el['home-outline'],
-    buildOutlineRows(localPages, session.listTags(), { focusId: S.focusedPageId }), {
-      selectedId: S.outlineSelectedId,
-      focusedId: S.focusedPageId,
-      actionState: S.outlineSelectedId
-        ? buildOutlineActionState(localPages, S.outlineSelectedId, session.listTags())
-        : null,
-      panel: S.outlinePanel,
-      onSelect: (id) => {
-        S.outlineSelectedId = S.outlineSelectedId === id ? null : id;
-        S.outlinePanel = null;
-        render();
-      },
-      onOpen: (id) => {
-        S.selectedId = id;
-        S.focusedPageId = id;
-        S.outlinePanel = null;
-        render();
-        el['page-title'].focus();
-      },
-      onAction: (action, argument) => {
-        if (S.outlineSelectedId) {
-          ctx.applyOutlineAction(S.outlineSelectedId, action, argument);
-        }
-      },
-    });
-  const editingPage = S.focusedPageId
-    ? localPages.find((candidate) => candidate.id === S.focusedPageId) ?? null
-    : null;
-  if (editingPage) {
-    if (document.activeElement !== el['page-title']) ctx.setValue(el['page-title'], editingPage.title ?? '');
-    if (document.activeElement !== el['page-text']) ctx.setValue(el['page-text'], editingPage.lines.join(' '));
-    if (document.activeElement !== el['page-date']) ctx.setValue(el['page-date'], ctx.dateInputValue(editingPage.date));
-    if (document.activeElement !== el['page-reminder']) ctx.setValue(el['page-reminder'], ctx.reminderInputValue(editingPage.reminderAt));
-  }
-  el['page-date'].disabled = !editingPage;
-  el['page-reminder'].disabled = !editingPage;
+  renderHomeLines(el['home-lines'], homeLines(localPages), {
+    editingId: S.editingLineId,
+    onEdit: (id) => { S.editingLineId = id; render(); },
+    onDelete: (id) => { S.editingLineId = null; ctx.deletePage(id); },
+    onRename: (id, text) => {
+      S.editingLineId = null;
+      if (text === null) render(); else ctx.renameLine(id, text);
+    },
+  });
   const status = ctx.currentStatus();
-  ctx.setText(el['page-state'], ctx.pageState(page, localPages, status));
-  // The pill is the one status live region; the per-second
-  // retry countdown must not chatter through it.
-  el['sync-pill'].setAttribute('aria-live',
-    S.syncActivity?.kind === 'retrying' ? 'off' : 'polite');
-  ctx.setText(el['sync-pill'], status.pill);
+  ctx.renderSyncState(status);
   const conflict = page && session.conflictFor(page.id);
   el['conflict-panel'].hidden = !conflict;
   if (conflict && !S.conflictWasVisible) {
@@ -99,7 +45,7 @@ function render() {
   if (!conflict && S.conflictWasVisible
     && (document.activeElement === document.body
       || el['conflict-panel'].contains(document.activeElement))) {
-    queueMicrotask(() => el['page-state']?.focus());
+    queueMicrotask(() => el['home-new-line']?.focus());
   }
   S.conflictWasVisible = Boolean(conflict);
   if (conflict) {
@@ -148,7 +94,6 @@ function render() {
   // and the mirror. The gate inside the lock is the authority;
   // these disabled states only mirror it.
   const microsoftQuarantined = Boolean(accountBinding.quarantineFor('microsoft'));
-  el['sync-now'].disabled = !signedIn || S.syncing || microsoftQuarantined || S.quarantineResolving;
   ctx.setText(el.diagnostics, S.lastMetrics);
   ctx.renderSyncHistory();
   ctx.renderSettings();
@@ -183,23 +128,7 @@ function restoreFocus(candidateId = null) {
 }
 
 function currentEditedPage() {
-  if (!S.focusedPageId) return ctx.selectedPage();
-  const page = session.getLocal(S.focusedPageId);
-  if (!page) return null;
-  return {
-    ...page,
-    title: el['page-title'].value,
-    lines: el['page-text'].value ? [el['page-text'].value] : [''],
-    // Icon/parent/order/tags change only through the row edit
-    // bar or are preserved exactly; focused editor owns
-    // title/text/date/reminder only.
-    date: el['page-date'].value === ctx.dateInputValue(page.date)
-      ? page.date : (el['page-date'].value || null),
-    reminderAt: el['page-reminder'].value === ctx.reminderInputValue(page.reminderAt)
-      ? page.reminderAt
-      : (el['page-reminder'].value
-        ? new Date(el['page-reminder'].value).toISOString() : null),
-  };
+  return ctx.selectedPage();
 }
   Object.assign(ctx, { currentEditedPage, render });
 }
