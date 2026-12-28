@@ -105,6 +105,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'advanced-update', 'advanced-update-status',
     'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
     'account-continue-new', 'account-return-previous',
+    'bottom-bar', 'home-glyph',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['home-outline']) return { refresh() {} };
