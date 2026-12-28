@@ -8,8 +8,8 @@ export function installSettingsActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
   const S = ctx.state;
 // One compact line per device in the Advanced block: name, this-device
-// mark, state, and the single action that flips that device. The full
-// presence detail stays in the live line under the rows.
+// mark, and how long ago it synced, with the single action that flips
+// that device beside it.
 function renderDeviceRows() {
   el['device-rows'].replaceChildren(...S.cards.map((card) => {
     const row = document.createElement('div');
