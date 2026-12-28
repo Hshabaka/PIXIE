@@ -54,6 +54,9 @@ function lastSyncedAt() {
   return newest ? Date.parse(newest.at) : null;
 }
 function checkSyncMaxAge() {
+  // While the shared retry is pending it owns the connection; the age
+  // check waits its turn rather than stacking a second attempt on it.
+  if (S.syncActivity?.kind === 'retrying') return;
   const due = shouldSyncOnAge({
     autoSync: S.settings.autoSync,
     value: S.settings.syncMaxAgeValue,
@@ -74,10 +77,15 @@ function checkSyncMaxAge() {
 // doubles the wait each time (its own backoff, capped at ten minutes); the
 // shared retry timer is untouched, and a check never starts on top of a
 // sync that is still running.
+// Consecutive auto-age failures, counted once per failed attempt. The
+// shared retry writes its own 'retry' entries between them; those neither
+// reset the count nor stand in for a success, so a dead connection keeps
+// backing off instead of restarting at the first step every time a retry
+// lands. Only a successful auto-age sync clears it.
 function ageFailureCount() {
-  const newest = S.syncHistory?.[0];
-  const failed = newest?.trigger === 'auto-age' && newest.outcome === 'failed';
-  if (!failed) {
+  const newest = (S.syncHistory ?? []).find((entry) => entry.trigger === 'auto-age');
+  if (!newest) return S.syncMaxAgeFailures ?? 0;
+  if (newest.outcome !== 'failed') {
     S.syncMaxAgeFailures = 0;
     S.syncMaxAgeFailedAt = null;
     return 0;
