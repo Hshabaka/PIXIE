@@ -15,16 +15,22 @@
   health), and the colour list from 9 to 18. Violet was exactly the accent
   lavender (#a78bfa); it is now a real violet, and the new colours are
   distinct from each other.
-- What: Sync & backup gains "Sync if the last sync is older than", a number
-  he types and a list for seconds or minutes. 0 turns it off, and the device
-  syncs on its own once that much time has passed while the app is open. It
-  is a setting on that device and it is kept across restarts.
+- What: Sync & backup gains "Sync if the last sync is older than", a two-digit
+  number (0-99) he types and a list for seconds or minutes. 0 turns it off;
+  seconds start at 10 and the row says so. The check runs on the interval he
+  set rather than on a fixed tick, so 12 seconds means 12, and it re-arms
+  only after each check, doubling the wait after a failed attempt. It is a
+  setting on that device and it is kept across restarts.
 - What: a row action can no longer be squeezed into one letter per line: the
   action keeps its width and its text stays on one line, so "Run automation
   now" reads normally at tablet and unfolded-phone widths while a long Next
   run text wraps beside it.
 - What: Next run and cleanup text name a device the way the device list does,
-  never a raw device id.
+  never a raw device id. Delete stays off this device's own row, and the
+  self-sync trigger shows as its own entry in Recent syncs rather than as a
+  manual sync.
+- What: every icon and colour the tag picker offers is a registered token,
+  so saving any of them works; a test saves all 33 icons and 18 colours.
 - Why: his notes of 2026-12-29 (Telegram 292504080, 292517921, 292533481,
   292535187, 292575584, 292718763).
 - Layer: Features settings model and sync-status, Core lifecycle presence,
@@ -32,7 +38,7 @@
 - User impact: every Settings tab is quieter, a stale device can be removed
   for good, tags have a real palette, and sync can keep itself fresh on a
   timer he sets.
-- Tests/QA: 253 unit tests pass; check green with 150 registered source
+- Tests/QA: 254 unit tests pass; check green with 150 registered source
   files; browser E2E 96 checks green at laptop, mobile and small-mobile
   widths.
 - Evidence level: local unit, gate, and browser evidence on this head.
