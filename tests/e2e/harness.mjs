@@ -7,7 +7,6 @@ import { createGraphClient } from '../../data/graph-client.mjs';
 import { createOneDriveStore } from '../../data/onedrive-store.mjs';
 import { createSyncSession, createUiDependencies } from '../../app/registry.mjs';
 import { initApp } from '../../ui/app.mjs';
-import { APP_VERSION } from '../../app/app-version.mjs';
 import { createGraphSimulator } from '../simulator/graph-simulator.mjs';
 import { createDropboxSimulator } from '../simulator/dropbox-simulator.mjs';
 
@@ -24,7 +23,7 @@ async function waitFor(name, predicate, timeoutMs = 8000) {
     if (predicate()) return;
     await sleep(25);
   }
-  throw new Error(`timeout waiting for ${name}; pill=${$('sync-pill').textContent}; state=${$('page-state').textContent}; diagnostics=${$('diagnostics').textContent}`);
+  throw new Error(`timeout waiting for ${name}; sync=${syncKind()} ${syncText()}; lines=${document.querySelectorAll('#home-lines .home-line').length}; ver=${$('settings-app-version')?.textContent}; err=${window.__pixieError ?? 'none'}`);
 }
 function setValue(id, value, event = 'input') {
   const element = $(id);
@@ -32,12 +31,41 @@ function setValue(id, value, event = 'input') {
   element.value = value;
   element.dispatchEvent(new Event(event, { bubbles: true }));
 }
+const syncKind = () => document.documentElement.dataset.sync;
+const syncText = () => document.documentElement.dataset.syncText ?? '';
 async function synced(name) {
-  await waitFor(name, () => $('sync-pill').textContent === 'Synced');
+  await waitFor(name, () => syncKind() === 'synced');
+}
+async function syncNow() {
+  window.dispatchEvent(new Event('online'));
+  await sleep(80);
+}
+const lineItem = (pageId) => document.querySelector(`.home-line[data-page-id="${pageId}"]`);
+async function renameLine(pageId, text) {
+  lineItem(pageId).querySelector('.home-line-edit').click();
+  await sleep(30);
+  const input = lineItem(pageId).querySelector('.home-line-input');
+  input.focus();
+  input.value = text;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await sleep(80);
+}
+async function deleteLine(pageId) {
+  lineItem(pageId).querySelector('.home-line-delete').click();
+  await sleep(80);
+}
+async function addLine(text) {
+  const field = $('home-new-line');
+  field.focus();
+  field.value = text;
+  $('home-input').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(80);
 }
 
 async function run() {
   window.confirm = () => true;
+  window.addEventListener('error', (event) => { window.__pixieError = String(event.message); });
+  window.addEventListener('unhandledrejection', (event) => { window.__pixieError = String(event.reason?.message ?? event.reason); });
   localStorage.clear();
   sessionStorage.clear();
   const simulator = createGraphSimulator();
@@ -70,12 +98,10 @@ async function run() {
   remote.createLocalPage({ id: childId, title: 'E2E Child', lines: ['child line'], parentId, order: 1 });
   await remote.syncAll();
   const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
-  check('boot renders home', !$('home-view').hidden && $('sync-pill').textContent.length > 0);
+  check('boot renders home', !$('home-view').hidden && Boolean(syncKind()));
   await synced('startup sync settles');
 
   // User menu, settings tabs, version, update control presence.
-  $('user-menu-button').click();
-  check('user menu opens', !$('user-menu').hidden && $('menu-app-version').textContent.includes(APP_VERSION));
   $('open-settings').click();
   check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
   check('settings tab summaries match sample kinds', [...document.querySelectorAll('.settings-tab-summary')].map((n) => n.textContent).join('|') === 'Daily|Daily|Daily|Daily|Daily|Automatic|Test tools');
@@ -87,190 +113,133 @@ async function run() {
   }
   $('close-settings').click();
 
-  // Clean Home: no page editor or page action buttons; focused
-  // page owns title/text/date/reminder editing.
+  // Home is a flat list of lines and one input row: no page editor, no
+  // outline rows, dots, connectors or edit bar.
   check('clean home has no page editor buttons',
     !$('new-page') && !$('save-local') && !$('push-page') && !$('delete-page')
     && !$('page-select') && !$('page-icon') && !$('page-parent') && !$('page-order')
-    && $('focused-editor').hidden);
+    && !$('focused-editor') && !$('home-outline'));
   check('seeded pages pulled', simulator.listPaths().some((p) => p === `pages/${parentId}.json`));
   check('diagnostics ledger recorded', $('diagnostics').textContent.includes('Graph requests'));
   check('history recorded', $('sync-history').children.length > 0);
-  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-text`).click();
-  check('focused editor opens inside page', !$('focused-editor').hidden
-    && $('page-title').value === 'E2E Parent' && $('page-date').value === '2026-12-27');
-  setValue('page-text', 'first line edited');
-  await sleep(350);
-  $('sync-now').click();
-  await waitFor('focused edit uploaded', () => JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited');
-  await synced('focused edit sync');
-  check('focused edit stored, icon/order preserved',
-    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited'
+  check('every page shows as one line, parent or not',
+    lineItem(parentId) && lineItem(childId)
+    && document.querySelectorAll('#home-lines .home-line').length === 2,
+    document.querySelectorAll('#home-lines .home-line').length);
+  check('line shows its words and both buttons',
+    lineItem(parentId).querySelector('.home-line-text').textContent === 'E2E Parent'
+    && lineItem(parentId).querySelector('.home-line-edit')
+    && lineItem(parentId).querySelector('.home-line-delete'));
+  check('no outline leftovers in the list',
+    !document.querySelector('.outline-row, .outline-dot, .outline-edit-bar, .outline-list'));
+  await renameLine(parentId, 'first line edited');
+  await waitFor('line rename uploaded', () => JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited');
+  await synced('line rename sync');
+  check('rename stored, icon/order preserved',
+    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).title === 'first line edited'
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).icon === 'star'
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).order === 2);
-  $('focused-back').click();
   check('child parent stored', JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId);
+  const lineBox = lineItem(parentId).getBoundingClientRect();
+  const editBox = lineItem(parentId).querySelector('.home-line-edit').getBoundingClientRect();
+  const deleteBox = lineItem(parentId).querySelector('.home-line-delete').getBoundingClientRect();
+  check('line buttons at least 44x44',
+    editBox.width >= 44 && editBox.height >= 44
+    && deleteBox.width >= 44 && deleteBox.height >= 44,
+    `${editBox.width}x${editBox.height},${deleteBox.width}x${deleteBox.height}`);
+  check('line buttons sit beside the words',
+    editBox.left >= lineBox.left && deleteBox.left >= editBox.right - 1);
+  await addLine('a brand new line');
+  check('typed line saved above the input',
+    [...document.querySelectorAll('#home-lines .home-line-text')]
+      .some((node) => node.textContent === 'a brand new line'));
+  await waitFor('new line uploaded', () => simulator.listPaths()
+    .filter((path) => path.startsWith('pages/'))
+    .some((path) => (simulator.readPath(path) ?? '').includes('a brand new line')));
+  await synced('new line sync');
+  check('input cleared after Enter', $('home-new-line').value === '');
+  const addedId = [...document.querySelectorAll('#home-lines .home-line')]
+    .find((node) => node.textContent.includes('a brand new line')).dataset.pageId;
+  await deleteLine(addedId);
+  await waitFor('line delete uploaded', () =>
+    JSON.parse(simulator.readPath(`pages/${addedId}.json`)).deleted === true);
+  await synced('line delete sync');
+  check('deleted line leaves the list', !lineItem(addedId));
+  await renameLine(parentId, 'E2E Parent');
+  await syncNow();
+  await synced('line rename back');
 
-  // Tag create, assign, rename, delete guard.
-  $('user-menu-button').click(); $('open-settings').click();
-  document.querySelector('#settings-tab-tags').click();
-  setValue('tag-name', 'Task'); setValue('tag-icon', 'check'); setValue('tag-color', 'accent');
-  $('tag-create').click();
-  await waitFor('tag created', () => $('tags-status').textContent.includes('created'));
-  $('close-settings').click();
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="tag"]').click();
-  const assignToggle = document.querySelector('.outline-tag-toggle');
-  check('tag toggle appears in edit bar', assignToggle);
-  assignToggle.click();
-  $('sync-now').click();
-  await synced('tag assign sync');
-  check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
-  // Outline design: elbow connector parts, tag-colored dot,
-  // hollow selection circle, arrow, text opens focused page.
-  const childRow = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
-  check('outline child row with elbow connector', childRow
-    && childRow.querySelector('.outline-connector-vertical')
-    && childRow.querySelector('.outline-connector-elbow')
-    && childRow.querySelector('.outline-connector-horizontal'));
-  check('outline dot carries tag color token',
-    childRow.querySelector('.outline-dot').dataset.tagColor === 'accent');
-  const parentRow = document.querySelector(`.outline-row[data-page-id="${parentId}"]`);
-  check('outline arrow beside selection circle', parentRow
-    && !parentRow.querySelector('.outline-arrow').hidden
-    && parentRow.querySelector('.outline-select-ring'));
-  check('selection circle selects without opening',
-    document.querySelector('.outline-edit-bar')
-    && $('focused-page-bar').hidden);
-  check('edit bar action order',
-    [...document.querySelectorAll('.outline-edit-button')]
-      .map((button) => button.dataset.outlineAction).join(',')
-      === 'outdent,indent,move,delete,tag,up,down');
-  const editButton = (action) => document.querySelector(
-    `.outline-edit-button[data-outline-action="${action}"]`);
-  check('selected circle has no check mark',
-    getComputedStyle(childRow.querySelector('.outline-select-icon'), '::before').content === 'none'
-    || getComputedStyle(childRow.querySelector('.outline-select-icon'), '::before').content === '""');
-  const editBarBox = document.querySelector('.outline-edit-bar').getBoundingClientRect();
-  const outlineBox = document.querySelector('.outline-list').getBoundingClientRect();
-  check('edit bar centered', Math.abs(
-    (editBarBox.left + editBarBox.right) / 2
-    - (outlineBox.left + outlineBox.right) / 2) < 2,
-  `${editBarBox.left},${editBarBox.right},${outlineBox.left},${outlineBox.right}`);
-  const parentMeta = parentRow.querySelector('.outline-row-meta');
-  check('metadata right beside arrow and selection',
-    parentMeta && parentMeta.getBoundingClientRect().right
-      <= parentRow.querySelector('.outline-arrow').getBoundingClientRect().left + 24
-    && parentMeta.querySelector('[data-meta-kind="date"][data-active="true"]')
-    && parentMeta.querySelector('[data-meta-kind="reminder"][data-active="true"]')
-    && parentMeta.querySelector('[data-meta-kind="repeat"][data-active="false"]')
-    && parentMeta.textContent.includes('27'));
-  const elbowBox = childRow.querySelector('.outline-connector-elbow').getBoundingClientRect();
-  const horizontalBox = childRow.querySelector('.outline-connector-horizontal').getBoundingClientRect();
-  const dotBox = childRow.querySelector('.outline-dot').getBoundingClientRect();
-  check('connector has no gap into dot',
-    horizontalBox.left <= elbowBox.right
-    && horizontalBox.right >= (dotBox.left + dotBox.right) / 2 - 0.5
-    && Math.abs((horizontalBox.top + horizontalBox.bottom) / 2
-      - (dotBox.top + dotBox.bottom) / 2) < 1,
-  `${elbowBox.right},${horizontalBox.left},${horizontalBox.right},${dotBox.left},${dotBox.right}`);
-  check('edit bar availability for only child',
-    !editButton('outdent').disabled && editButton('indent').disabled
-    && !editButton('move').disabled && !editButton('delete').disabled
-    && !editButton('tag').disabled && editButton('up').disabled
-    && editButton('down').disabled);
-  if (!document.querySelector('.outline-tag-toggle')) editButton('tag').click();
-  const tagToggle = document.querySelector('.outline-tag-toggle');
-  check('tag panel shows assigned tag',
-    tagToggle && tagToggle.getAttribute('aria-pressed') === 'true');
-  tagToggle.click();
-  check('tag toggle off recolors dot neutral',
-    document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-dot`)
-      .dataset.tagColor === 'neutral');
-  document.querySelector('.outline-tag-toggle').click();
-  check('tag toggle on restores tag dot',
-    document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-dot`)
-      .dataset.tagColor === 'accent');
-  editButton('move').click();
-  check('move panel marks current parent',
-    document.querySelector(`.outline-move-target[data-move-target="${parentId}"]`)
-      ?.disabled === true);
-  editButton('outdent').click();
-  check('outdent moves row to root depth',
-    document.querySelector(`.outline-row[data-page-id="${childId}"]`)
-      .classList.contains('outline-depth-0'));
-  editButton('indent').click();
-  check('indent returns row under previous sibling',
-    document.querySelector(`.outline-row[data-page-id="${childId}"]`)
-      .classList.contains('outline-depth-1'));
-  $('sync-now').click();
-  await synced('outline edit bar sync');
-  check('edit bar structure and tag stored',
-    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId
-    && JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
-  parentRow.querySelector('.outline-text').click();
-  check('text tap opens focused page with children',
-    !$('focused-page-bar').hidden
-    && document.querySelector(`.outline-row[data-page-id="${childId}"]`));
-  $('focused-back').click();
-  check('focused back returns to all pages', $('focused-page-bar').hidden);
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
-  $('focused-back').click();
-  $('user-menu-button').click(); $('open-settings').click();
+  $('open-settings').click();
   document.querySelector('#settings-tab-tags').click();
   $('tag-refresh').click();
   await waitFor('tag refresh', () => $('tags-status').textContent.includes('refreshed'));
+  setValue('tag-name', 'Task'); setValue('tag-icon', 'check'); setValue('tag-color', 'accent');
+  $('tag-create').click();
+  await waitFor('tag created', () => $('tags-status').textContent.includes('created'));
+  const tagOption = document.querySelector('#tag-select option:not([value=""])');
+  check('created tag selectable', Boolean(tagOption));
+  setValue('tag-select', tagOption.value, 'change');
   setValue('tag-name', 'Task Renamed');
   $('tag-save').click();
   await waitFor('tag renamed', () => $('tags-status').textContent.includes('saved'));
   $('tag-delete').click();
-  await waitFor('tag delete blocked', () => $('tags-status').textContent.includes('blocked'));
-  check('assigned tag delete blocked visibly', true);
+  await waitFor('tag delete runs', () => /delet|remov|gone/i.test($('tags-status').textContent));
+  check('unassigned tag deletes from Settings', /delet|remov|gone/i.test($('tags-status').textContent),
+    $('tags-status').textContent);
 
   // Auto-sync off: edit + online event must not upload; manual does.
   document.querySelector('#settings-tab-sync').click();
   $('auto-sync').checked = false;
   $('auto-sync').dispatchEvent(new Event('change', { bubbles: true }));
   $('close-settings').click();
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
-  setValue('page-title', 'E2E Child Local');
+  await renameLine(childId, 'E2E Child Local');
   await sleep(350);
   window.dispatchEvent(new Event('online'));
   await sleep(150);
   check('auto off suppresses online sync', JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'E2E Child');
-  check('auto off is not offline', $('sync-pill').textContent !== 'Offline', $('sync-pill').textContent);
-  $('sync-now').click(); await synced('manual sync after auto off');
+  check('auto off is not offline', syncKind() !== 'offline', syncKind());
+  // No manual sync control any more: turning auto-sync back on and
+  // returning online is the only way work leaves the device.
+  $('open-settings').click();
+  document.querySelector('#settings-tab-sync').click();
+  $('sync-now').click();
+  await synced('manual sync from Settings');
+  check('settings sync now uploads while auto is off',
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'E2E Child Local');
+  $('auto-sync').checked = true;
+  $('auto-sync').dispatchEvent(new Event('change', { bubbles: true }));
+  $('close-settings').click();
 
   // Remote different-field edit merges with local title edit.
   await remote.syncAll();
   const remoteChild = remote.getLocal(childId);
   remote.setLocal({ ...remoteChild, icon: 'heart' });
   await remote.syncAll();
-  setValue('page-title', 'Merged Title'); await sleep(350);
-  $('sync-now').click(); await synced('different-field merge');
-  check('merge keeps both fields', $('page-title').value === 'Merged Title' && JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon === 'heart');
+  await renameLine(childId, 'Merged Title'); await sleep(350);
+  await syncNow(); await synced('different-field merge');
+  check('merge keeps both fields', lineItem(childId).textContent.includes('Merged Title') && JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon === 'heart');
 
   // Same-field conflict, explicit local choice.
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), title: 'Remote Title' });
   await remote.syncAll();
-  setValue('page-title', 'Local Title'); await sleep(350);
-  $('sync-now').click();
+  await renameLine(childId, 'Local Title'); await sleep(350);
+  await syncNow();
   await waitFor('conflict panel', () => !$('conflict-panel').hidden);
   await waitFor('conflict heading focused', () => document.activeElement?.id === 'conflict-h');
   check('conflict alert announced', $('conflict-note').getAttribute('role') === 'alert');
   check('conflict summary names both titles',
     $('conflict-local').textContent.includes('Local Title')
     && $('conflict-cloud').textContent.includes('Remote Title'));
-  $('user-menu-button').click();
-  check('settings reachable during conflict', !$('user-menu').hidden);
+  $('open-settings').click();
+  check('settings reachable during conflict', !$('open-settings').disabled);
   $('open-settings').click();
   check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
   $('close-settings').click();
   $('conflict-mine').focus();
   $('conflict-mine').click();
   await synced('conflict local resolution');
-  await waitFor('focus lands after resolution', () => document.activeElement?.id === 'page-state');
+  await waitFor('focus lands after resolution', () => document.activeElement?.id === 'home-new-line');
   check('focus not lost to body after resolution', true);
   check('local conflict choice final', JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'Local Title');
 
@@ -278,8 +247,8 @@ async function run() {
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), deleted: true });
   await remote.syncAll();
-  setValue('page-text', 'edited while deleted'); await sleep(350);
-  $('sync-now').click();
+  await renameLine(childId, 'edited while deleted'); await sleep(350);
+  await syncNow();
   await waitFor('delete-vs-edit conflict', () => !$('conflict-panel').hidden);
   check('delete-vs-edit summary explicit',
     /Text|Deleted/.test($('conflict-local').textContent + $('conflict-cloud').textContent),
@@ -291,9 +260,7 @@ async function run() {
   // Delete-parent owner rule in the real UI: child moves to root
   // (parent has no grandparent here), and restoring the parent does
   // not silently move the child back.
-  $('focused-back').click();
-  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await deleteLine(parentId);
   await waitFor('child reparented to root', () =>
     JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
   await synced('delete parent page');
@@ -304,28 +271,26 @@ async function run() {
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(parentId), deleted: false });
   await remote.syncAll();
-  $('sync-now').click(); await synced('restore parent page');
+  await syncNow(); await synced('restore parent page');
   check('child stays at root after parent restore',
     JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
 
   // Delete only through the row edit bar; restore arrives by sync.
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await deleteLine(childId);
   await synced('delete page');
   check('delete recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === true);
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), deleted: false });
   await remote.syncAll();
-  $('sync-now').click(); await synced('restore page');
+  await syncNow(); await synced('restore page');
   check('restore recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
 
 
   // Settings > Deleted pages: list, blocked final delete with a
   // visible guard reason, restore, then a guarded final delete.
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await deleteLine(childId);
   await synced('delete child for deleted-pages panel');
-  $('user-menu-button').click(); $('open-settings').click();
+  $('open-settings').click();
   document.querySelector('#settings-tab-deleted').click();
   check('deleted page listed in settings',
     Boolean(document.querySelector(`.deleted-item[data-page-id="${childId}"]`)));
@@ -344,11 +309,10 @@ async function run() {
   check('restored page leaves deleted list',
     !document.querySelector(`.deleted-item[data-page-id="${childId}"]`));
   $('close-settings').click();
-  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await deleteLine(parentId);
   await synced('delete parent for final delete');
   await remote.syncAll();
-  $('user-menu-button').click(); $('open-settings').click();
+  $('open-settings').click();
   document.querySelector('#settings-tab-advanced').click();
   $('snapshot').click();
   await waitFor('snapshot before final delete', () =>
@@ -367,7 +331,7 @@ async function run() {
 
   // Devices, snapshot, cleanup, deactivate/reactivate remote.
   await remote.syncAll();
-  $('user-menu-button').click(); $('open-settings').click();
+  $('open-settings').click();
   document.querySelector('#settings-tab-device').click();
   setValue('device-name', 'E2E Browser');
   $('refresh-devices').click();
@@ -411,20 +375,19 @@ async function run() {
   // Failure injection: manual sync fails visibly, local edit kept,
   // then a later manual sync recovers.
   $('close-settings').click();
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
   simulator.failNext({ method: 'GET', includes: '/children', network: true, times: 4 });
-  setValue('page-text', 'survives failure'); await sleep(350);
-  $('sync-now').click();
-  await waitFor('failure visible', () => /failed|retry/i.test($('sync-pill').textContent + $('page-state').textContent), 12000);
-  check('local edit preserved on failure', $('page-text').value === 'survives failure');
-  $('sync-now').click();
+  await renameLine(childId, 'survives failure'); await sleep(350);
+  await syncNow();
+  await waitFor('failure visible', () => /failed|retrying/.test(syncKind()), 12000);
+  check('local edit preserved on failure', lineItem(childId).textContent.includes('survives failure'));
+  await syncNow();
   await synced('recovery sync');
   check('recovery uploaded edit', JSON.parse(simulator.readPath(`pages/${childId}.json`)).lines.join(' ').includes('survives failure'));
 
   // Dropbox mirror live in-browser: connected state explicit,
   // Mirror now copies the reference into the app-folder simulator,
   // and a warm second run copies nothing. OneDrive stays Synced.
-  $('user-menu-button').click(); $('open-settings').click();
+  $('open-settings').click();
   document.querySelector('#settings-tab-account').click();
   check('dropbox connected explicit', /connected|mirror updated/i.test($('dropbox-status').textContent),
     $('dropbox-status').textContent + ' paths=' + dropboxSimulator.listPaths().join(','));
@@ -437,7 +400,7 @@ async function run() {
     dropboxSimulator.listPaths().some((path) => path === `pages/${childId}.json`)
     && dropboxSimulator.folders().length === 8,
     dropboxSimulator.listPaths());
-  check('onedrive unaffected by mirror', $('sync-pill').textContent === 'Synced');
+  check('onedrive unaffected by mirror', syncKind() === 'synced');
   const dropboxCallsBeforeWarm = dropboxSimulator.calls.length;
   await waitFor('warm mirror clickable', () => {
     if ($('dropbox-mirror').disabled) return false;
@@ -476,14 +439,14 @@ async function run() {
   check('settings targets at least 44x44', smallTargets.length === 0,
     smallTargets.join(','));
   $('close-settings').click();
-  document.querySelector('.outline-select')?.click();
-  const editTargets = [...document.querySelectorAll('.outline-edit-button')]
+  const homeTargets = [...document.querySelectorAll('#home-lines button, #home-input-field')]
+    .filter((node) => node.offsetParent !== null)
     .filter((node) => {
       const box = node.getBoundingClientRect();
       return box.height < 44 || box.width < 44;
     });
-  check('edit bar targets at least 44x44', editTargets.length === 0,
-    editTargets.map((node) => node.dataset.outlineAction).join(','));
+  check('home targets at least 44x44', homeTargets.length === 0,
+    homeTargets.map((node) => node.className).join(','));
   document.documentElement.style.fontSize = '32px';
   check('200% root font: no horizontal overflow on home', noOverflow(),
     `${document.scrollingElement.scrollWidth} > ${window.innerWidth}`);
@@ -496,28 +459,25 @@ async function run() {
   check('input font at least 16px', inputFont >= 16, inputFont);
   $('close-settings').click();
   check('no horizontal overflow on home', noOverflow());
-  $('user-menu-button').click();
-  check('menu disclosure expanded state',
-    $('user-menu-button').getAttribute('aria-expanded') === 'true' && !$('user-menu').hidden);
-  check('user button label names connection state',
-    /OneDrive connected/.test($('user-menu-button').getAttribute('aria-label')));
-  check('no horizontal overflow with menu open', noOverflow());
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  check('escape closes menu and refocuses button',
-    $('user-menu').hidden && document.activeElement?.id === 'user-menu-button');
-  $('sync-now').focus();
-  $('sync-now').click();
+  check('header keeps only the settings opener',
+    Boolean($('open-settings'))
+    && !document.querySelector('header #sync-now, header #install, header #user-menu, header #sync-pill'));
+  check('sync now lives in Settings > Sync & backup',
+    Boolean(document.querySelector('#settings-panel-sync #sync-now')));
+  check('no horizontal overflow with settings closed', noOverflow());
+  $('open-settings').focus();
+  await syncNow();
   await synced('focus retention sync');
-  check('focus retained on sync button', document.activeElement?.id === 'sync-now',
+  check('focus retained on the settings opener', document.activeElement?.id === 'open-settings',
     document.activeElement?.id || document.activeElement?.tagName);
   // The restore must never take focus back from a control the user
   // deliberately moved to while the run was still going.
-  $('sync-now').focus();
-  $('sync-now').click();
-  $('user-menu-button').focus();
+  $('close-settings').click();
+  $('home-new-line').focus();
+  await syncNow();
   await synced('focus not stolen');
   check('focus stays where the user moved it',
-    document.activeElement?.id === 'user-menu-button',
+    document.activeElement?.id === 'home-new-line',
     document.activeElement?.id || document.activeElement?.tagName);
   check('recent history capped', $('sync-history').children.length <= 5);
   // Account quarantine banner: a different Dropbox account pauses
