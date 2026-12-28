@@ -1,12 +1,15 @@
 // PIXIE ui/graph/graph-draw: one frame of the live graph on a 2D canvas.
 // Edges first, then the dots, then the labels, so a line never crosses a
-// title. Colours come from the node's tag token, resolved by the caller from
-// Theme: this file paints and never decides a colour of its own.
+// title. A label sits centred under its dot at a constant screen size and is
+// stroked with the background before it is filled, so it stays readable where
+// a line passes under it. Colours and sizes come from Theme: this file paints
+// and never decides a colour or a size of its own.
 const DOT_PAGE = 7;
 const DOT_TAG = 5;
 const FOCUS_RING = 4;
-const LABEL_GAP = 10;
+const LABEL_OFFSET = 2;
 const LABEL_MAX = 22;
+const HALO = 3;
 
 export function drawFrame(ctx, {
   nodes, edges, positions, view, focusId = null, selectedId = null,
@@ -47,13 +50,41 @@ export function drawFrame(ctx, {
     ctx.arc(spot.x, spot.y, Math.max(2.5, radius), 0, Math.PI * 2);
     ctx.fillStyle = colors[node.colorToken] ?? colors.node;
     ctx.fill();
+  }
+  // Labels last, at a constant screen size, centred under their dot. A label
+  // that would land on one already drawn is dropped for this frame, so the
+  // picture never shows two titles on top of each other; the selected dot is
+  // drawn first, so it always keeps its title.
+  const size = colors.labelSize;
+  ctx.font = `${size}px ${colors.labelFamily}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.lineWidth = HALO;
+  ctx.strokeStyle = colors.background;
+  const placed = [];
+  const order = [...nodes].sort((a, b) => {
+    const rank = (node) => (node.id === selectedId || node.id === focusId ? 0 : 1);
+    return rank(a) - rank(b);
+  });
+  for (const node of order) {
+    if (!shown(node.id)) continue;
+    const spot = screen(positions.get(node.id));
+    if (spot.x < -LABEL_MAX || spot.x > width + LABEL_MAX
+      || spot.y < -LABEL_MAX || spot.y > height + LABEL_MAX) continue;
     const label = node.title.length > LABEL_MAX
       ? `${node.title.slice(0, LABEL_MAX - 1)}\u2026` : node.title;
-    ctx.font = `${Math.round(colors.labelSize * Math.min(1.4, Math.max(0.85, view.k)))}px ${colors.labelFamily}`;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = colors.text;
-    ctx.fillText(node.kind === 'tag' ? `# ${label}` : label, spot.x + radius + LABEL_GAP, spot.y);
+    const text = node.kind === 'tag' ? `# ${label}` : label;
+    const y = spot.y + Math.max(2.5, (node.kind === 'tag' ? DOT_TAG : DOT_PAGE) * view.k) + LABEL_OFFSET;
+    const half = ctx.measureText(text).width / 2;
+    const box = { x0: spot.x - half, x1: spot.x + half, y0: y, y1: y + size };
+    const collides = placed.some((other) => box.x0 < other.x1 && box.x1 > other.x0
+      && box.y0 < other.y1 && box.y1 > other.y0);
+    if (collides) continue;
+    placed.push(box);
+    ctx.strokeText(text, spot.x, y);
+    ctx.fillStyle = node.kind === 'tag'
+      ? (colors[node.colorToken] ?? colors.text) : colors.text;
+    ctx.fillText(text, spot.x, y);
   }
   ctx.restore();
 }
