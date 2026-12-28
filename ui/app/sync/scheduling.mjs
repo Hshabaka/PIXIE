@@ -67,11 +67,31 @@ function checkSyncMaxAge() {
   });
   if (due) void ctx.syncNow({ trigger: 'auto-age' });
 }
-// One timer for the open app; it never stacks, and the check itself
-// decides whether there is anything to do.
+// The check runs on the interval he typed, not on a fixed tick: a fixed
+// 30s tick made 1-29 seconds behave as 30. Seconds start at 10, the row
+// says so, and 0 leaves no timer at all. One timer for the open app; it
+// re-arms only after the check returns, so a running sync is never
+// stacked on, and a failed attempt doubles the wait instead of retrying
+// at the same pace.
+function syncMaxAgeDelayMs() {
+  const value = Number(S.settings.syncMaxAgeValue) || 0;
+  if (value <= 0) return 0;
+  if (S.settings.syncMaxAgeUnit === 'seconds') return Math.max(10, value) * 1000;
+  return value * 60_000;
+}
 function startSyncMaxAgeTimer() {
-  clearInterval(S.syncMaxAgeTimer);
-  S.syncMaxAgeTimer = setInterval(() => ctx.checkSyncMaxAge(), 30_000);
+  clearTimeout(S.syncMaxAgeTimer);
+  S.syncMaxAgeTimer = null;
+  const arm = (delay) => {
+    S.syncMaxAgeTimer = setTimeout(() => {
+      ctx.checkSyncMaxAge();
+      const base = syncMaxAgeDelayMs();
+      if (!base) { S.syncMaxAgeTimer = null; return; }
+      arm(S.syncActivity?.kind === 'failed' ? Math.min(base * 2, 600_000) : base);
+    }, delay);
+  };
+  const base = syncMaxAgeDelayMs();
+  if (base) arm(base);
 }
 function scheduleSave() {
   clearTimeout(S.saveTimer);
