@@ -14,7 +14,7 @@ const USABLE_FLOOR = 60;
 
 export function fitTarget(positions, {
   nodes = [], width = 0, height = 0, paddingY = 32,
-  minScale = 0.1, maxScale = 6, labelWidth = () => 0,
+  minScale = 0.1, maxScale = 12, labelWidth = () => 0,
 } = {}) {
   const list = nodes.length ? nodes : [...positions.keys()].map((id) => ({ id, title: '' }));
   const placed = [];
