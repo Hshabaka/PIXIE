@@ -223,8 +223,16 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 .home-line { display: flex; align-items: center; gap: var(--pixie-space-2); min-height: var(--pixie-touch-target); border-bottom: var(--pixie-hairline-width) solid var(--pixie-border); }
 .home-line-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .home-line-actions { display: flex; gap: var(--pixie-space-1); }
+.home-line-tag {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--tag-color, var(--pixie-border)); color: var(--tag-color, var(--pixie-text));
+  border-radius: 999px; padding: 1px 9px; font-size: var(--pixie-settings-sub); font-weight: 700;
+}
+.home-line-tag-icon { width: var(--pixie-meta-icon-size); height: var(--pixie-meta-icon-size); flex: none; fill: none; stroke: currentColor; stroke-width: var(--pixie-meta-icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+.home-line:has(.home-line-tag-picker) { flex-wrap: wrap; }
+.home-line-tag-picker { flex: 1 1 100%; padding: 4px 0 8px; }
 .home-line-icon { width: var(--pixie-icon-size); height: var(--pixie-icon-size); stroke: currentColor; fill: none; }
-.home-line-edit, .home-line-delete { display: inline-flex; align-items: center; justify-content: center; min-width: var(--pixie-touch-target); min-height: var(--pixie-touch-target); background: transparent; border: 0; color: var(--pixie-muted); cursor: pointer; }
+.home-line-edit, .home-line-delete, .home-line-tag-button { display: inline-flex; align-items: center; justify-content: center; min-width: var(--pixie-touch-target); min-height: var(--pixie-touch-target); background: transparent; border: 0; color: var(--pixie-muted); cursor: pointer; }
 .home-line-actions .home-line-delete { color: var(--pixie-disconnected); }
 .home-line-input { flex: 1 1 auto; min-width: 0; font: inherit; color: inherit; background: transparent; border: 0; border-bottom: var(--pixie-hairline-width) solid var(--pixie-accent); min-height: var(--pixie-touch-target); }
 .home-input { margin: var(--pixie-space-4) 0; }
@@ -463,6 +471,8 @@ main[data-view="settings"] { padding-bottom: 72px; }
   .settings-row-field { width: 100%; }
   .settings-panel .actions button { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .settings-field-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-line-tag { padding: 0 7px; }
+  .home-line-tag-name { display: none; }
   .deleted-actions { flex-wrap: nowrap; }
   .deleted-actions button { flex: 1 1 0; min-width: 0; padding: 4px 8px; font-size: var(--pixie-settings-sub); overflow-wrap: normal; }
   .settings-device-head { flex-wrap: wrap; }
