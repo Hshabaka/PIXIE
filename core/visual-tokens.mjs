@@ -7,12 +7,16 @@
 // read and merge so old data is never lost; every new write must
 // use a registered token (assertRegisteredVisualTokens).
 export const COLOR_TOKENS = Object.freeze([
-  'accent', 'green', 'violet', 'amber', 'rose', 'blue', 'teal', 'red', 'neutral',
+  'accent', 'violet', 'indigo', 'blue', 'sky', 'cyan', 'teal', 'mint',
+  'green', 'lime', 'amber', 'orange', 'sand', 'brown', 'red', 'rose',
+  'pink', 'neutral',
 ]);
 export const ICON_TOKENS = Object.freeze([
   'star', 'moon', 'heart', 'briefcase', 'check', 'dot', 'tag', 'date',
   'reminder', 'device', 'sync', 'automation', 'advanced', 'repeat',
   'user', 'move', 'delete', 'up', 'down', 'indent', 'outdent',
+  'book', 'cart', 'mail', 'camera', 'music', 'home',
+  'money', 'food', 'idea', 'travel', 'call', 'health',
 ]);
 const SYMBOL = /^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*$/u;
 const LEGACY_COLOR = /^[a-z][a-z0-9-]{0,63}$/i;
