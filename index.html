@@ -13,6 +13,16 @@
 <link rel="stylesheet" href="./theme/pixie-theme.css">
 </head>
 <body>
+<section id="reset-panel" class="reset-panel" hidden aria-labelledby="reset-title">
+  <h1 id="reset-title" class="reset-title">Clear PIXIE data on this device</h1>
+  <p class="reset-note">This deletes only PIXIE's own data on this device: its pages, its sign-in and its offline copy. Other apps on this address keep their data.</p>
+  <p class="reset-note">Your files on OneDrive are not touched, and nothing is uploaded afterwards.</p>
+  <div class="reset-actions">
+    <button id="reset-confirm" class="primary" type="button" disabled>Clear PIXIE data</button>
+    <a id="reset-cancel" class="reset-cancel" href="./">Cancel and go back to PIXIE</a>
+  </div>
+  <p id="reset-status" class="reset-status" role="status"></p>
+</section>
 <main>
   <header>
     <h1>PIXIE</h1>
