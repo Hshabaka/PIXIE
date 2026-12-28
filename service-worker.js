@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.63';
+const CACHE = 'pixie-shell-v0.6.64';
 const SHELL = [
   './',
   './index.html',
@@ -26,6 +26,8 @@ const SHELL = [
   './ui/graph/graph-input.mjs', './ui/graph/graph-surface.mjs',
   './features/graph/graph-sim.mjs', './features/graph/graph-isolation.mjs',
   './features/graph/graph-fit.mjs', './features/graph/graph-root.mjs',
+  './features/graph/graph-tap.mjs', './features/graph/graph-size.mjs',
+  './features/graph/graph-isolate-control.mjs',
   './features/pages/child-page.mjs',
   './ui/outline/home-outline.mjs', './ui/outline/outline-row.mjs',
   './ui/outline/connector.mjs', './ui/outline/row-dot.mjs',
