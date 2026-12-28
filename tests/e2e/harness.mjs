@@ -173,6 +173,9 @@ async function run() {
 
   $('open-settings').click();
   document.querySelector('#settings-tab-tags').click();
+  // Opening Tags asks the cloud for definitions this device has not
+  // seen, so a tag made on another device arrives on its own.
+  await waitFor('tags refresh on open', () => /Tags refreshed/.test($('tags-status').textContent), 12000);
   const pickOption = async (buttonId, value) => {
     $(buttonId).click();
     await sleep(20);
@@ -217,8 +220,8 @@ async function run() {
   await sleep(150);
   check('auto off suppresses online sync', JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'E2E Child');
   check('auto off is not offline', syncKind() !== 'offline', syncKind());
-  // No manual sync control any more: turning auto-sync back on and
-  // returning online is the only way work leaves the device.
+  // Manual sync is one Account quick action; with Auto sync off it is
+  // the only way work leaves the device.
   $('open-settings').click();
   document.querySelector('#settings-tab-account').click();
   $('sync-now').click();
@@ -333,6 +336,10 @@ async function run() {
   await remote.syncAll();
   $('open-settings').click();
   document.querySelector('#settings-tab-advanced').click();
+  // Opening the tab fills the device list; let that settle before the
+  // next explicit operation so the snapshot is not queued behind it.
+  await sleep(200);
+  await synced('device list refresh settled');
   $('snapshot').click();
   await waitFor('snapshot before final delete', () =>
     /covers operations through/.test($('snapshot-status').textContent), 12000);
