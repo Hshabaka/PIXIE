@@ -110,11 +110,11 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   if (!el['home-outline']) return { refresh() {} };
   el['user-icon-slot']?.replaceChildren(createIcon('user', { className: 'user-icon' }));
   el['open-tags-icon']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
-  el['home-pages']?.replaceChildren(createIcon('menu', { className: 'home-icon-glyph' }));
-  el['home-tags']?.replaceChildren(createIcon('tag', { className: 'home-icon-glyph' }));
-  el['home-add']?.replaceChildren(createIcon('plus', { className: 'home-icon-glyph' }));
-  el['outliner-add']?.replaceChildren(createIcon('plus', { className: 'home-icon-glyph' }));
-  el['outliner-panel-add']?.replaceChildren(createIcon('plus', { className: 'home-icon-glyph' }));
+  el['home-pages']?.replaceChildren(createIcon('menu', { className: 'header-icon' }));
+  el['home-tags']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
+  el['home-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
+  el['outliner-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
+  el['outliner-panel-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
 
   const deviceId = stableDeviceId();
   // The one mutable UI state object. Modules read/write S.<field>;
