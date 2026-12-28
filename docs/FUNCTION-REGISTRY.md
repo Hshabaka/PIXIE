@@ -2342,7 +2342,7 @@ and the return expressions literally found in its body.
 | 39 | `sleep` | arrow/function value | internal | ms | new Promise((resolve) => setTimeout(resolve, ms)); |
 | 41 | `runBrowser` | function | internal | binary, width, height | { text, exceptions } ; { text: , exceptions, err } |
 | 93 | `send` | arrow/function value | internal | method, params = {} | new Promise((resolve) => { |
-| 129 | `playwrightChromes` | arrow/function value | internal | () => { try { const base = join(process.env.HOME ?? '', '.cache/ms-playwright'); return readdirSync(base) .filter((name) => name.startsWith('chromium-')) .sort().reverse() .map((name) => join(base, name, 'chrome-linux64/chrome')); } catch { return []; } } | !binary.startsWith('/') \\|\\| existsSync(binary)); |
+| 140 | `playwrightChromes` | arrow/function value | internal | () => { try { const base = join(process.env.HOME ?? '', '.cache/ms-playwright'); return readdirSync(base) .filter((name) => name.startsWith('chromium-')) .sort().reverse() .map((name) => join(base, name, 'chrome-linux64/chrome')); } catch { return []; } } | !binary.startsWith('/') \\|\\| existsSync(binary)); |
 
 ## `tools/mitigation-gate.mjs`
 
