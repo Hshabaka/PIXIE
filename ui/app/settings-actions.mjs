@@ -7,22 +7,63 @@ import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 export function installSettingsActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
   const S = ctx.state;
+// One compact line per device in the Advanced block: name, this-device
+// mark, state, and the single action that flips that device. The full
+// presence detail stays in the live line under the rows.
+function renderDeviceRows() {
+  el['device-rows'].replaceChildren(...S.cards.map((card) => {
+    const row = document.createElement('div');
+    row.className = 'settings-device-row';
+    row.dataset.deviceId = card.deviceId;
+    const text = document.createElement('div');
+    text.className = 'settings-row-text';
+    const name = document.createElement('p');
+    name.className = 'settings-device-name';
+    const strong = document.createElement('strong');
+    strong.textContent = card.name || 'Unnamed device';
+    name.append(strong);
+    if (card.deviceId === deviceId) {
+      const mark = document.createElement('span');
+      mark.className = 'settings-this-device';
+      mark.textContent = 'This device';
+      name.append(mark);
+    }
+    const meta = document.createElement('p');
+    meta.className = 'settings-device-meta';
+    meta.textContent = `${card.active ? 'Active' : 'Deactivated'}`
+      + ` · synced ${syncedLabel(card.lastSyncAt)}`;
+    text.append(name, meta);
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'settings-device-action';
+    action.dataset.deviceAction = card.active ? 'disconnect' : 'connect';
+    action.dataset.deviceId = card.deviceId;
+    action.textContent = card.active ? 'Disconnect' : 'Connect';
+    action.setAttribute('aria-label',
+      `${card.active ? 'Disconnect' : 'Connect'} ${card.name || 'this device'}`);
+    row.append(text, action);
+    return row;
+  }));
+}
+// A device line reads like a person would say it, never an ISO stamp.
+function syncedLabel(iso) {
+  const ms = Date.parse(iso ?? '');
+  if (!Number.isFinite(ms)) return 'not yet';
+  const minutes = Math.round((Date.now() - ms) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
 function renderDevices(result) {
   S.lastDevices = result;
   S.cards = result.cards;
-  const previous = el['device-list'].value;
-  el['device-list'].replaceChildren(...S.cards.map((card) => {
-    const option = document.createElement('option');
-    option.value = card.deviceId;
-    option.textContent = `${card.name}${card.deviceId === deviceId ? ' (this device)' : ''} — ${card.active ? 'active' : 'deactivated'} — applied op ${card.appliedOp}`;
-    return option;
-  }));
-  el['device-list'].value = S.cards.some((card) => card.deviceId === previous) ? previous : deviceId;
-  el['devices-status'].textContent = [
-    ...S.cards.map((card) => `${card.name}${card.deviceId === deviceId ? ' (this device)' : ''}: ${card.active ? 'active' : 'deactivated'}, applied op ${card.appliedOp}, last sync ${card.lastSyncAt ?? 'not recorded'}`),
-    `Delete/restore log: ${result.operations.length ? result.operations.map((op) => `#${op.seq}${op.type ? ` ${op.type}` : ''}`).join(', ') : 'empty'}`,
-    `Latest snapshot: ${result.snapshots.length ? `through operation ${result.snapshots.at(-1).snapshot.throughSeq}` : 'none'}`,
-  ].join('\n');
+  renderDeviceRows();
+  // The rows are the whole picture; this live line only speaks when an
+  // action has something to report, so a refresh leaves it quiet.
+  el['devices-status'].textContent = '';
   if (!S.settings.deviceName && result.ownName) {
     S.settings = normalizeSettings({ ...S.settings, deviceName: result.ownName });
     ctx.persist();
@@ -133,5 +174,7 @@ async function lifecycleAction(label, operation, action, describeResult, counts,
   }
 }
 
-  Object.assign(ctx, { lifecycleAction, refreshDevices, renderDevices, settingsAction });
+  Object.assign(ctx, {
+    lifecycleAction, refreshDevices, renderDeviceRows, renderDevices, settingsAction, syncedLabel,
+  });
 }
