@@ -2,7 +2,7 @@
 // interval he sets decides when the app syncs on its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldSyncOnAge } from '../features/pages/sync-status.mjs';
+import { nextAgeCheckDelayMs, shouldSyncOnAge } from '../features/pages/sync-status.mjs';
 
 const base = { autoSync: true, value: 30, unit: 'minutes', lastSyncAt: 0, now: 31 * 60_000, signedIn: true, online: true };
 
@@ -48,4 +48,46 @@ test('a disconnected device is deleted, an active one is refused', async () => {
   await assert.rejects(() => ctx.deleteDevice('device-live'), /disconnect the device before deleting it/);
   await assert.rejects(() => ctx.deleteDevice('device-none'), /unknown device/);
   assert.equal(removed.length, 1, 'nothing else was removed');
+});
+
+test('the next check waits only for the time left, never a whole interval', () => {
+  const seconds = { value: 10, unit: 'seconds' };
+  // 3 seconds after a sync with a 10 second setting: 7 seconds left, so the
+  // app syncs at 10, not at 20.
+  assert.equal(nextAgeCheckDelayMs({ ...seconds, lastSyncAt: 0, now: 3000 }), 7000);
+  assert.equal(nextAgeCheckDelayMs({ ...seconds, lastSyncAt: null, now: 0 }), 10_000);
+  assert.equal(nextAgeCheckDelayMs({ value: 2, unit: 'minutes', lastSyncAt: 0, now: 30_000 }), 90_000);
+  // Already overdue: check again soon rather than hammering.
+  assert.equal(nextAgeCheckDelayMs({ ...seconds, lastSyncAt: 0, now: 60_000 }), 1000);
+  assert.equal(nextAgeCheckDelayMs({ value: 0, unit: 'seconds' }), 0, '0 arms no timer');
+  assert.equal(nextAgeCheckDelayMs({ value: 5, unit: 'seconds', lastSyncAt: null, now: 0 }), 10_000,
+    'seconds start at 10');
+});
+
+test('a failing self-sync doubles its own wait, and the cycle keeps one sync per interval', () => {
+  const step = { value: 10, unit: 'seconds' };
+  assert.equal(nextAgeCheckDelayMs({ ...step, lastSyncAt: 0, now: 0, failures: 1 }), 20_000);
+  assert.equal(nextAgeCheckDelayMs({ ...step, lastSyncAt: 0, now: 0, failures: 2 }), 40_000);
+  assert.equal(nextAgeCheckDelayMs({ ...step, lastSyncAt: 0, now: 0, failures: 3 }), 80_000);
+  assert.equal(nextAgeCheckDelayMs({ ...step, lastSyncAt: 0, now: 0, failures: 9 }), 600_000,
+    'capped at ten minutes');
+  // Walk the timer by hand: healthy runs sync once per interval, failing
+  // runs back off, and neither drifts to double the interval.
+  let now = 0;
+  let lastSyncAt = 0;
+  const healthy = [];
+  for (let i = 0; i < 4; i += 1) {
+    now += nextAgeCheckDelayMs({ ...step, lastSyncAt, now, failures: 0 });
+    healthy.push(now);
+    lastSyncAt = now;
+  }
+  assert.deepEqual(healthy, [10_000, 20_000, 30_000, 40_000]);
+  now = 0;
+  lastSyncAt = 0;
+  const failing = [];
+  for (let failures = 1; failures <= 3; failures += 1) {
+    now += nextAgeCheckDelayMs({ ...step, lastSyncAt, now, failures });
+    failing.push(now);
+  }
+  assert.deepEqual(failing, [20_000, 60_000, 140_000]);
 });
