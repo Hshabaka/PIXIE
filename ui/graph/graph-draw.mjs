@@ -4,12 +4,23 @@
 // stroked with the background before it is filled, so it stays readable where
 // a line passes under it. Colours and sizes come from Theme: this file paints
 // and never decides a colour or a size of its own.
-const DOT_PAGE = 7;
-const DOT_TAG = 5;
+// Dot sizes follow the reference's proportions: a page grows with the number of
+// lines it carries (4 up to 11), the anchor is 10, a tag is 6. Fixed 7- and
+// 5-pixel dots read as specks next to the controls, whatever the viewport.
+const DOT_ROOT = 10;
+const DOT_TAG = 6;
+const DOT_PAGE_BASE = 4;
+const DOT_PAGE_GROWTH = 7;
 const FOCUS_RING = 4;
 const LABEL_OFFSET = 2;
 const LABEL_MAX = 22;
 const HALO = 3;
+// A label is drawn at the Theme size down to 1.5x zoom and shrinks with the
+// picture below it, the reference's own rule: a fixed screen size made every
+// title in a small phone fit the same size as the dots, so the titles piled on
+// each other while the dots shrank.
+const LABEL_FULL_SCALE = 1.5;
+const LABEL_MIN_SIZE = 7;
 
 export function drawFrame(ctx, {
   nodes, edges, positions, view, focusId = null, selectedId = null,
@@ -19,11 +30,31 @@ export function drawFrame(ctx, {
   const screen = (spot) => ({
     x: (spot.x * view.k) + view.x, y: (spot.y * view.k) + view.y,
   });
-  // A dot keeps its drawn size up to k 1.5 and shrinks with the picture above
-  // it, so a zoomed fit never turns a dot into a disc.
+  // A dot's size comes from how many lines it carries, so a busy page is a
+  // bigger dot the way it is in the reference. A dot keeps its drawn size up
+  // to k 1.5 and shrinks with the picture above it, so a zoomed fit never turns
+  // a dot into a disc.
+  const degree = new Map();
+  for (const edge of edges) {
+    if (!shown(edge.from) || !shown(edge.to)) continue;
+    degree.set(edge.from, (degree.get(edge.from) ?? 0) + 1);
+    degree.set(edge.to, (degree.get(edge.to) ?? 0) + 1);
+  }
   const dotRadius = (node) => {
-    const base = node.kind === 'tag' ? DOT_TAG : DOT_PAGE;
+    const lines = degree.get(node.id) ?? 0;
+    const base = node.kind === 'root' ? DOT_ROOT
+      : node.kind === 'tag' ? DOT_TAG
+        : DOT_PAGE_BASE + Math.min(DOT_PAGE_GROWTH, Math.sqrt(lines) * 2);
     return view.k <= 1.5 ? base : (base * 1.5) / view.k;
+  };
+  // An untagged page is drawn in the text colour, exactly as the reference
+  // draws it: a library with no tags yet is a picture of readable dots, not a
+  // field of neutral grey that looks uncoloured. A tag keeps its own colour.
+  const fillFor = (node) => {
+    if (node.kind === 'tag') return colors[node.colorToken] ?? colors.text;
+    if (node.kind === 'root') return colors.node;
+    const token = node.colorToken && node.colorToken !== 'neutral' ? node.colorToken : null;
+    return (token ? colors[token] : null) ?? colors.text;
   };
   ctx.clearRect(0, 0, width, height);
   ctx.save();
@@ -54,14 +85,14 @@ export function drawFrame(ctx, {
     }
     ctx.beginPath();
     ctx.arc(spot.x, spot.y, Math.max(2.5, radius), 0, Math.PI * 2);
-    ctx.fillStyle = colors[node.colorToken] ?? colors.node;
+    ctx.fillStyle = fillFor(node);
     ctx.fill();
   }
   // Labels last, at a constant screen size, centred under their dot. A label
   // that would land on one already drawn is dropped for this frame, so the
   // picture never shows two titles on top of each other; the selected dot is
   // drawn first, so it always keeps its title.
-  const size = colors.labelSize;
+  const size = Math.max(LABEL_MIN_SIZE, colors.labelSize * Math.min(1, view.k / LABEL_FULL_SCALE));
   ctx.font = `${size}px ${colors.labelFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -90,8 +121,7 @@ export function drawFrame(ctx, {
     if (collides) continue;
     placed.push(box);
     ctx.strokeText(text, spot.x, y);
-    ctx.fillStyle = node.kind === 'tag'
-      ? (colors[node.colorToken] ?? colors.text) : colors.text;
+    ctx.fillStyle = node.kind === 'tag' ? fillFor(node) : colors.text;
     ctx.fillText(text, spot.x, y);
   }
   ctx.restore();

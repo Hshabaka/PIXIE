@@ -242,6 +242,10 @@ function renderViewChrome(status = session.status()) {
     el[id].setAttribute('aria-pressed',
       String((S.graphKinds ?? ['parent', 'tag']).includes(id.replace('graph-', ''))));
   }
+  // "All" and ISOLATE are graph controls too, and neither was ever enabled:
+  // a disabled button takes no press, so both were dead on the live site.
+  el['graph-all'].disabled = false;
+  el['graph-isolate'].disabled = false;
   el['tags-new'].disabled = false;
   el['page-fields'].disabled = false;
   el['close-fields'].disabled = false;

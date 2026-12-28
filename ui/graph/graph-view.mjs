@@ -4,6 +4,7 @@
 // (different pages) remounts, the same picture keeps its motion.
 import { mountGraph } from './graph-canvas.mjs';
 import { readColors } from './graph-colors.mjs';
+import { needsResize } from '../../features/graph/graph-size.mjs';
 
 let controller = null;
 let mountedKey = '';
@@ -65,6 +66,12 @@ export function renderGraph(container, {
     fresh.graphSnapshot = () => controller.snapshot();
     fresh.graphIsolate = (seedId) => controller.isolate(seedId);
   }
+  // A card that was hidden while a page was open measures its canvas at the
+  // 1x1 fallback, so the picture has to be measured and framed again the
+  // moment the card is back on screen. Without this, returning to the graph
+  // showed an empty card until the whole app was refreshed.
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  if (needsResize(canvas.width, canvas.clientWidth, ratio)) controller.refresh();
   // Only a changed selection is pushed in: selecting the same node again would
   // re-announce it to the live region on every render of the Home screen.
   if (selectedId && selectedId !== lastSelected) controller.select(selectedId);

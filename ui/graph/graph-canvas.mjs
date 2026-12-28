@@ -11,6 +11,7 @@ import { attachKeys } from './graph-keys.mjs';
 import { buildSnapshot } from './graph-snapshot.mjs';
 import { createLoop } from './graph-loop.mjs';
 import { hiddenIds, isolateFor } from './graph-isolate.mjs';
+import { isTap } from '../../features/graph/graph-tap.mjs';
 
 const ALPHA_START = 0.72;
 const ALPHA_FLOOR = 0.025;
@@ -111,9 +112,11 @@ export function mountGraph(canvas, {
       if (!state.dragId) return;
       if (!state.dragFrom) state.dragFrom = point;
       // A press that never travels past the slop is a tap, and a tap opens the
-      // page; only real travel drags the node.
+      // page; only real travel drags the node. The slop is generous because a
+      // real finger rolls and a real mouse shifts, and a 4-pixel window turned
+      // nearly every intended tap into a drag that opened nothing.
       if (!state.dragMoved
-        && Math.hypot(point.x - state.dragFrom.x, point.y - state.dragFrom.y) > 4) {
+        && !isTap(Math.hypot(point.x - state.dragFrom.x, point.y - state.dragFrom.y))) {
         state.dragMoved = true;
       }
       if (!state.dragMoved) return;
@@ -141,7 +144,12 @@ export function mountGraph(canvas, {
   const resize = () => { easeFit(1); paint(); };
   window.addEventListener('resize', resize);
 
+  // Measure and frame again. A canvas that was sized while its card was
+  // hidden comes back at the 1x1 fallback and paints nothing until this runs.
+  const refresh = () => { face.size(); easeFit(1); paint(); loop.wake(); };
+
   return {
+    refresh,
     snapshot: () => buildSnapshot({
       nodes, edges, positions, hidden: hidden(), state, view,
     }),

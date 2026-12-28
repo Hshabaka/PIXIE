@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.6.64 — 2026-12-28
+
+- What: the 0.6.63 review, fixed in one part. The top bar is one compact row
+  (18-pixel wordmark, 34-pixel buttons, 18-pixel icons, an 8-pixel connection
+  dot). On a desktop the Outliner is a 240-pixel rail with 44-pixel rows, and
+  the Home screen fills its card instead of sitting in a 920-pixel island with
+  a gap on both sides. The Parent / Tag / Reference legend moves above the
+  picture into the same control row as the filters and ISOLATE. The picture is
+  sized by the viewport (`clamp(240px, 46svh, 420px)`) instead of a square
+  that stretched it on a phone. Dots are sized by how many lines they carry
+  (page 4 to 11, anchor 10, tag 6), and an untagged page is drawn in the text
+  colour, so a library with no tags is a readable picture rather than a field
+  of neutral grey. Why: he reviewed the live 0.6.63 and listed ten things by
+  hand. Layer: Features, UI, Theme.
+- Fix: a real press travels a few pixels, and the graph called anything past
+  4 pixels a drag, so a real tap opened nothing. `features/graph/graph-tap.mjs`
+  makes travel up to 28 pixels a tap, the reference's own window.
+- Fix: a tap selected a dot without re-rendering, so ISOLATE stayed hidden and
+  its press used a selection captured by an earlier render.
+  `features/graph/graph-isolate-control.mjs` derives the control from the live
+  selection, and the press reads it at click time.
+- Fix: leaving the graph and coming back left a canvas measured at 1x1, so the
+  picture was empty until a page refresh. `features/graph/graph-size.mjs`
+  decides when a card that is back on screen is measured and framed again.
+- What: the review's second pass. Every header control keeps a 44-pixel touch
+target while the glyph inside it is 16 pixels, so the bar reads compact without
+shrinking the thing a finger has to hit. A graph label keeps the Theme size down to
+  1.5x zoom and shrinks with the picture below it, the reference's own rule, so
+  a small phone fit no longer draws titles at full size over dots that shrank.
+  The phone header is one row (16-pixel wordmark, 12-pixel buttons, no Install
+  affordance there, the status word kept), and a rail row puts its title on its
+  own line so no word is cut mid-way and no title reads as "Pr...".
+- User impact: Home reads as one screen on a phone and a desktop, a tap opens
+  the page it landed on, ISOLATE works, and coming back to the graph shows it.
+- Tests/QA: `npm run verify` 294 tests pass, check green, Theme 745 lines; the
+  three fixes were reproduced first with real pointer input at 1400 and 390
+  through CDP, then re-checked the same way.
+- Evidence level: local.
+
 ## 0.6.63 — 2026-12-28
 
 - What: Home's graph is alive. Dots drift into place under a fixed-step

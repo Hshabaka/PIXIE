@@ -77,7 +77,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
     'close-settings', 'home-outline', 'focused-page-bar', 'focused-back', 'page-edit',
     'home-pages', 'home-tags', 'home-add', 'home-graph', 'graph-canvas',
-    'graph-parent', 'graph-tag', 'graph-reference',
+    'graph-parent', 'graph-tag', 'graph-reference', 'graph-all', 'graph-isolate',
     'outliner-panel', 'outliner-panel-add', 'outliner-view', 'close-outliner',
     'outliner-add', 'outliner-tree', 'outliner-slot',
     'page-meta', 'page-body', 'page-children', 'page-date-group', 'page-fields', 'home-h',

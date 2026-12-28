@@ -114,3 +114,18 @@ choice.
   `docs/DECISIONS.md` are updated in the same change, item by
   item, so any successor understands everything from the
   repository alone.
+
+## The live graph's own parts
+
+The Home graph keeps one responsibility per file. `features/graph/` holds the
+data and the rules: `graph-edges` (nodes and the three edge kinds),
+`graph-isolation` (what ISOLATE keeps), `graph-fit` (the frame), `graph-forces`
+and `graph-sim` (the motion), `graph-root` (the anchor), `graph-tap` (what
+counts as a tap on a real press), `graph-size` (when a canvas must be measured
+again) and `graph-isolate-control` (the control's label and visibility).
+`ui/graph/` holds the screen: `graph-view` mounts and remounts, `graph-canvas`
+owns the mounted state, and `graph-draw`, `graph-hit`, `graph-input`,
+`graph-keys`, `graph-loop`, `graph-surface` and `graph-snapshot` each do one
+thing. A rule that a person can only discover by pressing is tested in
+`tests/graph-interaction.test.mjs`, not in the harness that calls the parts
+directly.

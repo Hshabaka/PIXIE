@@ -7,13 +7,13 @@
 // leave the picture: reserving the widest label on both sides would shrink
 // every node to make room for a label that sits in the middle.
 const DOT_EXTENT = 12;
-const LABEL_SCALE_MAX = 1.4;
+const LABEL_SCALE_MAX = 0.8;
 const EDGE_GAP = 8;
-const PAD_SHARE_MAX = 0.34;
+const PAD_SHARE_MAX = 0.12;
 const USABLE_FLOOR = 60;
 
 export function fitTarget(positions, {
-  nodes = [], width = 0, height = 0, paddingY = 32,
+  nodes = [], width = 0, height = 0, paddingY = 14,
   minScale = 0.1, maxScale = 2.2, labelWidth = () => 0,
 } = {}) {
   const list = nodes.length ? nodes : [...positions.keys()].map((id) => ({ id, title: '' }));
