@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.74",
-    "appVersion": "0.6.74",
-    "serviceWorkerCache": "pixie-shell-v0.6.74",
-    "expectedCache": "pixie-shell-v0.6.74"
+    "package": "0.6.75",
+    "appVersion": "0.6.75",
+    "serviceWorkerCache": "pixie-shell-v0.6.75",
+    "expectedCache": "pixie-shell-v0.6.75"
   },
   "registry": {
     "specRows": [
@@ -41,6 +41,9 @@
       "core/deletion-log.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
+      "core/lifecycle/cleanup-inputs.mjs",
+      "core/lifecycle/cleanup-eligibility.mjs",
+      "core/lifecycle/cleanup-removals.mjs",
       "core/lifecycle/cleanup.mjs",
       "core/lifecycle/operations.mjs",
       "core/lifecycle/presence.mjs",
@@ -223,6 +226,9 @@
       "core/deletion-log.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
+      "core/lifecycle/cleanup-eligibility.mjs",
+      "core/lifecycle/cleanup-inputs.mjs",
+      "core/lifecycle/cleanup-removals.mjs",
       "core/lifecycle/cleanup.mjs",
       "core/lifecycle/operations.mjs",
       "core/lifecycle/presence.mjs",
@@ -410,10 +416,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 218,
-      "functionRegistryFiles": 217,
-      "namedFunctionsMethodsValues": 1275,
-      "specRows": 199,
+      "repositoryFiles": 221,
+      "functionRegistryFiles": 220,
+      "namedFunctionsMethodsValues": 1284,
+      "specRows": 202,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -440,6 +446,9 @@
     "core/deletion-log.mjs": "core",
     "core/lifecycle.mjs": "core",
     "core/lifecycle/cache-io.mjs": "core",
+    "core/lifecycle/cleanup-eligibility.mjs": "core",
+    "core/lifecycle/cleanup-inputs.mjs": "core",
+    "core/lifecycle/cleanup-removals.mjs": "core",
     "core/lifecycle/cleanup.mjs": "core",
     "core/lifecycle/operations.mjs": "core",
     "core/lifecycle/presence.mjs": "core",
@@ -690,11 +699,19 @@
     "core/lifecycle/cache-io.mjs": [
       "core/bounded-map.mjs"
     ],
-    "core/lifecycle/cleanup.mjs": [
-      "core/deletion-log.mjs",
+    "core/lifecycle/cleanup-eligibility.mjs": [
       "core/lifecycle/records.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs"
+    ],
+    "core/lifecycle/cleanup-inputs.mjs": [],
+    "core/lifecycle/cleanup-removals.mjs": [],
+    "core/lifecycle/cleanup.mjs": [
+      "core/deletion-log.mjs",
+      "core/lifecycle/cleanup-eligibility.mjs",
+      "core/lifecycle/cleanup-inputs.mjs",
+      "core/lifecycle/cleanup-removals.mjs",
+      "core/page.mjs"
     ],
     "core/lifecycle/operations.mjs": [
       "core/lifecycle/records.mjs",
@@ -1475,6 +1492,9 @@
       "./core/lifecycle/snapshots-read.mjs",
       "./core/lifecycle/snapshot-create.mjs",
       "./core/lifecycle/retention.mjs",
+      "./core/lifecycle/cleanup-inputs.mjs",
+      "./core/lifecycle/cleanup-eligibility.mjs",
+      "./core/lifecycle/cleanup-removals.mjs",
       "./core/lifecycle/cleanup.mjs",
       "./core/lifecycle/seeds.mjs",
       "./core/sync-engine.mjs",
@@ -1527,6 +1547,9 @@
       "core/deletion-log.mjs",
       "core/lifecycle.mjs",
       "core/lifecycle/cache-io.mjs",
+      "core/lifecycle/cleanup-eligibility.mjs",
+      "core/lifecycle/cleanup-inputs.mjs",
+      "core/lifecycle/cleanup-removals.mjs",
       "core/lifecycle/cleanup.mjs",
       "core/lifecycle/operations.mjs",
       "core/lifecycle/presence.mjs",
@@ -1702,7 +1725,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.74",
+      "name": "pixie-shell-v0.6.75",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
