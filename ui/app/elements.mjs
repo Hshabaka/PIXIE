@@ -24,6 +24,10 @@ export const ELEMENT_IDS = [
     'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
     'account-continue-new', 'account-return-previous',
     'restore-notice', 'restore-notice-note', 'restore-notice-dismiss',
+    // Graph view: the Home button that opens it, the canvas host, the edge
+    // filters, the isolate control and the live region the canvas speaks to.
+    'home-graph', 'graph-view', 'graph-canvas', 'graph-live',
+    'graph-parent', 'graph-reference', 'graph-tag', 'graph-all', 'graph-isolate',
 ];
 
 export function collectElements(doc = document) {
