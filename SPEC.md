@@ -14,6 +14,7 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `data/oauth/encoding.mjs` | Base64url as PKCE needs it | Programmatic | OAuth session | One encoding, one place |
 | `data/oauth/epoch.mjs` | The persisted monotonic session epoch, bumped on sign-out and fresh sign-in so a stale renewal cannot match a newer session | Programmatic | OAuth session | No ABA hole across tabs |
 | `data/oauth/storage.mjs` | Browser storage lookup that reads a blocked store as absent instead of throwing | Programmatic | OAuth session | A blocked storage never crashes sign-in |
+| `data/graph/token.mjs` | One Graph token acquisition for every request: a single shared flight, forced renewals chained behind it, and the authMs counter | Programmatic | graph-client.mjs | Token rules in one home, no hidden capture |
 | `data/graph/errors.mjs` | The error every Graph call raises: provider status, code, request id, and whether a later whole-sync retry may succeed | Programmatic | Graph client, OneDrive store | Retry decisions are made from one place |
 | `data/graph/limits.mjs` | The numbers the Graph client runs by: base URL, 8s request bound, one replay, 30s Retry-After cap, ledger limit | Programmatic | Graph client | One place to read the bounds |
 | `data/graph/sanitize.mjs` | What may leave the client: capped provider text with tokens and URLs removed, and Retry-After read in both documented forms | Programmatic | Graph client | No token or raw provider URL reaches a log |
