@@ -110,8 +110,8 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
   for (const [file, text] of texts) {
     if (!PRODUCTION.test(file) || !file.endsWith('.mjs')) continue;
     const bare = stripCommentsAndStrings(text);
-    for (const match of bare.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)) {
-      const name = match[1];
+    for (const match of bare.matchAll(/^export\s+(?:async\s+)?(?:function\s+(\w+)|const\s+(\w+)\s*=\s*(?:async\s*)?(?:\(|\w+\s*=>)|class\s+(\w+))/gm)) {
+      const name = match[1] ?? match[2] ?? match[3];
       const uses = bare.match(new RegExp(`\\b${name}\\b`, 'g'))?.length ?? 0;
       if (uses > 1) continue;
       const imported = files.some((other) => other !== file
