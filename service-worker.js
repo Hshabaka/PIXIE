@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.66';
+const CACHE = 'pixie-shell-v0.6.67';
 const SHELL = [
   './',
   './index.html',
@@ -27,7 +27,7 @@ const SHELL = [
   './app/app-version.mjs',
   './features/pages/page-library.mjs',
   './features/pages/sync-session.mjs', './features/pages/sync-status.mjs',
-  './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
+  './features/pages/sync/state-shape.mjs', './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
   './features/pages/sync/relations.mjs', './features/pages/sync/background.mjs',
   './features/pages/sync/presence-guard.mjs', './features/pages/sync/version-guard.mjs',
   './features/pages/sync/transitions.mjs',
@@ -59,7 +59,7 @@ const SHELL = [
   './data/onedrive-store.mjs',
   './data/onedrive/paths.mjs', './data/onedrive/layout.mjs',
   './data/onedrive/read.mjs', './data/onedrive/upload.mjs',
-  './data/onedrive/write-small.mjs', './data/onedrive/write.mjs',
+  './data/onedrive/write-small.mjs', './data/onedrive/resumable.mjs', './data/onedrive/write.mjs',
   './data/onedrive/remove.mjs',
   './data/dropbox-auth.mjs',
   './data/dropbox-store.mjs',
