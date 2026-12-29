@@ -56,24 +56,28 @@ export function createPicker({
     }
   }
 
-  function close({ focusButton = false, dismissed = false } = {}) {
+  function close({ focusButton = false } = {}) {
     if (panel.hidden) return;
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onOutside, true);
     if (focusButton) button.focus();
-    if (dismissed) onClose?.();
+    // Every close path reports: the owner clears "which line's picker is
+    // open", otherwise the next list render mounts it open again.
+    onClose?.();
   }
 
   function onOutside(event) {
-    if (!root.contains(event.target)) close({ dismissed: true });
+    if (!root.contains(event.target)) close();
   }
 
   function choose(next) {
     current = next;
     renderShown();
-    close({ focusButton: true });
+    // The choice is reported before the close: a close clears the owner's
+    // "which row is open" state, and the choice still needs it.
     onSelect?.(next);
+    close({ focusButton: true });
   }
 
   function open() {
