@@ -5,6 +5,7 @@
 import { shouldScheduleAutoSync } from '../../../features/pages/sync-status.mjs';
 import { failureSummary, summarizeLedger } from '../../../features/pages/sync-history.mjs';
 import { normalizeSettings } from '../../../features/settings/settings-model.mjs';
+import { syncReportText } from './report-text.mjs';
 
 export function installSyncRun(ctx) {
   const { session, isSignedIn } = ctx;
@@ -52,33 +53,11 @@ async function syncNow({ trigger = 'manual' } = {}) {
       return `active ${pt.activeMs ?? 0} ∥ review ${pt.reviewMs ?? 0} (${push.reviewReason ?? 'fresh-review-read'}), write ${pt.writeMs ?? 0}, finish ${pt.finishMs ?? 0}`;
     }).join('; ') || 'none';
     const ledger = ctx.formatLedger(result.requests.ledger ?? []);
-    ctx.setDiagnostics(
-      `Last sync: ${result.durationMs} ms total = Pull+guard phase ${result.timings.phase1Ms ?? result.timings.pullMs} ` +
-      `(Pull ${result.timings.pullMs}, active guard ${result.timings.activeMs ?? 0} overlapped, guard wait ${result.timings.activeWaitMs ?? 0}) ` +
-      `+ Push ${result.timings.pushMs} + other ${result.timings.otherMs}. ` +
-      `Pull detail: layout ${t.layoutMs ?? 0}, index ${t.indexMs ?? 0}, fetch ${t.fetchMs ?? 0}, ` +
-      `presence ${t.presenceMs ?? 0}, watermark ${t.watermarkMs ?? 0}, pending ${t.pendingMs ?? 0}; ` +
-      `Graph requests ${pr.graphRequests ?? 'n/a'} (children ${pr.childrenRequests ?? 'n/a'}, content reads ${pr.contentReads ?? 'n/a'}, writes ${pr.writes ?? 'n/a'}). ` +
-      `Push detail: ${pushTimings}; Graph requests total ${result.requests.graphRequests ?? 'n/a'}, auth ${result.requests.authMs ?? 'n/a'} ms, Graph time ${result.requests.graphMs ?? 'n/a'} ms. ` +
-      `Ledger: ${ledger}. ` +
-      `Scoped pages index listed ${pull.metrics.listed}, fetched ${pull.metrics.fetched}, ` +
-      `unchanged ${pull.metrics.unchanged}, held at Pull ${pull.held.length}, held remaining ${result.held.length}. ` +
-      `Pushed ${result.pushed}; conflicts ${result.conflicts.length}; pending delete/restore records ${result.pendingOperations?.length ?? 0}. ` +
-      (result.tagRefreshScheduled
-        ? 'Tag definition refresh continuing in background; assignments are preserved. '
-        : '') +
-      (result.tagHeld?.length ? `Tag assignments held: ${result.tagHeld.length} (Settings > Tags). ` : '') +
-      (result.tagUnknownIds?.length ? `Unknown tag id(s) preserved: ${result.tagUnknownIds.join(', ')}. ` : '') +
-      (session.status().tagRefreshWarning ? `${session.status().tagRefreshWarning} ` : '') +
-      (pull.watermarkCheck?.checked
-        ? `Delete/restore operation check: watermark ${pull.watermarkCheck.watermark}. `
-        : result.postPushWatermark?.scheduled
-          ? 'Delete/restore acknowledgement continuing in background. '
-          : pull.deferredWatermarkCheck
-            ? 'Delete/restore operation check deferred to a later clean sync. ' : '') +
-      (pull.warning ? `${pull.warning} ` : '') +
-      `Applied delete/restore operation ${session.status().appliedOp}.`,
-    );
+    ctx.setDiagnostics(syncReportText({
+      result, pull, pushTimings, ledger,
+      tagRefreshWarning: session.status().tagRefreshWarning,
+      appliedOp: session.status().appliedOp,
+    }));
     ctx.recordSyncHistory({
       trigger, outcome: result.pendingOperations?.length || session.status().tagRefreshWarning ? 'held' : 'synced', totalMs: result.durationMs,
       pushed: result.pushed, fetched: pull.metrics.fetched,
