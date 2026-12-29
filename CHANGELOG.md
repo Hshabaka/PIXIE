@@ -31,7 +31,8 @@
   frame refusal, "malformed operation sequence", and "Permanently removed
   from OneDrive."
 - What: dead code out. Ten exported functions nothing imported are now
-  module-local (or gone), two unused date helpers are deleted, and
+  module-local (or gone), two unused date helpers are deleted, twenty-one
+  ctx members that no file ever reads are no longer assigned, and
   tools/check.mjs gained a rule (M15) that fails on an exported function no
   file imports and its own file never calls, so the class stays closed.
 - Why: the full code review of 0.6.63 he approved with Telegram 294025940.
