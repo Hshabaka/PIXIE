@@ -11,6 +11,9 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 ## Registry
 | Place | Function | Interaction | Appears in | Affects |
 |---|---|---|---|---|
+| `data/dropbox/errors.mjs` | The Dropbox error type and the request bound every Dropbox call shares (30s, matching the OneDrive chunk bound) | Programmatic | Dropbox store, mirror | One bounded failure instead of a wedged write queue |
+| `data/dropbox/paths.mjs` | App-folder path contract: only the known PIXIE folders are addressable, and Dropbox-API-Arg is ASCII JSON | Programmatic | Dropbox store | The mirror can never address a path outside PIXIE's folders |
+| `data/dropbox/error-body.mjs` | Reads a Dropbox failure the way the service sends it (409 JSON, 400 plaintext, 429 either) so the surfaced reason is never blank | Programmatic | Dropbox store | A failure always names its cause |
 | `data/auth-common.mjs` | Shared OAuth/PKCE primitives: base64url, browser-storage lookup, persisted monotonic session epoch so stale renewals cannot resurrect or relabel a newer session | Programmatic | App composition | data layer behavior owned by this module |
 | `data/dropbox-auth.mjs` | Dropbox PKCE sign-in with configured public app key for scoped App-folder app PIXIE_Sync; no secret, setup-required only if key is removed | Programmatic | Settings > Dropbox | Dropbox mirror session |
 | `data/dropbox-store.mjs` | Dropbox app-folder store (chrooted root list path "", app-relative paths), scoped listing, serialized state-modifying calls against namespace-lock 429 too_many_write_operations with bounded idempotent retry, conditional verified writes/deletes, never-blank error reasons with HTTP status and request id | Programmatic | Mirror | Backup mirror files |
