@@ -76,6 +76,8 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `core/sync/state.mjs` | Sync-engine local/base/absent state, serialized-page cache, dirty judgement, conflict result shape; installed on shared ctx/S | Programmatic | App composition | core layer behavior owned by this module |
 | `core/tag.mjs` | Tag definition schema 1 in organized tags/ scope, one plain file per stable id (tags/<stable-id>.json): name/icon/color/deleted tombstone; pages store ids only so rename rewrites no pages; independent field merge, same-field and delete-vs-edit conflicts, assignment analysis (held tombstone assignments preserved, unknown ids explicit), delete guard plan (blocked with count by default, explicit unassign-all only) | Programmatic | Tag session | Every tag definition |
 | `core/visual-tokens.mjs` | Registered new-write color/icon tokens; safe legacy stored tokens preserved on read/merge | Programmatic | App composition | core layer behavior owned by this module |
+| `core/page-title.mjs` | the one page-title rule. A page shows its title, or the | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `core/tag-color.mjs` | the one tag-color rule. A tag stores a color name; the | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
 | `features/account/binding/constants.mjs` | The binding storage key and the two providers whose local state is quarantined independently | Programmatic | Account binding | One list of providers |
 | `features/account/binding/normalize.mjs` | The stored binding shape, including the upgrade from the older single-quarantine shape without resurrecting a cleared quarantine | Programmatic | Account binding | Old blobs read correctly, once |
 | `features/account/binding/storage-error.mjs` | The one error a binding storage failure raises, so callers can tell it from an account change | Programmatic | Account binding | A storage failure fails closed, distinguishably |
@@ -123,6 +125,16 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `features/tags/session/state.mjs` | Tag-session shared helpers: measured wrapper, definition list/analysis, remote read, refresh queue, adopt, loaded-entry guard; installed on shared ctx/S | Programmatic | App composition | features layer behavior owned by this module |
 | `features/tags/session/write.mjs` | Conditional tag-definition writes: create-only create, If-Match edit/rename/delete/restore, merge-on-mismatch or visible conflict, explicit conflict choice; installed on shared ctx/S | Programmatic | App composition | features layer behavior owned by this module |
 | `features/tags/tag-session.mjs` | Composition only (one mutable state S + shared ctx, installs features/tags/session/*): tag definition session over tags/ scope sharing the sync session ledger/active guard/page Pull-Push. | Programmatic | Settings > Tags, row edit-bar tag panel | Tag definitions and assignments |
+| `features/graph/graph-edges.mjs` | the graph's nodes and edges as plain data. | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-fit.mjs` | the scale and centre that put the whole | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-forces.mjs` | the two forces a live graph needs, as | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-isolate-control.mjs` | the one control that turns ISOLATE on and back off. | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-isolation.mjs` | what ISOLATE keeps on screen for a | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-root.mjs` | the anchor the whole picture hangs from. | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-sim.mjs` | the live graph's motion, as plain numbers. | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-size.mjs` | when a mounted canvas has to be measured again. A | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/graph/graph-tap.mjs` | what counts as a tap on the live graph. A real press | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `features/pages/child-page.mjs` | the one rule for a new child page. | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
 | `ui/app.mjs` | Composition only: element map, one mutable UI state object, session, shared ctx, installs ui/app/* responsibility modules in order, startup render/automation/sync | Focused-page Title/Text/Date/Time-reminder only, Settings > Tags management tab (list/select, name/icon/color, create/edit/delete/refresh, held and conflict choices) + user menu + settings tabs | `index.html` | Sync testing and settings  Settings > Automation and per-provider account-quarantine gate/banner/choices included |
 | `ui/app/status/format.mjs` | The wording of the sync diagnostics: the request ledger line and the failure report, as pure functions of the values passed in | Programmatic | status.mjs | Diagnostics sentences readable without the DOM or timers |
 | `ui/app/tags/tag-action.mjs` | Run one tag definition operation: its status line, its Recent-syncs record, its queueing behind a running sync, and its retry rules | Programmatic | ui/app/tag-actions.mjs | Every tag operation reports the same way |
@@ -159,6 +171,18 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `ui/icons.mjs` | Single icon registry: every icon shape (user, Settings tabs, edit-bar actions, date/reminder/repeat status) defined once; components place icons, Theme owns size/stroke/color | Component | Home outline, header | Icon shapes |
 | `ui/settings/deleted-pages.mjs` | Deleted pages list component: one card per deleted page with Restore and Delete permanently actions; rendering only, wiring in ui/app | Component | Settings Deleted pages | Deleted page actions |
 | `ui/settings/picker.mjs` | One square drop list: a button showing the chosen value and a panel of options, with selection, arrow/Home/End focus movement, Escape and outside-click close, reporting the chosen value to its owner | Component | Settings Tags, ui/app/settings-tags-render | Tag, icon, and color choice |
+| `ui/app/graph-actions.mjs` | Home graph wiring. A page node opens that page | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-canvas.mjs` | one mounted picture. It owns the state a graph | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-colors.mjs` | the Theme tokens the graph paints with, read | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-draw.mjs` | one frame of the live graph on a 2D canvas. | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-hit.mjs` | the dot under a screen point, nearest first. | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-input.mjs` | the pointer and keyboard a live graph listens | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-isolate.mjs` | the two things a mount needs to hide what | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-keys.mjs` | the keyboard the graph answers. Arrow keys travel | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-loop.mjs` | the animation loop. A fixed 1/60s step fed by | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-snapshot.mjs` | a read-only view of what the canvas is | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-surface.mjs` | the canvas itself — its pixel size, its 2D | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
+| `ui/graph/graph-view.mjs` | Home's live graph. The model and the edge kinds arrive as | Component | ui/app.mjs | Graph view: pages and tags drawn as one picture |
 | `theme/pixie-theme.css` | Single visual source: near-black minimal palette, outline connector/root-child dot/tag pill/selection/arrow/edit-bar tokens and one Settings section (rail/panel/row/pill/switch tokens), font, stable 16px body/input size with text-size-adjust locked, colors, icon size/stroke, spacing, radius, shadow, touch target, responsive mobile/laptop tokens, and a shrinkable mobile focused-editor track at 200% text. | Stylesheet | Every surface | Whole appearance/shape readiness |
 | `app/app-version.mjs` | Single app version stamped on every new Diagnostics history attempt; package.json and service-worker cache name carry the same version (test-enforced) so retained records are tied to the shell that made them | Programmatic | UI history recording | Diagnostics evidence clarity |
 | `app/auth-warmup.mjs` | Proactive Microsoft session renewal scheduling and return/focus/online/edit rechecks | Programmatic | App composition | app layer behavior owned by this module |
@@ -206,6 +230,10 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 | `tests/stress.test.mjs` | Stress benchmarks with correctness asserted at scale: 500/5000-page cold/warm pull, dirty scan, edit convergence, tree/siblings/tag analysis, 5000-deep chain and stored cycle, 5000-line spread-edit merge, 10000-operation cleanup and 2000-snapshot retention, 200 concurrent disjoint writers | CLI | CI | Scaling headroom and regression timings |
 | `tests/sync.test.mjs` | Sync foundation tests, synthetic data | CLI | CI | Sync core |
 | `tests/tags.test.mjs` | Tag core merge/guard/held analysis, CRUD rename-no-page-rewrite, delete guard/unassign-all, concurrent assign-vs-delete held/restore/unassign, definition merge conflicts, assign/refresh/warm budgets, date/reminder divergent conflicts, synthetic data | CLI | CI | Tag definitions and assignments |
+| `tests/graph.test.mjs` | the graph model, seeded with the demo shape the mockup draws. | Test | node --test | Proves the graph rules before they ship |
+| `tests/graph-sim.test.mjs` | the live graph's motion, isolation and framing, seeded with a | Test | node --test | Proves the graph rules before they ship |
+| `tests/graph-ui.test.mjs` | the graph's small parts on their own, with plain data and a | Test | node --test | Proves the graph rules before they ship |
+| `tests/graph-interaction.test.mjs` | the three rules a harness could not catch by | Test | node --test | Proves the graph rules before they ship |
 | `assets/pixie-icon.svg` | PIXIE PWA icon | Asset | Manifest, entry page | Install identity |
 | `auth-redirect.html` | Registered Microsoft redirect page | Browser | Microsoft sign-in | Sign-in completion |
 | `dropbox-redirect.html` | Registered Dropbox redirect page | Browser | Dropbox sign-in | Mirror sign-in completion |
