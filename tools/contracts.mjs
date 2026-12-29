@@ -103,7 +103,7 @@ export function buildContracts(root) {
       stores: {
         onedrive: 'data/onedrive-store.mjs',
         dropbox: 'data/dropbox-store.mjs',
-        memory: 'data/memory-store.mjs',
+        memory: 'tests/memory-store.mjs',
       },
     },
     caches: {
