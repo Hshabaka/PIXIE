@@ -236,6 +236,28 @@ async function run() {
   check('line shows the tag by name',
     lineItem(parentId).querySelector('.home-line-tag').textContent.includes('Task'),
     lineItem(parentId).textContent);
+  // Closing the list with its own button must stick: the next list render
+  // (a typed line) may not mount it open again, and opening it must put
+  // focus on a live option rather than the page body.
+  const tagButton = lineItem(parentId).querySelector('[data-line-action="tag"]');
+  tagButton.click();
+  await sleep(60);
+  check('opening the line tag list focuses an option',
+    document.activeElement?.closest?.('.picker-panel') !== null,
+    document.activeElement?.className ?? document.activeElement?.tagName);
+  document.querySelector('#line-tag-picker').click();
+  await sleep(60);
+  // Closing removes the mounted list with the row, so absence is the
+  // collapsed state; a live one must never claim to be expanded.
+  const afterClose = document.querySelector('#line-tag-picker');
+  check('closing with the picker button collapses it',
+    !afterClose || afterClose.getAttribute('aria-expanded') === 'false',
+    afterClose?.getAttribute('aria-expanded') ?? 'unmounted');
+  await addLine('a line typed after closing the tag list');
+  const afterTyping = document.querySelector('#line-tag-picker');
+  check('a later render leaves the tag list closed',
+    !afterTyping || afterTyping.getAttribute('aria-expanded') === 'false',
+    afterTyping?.getAttribute('aria-expanded') ?? 'unmounted');
   lineItem(parentId).querySelector('[data-line-action="tag"]').click();
   await sleep(60);
   document.querySelector('#line-tag-picker').parentElement
