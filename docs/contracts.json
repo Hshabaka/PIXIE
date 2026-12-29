@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.75",
-    "appVersion": "0.6.75",
-    "serviceWorkerCache": "pixie-shell-v0.6.75",
-    "expectedCache": "pixie-shell-v0.6.75"
+    "package": "0.6.76",
+    "appVersion": "0.6.76",
+    "serviceWorkerCache": "pixie-shell-v0.6.76",
+    "expectedCache": "pixie-shell-v0.6.76"
   },
   "registry": {
     "specRows": [
@@ -20,8 +20,15 @@
       "data/dropbox/errors.mjs",
       "data/dropbox/paths.mjs",
       "data/dropbox/error-body.mjs",
+      "data/oauth/token-store.mjs",
+      "data/oauth/token-request.mjs",
+      "data/oauth/renew.mjs",
+      "data/oauth/redirect-flow.mjs",
       "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
+      "data/dropbox/listing.mjs",
+      "data/dropbox/objects.mjs",
+      "data/dropbox/objects-write.mjs",
       "data/dropbox-store.mjs",
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
@@ -257,6 +264,9 @@
       "data/dropbox-store.mjs",
       "data/dropbox/error-body.mjs",
       "data/dropbox/errors.mjs",
+      "data/dropbox/listing.mjs",
+      "data/dropbox/objects-write.mjs",
+      "data/dropbox/objects.mjs",
       "data/dropbox/paths.mjs",
       "data/dropbox/transport.mjs",
       "data/graph-client.mjs",
@@ -268,7 +278,11 @@
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
       "data/oauth/flow.mjs",
+      "data/oauth/redirect-flow.mjs",
+      "data/oauth/renew.mjs",
       "data/oauth/storage.mjs",
+      "data/oauth/token-request.mjs",
+      "data/oauth/token-store.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -416,10 +430,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 221,
-      "functionRegistryFiles": 220,
-      "namedFunctionsMethodsValues": 1284,
-      "specRows": 202,
+      "repositoryFiles": 228,
+      "functionRegistryFiles": 227,
+      "namedFunctionsMethodsValues": 1292,
+      "specRows": 209,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -477,6 +491,9 @@
     "data/dropbox-store.mjs": "data",
     "data/dropbox/error-body.mjs": "data",
     "data/dropbox/errors.mjs": "data",
+    "data/dropbox/listing.mjs": "data",
+    "data/dropbox/objects-write.mjs": "data",
+    "data/dropbox/objects.mjs": "data",
     "data/dropbox/paths.mjs": "data",
     "data/dropbox/transport.mjs": "data",
     "data/graph-client.mjs": "data",
@@ -488,7 +505,11 @@
     "data/oauth/encoding.mjs": "data",
     "data/oauth/epoch.mjs": "data",
     "data/oauth/flow.mjs": "data",
+    "data/oauth/redirect-flow.mjs": "data",
+    "data/oauth/renew.mjs": "data",
     "data/oauth/storage.mjs": "data",
+    "data/oauth/token-request.mjs": "data",
+    "data/oauth/token-store.mjs": "data",
     "data/onedrive-store.mjs": "data",
     "data/onedrive/layout.mjs": "data",
     "data/onedrive/paths.mjs": "data",
@@ -787,23 +808,40 @@
     "core/version-fence.mjs": [],
     "core/visual-tokens.mjs": [],
     "data/auth-common.mjs": [
-      "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
-      "data/oauth/flow.mjs",
-      "data/oauth/storage.mjs"
+      "data/oauth/redirect-flow.mjs",
+      "data/oauth/renew.mjs",
+      "data/oauth/storage.mjs",
+      "data/oauth/token-request.mjs",
+      "data/oauth/token-store.mjs"
     ],
     "data/dropbox-auth.mjs": [
       "data/auth-common.mjs"
     ],
     "data/dropbox-store.mjs": [
-      "data/dropbox/error-body.mjs",
       "data/dropbox/errors.mjs",
-      "data/dropbox/paths.mjs",
-      "data/dropbox/transport.mjs",
-      "data/provider-contract.mjs"
+      "data/dropbox/listing.mjs",
+      "data/dropbox/objects-write.mjs",
+      "data/dropbox/objects.mjs",
+      "data/dropbox/transport.mjs"
     ],
     "data/dropbox/error-body.mjs": [],
     "data/dropbox/errors.mjs": [],
+    "data/dropbox/listing.mjs": [
+      "data/dropbox/paths.mjs"
+    ],
+    "data/dropbox/objects-write.mjs": [
+      "data/dropbox/error-body.mjs",
+      "data/dropbox/errors.mjs",
+      "data/dropbox/paths.mjs",
+      "data/provider-contract.mjs"
+    ],
+    "data/dropbox/objects.mjs": [
+      "data/dropbox/error-body.mjs",
+      "data/dropbox/errors.mjs",
+      "data/dropbox/paths.mjs",
+      "data/provider-contract.mjs"
+    ],
     "data/dropbox/paths.mjs": [
       "data/dropbox/errors.mjs"
     ],
@@ -829,7 +867,14 @@
     "data/oauth/encoding.mjs": [],
     "data/oauth/epoch.mjs": [],
     "data/oauth/flow.mjs": [],
+    "data/oauth/redirect-flow.mjs": [
+      "data/oauth/encoding.mjs",
+      "data/oauth/flow.mjs"
+    ],
+    "data/oauth/renew.mjs": [],
     "data/oauth/storage.mjs": [],
+    "data/oauth/token-request.mjs": [],
+    "data/oauth/token-store.mjs": [],
     "data/onedrive-store.mjs": [
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -1522,10 +1567,17 @@
       "./data/graph/errors.mjs",
       "./data/graph/limits.mjs",
       "./data/graph/sanitize.mjs",
+      "./data/oauth/token-store.mjs",
+      "./data/oauth/token-request.mjs",
+      "./data/oauth/renew.mjs",
+      "./data/oauth/redirect-flow.mjs",
       "./data/oauth/flow.mjs",
       "./data/oauth/encoding.mjs",
       "./data/oauth/epoch.mjs",
       "./data/oauth/storage.mjs",
+      "./data/dropbox/listing.mjs",
+      "./data/dropbox/objects.mjs",
+      "./data/dropbox/objects-write.mjs",
       "./data/dropbox/transport.mjs",
       "./data/dropbox/errors.mjs",
       "./data/dropbox/paths.mjs",
@@ -1578,6 +1630,9 @@
       "data/dropbox-store.mjs",
       "data/dropbox/error-body.mjs",
       "data/dropbox/errors.mjs",
+      "data/dropbox/listing.mjs",
+      "data/dropbox/objects-write.mjs",
+      "data/dropbox/objects.mjs",
       "data/dropbox/paths.mjs",
       "data/dropbox/transport.mjs",
       "data/graph-client.mjs",
@@ -1589,7 +1644,11 @@
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
       "data/oauth/flow.mjs",
+      "data/oauth/redirect-flow.mjs",
+      "data/oauth/renew.mjs",
       "data/oauth/storage.mjs",
+      "data/oauth/token-request.mjs",
+      "data/oauth/token-store.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -1725,7 +1784,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.75",
+      "name": "pixie-shell-v0.6.76",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
