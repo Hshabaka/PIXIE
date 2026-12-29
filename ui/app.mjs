@@ -48,9 +48,11 @@ function stableDeviceId() {
   try {
     const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? 'null');
     if (/^device-[A-Za-z0-9-]+$/.test(saved?.id ?? '')) return saved.id;
-  } catch { /* create below */ }
+  } catch { /* unreadable or blocked: keep going in memory */ }
   const id = `device-${globalThis.crypto.randomUUID()}`;
-  localStorage.setItem(DEVICE_KEY, JSON.stringify({ id }));
+  // Storage can be blocked or full; the id then lives for this page only,
+  // which is better than a blank app.
+  try { localStorage.setItem(DEVICE_KEY, JSON.stringify({ id })); } catch { /* memory only */ }
   return id;
 }
 
@@ -147,6 +149,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     installPrompt: null,
     updateStatus: '',
     restoreFailed: false,
+    restoreNotice: false,
     lastMetrics: 'No sync measured yet on this device.',
     // Last five sync attempts (content-free) so an auto-sync push
     // is not erased by a later manual no-change Sync now.
