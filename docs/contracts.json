@@ -1,13 +1,16 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.65",
-    "appVersion": "0.6.65",
-    "serviceWorkerCache": "pixie-shell-v0.6.65",
-    "expectedCache": "pixie-shell-v0.6.65"
+    "package": "0.6.66",
+    "appVersion": "0.6.66",
+    "serviceWorkerCache": "pixie-shell-v0.6.66",
+    "expectedCache": "pixie-shell-v0.6.66"
   },
   "registry": {
     "specRows": [
+      "data/dropbox/errors.mjs",
+      "data/dropbox/paths.mjs",
+      "data/dropbox/error-body.mjs",
       "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
@@ -210,6 +213,9 @@
       "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
+      "data/dropbox/error-body.mjs",
+      "data/dropbox/errors.mjs",
+      "data/dropbox/paths.mjs",
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
@@ -334,10 +340,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 180,
-      "functionRegistryFiles": 179,
-      "namedFunctionsMethodsValues": 1234,
-      "specRows": 161,
+      "repositoryFiles": 183,
+      "functionRegistryFiles": 182,
+      "namedFunctionsMethodsValues": 1237,
+      "specRows": 164,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -389,6 +395,9 @@
     "data/auth-common.mjs": "data",
     "data/dropbox-auth.mjs": "data",
     "data/dropbox-store.mjs": "data",
+    "data/dropbox/error-body.mjs": "data",
+    "data/dropbox/errors.mjs": "data",
+    "data/dropbox/paths.mjs": "data",
     "data/graph-client.mjs": "data",
     "data/microsoft-auth.mjs": "data",
     "data/onedrive-store.mjs": "data",
@@ -658,7 +667,15 @@
       "data/auth-common.mjs"
     ],
     "data/dropbox-store.mjs": [
+      "data/dropbox/error-body.mjs",
+      "data/dropbox/errors.mjs",
+      "data/dropbox/paths.mjs",
       "data/provider-contract.mjs"
+    ],
+    "data/dropbox/error-body.mjs": [],
+    "data/dropbox/errors.mjs": [],
+    "data/dropbox/paths.mjs": [
+      "data/dropbox/errors.mjs"
     ],
     "data/graph-client.mjs": [],
     "data/microsoft-auth.mjs": [
@@ -1254,6 +1271,9 @@
       "./data/onedrive/remove.mjs",
       "./data/dropbox-auth.mjs",
       "./data/dropbox-store.mjs",
+      "./data/dropbox/errors.mjs",
+      "./data/dropbox/paths.mjs",
+      "./data/dropbox/error-body.mjs",
       "./data/update-client.mjs"
     ],
     "closure": [
@@ -1296,6 +1316,9 @@
       "data/auth-common.mjs",
       "data/dropbox-auth.mjs",
       "data/dropbox-store.mjs",
+      "data/dropbox/error-body.mjs",
+      "data/dropbox/errors.mjs",
+      "data/dropbox/paths.mjs",
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
@@ -1408,7 +1431,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.65",
+      "name": "pixie-shell-v0.6.66",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
