@@ -5,7 +5,6 @@ import { serializePage } from '../../../core/page.mjs';
 import { deletedTagGuard, relationGuard } from './push-guards.mjs';
 import { planReview, runIndexReview } from './push-review.mjs';
 import { finishWrite, writePage } from './push-write.mjs';
-import { resultEnvelope } from './push-result.mjs';
 
 export function createPushOnePageInner(ctx, S) {
   return async function pushOnePageInner(page, restartDepth = 0) {
@@ -88,4 +87,16 @@ export function createPushOnePageInner(ctx, S) {
     pendingOperation,
   }, { started, timings, requestsBefore, reviewReason });
 }
+}
+
+function resultEnvelope(ctx, S, extra, { started, timings, requestsBefore, reviewReason }) {
+  return {
+    ...extra,
+    durationMs: Math.round(performance.now() - started),
+    timings,
+    requests: ctx.requestDelta(requestsBefore),
+    appliedOp: S.appliedOp,
+    ownName: S.ownName,
+    reviewReason,
+  };
 }
