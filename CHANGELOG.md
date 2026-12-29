@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.83 — 2026-12-29
+
+- What: the graph view is ported onto the restructured live tree, in our
+  layout. New: features/graph (graph-edges, graph-fit, graph-forces,
+  graph-isolate-control, graph-isolation, graph-root, graph-sim, graph-size,
+  graph-tap) and ui/graph (graph-canvas, graph-colors, graph-draw, graph-hit,
+  graph-input, graph-isolate, graph-keys, graph-loop, graph-snapshot,
+  graph-surface, graph-view), plus ui/app/graph-actions.mjs and the three
+  support modules the graph calls (core/page-title.mjs, core/tag-color.mjs,
+  features/pages/child-page.mjs). The four graph test files come with it.
+- Why: the graph is the new interface he is building, and it lands on the
+  restructured tree rather than on main, so it keeps live's Home and live's
+  sync code and brings nothing else back from main.
+- Shell: a Graph button on Home, the graph panel (edge filters, isolate
+  control, canvas host, live region), the ids in the element map, the graph
+  state fields, the install in ui/app.mjs, and the graph section of the theme.
+- Adaptation for this build: there is no Tags screen here, so a tag node
+  isolates the pages that carry it instead of opening one.
+- Not ported, because the graph does not call them: the outline screen, the
+  page view, the fields drawer, the tags screen, and main's field and cleanup
+  core modules. The graph's dependency closure was computed, not guessed.
+- Layer: features/graph is Features, ui/graph and ui/app/graph-actions are UI,
+  the three support modules sit in their own layers; no file crosses a layer.
+- User impact: a new way to look at the same pages. Nothing else changes; Home
+  is still the line list, and the graph draws only while its panel is open.
+- Tests/QA: check green with 222 registered source files, layers clean;
+  294 unit tests pass; browser E2E 105 checks green at laptop, mobile and
+  small-mobile on this head.
+- Evidence level: local unit, gate and browser evidence on this head; nothing
+  published, live stays 0.6.65.
+
 ## 0.6.82 — 2026-12-29
 
 - What: the last file that both drew something and controlled something is
