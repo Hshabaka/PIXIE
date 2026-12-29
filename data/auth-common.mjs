@@ -3,7 +3,6 @@
 // the redirect flow live in data/oauth/; this file keeps the session epoch,
 // the generation, sign-out and the public surface both providers use.
 import { createSessionEpoch } from './oauth/epoch.mjs';
-import { createTokenStore } from './oauth/token-store.mjs';
 import { createTokenRequest } from './oauth/token-request.mjs';
 import { createRenewal } from './oauth/renew.mjs';
 import { createRedirectFlow } from './oauth/redirect-flow.mjs';
@@ -30,8 +29,19 @@ export function createOAuthSession({
   let sessionGeneration = 0;
   const getGeneration = () => sessionGeneration;
   const { readEpoch, bumpEpoch } = createSessionEpoch(storage, epochKey);
-  const store = createTokenStore({ storage, tokenKey, now });
-  const { readTokens, saveTokens, clearTokens, freshEnough, msUntilRefresh } = store;
+  const readTokens = () => {
+    try { return JSON.parse(storage?.getItem(tokenKey) ?? 'null'); } catch { return null; }
+  };
+  const saveTokens = (tokens) => storage.setItem(tokenKey, JSON.stringify(tokens));
+  const clearTokens = () => storage?.removeItem(tokenKey);
+  const freshEnough = (tokens, withinMs) => Boolean(
+    tokens?.accessToken && tokens.expiresAt - withinMs > now(),
+  );
+  const msUntilRefresh = (tokens, leadMs) => {
+    if (!tokens?.accessToken || !Number.isFinite(tokens.expiresAt)) return null;
+    return Math.max(0, tokens.expiresAt - leadMs - now());
+  };
+  const store = { readTokens, saveTokens, clearTokens, freshEnough };
 
   const tokenRequest = createTokenRequest({
     store, requireConfigured, readEpoch, bumpEpoch, getGeneration,
