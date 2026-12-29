@@ -611,12 +611,67 @@ async function run() {
   return { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() };
 }
 
+
+// ---- restore-notice phase (Gate 3, item 4) ----
+// An unreadable saved copy is only visible on a real boot, so this runs as
+// two boots that hand their checks to the main run through sessionStorage.
+const phase = new URLSearchParams(location.search).get('phase');
+const RESTORE_KEY = 'pixie.e2e.restore';
+const restoreSteps = (() => {
+  try { return JSON.parse(sessionStorage.getItem(RESTORE_KEY) ?? '[]'); } catch { return []; }
+})();
+function restoreCheck(name, condition, detail = '') {
+  restoreSteps.push({ name, ok: Boolean(condition), detail: String(detail) });
+}
+async function noticePhase() {
+  const simulator = createGraphSimulator();
+  const auth = { getAccessToken: async () => 'simulator-token', accountId: () => 'sim:u1', verifyAccountId: async () => 'sim:u1', signOut: () => {} };
+  const makeStore = () => createOneDriveStore({
+    graph: createGraphClient({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} }),
+    fetchFn: simulator.fetchFn, sleep: async () => {}, storage: null,
+  });
+  const store = makeStore();
+  await store.ensureLayout();
+  initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
+  await sleep(300); // the first persist writes the backup just after boot
+  const panel = document.querySelector('#restore-notice');
+  const dismiss = document.querySelector('#restore-notice-dismiss');
+  const note = document.querySelector('#restore-notice-note');
+  restoreCheck('an unreadable saved copy shows the notice', panel && !panel.hidden, panel ? panel.hidden : 'missing');
+  restoreCheck('Dismiss is usable', dismiss && !dismiss.disabled, dismiss ? dismiss.disabled : 'missing');
+  restoreCheck('the notice says the backup was kept',
+    /stays in this browser as a backup/.test(note?.textContent ?? ''), note?.textContent ?? '');
+  restoreCheck('the unreadable copy is kept as a backup',
+    localStorage.getItem('pixie.app.v1.backup') === '{"broken": tru', localStorage.getItem('pixie.app.v1.backup'));
+  dismiss.click();
+  await sleep(60);
+  restoreCheck('Dismiss hides the notice', panel.hidden && dismiss.disabled, `${panel.hidden}/${dismiss.disabled}`);
+  sessionStorage.setItem(RESTORE_KEY, JSON.stringify(restoreSteps));
+  location.replace(`${location.pathname}?phase=main`);
+}
+
+if (!phase) {
+  localStorage.setItem('pixie.app.v1', '{"broken": tru');
+  sessionStorage.setItem(RESTORE_KEY, '[]');
+  location.replace(`${location.pathname}?phase=notice`);
+} else if (phase === 'notice') {
+  noticePhase().catch((error) => {
+    const pre = document.createElement('pre');
+    pre.id = 'e2e-result';
+    pre.textContent = `PIXIE_E2E_FAIL ${JSON.stringify({ error: `notice: ${error.message}`, steps: restoreSteps })}`;
+    document.body.append(pre);
+  });
+} else {
 run()
   .then((result) => {
     document.title = 'PIXIE_E2E_PASS';
     const pre = document.createElement('pre');
     pre.id = 'e2e-result';
-    pre.textContent = `PIXIE_E2E_PASS ${JSON.stringify(result)}`;
+    const all = [...restoreSteps, ...result.steps];
+    const failed = all.find((step) => !step.ok);
+    pre.textContent = failed
+      ? `PIXIE_E2E_FAIL ${JSON.stringify({ error: `${failed.name}: ${failed.detail}`, steps: all })}`
+      : `PIXIE_E2E_PASS ${JSON.stringify({ ...result, steps: all })}`;
     document.body.append(pre);
   })
   .catch((error) => {
@@ -626,3 +681,4 @@ run()
     pre.textContent = `PIXIE_E2E_FAIL ${JSON.stringify({ error: error.message, steps })}`;
     document.body.append(pre);
   });
+}
