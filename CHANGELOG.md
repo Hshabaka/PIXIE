@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.66 — 2026-12-29
+
+- What: the Dropbox store stops being one 415-line file. Its error type and
+  request bound move to data/dropbox/errors.mjs, its app-folder path contract
+  to data/dropbox/paths.mjs, and its failure-body reading to
+  data/dropbox/error-body.mjs. The store keeps the provider contract and
+  re-exports the error type and the timeout it always exported, so nothing
+  that imports it changes.
+- Why: the split rule we agreed (one job per file, roughly 40-100 lines) and
+  the word-by-word review he asked for in Telegram 294039988.
+- Layer: Data (Dropbox provider only). No behaviour change: same paths, same
+  timeouts, same retry and read-back rules.
+- User impact: none visible; the mirror behaves exactly as before.
+- Tests/QA: 265 unit tests pass; check green with 157 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: ui/ unchanged, data/ 3 files added, store file
+  415 -> 347 lines.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.65 — 2026-12-29
 
 - What: the reviewed 0.6.64 tree, published under 0.6.65. Only the version
