@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.69 — 2026-12-29
+
+- What: data/graph-client.mjs 270 -> 231. Token acquisition moved to
+  data/graph/token.mjs as createTokenSource({ auth, stats, now }): the single
+  shared flight for parallel reads, the chaining of forced renewals behind an
+  ordinary one, and the authMs counter. Same rules, same counter, no hidden
+  capture - the auth port, the counters and the clock are passed in.
+- Why: the closure refactor he asked for, applied to the Graph client.
+- Layer: Data (Microsoft Graph). No import path changed for callers.
+- User impact: none visible. Sign-in refresh during sync behaves exactly as
+  before, including the overlapped-renewal case the old comment described.
+- Tests/QA: 265 unit tests pass; check green with 175 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under data/graph/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
 ## 0.6.68 — 2026-12-29
 
 - What: data/dropbox-store.mjs 347 -> 253. The HTTP edge of the Dropbox store
