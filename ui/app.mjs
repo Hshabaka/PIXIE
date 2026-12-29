@@ -15,6 +15,7 @@ import { createAppContext } from './app/app-context.mjs';
 import { installPersistence } from './app/persistence.mjs';
 import { installStatus } from './app/status.mjs';
 import { installSyncAttempt } from './app/sync/attempt.mjs';
+import { installGraphActions } from './app/graph-actions.mjs';
 import { installSettingsRender } from './app/settings-render.mjs';
 import { installSettingsTagsRender } from './app/settings-tags-render.mjs';
 import { installHomeRender } from './app/home-render.mjs';
@@ -68,6 +69,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installPersistence(ctx);
   installStatus(ctx);
   installSyncAttempt(ctx);
+  installGraphActions(ctx);
   installSettingsRender(ctx);
   installSettingsTagsRender(ctx);
   installHomeActions(ctx);
