@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.82 — 2026-12-29
+
+- What: the last file that both drew something and controlled something is
+  split, on his yes. ui/app/status.mjs (219 -> 128) now only says what the app
+  says about a sync: the derived status, the diagnostics line, the Recent-syncs
+  history, and the view chrome that carries them. The attempt itself moved to
+  the new ui/app/sync/attempt.mjs: the single-flight guard with its generation,
+  the queued work drained after an attempt, and the retry timer with its
+  backoff. Nothing draws in the new file and nothing in status.mjs starts or
+  schedules work.
+- Why: his rule - no file both draws how something looks and controls sign-in,
+  sync or storage. This was the one remaining file where a look and a control
+  shared a file.
+- Layer: both files are UI; the new file imports Features only, and ui/app.mjs
+  installs it right after status.
+- Affects: ui/app/status.mjs, ui/app/sync/attempt.mjs, ui/app.mjs,
+  service-worker.js (SHELL), SPEC.md, docs/FUNCTION-REGISTRY.md,
+  docs/contracts.json. Behaviour is unchanged: the same guard, the same queue
+  order, the same backoff delays, and the retry countdown still repaints the
+  status through ctx.renderSyncState.
+- One test adjusted: tests/mitigation-gate.test.mjs padded ui/app/status.mjs
+  with 300 filler lines to trip the 450-line ceiling; the file is now shorter,
+  so the padding is 600. The gate's ceiling itself is unchanged.
+- User impact: none visible. Sync behaves exactly as before.
+- Tests/QA: check green with 194 registered source files, layers clean;
+  265 unit tests pass; browser E2E 105 checks green at laptop, mobile and
+  small-mobile on this head.
+- Evidence level: local unit, gate and browser evidence on this head; nothing
+  published, live stays 0.6.65.
+
 ## 0.6.81 — 2026-12-29
 
 - What: two files still mixed how something looks with what it does, which is
