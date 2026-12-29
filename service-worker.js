@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.75';
+const CACHE = 'pixie-shell-v0.6.76';
 const SHELL = [
   './',
   './index.html',
@@ -64,8 +64,8 @@ const SHELL = [
   './data/dropbox-auth.mjs',
   './data/dropbox-store.mjs',
   './data/graph/token.mjs', './data/graph/errors.mjs', './data/graph/limits.mjs', './data/graph/sanitize.mjs',
-  './data/oauth/flow.mjs', './data/oauth/encoding.mjs', './data/oauth/epoch.mjs', './data/oauth/storage.mjs',
-  './data/dropbox/transport.mjs', './data/dropbox/errors.mjs', './data/dropbox/paths.mjs', './data/dropbox/error-body.mjs', './data/update-client.mjs',
+  './data/oauth/token-store.mjs', './data/oauth/token-request.mjs', './data/oauth/renew.mjs', './data/oauth/redirect-flow.mjs', './data/oauth/flow.mjs', './data/oauth/encoding.mjs', './data/oauth/epoch.mjs', './data/oauth/storage.mjs',
+  './data/dropbox/listing.mjs', './data/dropbox/objects.mjs', './data/dropbox/objects-write.mjs', './data/dropbox/transport.mjs', './data/dropbox/errors.mjs', './data/dropbox/paths.mjs', './data/dropbox/error-body.mjs', './data/update-client.mjs',
 ];
 
 self.addEventListener('install', (event) => {
