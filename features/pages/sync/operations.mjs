@@ -52,9 +52,8 @@ async function syncAllInner() {
   // Phase 1 ends when both the Pull index and the overlapped
   // fresh active guard finish. The guard wait beyond Pull is
   // named activeWaitMs, never unexplained other time.
-  const tagRefreshMs = 0;
   const phase1Ms = Math.round(performance.now() - started);
-  const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs - tagRefreshMs);
+  const activeWaitMs = Math.max(0, phase1Ms - pullResult.durationMs);
   const pushStarted = performance.now();
   const pushes = await ctx.pushDirty();
   // A deferred watermark debt must not starve behind a stream of
@@ -97,7 +96,6 @@ async function syncAllInner() {
       pullMs: pullResult.durationMs,
       activeMs,
       activeWaitMs,
-      tagRefreshMs,
       phase1Ms,
       pushMs,
       otherMs,
@@ -106,9 +104,7 @@ async function syncAllInner() {
     requests: ctx.requestDelta(requestsBefore),
     appliedOp: S.appliedOp,
     ownName: S.ownName,
-    tagRefresh: null,
     tagRefreshScheduled,
-    tagRefreshWarning: '',
     tagHeld: ctx.tagSession.heldIssues(),
     tagUnknownIds: ctx.tagSession.unknownIds(),
     postPushWatermark,
