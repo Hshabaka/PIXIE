@@ -80,7 +80,7 @@ async function syncNow({ trigger = 'manual' } = {}) {
       `Applied delete/restore operation ${session.status().appliedOp}.`,
     );
     ctx.recordSyncHistory({
-      trigger, outcome: result.pendingOperations?.length || result.tagRefreshWarning ? 'held' : 'synced', totalMs: result.durationMs,
+      trigger, outcome: result.pendingOperations?.length || session.status().tagRefreshWarning ? 'held' : 'synced', totalMs: result.durationMs,
       pushed: result.pushed, fetched: pull.metrics.fetched,
       held: result.held.length, conflicts: result.conflicts.length,
       ledger: summarizeLedger(result.requests.ledger ?? []),
