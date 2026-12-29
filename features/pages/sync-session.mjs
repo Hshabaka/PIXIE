@@ -19,14 +19,23 @@
 // transitions, pull, push, operations, maintenance. Each module
 // registers its functions on ctx; cross-module calls go through
 // ctx, so changing one responsibility touches one file.
+import { createPage, normalizePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
+import { deleteParentPlan } from '../../core/page-tree.mjs';
+import { PROOF_PAGE_ID } from './page-library.mjs';
 import { createSessionState } from './sync/state-shape.mjs';
-import { installSyncModules } from './sync/modules.mjs';
-import { createPageOps } from './sync/page-ops.mjs';
-import { createStateIo } from './sync/state-io.mjs';
-import { createStatusView } from './sync/status-view.mjs';
-import { wireSession } from './sync/wiring.mjs';
+import { installMetrics } from './sync/metrics.mjs';
+import { installSessionState } from './sync/session-state.mjs';
+import { installRelations } from './sync/relations.mjs';
+import { installBackground } from './sync/background.mjs';
+import { installPresenceGuard } from './sync/presence-guard.mjs';
+import { installVersionGuard } from './sync/version-guard.mjs';
+import { installTransitions } from './sync/transitions.mjs';
+import { installPull } from './sync/pull.mjs';
+import { installPush } from './sync/push.mjs';
+import { installOperations } from './sync/operations.mjs';
+import { installMaintenance } from './sync/maintenance.mjs';
 
 export function createSyncSession({
   store,
@@ -58,17 +67,45 @@ export function createSyncSession({
     onBackgroundSettled, backgroundRetryMs, backgroundMaxRetries,
     ACTIVE_WINDOW_MS, state: S, tagSession: null,
   };
-  installSyncModules(ctx);
+  installMetrics(ctx);
+  installSessionState(ctx);
+  installRelations(ctx);
+  installBackground(ctx);
+  installPresenceGuard(ctx);
+  // Wraps requireActive, so it is installed after the presence
+  // guard: activation first, then the old-build fence.
+  installVersionGuard(ctx);
+  installTransitions(ctx);
+  installPull(ctx);
+  installPush(ctx);
+  installOperations(ctx);
+  installMaintenance(ctx);
 
-  wireSession(ctx, { createTagSession, store, engine });
+  // Tag definitions live in their own session over the tags/
+  // scope. It shares this session's measured ledger, active
+  // guard, and page Pull/Push, so every tag operation reports
+  // the same explicit budget evidence as a page sync.
+  ctx.tagSession = createTagSession({
+    store,
+    listPages: () => engine.listLocal(),
+    pushPage: (page) => ctx.pushPage(page),
+    pullPages: () => ctx.pull(),
+    requireActive: (action) => ctx.requireActive(action),
+    measured: ctx.measured,
+    requestSnapshot: ctx.requestSnapshot,
+    requestDelta: ctx.requestDelta,
+  });
 
-  // Facade only: raw engine/lifecycle never leak to UI or tests. Callers get
-  // named operations, the page operations, the state import/export and the
-  // status view, plus the injected tag port.
+  ctx.pull = () => ctx.measured('pull', ctx.pullInner);
+  ctx.pushPage = (page) => ctx.measured('push', () => ctx.pushPageInner(page));
+  ctx.syncAll = () => ctx.measured('sync', ctx.syncAllInner);
+  ctx.resolvePage = (page) => ctx.measured('resolve', () => ctx.resolvePageInner(page));
+  ctx.refreshDevices = () => ctx.measured('refresh-devices', ctx.refreshDevicesInner);
+
+  // Facade only: raw engine/lifecycle never leak to UI or
+  // tests. Callers get named operations (markAbsent,
+  // setDeviceActive, readOperations) and the injected tag port.
   return {
-    ...createPageOps(ctx, S),
-    ...createStateIo(ctx, S),
-    ...createStatusView(ctx, S),
     pull: ctx.pull,
     syncAll: ctx.syncAll,
     pushPage: ctx.pushPage,
@@ -80,9 +117,106 @@ export function createSyncSession({
     pruneSnapshotRetention: ctx.pruneSnapshotRetention,
     runAutomation: ctx.runAutomation,
     cleanup: ctx.cleanup,
+    createLocalPage: ({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) => {
+      const page = createPage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat });
+      ctx.engine.setLocal(page);
+      return page;
+    },
+    setLocal: (page) => ctx.engine.setLocal(normalizePage(page)),
+    // Explicit delete intent. Default: children move to the
+    // nearest live ancestor/root after the delete syncs. Cascade
+    // deletes live descendants locally only when explicitly chosen;
+    // each still syncs as its own numbered delete transition.
+    deletePage: (page, { cascade = false } = {}) => {
+      const plan = deleteParentPlan(ctx.candidatePages(page), page.id, { cascade });
+      ctx.engine.setLocal({ ...normalizePage(page), deleted: true });
+      for (const id of plan.cascadeIds) {
+        const descendant = ctx.engine.getLocal(id);
+        if (descendant && !descendant.deleted) {
+          ctx.engine.setLocal({ ...descendant, deleted: true });
+        }
+      }
+      return plan;
+    },
+    markAbsent: (page) => ctx.engine.markAbsent(page),
+    absentIds: () => ctx.engine.exportState().absent ?? [],
+    setDeviceActive: (targetDeviceId, active) =>
+      ctx.lifecycle.setDeviceActive(targetDeviceId, active),
+    deleteDevice: (targetDeviceId) => ctx.lifecycle.deleteDevice(targetDeviceId),
+    readOperations: () => ctx.lifecycle.readOperations(),
+    getLocal: (id) => ctx.engine.getLocal(id),
+    listLocal: () => ctx.engine.listLocal(),
+    isDirty: (page) => ctx.engine.isDirty(page.id, page),
+    conflictFor: (id) => S.conflicts.get(id) ?? null,
+    relationIssues: () => ctx.relationIssues(),
     tags: ctx.tagSession,
     listTags: () => ctx.tagSession.list(),
     tagHeldIssues: () => ctx.tagSession.heldIssues(),
     tagUnknownIds: () => ctx.tagSession.unknownIds(),
+    heldFor: (id) => S.heldIds.has(id),
+    reviewState: () => ({
+      conflicts: [...S.conflicts.keys()],
+      held: [...S.heldIds],
+      dirty: ctx.engine.dirtyIds(PROOF_PAGE_ID),
+      relationIssues: ctx.relationIssues(),
+      pendingOps: S.pendingOps.map((op) => ({ ...op })),
+      deferredWatermarkCheck: ctx.acknowledgementDebt(),
+      tagHeld: ctx.tagSession.heldIssues(),
+      tagUnknownIds: ctx.tagSession.unknownIds(),
+      tagConflicts: ctx.tagSession.conflicts().map((conflict) => conflict.id),
+    }),
+    conflicts: () => [...S.conflicts.values()],
+    exportState: () => ({
+      engine: ctx.engine.exportState(),
+      appliedOp: S.appliedOp,
+      ownActive: S.ownActive,
+      ownName: S.ownName,
+      presenceKnown: S.presenceKnown,
+      pendingOps: S.pendingOps,
+      conflicts: [...S.conflicts.entries()],
+      held: [...S.heldIds],
+      ownCard: S.ownCard,
+      presenceCards: ctx.lifecycle.exportPresenceCards?.() ?? [],
+      snapshotState: ctx.lifecycle.exportSnapshotState?.() ?? null,
+      operations: ctx.lifecycle.exportOperations?.() ?? [],
+      sequence: ctx.lifecycle.exportSequence?.() ?? null,
+      deferredWatermarkCheck: ctx.acknowledgementDebt(),
+      sequenceRefreshNeeded: S.sequenceRefreshNeeded,
+      locallyAuthoredUnknownTagIds: [...S.locallyAuthoredUnknownTagIds],
+      tags: ctx.tagSession.exportState(),
+    }),
+    importState: (state) => {
+      ctx.engine.importState(state?.engine);
+      S.appliedOp = Number.isInteger(state?.appliedOp) ? state.appliedOp : 0;
+      S.ownActive = state?.ownActive !== false;
+      S.ownName = typeof state?.ownName === 'string' ? state.ownName : '';
+      S.presenceKnown = state?.presenceKnown === true;
+      S.pendingOps = Array.isArray(state?.pendingOps) ? state.pendingOps : [];
+      S.conflicts = new Map(state?.conflicts ?? []);
+      S.heldIds = new Set(state?.held ?? []);
+      S.ownCard = state?.ownCard?.rev ? state.ownCard : null;
+      S.ownCardVerified = false;
+      if (S.ownCard) ctx.lifecycle.seedPresence?.(S.ownCard);
+      ctx.lifecycle.seedPresenceCards?.(state?.presenceCards);
+      ctx.lifecycle.seedSnapshotState?.(state?.snapshotState);
+      ctx.lifecycle.seedOperations?.(state?.operations);
+      ctx.lifecycle.seedSequence?.(state?.sequence);
+      S.deferredWatermarkCheck = state?.deferredWatermarkCheck === true
+        || (S.ownCard !== null && S.appliedOp > (S.ownCard.appliedOp ?? 0));
+      S.sequenceRefreshNeeded = state?.sequenceRefreshNeeded === true;
+      S.locallyAuthoredUnknownTagIds = new Set(
+        Array.isArray(state?.locallyAuthoredUnknownTagIds)
+          ? state.locallyAuthoredUnknownTagIds : [],
+      );
+      ctx.tagSession.importState(state?.tags);
+    },
+    status: () => ({ appliedOp: S.appliedOp, ownActive: S.ownActive, ownName: S.ownName, presenceKnown: S.presenceKnown, pendingOps: [...S.pendingOps], held: [...S.heldIds], relationIssues: ctx.relationIssues(), deferredWatermarkCheck: ctx.acknowledgementDebt(), ackPending: S.ackPromise !== null, tagRefreshPending: S.tagRefreshPromise !== null, tagRefreshWarning: S.tagRefreshWarningState, lastTagRefresh: S.lastTagRefresh, tagHeld: ctx.tagSession.heldIssues(), tagUnknownIds: ctx.tagSession.unknownIds() }),
+    // Settles when a scheduled background acknowledgement lands
+    // (or immediately when none is in flight). The UI persists
+    // and re-renders on settle; tests await it for the ack proof.
+    whenAcknowledged: () => S.ackPromise ?? Promise.resolve(null),
+    // Settles when a scheduled background unknown-tag refresh
+    // lands/fails; UI persists/re-renders, tests await the proof.
+    whenTagsRefreshed: () => S.tagRefreshPromise ?? Promise.resolve(S.lastTagRefresh),
   };
 }
