@@ -6,7 +6,7 @@
 
 const PRODUCTION = /^(app|core|data|features|ui|theme)\//;
 const CODE = /\.(mjs|js)$/;
-const TEST_ONLY = new Set(['data/memory-store.mjs']);
+const TEST_ONLY = new Set();
 
 function normalizePath(path) {
   return path.split('/').reduce((parts, part) => {
@@ -452,7 +452,6 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     }
     for (const file of files) {
       if (!PRODUCTION.test(file) || !file.endsWith('.mjs')) continue;
-      if (file === 'data/memory-store.mjs') continue;
       if (!shell.includes(file)) add('M14', 'service-worker.js', `production module missing from shell: ${file}`);
     }
     for (const entry of shell) {
