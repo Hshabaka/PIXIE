@@ -1,11 +1,12 @@
-// PIXIE ui/app/persistence: Local-state persistence, restore, guarded operations, account-quarantine banner rendering.
+// PIXIE ui/app/persistence: local state on this device: persist, restore,
+// and the guarded operation runner. Nothing here draws; the restore and
+// account notices are drawn by ui/app/home-render.mjs.
 // Installed by ui/app.mjs with the shared ctx (elements, session,
 // injected deps) and S (the one mutable UI state object). UI imports
 // Features and ui components only.
 
 import { normalizeSyncHistory } from '../../features/pages/sync-history.mjs';
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
-import { restoreNoticeText, shouldShowRestoreNotice } from '../../features/local-state/restore-notice.mjs';
 
 
 
@@ -131,35 +132,5 @@ restore();
 async function guardedOperationRun(action, options, providers = ['microsoft']) {
   return guardedOperation.run(action, { ...options, providers });
 }
-// A state blob that could not be read is replaced by a fresh copy; he is
-// told once, on screen, instead of finding empty pages with no explanation.
-function renderRestoreNotice() {
-  if (!el['restore-notice']) return;
-  el['restore-notice'].hidden = !shouldShowRestoreNotice({ restoreNotice: S.restoreNotice });
-  el['restore-notice-dismiss'].disabled = !S.restoreNotice;
-  if (S.restoreNotice && el['restore-notice-note']) {
-    el['restore-notice-note'].textContent = restoreNoticeText(S.restoreBackupKept);
-  }
-}
-el['restore-notice-dismiss']?.addEventListener('click', () => {
-  S.restoreNotice = false;
-  ctx.render();
-});
-function renderAccountQuarantine() {
-  const quarantines = accountBinding.quarantines();
-  if (!el['account-quarantine']) return;
-  el['account-quarantine'].hidden = !quarantines.length;
-  if (!quarantines.length) return;
-  const notes = quarantines.map((quarantine) => quarantine.provider === 'dropbox'
-    ? 'A different Dropbox account is connected. The backup mirror is paused. Continuing erases only the old mirror state on this device; returning disconnects this Dropbox account and keeps everything as it was.'
-    : 'A different Microsoft account is signed in. Sync, automation, and the Dropbox mirror are paused, and nothing has been uploaded or erased. Continuing erases the old local PIXIE state on this device and loads the new account; returning signs this account out and keeps the old local state.');
-  if (quarantines.length > 1) {
-    notes.push('Resolve the Microsoft choice first; the Dropbox choice remains after it.');
-  }
-  el['account-quarantine-note'].textContent = notes.join(' ');
-  el['account-continue-new'].disabled = S.quarantineResolving;
-  el['account-return-previous'].disabled = S.quarantineResolving;
-}
-
-  Object.assign(ctx, { applyState, guardedOperationRun, persist, persistSoon, renderAccountQuarantine, renderRestoreNotice, restore });
+  Object.assign(ctx, { applyState, guardedOperationRun, persist, persistSoon, restore });
 }
