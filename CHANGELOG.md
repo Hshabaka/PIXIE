@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.81 — 2026-12-29
+
+- What: two files still mixed how something looks with what it does, which is
+  the mix his rule forbids. Fixed by moving the drawing, not by splitting jobs.
+  ui/app/settings-actions.mjs (203 -> 128) no longer builds device rows; the
+  row markup and the synced-ago label moved to ui/app/settings-render.mjs,
+  which is the file that already owns how Settings looks and already set the
+  device buttons' state. The action runner now only runs operations.
+  ui/app/persistence.mjs (166 -> 132) no longer draws the restore notice or
+  the account-quarantine banner; both moved to ui/app/home-render.mjs, the
+  file that draws the screen those notices sit on. Persistence now only
+  persists, restores and runs guarded operations.
+- Why: one job per file. A storage file that also draws, and an action file
+  that also draws, cannot answer "what does this file do" in one line.
+- Affects: ui/app/settings-render.mjs, ui/app/settings-actions.mjs,
+  ui/app/home-render.mjs, ui/app/persistence.mjs, docs/SPEC.md,
+  docs/FUNCTION-REGISTRY.md, docs/contracts.json.
+- Layer: all four files stay in the UI layer; nothing moved across a layer.
+- User impact: none visible. Settings and Home look and behave exactly as
+  before; only which file the code lives in changed.
+- Tests/QA: check green with 193 registered source files, layers clean;
+  265 unit tests pass; browser E2E 105 checks green at laptop, mobile and
+  small-mobile on this head.
+- Evidence level: local unit, gate and browser evidence on this head; nothing
+  published, live stays 0.6.65.
+
 ## 0.6.80 — 2026-12-29
 
 - What: the split work re-reviewed against his rule - one job per file, one
