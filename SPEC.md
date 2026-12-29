@@ -11,6 +11,7 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
 ## Registry
 | Place | Function | Interaction | Appears in | Affects |
 |---|---|---|---|---|
+| `data/oauth/flow.mjs` | The pure half of the authorization-code flow: the PKCE verifier, challenge and state, and the rule that decides whether a stored pending sign-in still matches | Programmatic | auth-common.mjs | Flow rules readable and testable without storage or network |
 | `data/oauth/encoding.mjs` | Base64url as PKCE needs it | Programmatic | OAuth session | One encoding, one place |
 | `data/oauth/epoch.mjs` | The persisted monotonic session epoch, bumped on sign-out and fresh sign-in so a stale renewal cannot match a newer session | Programmatic | OAuth session | No ABA hole across tabs |
 | `data/oauth/storage.mjs` | Browser storage lookup that reads a blocked store as absent instead of throwing | Programmatic | OAuth session | A blocked storage never crashes sign-in |
