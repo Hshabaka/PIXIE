@@ -86,7 +86,8 @@ function ageFailureCount() {
   // A successful sync of any kind ends the backoff: a manual Sync now that
   // works must put automatic sync back on his interval, not leave it
   // waiting out the doubling.
-  if ((S.syncHistory ?? [])[0]?.outcome === 'synced') {
+  const newestOutcome = (S.syncHistory ?? [])[0]?.outcome;
+  if (newestOutcome === 'synced' || newestOutcome === 'held') {
     S.syncMaxAgeFailures = 0;
     S.syncMaxAgeFailedAt = null;
     return 0;
