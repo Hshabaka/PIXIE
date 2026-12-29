@@ -234,5 +234,5 @@ el['tag-conflict-cloud'].addEventListener('click', () => {
     () => ({ writes: 0, reads: 0 }),
   );
 });
-  Object.assign(ctx, { createTag, duplicateTagName, refreshTags, saveTag, tagAction });
+  Object.assign(ctx, { refreshTags, tagAction });
 }
