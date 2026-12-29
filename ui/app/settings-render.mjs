@@ -164,6 +164,6 @@ function renderSettings() {
 }
 
   Object.assign(ctx, {
-    automationStatusText, maybeRefreshDevices, maybeRefreshTags, renderSettings,
+    maybeRefreshDevices, maybeRefreshTags, renderSettings,
   });
 }
