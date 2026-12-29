@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.76 — 2026-12-29
+
+- What: the two largest data files taken to their seams, no behaviour change.
+  data/auth-common.mjs 262 -> 82: data/oauth/token-store.mjs (18) owns where
+  tokens live and when they are fresh; token-request.mjs (92) owns the one
+  token POST both providers use and the checks that keep a stale renewal from
+  relabelling a newer session; renew.mjs (73) owns the shared renewal, the
+  lock manager and the single flight; redirect-flow.mjs (60) owns sign-in start
+  and the redirect that comes back. auth-common keeps the epoch, the
+  generation, sign-out and the public surface, under the same exported names.
+  data/dropbox-store.mjs 253 -> 82: dropbox/listing.mjs (71) owns metadata,
+  layout creation and the folder listings; dropbox/objects.mjs (85) owns the
+  read side with its revision and stability guards; dropbox/objects-write.mjs
+  (99) owns upload, write and remove with their read-back proofs. The mirror's
+  own recursive listing stays in dropbox-store.mjs, because the M08 tripwire
+  names that file as its only allowed home - I did not widen a mitigation rule
+  to fit a refactor.
+- Why: the split rule applied to the two files that carry sign-in and Dropbox
+  I/O, with the epoch and generation passed as accessors so a stale renewal
+  still cannot resurrect a newer session.
+- Layer: Data (OAuth, Dropbox). No import path changed for callers.
+- User impact: none visible. Sign-in, silent renewal, sign-out, reads, writes
+  and deletes behave as before.
+- Tests/QA: 265 unit tests pass; check green with 202 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: seven new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
 ## 0.6.75 — 2026-12-29
 
 - What: core/lifecycle/cleanup.mjs 258 -> 88, split by responsibility with no
