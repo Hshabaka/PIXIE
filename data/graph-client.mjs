@@ -58,7 +58,7 @@ function sanitize(text, cap = 300) {
     .trim();
 }
 
-export function parseRetryAfter(value, nowMs) {
+function parseRetryAfter(value, nowMs) {
   if (!value) return null;
   const seconds = Number(value);
   if (Number.isFinite(seconds)) return Math.min(Math.max(seconds, 0) * 1000, MAX_RETRY_AFTER_MS);
