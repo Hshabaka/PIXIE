@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.70 — 2026-12-29
+
+- What: data/auth-common.mjs 266 -> 262. The pure half of the sign-in flow
+  moved to data/oauth/flow.mjs: createPkce (verifier, S256 challenge, state)
+  and pendingMatches (same state, within the ten-minute TTL, not stamped in
+  the future beyond a minute of clock skew). handleRedirect and beginSignIn
+  call them; the throwing, the storage writes and the epoch binding stay in
+  auth-common.
+- Why: the split rule, applied to the largest remaining file, and the part
+  that can be reasoned about without a browser session.
+- Layer: Data (OAuth). No import path changed for callers.
+- User impact: none visible. Sign-in and the pending-state check behave
+  exactly as before.
+- Tests/QA: 265 unit tests pass; check green with 176 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under data/oauth/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
 ## 0.6.69 — 2026-12-29
 
 - What: data/graph-client.mjs 270 -> 231. Token acquisition moved to
