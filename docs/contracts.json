@@ -1,16 +1,17 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.68",
-    "appVersion": "0.6.68",
-    "serviceWorkerCache": "pixie-shell-v0.6.68",
-    "expectedCache": "pixie-shell-v0.6.68"
+    "package": "0.6.69",
+    "appVersion": "0.6.69",
+    "serviceWorkerCache": "pixie-shell-v0.6.69",
+    "expectedCache": "pixie-shell-v0.6.69"
   },
   "registry": {
     "specRows": [
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
       "data/oauth/storage.mjs",
+      "data/graph/token.mjs",
       "data/graph/errors.mjs",
       "data/graph/limits.mjs",
       "data/graph/sanitize.mjs",
@@ -239,6 +240,7 @@
       "data/graph/errors.mjs",
       "data/graph/limits.mjs",
       "data/graph/sanitize.mjs",
+      "data/graph/token.mjs",
       "data/microsoft-auth.mjs",
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
@@ -374,10 +376,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 200,
-      "functionRegistryFiles": 199,
-      "namedFunctionsMethodsValues": 1254,
-      "specRows": 181,
+      "repositoryFiles": 201,
+      "functionRegistryFiles": 200,
+      "namedFunctionsMethodsValues": 1255,
+      "specRows": 182,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -438,6 +440,7 @@
     "data/graph/errors.mjs": "data",
     "data/graph/limits.mjs": "data",
     "data/graph/sanitize.mjs": "data",
+    "data/graph/token.mjs": "data",
     "data/microsoft-auth.mjs": "data",
     "data/oauth/encoding.mjs": "data",
     "data/oauth/epoch.mjs": "data",
@@ -742,13 +745,15 @@
     "data/graph-client.mjs": [
       "data/graph/errors.mjs",
       "data/graph/limits.mjs",
-      "data/graph/sanitize.mjs"
+      "data/graph/sanitize.mjs",
+      "data/graph/token.mjs"
     ],
     "data/graph/errors.mjs": [],
     "data/graph/limits.mjs": [],
     "data/graph/sanitize.mjs": [
       "data/graph/limits.mjs"
     ],
+    "data/graph/token.mjs": [],
     "data/microsoft-auth.mjs": [
       "data/auth-common.mjs"
     ],
@@ -1383,6 +1388,7 @@
       "./data/onedrive/remove.mjs",
       "./data/dropbox-auth.mjs",
       "./data/dropbox-store.mjs",
+      "./data/graph/token.mjs",
       "./data/graph/errors.mjs",
       "./data/graph/limits.mjs",
       "./data/graph/sanitize.mjs",
@@ -1444,6 +1450,7 @@
       "data/graph/errors.mjs",
       "data/graph/limits.mjs",
       "data/graph/sanitize.mjs",
+      "data/graph/token.mjs",
       "data/microsoft-auth.mjs",
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
@@ -1567,7 +1574,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.68",
+      "name": "pixie-shell-v0.6.69",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
