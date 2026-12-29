@@ -9,7 +9,7 @@ import {
   FENCE_PATH, compareVersions, fenceDecision, parseFence, serializeFence,
 } from '../core/version-fence.mjs';
 import { createSyncSession } from '../app/registry.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 
 test('version comparison orders three numeric parts and ignores unknown text', () => {
   assert.equal(compareVersions('0.6.57', '0.6.56'), 1);
