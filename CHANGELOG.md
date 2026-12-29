@@ -26,8 +26,14 @@
 - What: the Graph request timeout goes from 4 to 8 seconds, which clears a
   slow mobile page read while a single replay still bounds a stalled request
   under the stall that added the timeout.
-- What: the memory store the tests use moved from data/ to tests/, and the
-  "Permanently removed from OneDrive." sentence has one definition.
+- What: the memory store the tests use moved from data/ to tests/, and three
+  sentences that were copied across files now have one definition each: the
+  frame refusal, "malformed operation sequence", and "Permanently removed
+  from OneDrive."
+- What: dead code out. Ten exported functions nothing imported are now
+  module-local (or gone), two unused date helpers are deleted, and
+  tools/check.mjs gained a rule (M15) that fails on an exported function no
+  file imports and its own file never calls, so the class stays closed.
 - Why: the full code review of 0.6.63 he approved with Telegram 294025940.
 - Layer: Features tags session and deletion log, UI persistence, Home list
   and picker, sync scheduling, data Graph client, tests, docs, index.html.
