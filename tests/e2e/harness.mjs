@@ -102,6 +102,10 @@ async function run() {
   remote.createLocalPage({ id: childId, title: 'E2E Child', lines: ['child line'], parentId, order: 1 });
   await remote.syncAll();
   const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
+  check('the restore notice starts hidden and cannot be dismissed',
+    document.querySelector('#restore-notice').hidden
+      && document.querySelector('#restore-notice-dismiss').disabled,
+    `${document.querySelector('#restore-notice').hidden}/${document.querySelector('#restore-notice-dismiss').disabled}`);
   check('boot renders home', !$('home-view').hidden && Boolean(syncKind()));
   await synced('startup sync settles');
 
