@@ -1,13 +1,14 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.69",
-    "appVersion": "0.6.69",
-    "serviceWorkerCache": "pixie-shell-v0.6.69",
-    "expectedCache": "pixie-shell-v0.6.69"
+    "package": "0.6.70",
+    "appVersion": "0.6.70",
+    "serviceWorkerCache": "pixie-shell-v0.6.70",
+    "expectedCache": "pixie-shell-v0.6.70"
   },
   "registry": {
     "specRows": [
+      "data/oauth/flow.mjs",
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
       "data/oauth/storage.mjs",
@@ -244,6 +245,7 @@
       "data/microsoft-auth.mjs",
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
+      "data/oauth/flow.mjs",
       "data/oauth/storage.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
@@ -376,10 +378,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 201,
-      "functionRegistryFiles": 200,
-      "namedFunctionsMethodsValues": 1255,
-      "specRows": 182,
+      "repositoryFiles": 202,
+      "functionRegistryFiles": 201,
+      "namedFunctionsMethodsValues": 1259,
+      "specRows": 183,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -444,6 +446,7 @@
     "data/microsoft-auth.mjs": "data",
     "data/oauth/encoding.mjs": "data",
     "data/oauth/epoch.mjs": "data",
+    "data/oauth/flow.mjs": "data",
     "data/oauth/storage.mjs": "data",
     "data/onedrive-store.mjs": "data",
     "data/onedrive/layout.mjs": "data",
@@ -721,6 +724,7 @@
     "data/auth-common.mjs": [
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
+      "data/oauth/flow.mjs",
       "data/oauth/storage.mjs"
     ],
     "data/dropbox-auth.mjs": [
@@ -759,6 +763,7 @@
     ],
     "data/oauth/encoding.mjs": [],
     "data/oauth/epoch.mjs": [],
+    "data/oauth/flow.mjs": [],
     "data/oauth/storage.mjs": [],
     "data/onedrive-store.mjs": [
       "data/onedrive/layout.mjs",
@@ -1392,6 +1397,7 @@
       "./data/graph/errors.mjs",
       "./data/graph/limits.mjs",
       "./data/graph/sanitize.mjs",
+      "./data/oauth/flow.mjs",
       "./data/oauth/encoding.mjs",
       "./data/oauth/epoch.mjs",
       "./data/oauth/storage.mjs",
@@ -1454,6 +1460,7 @@
       "data/microsoft-auth.mjs",
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
+      "data/oauth/flow.mjs",
       "data/oauth/storage.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
@@ -1574,7 +1581,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.69",
+      "name": "pixie-shell-v0.6.70",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
