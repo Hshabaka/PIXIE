@@ -100,5 +100,5 @@ el['home-input']?.addEventListener('submit', (event) => {
   if (field && addLine(field.value)) field.value = '';
 });
   ctx.lineTagPicker = tagPicker;
-  Object.assign(ctx, { addLine, renameLine, setLineTag, toggleLineTag });
+  Object.assign(ctx, { renameLine, toggleLineTag });
 }
