@@ -23,79 +23,11 @@
 // the X-Dropbox-Request-Id when present.
 import { RevMismatch } from './provider-contract.mjs';
 
-export class DropboxError extends Error {
-  constructor(code, message, status = null) {
-    super(message);
-    this.code = code || 'dropbox-error';
-    this.status = status;
-    // A timeout may succeed on a later whole-mirror retry; the
-    // conditional write/delete guards make that retry safe.
-    this.retryable = code === 'timeout';
-  }
-}
+import { DropboxError, DROPBOX_TIMEOUT_MS } from './dropbox/errors.mjs';
+import { DROPBOX_FOLDERS, dropboxPath, apiArg } from './dropbox/paths.mjs';
+import { parseError } from './dropbox/error-body.mjs';
 
-// Every Dropbox request (token wait, fetch, and body read) is
-// bounded: a hung connection must fail visibly instead of
-// wedging the serialized write queue and the mirror behind it.
-// Thirty seconds matches the OneDrive chunk-upload bound and
-// leaves room for single-shot snapshot uploads.
-export const DROPBOX_TIMEOUT_MS = 30_000;
-
-const DROPBOX_FOLDERS = ['pages', 'tags', 'media', 'records', 'devices', 'trash', 'backups', 'cloud-files'];
-function dropboxPath(path) {
-  // Same organized-folder allowlist as OneDrive: even if the
-  // registered Dropbox app were ever full-access instead of
-  // App-folder, the mirror can only address known PIXIE folders.
-  if (typeof path !== 'string' || !path || path.startsWith('/')
-    || path.includes('\\') || /[\u0000-\u001f\u007f]/.test(path)) {
-    throw new DropboxError('bad-path', 'Invalid PIXIE path.');
-  }
-  const segments = path.split('/');
-  if (!DROPBOX_FOLDERS.includes(segments[0])) {
-    throw new DropboxError('bad-path', 'Invalid PIXIE path.');
-  }
-  for (const segment of segments) {
-    if (!segment || segment === '.' || segment === '..') {
-      throw new DropboxError('bad-path', 'Invalid PIXIE path.');
-    }
-  }
-  return `/${path}`;
-}
-function apiArg(value) {
-  // Dropbox-API-Arg must be ASCII JSON on one line; escape every
-  // non-ASCII code unit as \uXXXX exactly as Dropbox documents.
-  return JSON.stringify(value).replace(/[\u007f-\uffff]/g, (ch) =>
-    `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
-}
-function tagHierarchy(error) {
-  const tags = [];
-  let node = error;
-  while (node && typeof node === 'object') {
-    if (typeof node['.tag'] === 'string' && node['.tag']) tags.push(node['.tag']);
-    node = node.reason ?? node.conflict ?? node.path_lookup ?? null;
-  }
-  return tags.join('/');
-}
-async function parseError(response) {
-  const text = await response.text().catch(() => '');
-  let payload = null;
-  try { payload = JSON.parse(text); } catch { payload = null; }
-  const summary = typeof payload?.error_summary === 'string'
-    ? payload.error_summary.replace(/\.+$/, '').trim() : '';
-  const hierarchy = tagHierarchy(payload?.error);
-  const userMessage = typeof payload?.user_message?.text === 'string'
-    ? payload.user_message.text.trim() : '';
-  const plain = payload ? '' : text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  const reason = summary || hierarchy || userMessage || plain.slice(0, 300)
-    || `http-${response.status}`;
-  const requestId = response.headers?.get?.('x-dropbox-request-id');
-  return {
-    reason,
-    code: reason.split('/')[0] || `http-${response.status}`,
-    detail: `${reason} (HTTP ${response.status}${requestId ? `, request ${requestId}` : ''})`,
-    retryAfter: Number(response.headers?.get?.('retry-after')),
-  };
-}
+export { DropboxError, DROPBOX_TIMEOUT_MS };
 
 export function createDropboxStore({
   auth,
