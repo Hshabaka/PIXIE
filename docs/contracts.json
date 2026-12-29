@@ -336,7 +336,7 @@
     "audit": {
       "repositoryFiles": 180,
       "functionRegistryFiles": 179,
-      "namedFunctionsMethodsValues": 1221,
+      "namedFunctionsMethodsValues": 1234,
       "specRows": 161,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -945,6 +945,7 @@
     ],
     "tests/restore-and-reads.test.mjs": [
       "features/local-state/restore-notice.mjs",
+      "features/tags/tag-session.mjs",
       "ui/app/device-id.mjs"
     ],
     "tests/security.test.mjs": [
