@@ -7,7 +7,7 @@ import { mergeLines, mergePages } from '../core/merge.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 import { cleanupEligible } from '../core/deletion-log.mjs';
 import { RECORD_SCHEMAS, recordIdFromPath } from '../core/schema-registry.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
 
 test('one device creates a page, another pulls it', async () => {
