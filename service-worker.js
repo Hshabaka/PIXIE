@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.79';
+const CACHE = 'pixie-shell-v0.6.80';
 const SHELL = [
   './',
   './index.html',
@@ -16,7 +16,7 @@ const SHELL = [
   './app/auth-warmup.mjs', './app/connection-actions.mjs',
   './app/registry.mjs',
   './ui/app.mjs',
-  './ui/app/persistence.mjs', './ui/app/status/format.mjs', './ui/app/status.mjs', './ui/app/app-context.mjs', './ui/app/elements.mjs', './ui/app/user-dots.mjs', './ui/app/app-state.mjs', './ui/app/settings/tabs.mjs', './ui/app/settings/automation-status.mjs', './ui/app/settings/lazy-refresh.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/delete-line.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/report-text.mjs', './ui/app/sync/entry.mjs', './ui/app/sync/push-selected.mjs', './ui/app/sync/resolve.mjs', './ui/app/sync/after-sync.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings/actions.mjs', './ui/app/settings/action.mjs', './ui/app/settings/lifecycle-action.mjs', './ui/app/settings/device-rows.mjs', './ui/app/settings-actions.mjs', './ui/app/settings-device-actions.mjs', './ui/app/settings-deleted-actions.mjs', './ui/app/settings-automation-actions.mjs', './ui/app/settings-advanced-actions.mjs', './ui/app/settings-tags-render.mjs', './ui/app/tags/tag-action.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs', './ui/app/external-state.mjs',
+  './ui/app/persistence.mjs', './ui/app/status/format.mjs', './ui/app/status.mjs', './ui/app/app-context.mjs', './ui/app/elements.mjs', './ui/app/user-dots.mjs', './ui/app/app-state.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/delete-line.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/report-text.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings-actions.mjs', './ui/app/settings-device-actions.mjs', './ui/app/settings-deleted-actions.mjs', './ui/app/settings-automation-actions.mjs', './ui/app/settings-advanced-actions.mjs', './ui/app/settings-tags-render.mjs', './ui/app/tags/tag-action.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs', './ui/app/external-state.mjs',
   './ui/icons.mjs', './ui/home/home-lines.mjs', './ui/app/home-actions.mjs', './features/pages/home-lines.mjs', './features/device/clear-local-data.mjs', './features/pages/deleted-pages-model.mjs', './ui/settings/deleted-pages.mjs', './ui/settings/picker.mjs',
   './features/local-state/restore-notice.mjs',
   './features/local-state/equality.mjs', './features/local-state/merge.mjs',
@@ -27,11 +27,11 @@ const SHELL = [
   './app/app-version.mjs',
   './features/pages/page-library.mjs',
   './features/pages/sync-session.mjs', './features/pages/sync-status.mjs',
-  './features/pages/sync/state-shape.mjs', './features/pages/sync/page-ops.mjs', './features/pages/sync/state-io.mjs', './features/pages/sync/status-view.mjs', './features/pages/sync/wiring.mjs', './features/pages/sync/modules.mjs', './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
+  './features/pages/sync/state-shape.mjs', './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
   './features/pages/sync/relations.mjs', './features/pages/sync/background.mjs',
   './features/pages/sync/presence-guard.mjs', './features/pages/sync/version-guard.mjs',
   './features/pages/sync/transitions.mjs',
-  './features/pages/sync/pull.mjs', './features/pages/sync/pull-pending.mjs', './features/pages/sync/pull-watermark.mjs',  './features/pages/sync/push-depth.mjs', './features/pages/sync/push-result.mjs', './features/pages/sync/push-one.mjs', './features/pages/sync/push-dirty.mjs', './features/pages/sync/push.mjs', './features/pages/sync/push-guards.mjs', './features/pages/sync/push-related.mjs', './features/pages/sync/push-review.mjs', './features/pages/sync/push-write.mjs',
+  './features/pages/sync/pull.mjs', './features/pages/sync/pull-pending.mjs', './features/pages/sync/pull-watermark.mjs',  './features/pages/sync/push-one.mjs', './features/pages/sync/push-dirty.mjs', './features/pages/sync/push.mjs', './features/pages/sync/push-guards.mjs', './features/pages/sync/push-related.mjs', './features/pages/sync/push-review.mjs', './features/pages/sync/push-write.mjs',
   './features/pages/sync/operations.mjs', './features/pages/sync/refresh-devices.mjs', './features/pages/sync/maintenance.mjs',
   './features/pages/sync-history.mjs', './features/pages/conflict-summary.mjs',
   './features/pages/operation-lock.mjs',
@@ -63,8 +63,8 @@ const SHELL = [
   './data/onedrive/remove.mjs',
   './data/dropbox-auth.mjs',
   './data/dropbox-store.mjs',
-  './data/graph/policy.mjs', './data/graph/ledger.mjs', './data/graph/http-error.mjs', './data/graph/attempt.mjs', './data/graph/token.mjs', './data/graph/errors.mjs', './data/graph/limits.mjs', './data/graph/sanitize.mjs',
-  './data/oauth/token-store.mjs', './data/oauth/token-request.mjs', './data/oauth/renew.mjs', './data/oauth/redirect-flow.mjs', './data/oauth/flow.mjs', './data/oauth/encoding.mjs', './data/oauth/epoch.mjs', './data/oauth/storage.mjs',
+  './data/graph/errors.mjs', './data/graph/limits.mjs', './data/graph/sanitize.mjs',
+  './data/oauth/token-request.mjs', './data/oauth/renew.mjs', './data/oauth/redirect-flow.mjs', './data/oauth/flow.mjs', './data/oauth/encoding.mjs', './data/oauth/epoch.mjs', './data/oauth/storage.mjs',
   './data/dropbox/listing.mjs', './data/dropbox/objects.mjs', './data/dropbox/objects-write.mjs', './data/dropbox/transport.mjs', './data/dropbox/errors.mjs', './data/dropbox/paths.mjs', './data/dropbox/error-body.mjs', './data/update-client.mjs',
 ];
 
