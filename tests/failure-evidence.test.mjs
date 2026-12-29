@@ -19,7 +19,7 @@ function readUiApp() {
 import { createPage, parsePage, serializePage } from '../core/page.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 import {
   appendSyncHistory, failureSummary, formatSyncHistoryEntry,
