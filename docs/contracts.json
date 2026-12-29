@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.80",
-    "appVersion": "0.6.80",
-    "serviceWorkerCache": "pixie-shell-v0.6.80",
-    "expectedCache": "pixie-shell-v0.6.80"
+    "package": "0.6.81",
+    "appVersion": "0.6.81",
+    "serviceWorkerCache": "pixie-shell-v0.6.81",
+    "expectedCache": "pixie-shell-v0.6.81"
   },
   "registry": {
     "specRows": [
@@ -1278,20 +1278,21 @@
       "ui/settings/picker.mjs"
     ],
     "ui/app/home-render.mjs": [
+      "features/local-state/restore-notice.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/home-lines.mjs",
       "features/pages/page-library.mjs",
       "ui/home/home-lines.mjs"
     ],
     "ui/app/persistence.mjs": [
-      "features/local-state/restore-notice.mjs",
       "features/pages/sync-history.mjs",
       "features/settings/settings-model.mjs"
     ],
     "ui/app/quarantine.mjs": [],
     "ui/app/settings-actions.mjs": [
       "features/pages/sync-history.mjs",
-      "features/settings/settings-model.mjs"
+      "features/settings/settings-model.mjs",
+      "ui/app/settings-render.mjs"
     ],
     "ui/app/settings-advanced-actions.mjs": [
       "features/device/clear-local-data.mjs",
@@ -1721,7 +1722,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.80",
+      "name": "pixie-shell-v0.6.81",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
