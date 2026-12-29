@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.66",
-    "appVersion": "0.6.66",
-    "serviceWorkerCache": "pixie-shell-v0.6.66",
-    "expectedCache": "pixie-shell-v0.6.66"
+    "package": "0.6.67",
+    "appVersion": "0.6.67",
+    "serviceWorkerCache": "pixie-shell-v0.6.67",
+    "expectedCache": "pixie-shell-v0.6.67"
   },
   "registry": {
     "specRows": [
@@ -29,6 +29,7 @@
       "data/onedrive/remove.mjs",
       "data/onedrive/upload.mjs",
       "data/onedrive/write-small.mjs",
+      "data/onedrive/resumable.mjs",
       "data/onedrive/write.mjs",
       "data/provider-contract.mjs",
       "data/update-client.mjs",
@@ -77,6 +78,7 @@
       "features/pages/sync-history.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
+      "features/pages/sync/state-shape.mjs",
       "features/pages/sync/background.mjs",
       "features/pages/sync/maintenance.mjs",
       "features/pages/sync/metrics.mjs",
@@ -244,6 +246,7 @@
       "data/onedrive/paths.mjs",
       "data/onedrive/read.mjs",
       "data/onedrive/remove.mjs",
+      "data/onedrive/resumable.mjs",
       "data/onedrive/upload.mjs",
       "data/onedrive/write-small.mjs",
       "data/onedrive/write.mjs",
@@ -284,6 +287,7 @@
       "features/pages/sync/refresh-devices.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
+      "features/pages/sync/state-shape.mjs",
       "features/pages/sync/transitions.mjs",
       "features/pages/sync/version-guard.mjs",
       "features/settings/automation-controller.mjs",
@@ -368,10 +372,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 197,
-      "functionRegistryFiles": 196,
-      "namedFunctionsMethodsValues": 1250,
-      "specRows": 178,
+      "repositoryFiles": 199,
+      "functionRegistryFiles": 198,
+      "namedFunctionsMethodsValues": 1253,
+      "specRows": 180,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -440,6 +444,7 @@
     "data/onedrive/paths.mjs": "data",
     "data/onedrive/read.mjs": "data",
     "data/onedrive/remove.mjs": "data",
+    "data/onedrive/resumable.mjs": "data",
     "data/onedrive/upload.mjs": "data",
     "data/onedrive/write-small.mjs": "data",
     "data/onedrive/write.mjs": "data",
@@ -490,6 +495,7 @@
     "features/pages/sync/refresh-devices.mjs": "features",
     "features/pages/sync/relations.mjs": "features",
     "features/pages/sync/session-state.mjs": "features",
+    "features/pages/sync/state-shape.mjs": "features",
     "features/pages/sync/transitions.mjs": "features",
     "features/pages/sync/version-guard.mjs": "features",
     "features/settings/automation-controller.mjs": "features",
@@ -761,6 +767,10 @@
       "data/onedrive/paths.mjs",
       "data/provider-contract.mjs"
     ],
+    "data/onedrive/resumable.mjs": [
+      "data/onedrive/paths.mjs",
+      "data/provider-contract.mjs"
+    ],
     "data/onedrive/upload.mjs": [
       "data/onedrive/paths.mjs"
     ],
@@ -769,6 +779,7 @@
     ],
     "data/onedrive/write.mjs": [
       "data/onedrive/paths.mjs",
+      "data/onedrive/resumable.mjs",
       "data/provider-contract.mjs"
     ],
     "data/provider-contract.mjs": [],
@@ -820,6 +831,7 @@
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
+      "features/pages/sync/state-shape.mjs",
       "features/pages/sync/transitions.mjs",
       "features/pages/sync/version-guard.mjs"
     ],
@@ -868,6 +880,7 @@
     "features/pages/sync/session-state.mjs": [
       "features/pages/page-library.mjs"
     ],
+    "features/pages/sync/state-shape.mjs": [],
     "features/pages/sync/transitions.mjs": [
       "core/merge.mjs",
       "core/page.mjs"
@@ -1289,6 +1302,7 @@
       "./features/pages/page-library.mjs",
       "./features/pages/sync-session.mjs",
       "./features/pages/sync-status.mjs",
+      "./features/pages/sync/state-shape.mjs",
       "./features/pages/sync/metrics.mjs",
       "./features/pages/sync/session-state.mjs",
       "./features/pages/sync/relations.mjs",
@@ -1356,6 +1370,7 @@
       "./data/onedrive/read.mjs",
       "./data/onedrive/upload.mjs",
       "./data/onedrive/write-small.mjs",
+      "./data/onedrive/resumable.mjs",
       "./data/onedrive/write.mjs",
       "./data/onedrive/remove.mjs",
       "./data/dropbox-auth.mjs",
@@ -1428,6 +1443,7 @@
       "data/onedrive/paths.mjs",
       "data/onedrive/read.mjs",
       "data/onedrive/remove.mjs",
+      "data/onedrive/resumable.mjs",
       "data/onedrive/upload.mjs",
       "data/onedrive/write-small.mjs",
       "data/onedrive/write.mjs",
@@ -1468,6 +1484,7 @@
       "features/pages/sync/refresh-devices.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
+      "features/pages/sync/state-shape.mjs",
       "features/pages/sync/transitions.mjs",
       "features/pages/sync/version-guard.mjs",
       "features/settings/automation-controller.mjs",
@@ -1540,7 +1557,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.66",
+      "name": "pixie-shell-v0.6.67",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
