@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.82';
+const CACHE = 'pixie-shell-v0.6.83';
 const SHELL = [
   './',
   './index.html',
@@ -66,6 +66,30 @@ const SHELL = [
   './data/graph/errors.mjs', './data/graph/limits.mjs', './data/graph/sanitize.mjs',
   './data/oauth/token-request.mjs', './data/oauth/renew.mjs', './data/oauth/redirect-flow.mjs', './data/oauth/flow.mjs', './data/oauth/encoding.mjs', './data/oauth/epoch.mjs', './data/oauth/storage.mjs',
   './data/dropbox/listing.mjs', './data/dropbox/objects.mjs', './data/dropbox/objects-write.mjs', './data/dropbox/transport.mjs', './data/dropbox/errors.mjs', './data/dropbox/paths.mjs', './data/dropbox/error-body.mjs', './data/update-client.mjs',
+  './features/graph/graph-edges.mjs',
+  './features/graph/graph-fit.mjs',
+  './features/graph/graph-forces.mjs',
+  './features/graph/graph-isolate-control.mjs',
+  './features/graph/graph-isolation.mjs',
+  './features/graph/graph-root.mjs',
+  './features/graph/graph-sim.mjs',
+  './features/graph/graph-size.mjs',
+  './features/graph/graph-tap.mjs',
+  './ui/graph/graph-canvas.mjs',
+  './ui/graph/graph-colors.mjs',
+  './ui/graph/graph-draw.mjs',
+  './ui/graph/graph-hit.mjs',
+  './ui/graph/graph-input.mjs',
+  './ui/graph/graph-isolate.mjs',
+  './ui/graph/graph-keys.mjs',
+  './ui/graph/graph-loop.mjs',
+  './ui/graph/graph-snapshot.mjs',
+  './ui/graph/graph-surface.mjs',
+  './ui/graph/graph-view.mjs',
+  './ui/app/graph-actions.mjs',
+  './core/page-title.mjs',
+  './core/tag-color.mjs',
+  './features/pages/child-page.mjs',
 ];
 
 self.addEventListener('install', (event) => {
