@@ -8,6 +8,12 @@
   },
   "registry": {
     "specRows": [
+      "data/oauth/encoding.mjs",
+      "data/oauth/epoch.mjs",
+      "data/oauth/storage.mjs",
+      "data/graph/errors.mjs",
+      "data/graph/limits.mjs",
+      "data/graph/sanitize.mjs",
       "data/dropbox/errors.mjs",
       "data/dropbox/paths.mjs",
       "data/dropbox/error-body.mjs",
@@ -26,6 +32,7 @@
       "data/onedrive/write.mjs",
       "data/provider-contract.mjs",
       "data/update-client.mjs",
+      "core/merge-diff.mjs",
       "core/bounded-map.mjs",
       "core/deletion-log.mjs",
       "core/lifecycle.mjs",
@@ -54,6 +61,8 @@
       "core/visual-tokens.mjs",
       "features/account/account-binding.mjs",
       "features/device/clear-local-data.mjs",
+      "features/local-state/equality.mjs",
+      "features/local-state/merge.mjs",
       "features/local-state/local-state.mjs",
       "features/local-state/restore-notice.mjs",
       "features/pages/conflict-summary.mjs",
@@ -197,6 +206,7 @@
       "core/lifecycle/snapshot-create.mjs",
       "core/lifecycle/snapshots-read.mjs",
       "core/lifecycle/watermark.mjs",
+      "core/merge-diff.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
       "core/page-tree.mjs",
@@ -217,7 +227,13 @@
       "data/dropbox/errors.mjs",
       "data/dropbox/paths.mjs",
       "data/graph-client.mjs",
+      "data/graph/errors.mjs",
+      "data/graph/limits.mjs",
+      "data/graph/sanitize.mjs",
       "data/microsoft-auth.mjs",
+      "data/oauth/encoding.mjs",
+      "data/oauth/epoch.mjs",
+      "data/oauth/storage.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -231,7 +247,9 @@
       "dropbox-redirect.html",
       "features/account/account-binding.mjs",
       "features/device/clear-local-data.mjs",
+      "features/local-state/equality.mjs",
       "features/local-state/local-state.mjs",
+      "features/local-state/merge.mjs",
       "features/local-state/restore-notice.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
@@ -340,10 +358,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 183,
-      "functionRegistryFiles": 182,
-      "namedFunctionsMethodsValues": 1237,
-      "specRows": 164,
+      "repositoryFiles": 192,
+      "functionRegistryFiles": 191,
+      "namedFunctionsMethodsValues": 1246,
+      "specRows": 173,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -379,6 +397,7 @@
     "core/lifecycle/snapshot-create.mjs": "core",
     "core/lifecycle/snapshots-read.mjs": "core",
     "core/lifecycle/watermark.mjs": "core",
+    "core/merge-diff.mjs": "core",
     "core/merge.mjs": "core",
     "core/mirror.mjs": "core",
     "core/page-tree.mjs": "core",
@@ -399,7 +418,13 @@
     "data/dropbox/errors.mjs": "data",
     "data/dropbox/paths.mjs": "data",
     "data/graph-client.mjs": "data",
+    "data/graph/errors.mjs": "data",
+    "data/graph/limits.mjs": "data",
+    "data/graph/sanitize.mjs": "data",
     "data/microsoft-auth.mjs": "data",
+    "data/oauth/encoding.mjs": "data",
+    "data/oauth/epoch.mjs": "data",
+    "data/oauth/storage.mjs": "data",
     "data/onedrive-store.mjs": "data",
     "data/onedrive/layout.mjs": "data",
     "data/onedrive/paths.mjs": "data",
@@ -423,7 +448,9 @@
     "dropbox-redirect.html": "shell",
     "features/account/account-binding.mjs": "features",
     "features/device/clear-local-data.mjs": "features",
+    "features/local-state/equality.mjs": "features",
     "features/local-state/local-state.mjs": "features",
+    "features/local-state/merge.mjs": "features",
     "features/local-state/restore-notice.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/deleted-pages-model.mjs": "features",
@@ -621,7 +648,9 @@
       "core/lifecycle/records.mjs",
       "core/schema-registry.mjs"
     ],
+    "core/merge-diff.mjs": [],
     "core/merge.mjs": [
+      "core/merge-diff.mjs",
       "core/page.mjs"
     ],
     "core/mirror.mjs": [
@@ -662,7 +691,11 @@
     ],
     "core/version-fence.mjs": [],
     "core/visual-tokens.mjs": [],
-    "data/auth-common.mjs": [],
+    "data/auth-common.mjs": [
+      "data/oauth/encoding.mjs",
+      "data/oauth/epoch.mjs",
+      "data/oauth/storage.mjs"
+    ],
     "data/dropbox-auth.mjs": [
       "data/auth-common.mjs"
     ],
@@ -677,10 +710,22 @@
     "data/dropbox/paths.mjs": [
       "data/dropbox/errors.mjs"
     ],
-    "data/graph-client.mjs": [],
+    "data/graph-client.mjs": [
+      "data/graph/errors.mjs",
+      "data/graph/limits.mjs",
+      "data/graph/sanitize.mjs"
+    ],
+    "data/graph/errors.mjs": [],
+    "data/graph/limits.mjs": [],
+    "data/graph/sanitize.mjs": [
+      "data/graph/limits.mjs"
+    ],
     "data/microsoft-auth.mjs": [
       "data/auth-common.mjs"
     ],
+    "data/oauth/encoding.mjs": [],
+    "data/oauth/epoch.mjs": [],
+    "data/oauth/storage.mjs": [],
     "data/onedrive-store.mjs": [
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -715,7 +760,14 @@
     "data/update-client.mjs": [],
     "features/account/account-binding.mjs": [],
     "features/device/clear-local-data.mjs": [],
-    "features/local-state/local-state.mjs": [],
+    "features/local-state/equality.mjs": [],
+    "features/local-state/local-state.mjs": [
+      "features/local-state/equality.mjs",
+      "features/local-state/merge.mjs"
+    ],
+    "features/local-state/merge.mjs": [
+      "features/local-state/equality.mjs"
+    ],
     "features/local-state/restore-notice.mjs": [],
     "features/pages/conflict-summary.mjs": [],
     "features/pages/deleted-pages-model.mjs": [
@@ -1193,6 +1245,8 @@
       "./ui/settings/deleted-pages.mjs",
       "./ui/settings/picker.mjs",
       "./features/local-state/restore-notice.mjs",
+      "./features/local-state/equality.mjs",
+      "./features/local-state/merge.mjs",
       "./features/pages/device-label.mjs",
       "./app/redirect.mjs",
       "./app/dropbox-redirect.mjs",
@@ -1232,6 +1286,7 @@
       "./features/tags/session/delete.mjs",
       "./features/tags/session/api.mjs",
       "./core/schema-registry.mjs",
+      "./core/merge-diff.mjs",
       "./core/page.mjs",
       "./core/bounded-map.mjs",
       "./core/visual-tokens.mjs",
@@ -1271,6 +1326,12 @@
       "./data/onedrive/remove.mjs",
       "./data/dropbox-auth.mjs",
       "./data/dropbox-store.mjs",
+      "./data/graph/errors.mjs",
+      "./data/graph/limits.mjs",
+      "./data/graph/sanitize.mjs",
+      "./data/oauth/encoding.mjs",
+      "./data/oauth/epoch.mjs",
+      "./data/oauth/storage.mjs",
       "./data/dropbox/errors.mjs",
       "./data/dropbox/paths.mjs",
       "./data/dropbox/error-body.mjs",
@@ -1300,6 +1361,7 @@
       "core/lifecycle/snapshot-create.mjs",
       "core/lifecycle/snapshots-read.mjs",
       "core/lifecycle/watermark.mjs",
+      "core/merge-diff.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
       "core/page-tree.mjs",
@@ -1320,7 +1382,13 @@
       "data/dropbox/errors.mjs",
       "data/dropbox/paths.mjs",
       "data/graph-client.mjs",
+      "data/graph/errors.mjs",
+      "data/graph/limits.mjs",
+      "data/graph/sanitize.mjs",
       "data/microsoft-auth.mjs",
+      "data/oauth/encoding.mjs",
+      "data/oauth/epoch.mjs",
+      "data/oauth/storage.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -1334,7 +1402,9 @@
       "dropbox-redirect.html",
       "features/account/account-binding.mjs",
       "features/device/clear-local-data.mjs",
+      "features/local-state/equality.mjs",
       "features/local-state/local-state.mjs",
+      "features/local-state/merge.mjs",
       "features/local-state/restore-notice.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
