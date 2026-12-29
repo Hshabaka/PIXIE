@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.65 — 2026-12-29
+
+- What: the reviewed 0.6.64 tree, published under 0.6.65. Only the version
+  strings changed (package.json, app/app-version.mjs, the service worker
+  cache name, the test assertion). The number moved because origin/main
+  carries a separate line, merged as 0.6.64, that this build must not be
+  confused with.
+- Why: the independent review cleared this tree; the version change keeps
+  two different 0.6.64 builds from looking the same.
+- Layer: version strings only (package.json, app/app-version.mjs,
+  service-worker.js, tests/app.test.mjs).
+- User impact: none beyond the version label; the app behaves as reviewed.
+- Tests/QA: 265 unit tests pass; check green with 154 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Evidence level: gates re-run on the version-only tree before publishing.
+
 ## 0.6.64 — 2026-12-29
 
 - What: the line's tag list closes for good. Closing it with its own button
