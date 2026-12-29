@@ -72,7 +72,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 6 | `APP_VERSION` | exported value | yes | none | '0.6.80' |
+| 6 | `APP_VERSION` | exported value | yes | none | '0.6.81' |
 
 ## `app/auth-warmup.mjs`
 
@@ -1358,7 +1358,7 @@ and the return expressions literally found in its body.
 
 - Purpose: What PIXIE says when the saved copy on this device could not be read: one sentence, chosen by whether a backup was actually kept
 - Listens to: nothing (leaf / document)
-- Hands to: tests/restore-and-reads.test.mjs, ui/app/persistence.mjs
+- Hands to: tests/restore-and-reads.test.mjs, ui/app/home-render.mjs
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
@@ -2804,38 +2804,38 @@ and the return expressions literally found in its body.
 ## `ui/app/home-render.mjs`
 
 - Purpose: Home list rendering, current edited page, and focus restore across a render that replaces or disables the focused control (the id is held, then restored, never stolen from a deliberate destination); orchestrates the shared render pass only, Settings controls/Deleted list render in settings-render; installed by ui/app.…
-- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/home-lines.mjs, ../home/home-lines.mjs, ../../features/pages/conflict-summary.mjs
+- Listens to: ../../features/pages/page-library.mjs, ../../features/pages/home-lines.mjs, ../home/home-lines.mjs, ../../features/pages/conflict-summary.mjs, ../../features/local-state/restore-notice.mjs, event:click
 - Hands to: ui/app.mjs
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 11 | `installHomeRender` | function | yes | ctx | none (side effect) |
-| 14 | `render` | function | internal | none | none (side effect) |
-| 40 | `onEdit` | property function | internal | id | none (side effect) |
-| 41 | `onDelete` | property function | internal | id | none (side effect) |
-| 42 | `onRename` | property function | internal | id, text | none (side effect) |
-| 85 | `fallback` | arrow/function value | internal | version | version |
-| 131 | `restoreFocus` | function | internal | candidateId = null | undefined (bare return) |
-| 134 | `clear` | arrow/function value | internal | none | none (side effect) |
-| 144 | `currentEditedPage` | function | internal | none | ctx.selectedPage() |
+| 12 | `installHomeRender` | function | yes | ctx | none (side effect) |
+| 15 | `render` | function | internal | none | none (side effect) |
+| 41 | `onEdit` | property function | internal | id | none (side effect) |
+| 42 | `onDelete` | property function | internal | id | none (side effect) |
+| 43 | `onRename` | property function | internal | id, text | none (side effect) |
+| 86 | `fallback` | arrow/function value | internal | version | version |
+| 132 | `restoreFocus` | function | internal | candidateId = null | undefined (bare return) |
+| 135 | `clear` | arrow/function value | internal | none | none (side effect) |
+| 145 | `currentEditedPage` | function | internal | none | ctx.selectedPage() |
+| 150 | `renderRestoreNotice` | function | internal | none | undefined (bare return) |
+| 162 | `renderAccountQuarantine` | function | internal | none | undefined (bare return) |
 
 ## `ui/app/persistence.mjs`
 
 - Purpose: Local-state persistence/restore, guarded operation runner, account-quarantine banner rendering; installed by ui/app.mjs on the shared ctx/S, UI imports Features and ui components only
-- Listens to: ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ../../features/local-state/restore-notice.mjs, event:click
+- Listens to: ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs
 - Hands to: ui/app.mjs
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 13 | `installPersistence` | function | yes | ctx | undefined (bare return) |
-| 16 | `persistSoon` | function | internal | none | undefined (bare return) |
-| 24 | `collectState` | function | internal | none | { |
-| 39 | `applyState` | function | internal | saved, { preserveDirtyPages = false } = {} | undefined (bare return) |
-| 74 | `persist` | function | internal | none | false ; true |
-| 113 | `restore` | function | internal | none | undefined (bare return) |
-| 131 | `guardedOperationRun` | function | internal | action, options, providers = ['microsoft'] | guardedOperation.run(action, { ...options, providers }) |
-| 136 | `renderRestoreNotice` | function | internal | none | undefined (bare return) |
-| 148 | `renderAccountQuarantine` | function | internal | none | undefined (bare return) |
+| 14 | `installPersistence` | function | yes | ctx | undefined (bare return) |
+| 17 | `persistSoon` | function | internal | none | undefined (bare return) |
+| 25 | `collectState` | function | internal | none | { |
+| 40 | `applyState` | function | internal | saved, { preserveDirtyPages = false } = {} | undefined (bare return) |
+| 75 | `persist` | function | internal | none | false ; true |
+| 114 | `restore` | function | internal | none | undefined (bare return) |
+| 132 | `guardedOperationRun` | function | internal | action, options, providers = ['microsoft'] | guardedOperation.run(action, { ...options, providers }) |
 
 ## `ui/app/quarantine.mjs`
 
@@ -2853,20 +2853,18 @@ and the return expressions literally found in its body.
 ## `ui/app/settings-actions.mjs`
 
 - Purpose: Shared Settings action runner: one compact device line per device with its own connect/disconnect action, queued explicit operations, guarded lifecycle actions; installed by ui/app.mjs on the shared ctx/S, UI imports Features and ui components only
-- Listens to: ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs
+- Listens to: ../../features/pages/sync-history.mjs, ../../features/settings/settings-model.mjs, ./settings-render.mjs
 - Hands to: ui/app.mjs
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 7 | `installSettingsActions` | function | yes | ctx | null ; result |
-| 13 | `renderDeviceRows` | function | internal | none | none (side effect) |
-| 65 | `syncedLabel` | function | internal | iso | undefined (bare return) |
-| 76 | `renderDevices` | function | internal | result | result |
-| 90 | `refreshDevices` | function | internal | none | renderDevices(await session.refreshDevices()) |
-| 93 | `settingsAction` | function | internal | label, action | null ; (await ctx.guardedOperationRun(action)).value |
-| 123 | `lifecycleAction` | function | internal | label, operation, action, describeResult, counts, options = {} | null ; result |
-| 125 | `setStatus` | arrow/function value | internal | text | none (side effect) |
-| 150 | `result` | arrow/function value | internal | await ctx.guardedOperationRun(action) | / PIXIE ui/app/settings-actions: shared Settings action runner: device rendering, queued explicit operations, guarded lifecycle actions. |
+| 10 | `installSettingsActions` | function | yes | ctx | null ; result |
+| 14 | `renderDevices` | function | internal | result | result |
+| 27 | `refreshDevices` | function | internal | none | renderDevices(await session.refreshDevices()) |
+| 30 | `settingsAction` | function | internal | label, action | null ; (await ctx.guardedOperationRun(action)).value |
+| 60 | `lifecycleAction` | function | internal | label, operation, action, describeResult, counts, options = {} | null ; result |
+| 62 | `setStatus` | arrow/function value | internal | text | none (side effect) |
+| 87 | `result` | arrow/function value | internal | await ctx.guardedOperationRun(action) | / PIXIE ui/app/settings-actions: what Settings buttons do: queued explicit |
 
 ## `ui/app/settings-advanced-actions.mjs`
 
@@ -2939,15 +2937,17 @@ and the return expressions literally found in its body.
 
 - Purpose: Settings seven-tab left-rail/right-content rendering (Account, Tags, Deleted pages, Sync & backup, Automation, Advanced, Diagnostics), read-once device name behind its pencil, one Log in/Log out button per account row, switch On/Off labels, Settings control disabled state, and Deleted list rendering; installed by ui/a…
 - Listens to: ../../features/pages/deleted-pages-model.mjs, ../../features/settings/settings-model.mjs, ../icons.mjs, ../settings/deleted-pages.mjs, event:click, event:keydown
-- Hands to: ui/app.mjs
+- Hands to: ui/app.mjs, ui/app/settings-actions.mjs
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 12 | `installSettingsRender` | function | yes | ctx | none (side effect) |
-| 15 | `automationStatusText` | function | internal | none | S.automationLiveStatus ; undefined (bare return) |
-| 36 | `maybeRefreshTags` | function | internal | none | undefined (bare return) |
-| 49 | `maybeRefreshDevices` | function | internal | none | undefined (bare return) |
-| 55 | `renderSettings` | function | internal | none | none (side effect) |
+| 14 | `installSettingsRender` | function | yes | ctx | none (side effect) |
+| 17 | `automationStatusText` | function | internal | none | S.automationLiveStatus ; undefined (bare return) |
+| 38 | `maybeRefreshTags` | function | internal | none | undefined (bare return) |
+| 51 | `maybeRefreshDevices` | function | internal | none | undefined (bare return) |
+| 57 | `renderSettings` | function | internal | none | none (side effect) |
+| 177 | `renderDeviceRows` | function | yes | ctx | none (side effect) |
+| 231 | `deviceSyncedLabel` | function | yes | iso | undefined (bare return) |
 
 ## `ui/app/settings-tags-render.mjs`
 
