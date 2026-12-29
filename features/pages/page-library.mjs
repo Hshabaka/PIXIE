@@ -2,14 +2,12 @@
 // Live page data only: titles, deleted state, and search text come
 // from the pages themselves. The synthetic proof page is reserved
 // for sync proof and never appears as a daily page.
+import { pageTitle } from '../../core/page-title.mjs';
+
+export { pageTitle };
+
 export const PROOF_PAGE_ID = 'proof-page';
 
-export function pageTitle(page) {
-  const title = String(page?.title ?? '').trim();
-  if (title) return title;
-  const first = (page?.lines ?? []).find((line) => String(line).trim());
-  return first ? String(first).trim().slice(0, 80) : 'Untitled page';
-}
 export function visiblePages(pages, { filter = 'active', query = '' } = {}) {
   const needle = query.trim().toLowerCase();
   return pages
