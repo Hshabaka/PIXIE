@@ -8,6 +8,7 @@
 
 import { base64Url } from './oauth/encoding.mjs';
 import { createSessionEpoch } from './oauth/epoch.mjs';
+import { createPkce, pendingMatches } from './oauth/flow.mjs';
 
 export { defaultStorage } from './oauth/storage.mjs';
 
@@ -120,10 +121,7 @@ export function createOAuthSession({
 
   async function beginSignIn() {
     requireConfigured();
-    const verifier = base64Url(cryptoObj.getRandomValues(new Uint8Array(48)));
-    const digest = await cryptoObj.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-    const challenge = base64Url(new Uint8Array(digest));
-    const state = base64Url(cryptoObj.getRandomValues(new Uint8Array(24)));
+    const { verifier, challenge, state } = await createPkce({ cryptoObj, base64Url });
     pendingStorage.setItem(pendingKey, JSON.stringify({ state, verifier, createdAt: now() }));
     const params = new URLSearchParams({
       client_id: config.clientId,
@@ -145,9 +143,7 @@ export function createOAuthSession({
     const state = url.searchParams.get('state');
     let pending = null;
     try { pending = JSON.parse(pendingStorage.getItem(pendingKey) ?? 'null'); } catch { pending = null; }
-    if (!pending || pending.state !== state
-      || !Number.isFinite(pending.createdAt) || now() - pending.createdAt > 600_000
-      || pending.createdAt - now() > 60_000) {
+    if (!pendingMatches(pending, state, now())) {
       pendingStorage.removeItem(pendingKey);
       throw new ErrorClass('state-mismatch', stateMismatchMessage);
     }
