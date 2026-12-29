@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.79 — 2026-12-29
+
+- What: data/onedrive/upload.mjs 193 -> 52, split by responsibility, no
+  behaviour change.
+  data/onedrive/upload-chunks.mjs (94) owns the chunk loop: the progress
+  callback, the final-chunk guard, the bounded per-chunk timeout, the retry
+  ladder and the resume through the session status.
+  data/onedrive/upload-verify.mjs (70) owns the write proof: the local digest,
+  Microsoft's returned QuickXorHash or SHA-1, and the read-back fallback when
+  no usable hash comes back.
+  upload.mjs keeps the upload address guard, the status probe and the install.
+- Why: the split rule applied to the resumable upload path.
+- Layer: Data (OneDrive). No import path changed for callers.
+- User impact: none visible. A large upload, a resumed upload and a lost
+  final-chunk response behave exactly as before - the contract tests that drive
+  all three pass unchanged.
+- Tests/QA: 265 unit tests pass; check green with 217 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: two new modules, no file removed, no public import
+  changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+- Tried and reverted: moving the upload address guard and the status probe into
+  their own module too. The contract test showed the resumed-session case then
+  allocated a second upload session, so that extraction was reverted rather
+  than shipped with a subtle change in the upload path. It stays in upload.mjs
+  until it gets its own pass.
+
 ## 0.6.78 — 2026-12-29
 
 - What: the Graph client and the sync session taken to their seams, no
