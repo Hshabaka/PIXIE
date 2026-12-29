@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.64 — 2026-12-29
+
+- What: the line's tag list closes for good. Closing it with its own button
+  now clears which line it belonged to, so typing the next line no longer
+  reopens it, and the list opens after the list is drawn, so the keyboard
+  works and focus lands on an option instead of the page body.
+- What: a successful sync of any kind ends the self-sync backoff. After a
+  dead connection, tapping Sync now and getting through puts automatic sync
+  straight back on the interval he set instead of leaving it waiting out the
+  doubling.
+- What: unreadable saved data is announced. If the copy on this device cannot
+  be read, PIXIE starts fresh, keeps the old copy as a backup in the browser,
+  and says so on Home with a Dismiss button, instead of showing empty pages
+  with no explanation.
+- What: blocked or full browser storage no longer blanks the app. The device
+  id is kept in memory for that page and the app carries on.
+- What: a tag can no longer raise a false conflict. The tag's revision and
+  its text are read until they agree (three tries, then the newest reading),
+  the way pages already work.
+- What: "latest four weekly" snapshots now means one snapshot per ISO week
+  for the last four weeks, so four snapshots taken on one day no longer push
+  out the earlier weeks. Undated, malformed and incomplete-deletion coverage
+  safeguards are unchanged.
+- What: the Graph request timeout goes from 4 to 8 seconds, which clears a
+  slow mobile page read while a single replay still bounds a stalled request
+  under the stall that added the timeout.
+- What: the memory store the tests use moved from data/ to tests/, and the
+  "Permanently removed from OneDrive." sentence has one definition.
+- Why: the full code review of 0.6.63 he approved with Telegram 294025940.
+- Layer: Features tags session and deletion log, UI persistence, Home list
+  and picker, sync scheduling, data Graph client, tests, docs, index.html.
+- User impact: no unexplained empty pages, a tag list that stays closed, sync
+  that resumes on his interval after a manual recovery, and a snapshot
+  history that keeps a snapshot from every week.
+- Tests/QA: 259 unit tests pass; check green with 151 registered source
+  files; browser E2E 99 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.63: ui/ 137,480 -> 139,364 bytes, theme 27,538 ->
+  27,436 bytes (mjs and css files).
+- Evidence level: local unit, gate, and browser evidence on this head.
+
 ## 0.6.63 — 2026-12-29
 
 - What: the left tabs carry only their icon and name, and the same word is
