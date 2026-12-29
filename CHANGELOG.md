@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.6.80 — 2026-12-29
+
+- What: the split work re-reviewed against his rule - one job per file, one
+  layer per file, size a target and never a reason to fragment one job. Five
+  files that had been cut only to fit 100 lines are whole again:
+  data/graph-client.mjs 88 -> 297 (token acquisition, request policy, the
+  ledger record, the error shapes and one attempt are one job: the Graph
+  client); features/pages/sync-session.mjs 88 -> 222 (page operations, state
+  export/import, the status view, the wiring and the install order are the
+  session, not five jobs); ui/app/sync/run.mjs 99 -> 249 (the sync entry
+  point with its guards, chosen push, resolve and after-sync);
+  ui/app/settings-render.mjs 97 -> 169 (the settings surface with its tab
+  strip, automation line and lazy refreshes); ui/app/settings-actions.mjs
+  44 -> 202 (the settings action runners with the device rows).
+  Also merged back: features/pages/sync/push-depth.mjs and push-result.mjs
+  into push-dirty and push-one; data/graph/ledger.mjs and http-error.mjs into
+  graph-client; data/oauth/token-store.mjs into auth-common.
+- Kept as separate jobs, because they are different questions: provider
+  errors, paths, error bodies, sanitizing and limits; the OAuth token
+  request, renewal and redirect flow; the Dropbox transport, listing and the
+  read and write halves; the OneDrive chunk loop and the write proof; the
+  cleanup round's inputs, eligibility and removals; the push decision path
+  and the dirty-page order; the app element map, the UI state and the ctx.
+- Why: he said 100 lines is not a requirement, one job per file is, and no
+  job may be spread over five files to hit a number. The report per file says
+  each file's one job.
+- Layer: no file changed layer; check green on the layer direction.
+- User impact: none. Nothing was published and no behaviour changed: the same
+  265 unit tests and 105 browser checks pass on the same code, now grouped by
+  job rather than by line count.
+- Binding rule recorded: AGENTS.md, section "How code is divided", carries his
+  five points - read the rules and the function registry first, one job per
+  file, one layer per file, size is a target and one job is never fragmented
+  for it, and every change names what it depends on and affects.
+- Tests/QA: 265 unit tests pass; check green with 193 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
 ## 0.6.79 — 2026-12-29
 
 - What: data/onedrive/upload.mjs 193 -> 52, split by responsibility, no
