@@ -10,62 +10,14 @@
 // status, duration, and outcome, including the failed attempt.
 // Provider detail is capped and sanitized here, never copied raw
 // into logs, and tokens are never included.
-export class GraphError extends Error {
-  constructor({
-    status, code, message, requestId = null, retryAfterMs = null,
-    reason = null, method = null, durationMs = null, attempts = null,
-  }) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.requestId = requestId;
-    this.retryAfterMs = retryAfterMs;
-    this.reason = reason;
-    this.method = method;
-    this.durationMs = durationMs;
-    this.attempts = attempts;
-    // A network/timeout/throttle/server failure may succeed on a
-    // later whole-sync retry. Auth, conflict, and validation
-    // failures must not be retried blindly by the UI scheduler.
-    this.retryable = status === 0 || [408, 429, 500, 502, 503, 504].includes(status);
-  }
-  describe() {
-    const parts = [`${this.code} (HTTP ${this.status})`, this.message];
-    if (this.requestId) parts.push(`request-id: ${this.requestId}`);
-    return parts.join(' — ');
-  }
-}
+import { GraphError } from './graph/errors.mjs';
+import {
+  GRAPH_BASE, GRAPH_TIMEOUT_MS, GRAPH_MAX_RETRIES, GRAPH_LEDGER_LIMIT, MAX_RETRY_AFTER_MS,
+} from './graph/limits.mjs';
+import { sanitize, parseRetryAfter } from './graph/sanitize.mjs';
 
-const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
-const MAX_RETRY_AFTER_MS = 30_000;
-// Live mobile stall: one page-read-content paid 6449+7000+6000ms
-// across three attempts, then whole-sync retry compounded it to
-// a 22s failure beside conflict resolution. Eight seconds clears a
-// slow mobile read (a page read on a weak connection needs 5-7s)
-// while one replay still bounds a stalled safe request to about two
-// attempts, under the stall that started this; the UI whole-sync
-// retry is separately backed off.
-export const GRAPH_TIMEOUT_MS = 8_000;
-export const GRAPH_MAX_RETRIES = 1;
-export const GRAPH_LEDGER_LIMIT = 1000;
-
-function sanitize(text, cap = 300) {
-  return String(text ?? '')
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
-    .replace(/https?:\/\/\S+/gi, '[url redacted]')
-    .slice(0, cap)
-    .trim();
-}
-
-function parseRetryAfter(value, nowMs) {
-  if (!value) return null;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.min(Math.max(seconds, 0) * 1000, MAX_RETRY_AFTER_MS);
-  const at = Date.parse(value);
-  if (Number.isFinite(at)) return Math.min(Math.max(at - nowMs, 0), MAX_RETRY_AFTER_MS);
-  return null;
-}
+export { GraphError };
+export { GRAPH_TIMEOUT_MS, GRAPH_MAX_RETRIES, GRAPH_LEDGER_LIMIT };
 
 export function createGraphClient({
   auth,
