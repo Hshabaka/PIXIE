@@ -85,6 +85,9 @@ function persist() {
       S.restoreBackupKept = Boolean(raw && localStorage.getItem(`${APP_KEY}.backup`));
     } catch { S.restoreBackupKept = false; }
     S.restoreFailed = false;
+    // The notice is on screen while this runs; it must not keep saying
+    // there is no backup after one was just written.
+    renderRestoreNotice();
   }
   // Versioned persist: if another tab wrote since our base
   // revision, disjoint changes merge instead of this tab's
@@ -110,8 +113,11 @@ function persist() {
 function restore() {
   let envelope;
   try {
+    // A storage that throws is not the same as "nothing saved yet": say so
+    // instead of showing a fresh device with no explanation.
+    globalThis.localStorage?.getItem(APP_KEY);
     envelope = localState.load();
-  } catch { S.restoreFailed = true; S.restoreNotice = true; return; }
+  } catch { S.restoreFailed = true; S.restoreNotice = true; S.restoreBackupKept = false; return; }
   if (envelope?.state) applyState(envelope.state);
 }
 restore();
