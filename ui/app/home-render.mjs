@@ -1,11 +1,12 @@
-// PIXIE ui/app/home-render: Home list rendering. Home is one line per page and
-// one input row: type a line, press Enter, it is saved above. Installed by
-// ui/app.mjs with the shared ctx and S.
+// PIXIE ui/app/home-render: how Home looks: one line per page, one input row,
+// and the restore and account notices that sit above it. Installed by
+// ui/app.mjs with the shared ctx and S. It never writes storage.
 import { partitionVisiblePages } from '../../features/pages/page-library.mjs';
 import { homeLines } from '../../features/pages/home-lines.mjs';
 import { renderHomeLines } from '../home/home-lines.mjs';
 
 import { REMOVED_FROM_CLOUD, summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
+import { restoreNoticeText, shouldShowRestoreNotice } from '../../features/local-state/restore-notice.mjs';
 
 
 export function installHomeRender(ctx) {
@@ -101,8 +102,8 @@ function render() {
     el['conflict-cloud-use'].disabled = resolutionQueued;
     el['conflict-accept-delete'].disabled = resolutionQueued;
   }
-  ctx.renderAccountQuarantine();
-  ctx.renderRestoreNotice();
+  renderAccountQuarantine();
+  renderRestoreNotice();
   // Per-provider quarantine: a Dropbox quarantine pauses only
   // the mirror; a Microsoft quarantine pauses sync/automation
   // and the mirror. The gate inside the lock is the authority;
@@ -144,5 +145,35 @@ function restoreFocus(candidateId = null) {
 function currentEditedPage() {
   return ctx.selectedPage();
 }
+// A state blob that could not be read is replaced by a fresh copy; he is
+// told once, on screen, instead of finding empty pages with no explanation.
+function renderRestoreNotice() {
+  if (!el['restore-notice']) return;
+  el['restore-notice'].hidden = !shouldShowRestoreNotice({ restoreNotice: S.restoreNotice });
+  el['restore-notice-dismiss'].disabled = !S.restoreNotice;
+  if (S.restoreNotice && el['restore-notice-note']) {
+    el['restore-notice-note'].textContent = restoreNoticeText(S.restoreBackupKept);
+  }
+}
+el['restore-notice-dismiss']?.addEventListener('click', () => {
+  S.restoreNotice = false;
+  ctx.render();
+});
+function renderAccountQuarantine() {
+  const quarantines = accountBinding.quarantines();
+  if (!el['account-quarantine']) return;
+  el['account-quarantine'].hidden = !quarantines.length;
+  if (!quarantines.length) return;
+  const notes = quarantines.map((quarantine) => quarantine.provider === 'dropbox'
+    ? 'A different Dropbox account is connected. The backup mirror is paused. Continuing erases only the old mirror state on this device; returning disconnects this Dropbox account and keeps everything as it was.'
+    : 'A different Microsoft account is signed in. Sync, automation, and the Dropbox mirror are paused, and nothing has been uploaded or erased. Continuing erases the old local PIXIE state on this device and loads the new account; returning signs this account out and keeps the old local state.');
+  if (quarantines.length > 1) {
+    notes.push('Resolve the Microsoft choice first; the Dropbox choice remains after it.');
+  }
+  el['account-quarantine-note'].textContent = notes.join(' ');
+  el['account-continue-new'].disabled = S.quarantineResolving;
+  el['account-return-previous'].disabled = S.quarantineResolving;
+}
+
   Object.assign(ctx, { currentEditedPage, render });
 }
