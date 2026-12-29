@@ -2,7 +2,7 @@
 // Installed by lifecycle.mjs on the shared ctx and S (the one
 // mutable lifecycle state object). Cross-module calls go through
 // ctx; cleanup guards are unchanged by this division.
-import { SEQUENCE_PATH, OPERATION_PATH, SNAPSHOT_PATH, snapshotIndexEntry, parseSnapshot } from './records.mjs';
+import { SEQUENCE_PATH, SEQUENCE_ERROR, OPERATION_PATH, SNAPSHOT_PATH, snapshotIndexEntry, parseSnapshot } from './records.mjs';
 import { RECORD_SCHEMAS } from '../schema-registry.mjs';
 
 export function installSnapshotsRead(ctx) {
@@ -118,7 +118,7 @@ async function readOperationIndex() {
     if (!sequenceEntry) throw new Error('operation sequence vanished while reading index');
     const raw = JSON.parse(sequenceEntry.text);
     if (raw.schema !== undefined && !RECORD_SCHEMAS.sequence.readable.includes(raw.schema)
-        || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+        || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error(SEQUENCE_ERROR);
     watermark = Math.max(watermark, raw.nextSeq - 1);
     S.sequenceCache = {
       id: sequenceEntry.id ?? sequenceListed.id ?? null,
