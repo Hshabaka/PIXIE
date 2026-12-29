@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.82",
-    "appVersion": "0.6.82",
-    "serviceWorkerCache": "pixie-shell-v0.6.82",
-    "expectedCache": "pixie-shell-v0.6.82"
+    "package": "0.6.83",
+    "appVersion": "0.6.83",
+    "serviceWorkerCache": "pixie-shell-v0.6.83",
+    "expectedCache": "pixie-shell-v0.6.83"
   },
   "registry": {
     "specRows": [
@@ -73,6 +73,8 @@
       "core/sync/state.mjs",
       "core/tag.mjs",
       "core/visual-tokens.mjs",
+      "core/page-title.mjs",
+      "core/tag-color.mjs",
       "features/account/binding/constants.mjs",
       "features/account/binding/normalize.mjs",
       "features/account/binding/storage-error.mjs",
@@ -120,6 +122,16 @@
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
       "features/tags/tag-session.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-fit.mjs",
+      "features/graph/graph-forces.mjs",
+      "features/graph/graph-isolate-control.mjs",
+      "features/graph/graph-isolation.mjs",
+      "features/graph/graph-root.mjs",
+      "features/graph/graph-sim.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs",
+      "features/pages/child-page.mjs",
       "ui/app.mjs",
       "ui/app/status/format.mjs",
       "ui/app/tags/tag-action.mjs",
@@ -156,6 +168,18 @@
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/settings/picker.mjs",
+      "ui/app/graph-actions.mjs",
+      "ui/graph/graph-canvas.mjs",
+      "ui/graph/graph-colors.mjs",
+      "ui/graph/graph-draw.mjs",
+      "ui/graph/graph-hit.mjs",
+      "ui/graph/graph-input.mjs",
+      "ui/graph/graph-isolate.mjs",
+      "ui/graph/graph-keys.mjs",
+      "ui/graph/graph-loop.mjs",
+      "ui/graph/graph-snapshot.mjs",
+      "ui/graph/graph-surface.mjs",
+      "ui/graph/graph-view.mjs",
       "theme/pixie-theme.css",
       "app/app-version.mjs",
       "app/auth-warmup.mjs",
@@ -203,6 +227,10 @@
       "tests/stress.test.mjs",
       "tests/sync.test.mjs",
       "tests/tags.test.mjs",
+      "tests/graph.test.mjs",
+      "tests/graph-sim.test.mjs",
+      "tests/graph-ui.test.mjs",
+      "tests/graph-interaction.test.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
       "dropbox-redirect.html",
@@ -240,6 +268,7 @@
       "core/merge-diff.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
+      "core/page-title.mjs",
       "core/page-tree.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs",
@@ -248,6 +277,7 @@
       "core/sync/pull.mjs",
       "core/sync/push.mjs",
       "core/sync/state.mjs",
+      "core/tag-color.mjs",
       "core/tag.mjs",
       "core/version-fence.mjs",
       "core/visual-tokens.mjs",
@@ -292,10 +322,20 @@
       "features/account/binding/normalize.mjs",
       "features/account/binding/storage-error.mjs",
       "features/device/clear-local-data.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-fit.mjs",
+      "features/graph/graph-forces.mjs",
+      "features/graph/graph-isolate-control.mjs",
+      "features/graph/graph-isolation.mjs",
+      "features/graph/graph-root.mjs",
+      "features/graph/graph-sim.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs",
       "features/local-state/equality.mjs",
       "features/local-state/local-state.mjs",
       "features/local-state/merge.mjs",
       "features/local-state/restore-notice.mjs",
+      "features/pages/child-page.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/device-label.mjs",
@@ -348,6 +388,10 @@
       "tests/e2e/harness.mjs",
       "tests/failure-evidence.test.mjs",
       "tests/fuzz.test.mjs",
+      "tests/graph-interaction.test.mjs",
+      "tests/graph-sim.test.mjs",
+      "tests/graph-ui.test.mjs",
+      "tests/graph.test.mjs",
       "tests/helpers.mjs",
       "tests/home.test.mjs",
       "tests/lifecycle.test.mjs",
@@ -382,6 +426,7 @@
       "ui/app/device-id.mjs",
       "ui/app/elements.mjs",
       "ui/app/external-state.mjs",
+      "ui/app/graph-actions.mjs",
       "ui/app/home-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
@@ -408,16 +453,27 @@
       "ui/app/tags/tag-action.mjs",
       "ui/app/update.mjs",
       "ui/app/user-dots.mjs",
+      "ui/graph/graph-canvas.mjs",
+      "ui/graph/graph-colors.mjs",
+      "ui/graph/graph-draw.mjs",
+      "ui/graph/graph-hit.mjs",
+      "ui/graph/graph-input.mjs",
+      "ui/graph/graph-isolate.mjs",
+      "ui/graph/graph-keys.mjs",
+      "ui/graph/graph-loop.mjs",
+      "ui/graph/graph-snapshot.mjs",
+      "ui/graph/graph-surface.mjs",
+      "ui/graph/graph-view.mjs",
       "ui/home/home-lines.mjs",
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 220,
-      "functionRegistryFiles": 219,
-      "namedFunctionsMethodsValues": 1288,
-      "specRows": 201,
+      "repositoryFiles": 248,
+      "functionRegistryFiles": 247,
+      "namedFunctionsMethodsValues": 1410,
+      "specRows": 229,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -459,6 +515,7 @@
     "core/merge-diff.mjs": "core",
     "core/merge.mjs": "core",
     "core/mirror.mjs": "core",
+    "core/page-title.mjs": "core",
     "core/page-tree.mjs": "core",
     "core/page.mjs": "core",
     "core/schema-registry.mjs": "core",
@@ -467,6 +524,7 @@
     "core/sync/pull.mjs": "core",
     "core/sync/push.mjs": "core",
     "core/sync/state.mjs": "core",
+    "core/tag-color.mjs": "core",
     "core/tag.mjs": "core",
     "core/version-fence.mjs": "core",
     "core/visual-tokens.mjs": "core",
@@ -521,10 +579,20 @@
     "features/account/binding/normalize.mjs": "features",
     "features/account/binding/storage-error.mjs": "features",
     "features/device/clear-local-data.mjs": "features",
+    "features/graph/graph-edges.mjs": "features",
+    "features/graph/graph-fit.mjs": "features",
+    "features/graph/graph-forces.mjs": "features",
+    "features/graph/graph-isolate-control.mjs": "features",
+    "features/graph/graph-isolation.mjs": "features",
+    "features/graph/graph-root.mjs": "features",
+    "features/graph/graph-sim.mjs": "features",
+    "features/graph/graph-size.mjs": "features",
+    "features/graph/graph-tap.mjs": "features",
     "features/local-state/equality.mjs": "features",
     "features/local-state/local-state.mjs": "features",
     "features/local-state/merge.mjs": "features",
     "features/local-state/restore-notice.mjs": "features",
+    "features/pages/child-page.mjs": "features",
     "features/pages/conflict-summary.mjs": "features",
     "features/pages/deleted-pages-model.mjs": "features",
     "features/pages/device-label.mjs": "features",
@@ -578,6 +646,10 @@
     "tests/e2e/harness.mjs": "tests",
     "tests/failure-evidence.test.mjs": "tests",
     "tests/fuzz.test.mjs": "tests",
+    "tests/graph-interaction.test.mjs": "tests",
+    "tests/graph-sim.test.mjs": "tests",
+    "tests/graph-ui.test.mjs": "tests",
+    "tests/graph.test.mjs": "tests",
     "tests/helpers.mjs": "tests",
     "tests/home.test.mjs": "tests",
     "tests/lifecycle.test.mjs": "tests",
@@ -612,6 +684,7 @@
     "ui/app/device-id.mjs": "ui",
     "ui/app/elements.mjs": "ui",
     "ui/app/external-state.mjs": "ui",
+    "ui/app/graph-actions.mjs": "ui",
     "ui/app/home-actions.mjs": "ui",
     "ui/app/home-render.mjs": "ui",
     "ui/app/persistence.mjs": "ui",
@@ -638,6 +711,17 @@
     "ui/app/tags/tag-action.mjs": "ui",
     "ui/app/update.mjs": "ui",
     "ui/app/user-dots.mjs": "ui",
+    "ui/graph/graph-canvas.mjs": "ui",
+    "ui/graph/graph-colors.mjs": "ui",
+    "ui/graph/graph-draw.mjs": "ui",
+    "ui/graph/graph-hit.mjs": "ui",
+    "ui/graph/graph-input.mjs": "ui",
+    "ui/graph/graph-isolate.mjs": "ui",
+    "ui/graph/graph-keys.mjs": "ui",
+    "ui/graph/graph-loop.mjs": "ui",
+    "ui/graph/graph-snapshot.mjs": "ui",
+    "ui/graph/graph-surface.mjs": "ui",
+    "ui/graph/graph-view.mjs": "ui",
     "ui/home/home-lines.mjs": "ui",
     "ui/icons.mjs": "ui",
     "ui/settings/deleted-pages.mjs": "ui",
@@ -748,6 +832,7 @@
     "core/mirror.mjs": [
       "core/bounded-map.mjs"
     ],
+    "core/page-title.mjs": [],
     "core/page-tree.mjs": [
       "core/page.mjs"
     ],
@@ -777,6 +862,7 @@
     "core/sync/state.mjs": [
       "core/page.mjs"
     ],
+    "core/tag-color.mjs": [],
     "core/tag.mjs": [
       "core/schema-registry.mjs",
       "core/visual-tokens.mjs"
@@ -903,6 +989,21 @@
     ],
     "features/account/binding/storage-error.mjs": [],
     "features/device/clear-local-data.mjs": [],
+    "features/graph/graph-edges.mjs": [
+      "core/page-title.mjs",
+      "core/tag-color.mjs",
+      "features/graph/graph-root.mjs"
+    ],
+    "features/graph/graph-fit.mjs": [],
+    "features/graph/graph-forces.mjs": [],
+    "features/graph/graph-isolate-control.mjs": [],
+    "features/graph/graph-isolation.mjs": [],
+    "features/graph/graph-root.mjs": [],
+    "features/graph/graph-sim.mjs": [
+      "features/graph/graph-forces.mjs"
+    ],
+    "features/graph/graph-size.mjs": [],
+    "features/graph/graph-tap.mjs": [],
     "features/local-state/equality.mjs": [],
     "features/local-state/local-state.mjs": [
       "features/local-state/equality.mjs",
@@ -912,6 +1013,11 @@
       "features/local-state/equality.mjs"
     ],
     "features/local-state/restore-notice.mjs": [],
+    "features/pages/child-page.mjs": [
+      "core/page-tree.mjs",
+      "core/page.mjs",
+      "features/pages/page-library.mjs"
+    ],
     "features/pages/conflict-summary.mjs": [],
     "features/pages/deleted-pages-model.mjs": [
       "features/pages/page-library.mjs"
@@ -922,7 +1028,9 @@
       "features/pages/page-library.mjs"
     ],
     "features/pages/operation-lock.mjs": [],
-    "features/pages/page-library.mjs": [],
+    "features/pages/page-library.mjs": [
+      "core/page-title.mjs"
+    ],
     "features/pages/sync-history.mjs": [],
     "features/pages/sync-session.mjs": [
       "core/lifecycle.mjs",
@@ -1116,6 +1224,31 @@
       "core/schema-registry.mjs",
       "core/tag.mjs"
     ],
+    "tests/graph-interaction.test.mjs": [
+      "features/graph/graph-isolate-control.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs"
+    ],
+    "tests/graph-sim.test.mjs": [
+      "features/graph/graph-fit.mjs",
+      "features/graph/graph-isolation.mjs",
+      "features/graph/graph-sim.mjs"
+    ],
+    "tests/graph-ui.test.mjs": [
+      "core/page.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-root.mjs",
+      "ui/graph/graph-hit.mjs",
+      "ui/graph/graph-input.mjs",
+      "ui/graph/graph-isolate.mjs",
+      "ui/graph/graph-keys.mjs",
+      "ui/graph/graph-loop.mjs",
+      "ui/graph/graph-snapshot.mjs"
+    ],
+    "tests/graph.test.mjs": [
+      "core/page.mjs",
+      "features/graph/graph-edges.mjs"
+    ],
     "tests/helpers.mjs": [
       "core/lifecycle.mjs",
       "data/graph-client.mjs",
@@ -1245,6 +1378,7 @@
       "ui/app/device-id.mjs",
       "ui/app/elements.mjs",
       "ui/app/external-state.mjs",
+      "ui/app/graph-actions.mjs",
       "ui/app/home-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
@@ -1277,15 +1411,23 @@
     "ui/app/external-state.mjs": [
       "features/local-state/local-state.mjs"
     ],
+    "ui/app/graph-actions.mjs": [
+      "features/graph/graph-edges.mjs",
+      "features/pages/child-page.mjs",
+      "ui/graph/graph-view.mjs"
+    ],
     "ui/app/home-actions.mjs": [
       "features/pages/home-lines.mjs",
       "ui/settings/picker.mjs"
     ],
     "ui/app/home-render.mjs": [
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-isolate-control.mjs",
       "features/local-state/restore-notice.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/home-lines.mjs",
       "features/pages/page-library.mjs",
+      "ui/graph/graph-view.mjs",
       "ui/home/home-lines.mjs"
     ],
     "ui/app/persistence.mjs": [
@@ -1364,6 +1506,40 @@
     ],
     "ui/app/update.mjs": [],
     "ui/app/user-dots.mjs": [],
+    "ui/graph/graph-canvas.mjs": [
+      "features/graph/graph-fit.mjs",
+      "features/graph/graph-sim.mjs",
+      "features/graph/graph-tap.mjs",
+      "ui/graph/graph-hit.mjs",
+      "ui/graph/graph-input.mjs",
+      "ui/graph/graph-isolate.mjs",
+      "ui/graph/graph-keys.mjs",
+      "ui/graph/graph-loop.mjs",
+      "ui/graph/graph-snapshot.mjs",
+      "ui/graph/graph-surface.mjs"
+    ],
+    "ui/graph/graph-colors.mjs": [],
+    "ui/graph/graph-draw.mjs": [],
+    "ui/graph/graph-hit.mjs": [],
+    "ui/graph/graph-input.mjs": [],
+    "ui/graph/graph-isolate.mjs": [
+      "features/graph/graph-isolation.mjs"
+    ],
+    "ui/graph/graph-keys.mjs": [
+      "ui/graph/graph-input.mjs"
+    ],
+    "ui/graph/graph-loop.mjs": [
+      "features/graph/graph-sim.mjs"
+    ],
+    "ui/graph/graph-snapshot.mjs": [],
+    "ui/graph/graph-surface.mjs": [
+      "ui/graph/graph-draw.mjs"
+    ],
+    "ui/graph/graph-view.mjs": [
+      "features/graph/graph-size.mjs",
+      "ui/graph/graph-canvas.mjs",
+      "ui/graph/graph-colors.mjs"
+    ],
     "ui/home/home-lines.mjs": [
       "ui/icons.mjs"
     ],
@@ -1537,7 +1713,31 @@
       "./data/dropbox/errors.mjs",
       "./data/dropbox/paths.mjs",
       "./data/dropbox/error-body.mjs",
-      "./data/update-client.mjs"
+      "./data/update-client.mjs",
+      "./features/graph/graph-edges.mjs",
+      "./features/graph/graph-fit.mjs",
+      "./features/graph/graph-forces.mjs",
+      "./features/graph/graph-isolate-control.mjs",
+      "./features/graph/graph-isolation.mjs",
+      "./features/graph/graph-root.mjs",
+      "./features/graph/graph-sim.mjs",
+      "./features/graph/graph-size.mjs",
+      "./features/graph/graph-tap.mjs",
+      "./ui/graph/graph-canvas.mjs",
+      "./ui/graph/graph-colors.mjs",
+      "./ui/graph/graph-draw.mjs",
+      "./ui/graph/graph-hit.mjs",
+      "./ui/graph/graph-input.mjs",
+      "./ui/graph/graph-isolate.mjs",
+      "./ui/graph/graph-keys.mjs",
+      "./ui/graph/graph-loop.mjs",
+      "./ui/graph/graph-snapshot.mjs",
+      "./ui/graph/graph-surface.mjs",
+      "./ui/graph/graph-view.mjs",
+      "./ui/app/graph-actions.mjs",
+      "./core/page-title.mjs",
+      "./core/tag-color.mjs",
+      "./features/pages/child-page.mjs"
     ],
     "closure": [
       "app/app-version.mjs",
@@ -1569,6 +1769,7 @@
       "core/merge-diff.mjs",
       "core/merge.mjs",
       "core/mirror.mjs",
+      "core/page-title.mjs",
       "core/page-tree.mjs",
       "core/page.mjs",
       "core/schema-registry.mjs",
@@ -1577,6 +1778,7 @@
       "core/sync/pull.mjs",
       "core/sync/push.mjs",
       "core/sync/state.mjs",
+      "core/tag-color.mjs",
       "core/tag.mjs",
       "core/version-fence.mjs",
       "core/visual-tokens.mjs",
@@ -1621,10 +1823,20 @@
       "features/account/binding/normalize.mjs",
       "features/account/binding/storage-error.mjs",
       "features/device/clear-local-data.mjs",
+      "features/graph/graph-edges.mjs",
+      "features/graph/graph-fit.mjs",
+      "features/graph/graph-forces.mjs",
+      "features/graph/graph-isolate-control.mjs",
+      "features/graph/graph-isolation.mjs",
+      "features/graph/graph-root.mjs",
+      "features/graph/graph-sim.mjs",
+      "features/graph/graph-size.mjs",
+      "features/graph/graph-tap.mjs",
       "features/local-state/equality.mjs",
       "features/local-state/local-state.mjs",
       "features/local-state/merge.mjs",
       "features/local-state/restore-notice.mjs",
+      "features/pages/child-page.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
       "features/pages/device-label.mjs",
@@ -1672,6 +1884,7 @@
       "ui/app/device-id.mjs",
       "ui/app/elements.mjs",
       "ui/app/external-state.mjs",
+      "ui/app/graph-actions.mjs",
       "ui/app/home-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
@@ -1698,6 +1911,17 @@
       "ui/app/tags/tag-action.mjs",
       "ui/app/update.mjs",
       "ui/app/user-dots.mjs",
+      "ui/graph/graph-canvas.mjs",
+      "ui/graph/graph-colors.mjs",
+      "ui/graph/graph-draw.mjs",
+      "ui/graph/graph-hit.mjs",
+      "ui/graph/graph-input.mjs",
+      "ui/graph/graph-isolate.mjs",
+      "ui/graph/graph-keys.mjs",
+      "ui/graph/graph-loop.mjs",
+      "ui/graph/graph-snapshot.mjs",
+      "ui/graph/graph-surface.mjs",
+      "ui/graph/graph-view.mjs",
       "ui/home/home-lines.mjs",
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs",
@@ -1731,7 +1955,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.82",
+      "name": "pixie-shell-v0.6.83",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
