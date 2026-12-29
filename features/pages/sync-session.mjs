@@ -24,6 +24,7 @@ import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
 import { deleteParentPlan } from '../../core/page-tree.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
+import { createSessionState } from './sync/state-shape.mjs';
 import { installMetrics } from './sync/metrics.mjs';
 import { installSessionState } from './sync/session-state.mjs';
 import { installRelations } from './sync/relations.mjs';
@@ -55,37 +56,7 @@ export function createSyncSession({
   // The one mutable session state object. Modules read/write
   // S.<field>; no module keeps a private copy of another
   // module's state.
-  const S = {
-    appliedOp: 0,
-    ownActive: true,
-    ownName: '',
-    presenceKnown: false,
-    pendingOps: [],
-    conflicts: new Map(),
-    heldIds: new Set(),
-    pullIndex: null, // pageId -> rev from the latest scoped Pull index
-    pullIndexComplete: false, // true only for a full scoped pages index, not write-seeded entries
-    pullItemIds: new Map(), // pageId -> reviewed item id (conditional PUT guard is rev)
-    pullHeldEntries: new Map(), // exact remote entries Pull already fetched
-    ownCard: null, // persisted own presence card (rev seeds fresh stat)
-    activeCheckedAt: 0, // fresh active check validity window start
-    deferredWatermarkCheck: false, // clean fetched Pull owes one later check
-    sequenceRefreshNeeded: false, // fetched Pull may hide other-device ops; refresh before allocating
-    verifiedSnapshotSeq: null, // coverage proved by content readback this session
-    locallyAuthoredUnknownTagIds: new Set(),
-    presenceEnsurePromise: null, // one first-registration, never a race
-    activeCheckPromise: null, // parallel pushes share one fresh stat
-    finishQueue: Promise.resolve(), // operation-record appends never race
-    presenceIdentityPromise: null, // own-card item id resolve overlapped with watermark
-    ackPromise: null, // background deferred-watermark acknowledgement
-    ownCardVerified: false, // persisted card rev trusted only after fresh check/write this session
-    presenceRefreshPromise: null,
-    ownAppendAckDebt: false, // own append in this sync earns background ack
-    tagRefreshPromise: null, // unknown-tag display refresh off page-sync path
-    queuedTagRefreshIds: new Set(),
-    tagRefreshWarningState: '',
-    lastTagRefresh: null,
-  };
+  const S = createSessionState();
   // A fresh deactivation check covers uploads started within this
   // window (one sync operation). Deactivation before the window is
   // always caught; the race inside the window is the same race
