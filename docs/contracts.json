@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.79",
-    "appVersion": "0.6.79",
-    "serviceWorkerCache": "pixie-shell-v0.6.79",
-    "expectedCache": "pixie-shell-v0.6.79"
+    "package": "0.6.80",
+    "appVersion": "0.6.80",
+    "serviceWorkerCache": "pixie-shell-v0.6.80",
+    "expectedCache": "pixie-shell-v0.6.80"
   },
   "registry": {
     "specRows": [
@@ -12,7 +12,6 @@
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
       "data/oauth/storage.mjs",
-      "data/graph/token.mjs",
       "data/graph/errors.mjs",
       "data/graph/limits.mjs",
       "data/graph/sanitize.mjs",
@@ -20,7 +19,6 @@
       "data/dropbox/errors.mjs",
       "data/dropbox/paths.mjs",
       "data/dropbox/error-body.mjs",
-      "data/oauth/token-store.mjs",
       "data/oauth/token-request.mjs",
       "data/oauth/renew.mjs",
       "data/oauth/redirect-flow.mjs",
@@ -30,10 +28,6 @@
       "data/dropbox/objects.mjs",
       "data/dropbox/objects-write.mjs",
       "data/dropbox-store.mjs",
-      "data/graph/policy.mjs",
-      "data/graph/ledger.mjs",
-      "data/graph/http-error.mjs",
-      "data/graph/attempt.mjs",
       "data/graph-client.mjs",
       "data/microsoft-auth.mjs",
       "data/onedrive-store.mjs",
@@ -95,11 +89,6 @@
       "features/pages/page-library.mjs",
       "features/pages/home-lines.mjs",
       "features/pages/sync-history.mjs",
-      "features/pages/sync/page-ops.mjs",
-      "features/pages/sync/state-io.mjs",
-      "features/pages/sync/status-view.mjs",
-      "features/pages/sync/wiring.mjs",
-      "features/pages/sync/modules.mjs",
       "features/pages/sync-session.mjs",
       "features/pages/sync-status.mjs",
       "features/pages/sync/state-shape.mjs",
@@ -115,8 +104,6 @@
       "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/push-one.mjs",
       "features/pages/sync/push-dirty.mjs",
-      "features/pages/sync/push-depth.mjs",
-      "features/pages/sync/push-result.mjs",
       "features/pages/sync/push-guards.mjs",
       "features/pages/sync/push-related.mjs",
       "features/pages/sync/push-review.mjs",
@@ -143,10 +130,6 @@
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
       "ui/app/quarantine.mjs",
-      "ui/app/settings/lifecycle-action.mjs",
-      "ui/app/settings/device-rows.mjs",
-      "ui/app/settings/actions.mjs",
-      "ui/app/settings/action.mjs",
       "ui/app/settings-actions.mjs",
       "ui/app/settings-advanced-actions.mjs",
       "ui/app/settings-automation-actions.mjs",
@@ -157,9 +140,6 @@
       "ui/app/user-dots.mjs",
       "ui/app/app-state.mjs",
       "ui/app/app-context.mjs",
-      "ui/app/settings/tabs.mjs",
-      "ui/app/settings/automation-status.mjs",
-      "ui/app/settings/lazy-refresh.mjs",
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
       "ui/app/status.mjs",
@@ -167,10 +147,6 @@
       "ui/app/sync/events.mjs",
       "ui/app/sync/mirror.mjs",
       "ui/app/sync/delete-line.mjs",
-      "ui/app/sync/entry.mjs",
-      "ui/app/sync/push-selected.mjs",
-      "ui/app/sync/resolve.mjs",
-      "ui/app/sync/after-sync.mjs",
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
@@ -285,14 +261,9 @@
       "data/dropbox/paths.mjs",
       "data/dropbox/transport.mjs",
       "data/graph-client.mjs",
-      "data/graph/attempt.mjs",
       "data/graph/errors.mjs",
-      "data/graph/http-error.mjs",
-      "data/graph/ledger.mjs",
       "data/graph/limits.mjs",
-      "data/graph/policy.mjs",
       "data/graph/sanitize.mjs",
-      "data/graph/token.mjs",
       "data/microsoft-auth.mjs",
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
@@ -301,7 +272,6 @@
       "data/oauth/renew.mjs",
       "data/oauth/storage.mjs",
       "data/oauth/token-request.mjs",
-      "data/oauth/token-store.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -337,31 +307,24 @@
       "features/pages/sync/background.mjs",
       "features/pages/sync/maintenance.mjs",
       "features/pages/sync/metrics.mjs",
-      "features/pages/sync/modules.mjs",
       "features/pages/sync/operations.mjs",
-      "features/pages/sync/page-ops.mjs",
       "features/pages/sync/presence-guard.mjs",
       "features/pages/sync/pull-pending.mjs",
       "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/pull.mjs",
-      "features/pages/sync/push-depth.mjs",
       "features/pages/sync/push-dirty.mjs",
       "features/pages/sync/push-guards.mjs",
       "features/pages/sync/push-one.mjs",
       "features/pages/sync/push-related.mjs",
-      "features/pages/sync/push-result.mjs",
       "features/pages/sync/push-review.mjs",
       "features/pages/sync/push-write.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/refresh-devices.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
-      "features/pages/sync/state-io.mjs",
       "features/pages/sync/state-shape.mjs",
-      "features/pages/sync/status-view.mjs",
       "features/pages/sync/transitions.mjs",
       "features/pages/sync/version-guard.mjs",
-      "features/pages/sync/wiring.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/session/api.mjs",
@@ -430,24 +393,13 @@
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
-      "ui/app/settings/action.mjs",
-      "ui/app/settings/actions.mjs",
-      "ui/app/settings/automation-status.mjs",
-      "ui/app/settings/device-rows.mjs",
-      "ui/app/settings/lazy-refresh.mjs",
-      "ui/app/settings/lifecycle-action.mjs",
-      "ui/app/settings/tabs.mjs",
       "ui/app/status.mjs",
       "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
-      "ui/app/sync/after-sync.mjs",
       "ui/app/sync/delete-line.mjs",
-      "ui/app/sync/entry.mjs",
       "ui/app/sync/events.mjs",
       "ui/app/sync/mirror.mjs",
-      "ui/app/sync/push-selected.mjs",
       "ui/app/sync/report-text.mjs",
-      "ui/app/sync/resolve.mjs",
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
@@ -460,10 +412,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 243,
-      "functionRegistryFiles": 242,
-      "namedFunctionsMethodsValues": 1308,
-      "specRows": 224,
+      "repositoryFiles": 219,
+      "functionRegistryFiles": 218,
+      "namedFunctionsMethodsValues": 1287,
+      "specRows": 200,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -527,14 +479,9 @@
     "data/dropbox/paths.mjs": "data",
     "data/dropbox/transport.mjs": "data",
     "data/graph-client.mjs": "data",
-    "data/graph/attempt.mjs": "data",
     "data/graph/errors.mjs": "data",
-    "data/graph/http-error.mjs": "data",
-    "data/graph/ledger.mjs": "data",
     "data/graph/limits.mjs": "data",
-    "data/graph/policy.mjs": "data",
     "data/graph/sanitize.mjs": "data",
-    "data/graph/token.mjs": "data",
     "data/microsoft-auth.mjs": "data",
     "data/oauth/encoding.mjs": "data",
     "data/oauth/epoch.mjs": "data",
@@ -543,7 +490,6 @@
     "data/oauth/renew.mjs": "data",
     "data/oauth/storage.mjs": "data",
     "data/oauth/token-request.mjs": "data",
-    "data/oauth/token-store.mjs": "data",
     "data/onedrive-store.mjs": "data",
     "data/onedrive/layout.mjs": "data",
     "data/onedrive/paths.mjs": "data",
@@ -589,31 +535,24 @@
     "features/pages/sync/background.mjs": "features",
     "features/pages/sync/maintenance.mjs": "features",
     "features/pages/sync/metrics.mjs": "features",
-    "features/pages/sync/modules.mjs": "features",
     "features/pages/sync/operations.mjs": "features",
-    "features/pages/sync/page-ops.mjs": "features",
     "features/pages/sync/presence-guard.mjs": "features",
     "features/pages/sync/pull-pending.mjs": "features",
     "features/pages/sync/pull-watermark.mjs": "features",
     "features/pages/sync/pull.mjs": "features",
-    "features/pages/sync/push-depth.mjs": "features",
     "features/pages/sync/push-dirty.mjs": "features",
     "features/pages/sync/push-guards.mjs": "features",
     "features/pages/sync/push-one.mjs": "features",
     "features/pages/sync/push-related.mjs": "features",
-    "features/pages/sync/push-result.mjs": "features",
     "features/pages/sync/push-review.mjs": "features",
     "features/pages/sync/push-write.mjs": "features",
     "features/pages/sync/push.mjs": "features",
     "features/pages/sync/refresh-devices.mjs": "features",
     "features/pages/sync/relations.mjs": "features",
     "features/pages/sync/session-state.mjs": "features",
-    "features/pages/sync/state-io.mjs": "features",
     "features/pages/sync/state-shape.mjs": "features",
-    "features/pages/sync/status-view.mjs": "features",
     "features/pages/sync/transitions.mjs": "features",
     "features/pages/sync/version-guard.mjs": "features",
-    "features/pages/sync/wiring.mjs": "features",
     "features/settings/automation-controller.mjs": "features",
     "features/settings/settings-model.mjs": "features",
     "features/tags/session/api.mjs": "features",
@@ -683,24 +622,13 @@
     "ui/app/settings-events.mjs": "ui",
     "ui/app/settings-render.mjs": "ui",
     "ui/app/settings-tags-render.mjs": "ui",
-    "ui/app/settings/action.mjs": "ui",
-    "ui/app/settings/actions.mjs": "ui",
-    "ui/app/settings/automation-status.mjs": "ui",
-    "ui/app/settings/device-rows.mjs": "ui",
-    "ui/app/settings/lazy-refresh.mjs": "ui",
-    "ui/app/settings/lifecycle-action.mjs": "ui",
-    "ui/app/settings/tabs.mjs": "ui",
     "ui/app/status.mjs": "ui",
     "ui/app/status/format.mjs": "ui",
     "ui/app/sync-operations.mjs": "ui",
-    "ui/app/sync/after-sync.mjs": "ui",
     "ui/app/sync/delete-line.mjs": "ui",
-    "ui/app/sync/entry.mjs": "ui",
     "ui/app/sync/events.mjs": "ui",
     "ui/app/sync/mirror.mjs": "ui",
-    "ui/app/sync/push-selected.mjs": "ui",
     "ui/app/sync/report-text.mjs": "ui",
-    "ui/app/sync/resolve.mjs": "ui",
     "ui/app/sync/run.mjs": "ui",
     "ui/app/sync/scheduling.mjs": "ui",
     "ui/app/tag-actions.mjs": "ui",
@@ -857,8 +785,7 @@
       "data/oauth/redirect-flow.mjs",
       "data/oauth/renew.mjs",
       "data/oauth/storage.mjs",
-      "data/oauth/token-request.mjs",
-      "data/oauth/token-store.mjs"
+      "data/oauth/token-request.mjs"
     ],
     "data/dropbox-auth.mjs": [
       "data/auth-common.mjs"
@@ -895,33 +822,15 @@
       "data/dropbox/errors.mjs"
     ],
     "data/graph-client.mjs": [
-      "data/graph/attempt.mjs",
       "data/graph/errors.mjs",
       "data/graph/limits.mjs",
-      "data/graph/policy.mjs",
-      "data/graph/token.mjs"
-    ],
-    "data/graph/attempt.mjs": [
-      "data/graph/http-error.mjs",
-      "data/graph/ledger.mjs"
-    ],
-    "data/graph/errors.mjs": [],
-    "data/graph/http-error.mjs": [
-      "data/graph/errors.mjs",
       "data/graph/sanitize.mjs"
     ],
-    "data/graph/ledger.mjs": [
-      "data/graph/limits.mjs"
-    ],
+    "data/graph/errors.mjs": [],
     "data/graph/limits.mjs": [],
-    "data/graph/policy.mjs": [
-      "data/graph/errors.mjs",
-      "data/graph/limits.mjs"
-    ],
     "data/graph/sanitize.mjs": [
       "data/graph/limits.mjs"
     ],
-    "data/graph/token.mjs": [],
     "data/microsoft-auth.mjs": [
       "data/auth-common.mjs"
     ],
@@ -935,7 +844,6 @@
     "data/oauth/renew.mjs": [],
     "data/oauth/storage.mjs": [],
     "data/oauth/token-request.mjs": [],
-    "data/oauth/token-store.mjs": [],
     "data/onedrive-store.mjs": [
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -1015,21 +923,10 @@
     "features/pages/sync-history.mjs": [],
     "features/pages/sync-session.mjs": [
       "core/lifecycle.mjs",
+      "core/page-tree.mjs",
+      "core/page.mjs",
       "core/sync-engine.mjs",
-      "features/pages/sync/modules.mjs",
-      "features/pages/sync/page-ops.mjs",
-      "features/pages/sync/state-io.mjs",
-      "features/pages/sync/state-shape.mjs",
-      "features/pages/sync/status-view.mjs",
-      "features/pages/sync/wiring.mjs"
-    ],
-    "features/pages/sync-status.mjs": [],
-    "features/pages/sync/background.mjs": [],
-    "features/pages/sync/maintenance.mjs": [],
-    "features/pages/sync/metrics.mjs": [
-      "features/pages/page-library.mjs"
-    ],
-    "features/pages/sync/modules.mjs": [
+      "features/pages/page-library.mjs",
       "features/pages/sync/background.mjs",
       "features/pages/sync/maintenance.mjs",
       "features/pages/sync/metrics.mjs",
@@ -1039,16 +936,19 @@
       "features/pages/sync/push.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
+      "features/pages/sync/state-shape.mjs",
       "features/pages/sync/transitions.mjs",
       "features/pages/sync/version-guard.mjs"
+    ],
+    "features/pages/sync-status.mjs": [],
+    "features/pages/sync/background.mjs": [],
+    "features/pages/sync/maintenance.mjs": [],
+    "features/pages/sync/metrics.mjs": [
+      "features/pages/page-library.mjs"
     ],
     "features/pages/sync/operations.mjs": [
       "features/pages/page-library.mjs",
       "features/pages/sync/refresh-devices.mjs"
-    ],
-    "features/pages/sync/page-ops.mjs": [
-      "core/page-tree.mjs",
-      "core/page.mjs"
     ],
     "features/pages/sync/presence-guard.mjs": [],
     "features/pages/sync/pull-pending.mjs": [],
@@ -1057,10 +957,8 @@
       "features/pages/sync/pull-pending.mjs",
       "features/pages/sync/pull-watermark.mjs"
     ],
-    "features/pages/sync/push-depth.mjs": [],
     "features/pages/sync/push-dirty.mjs": [
-      "features/pages/page-library.mjs",
-      "features/pages/sync/push-depth.mjs"
+      "features/pages/page-library.mjs"
     ],
     "features/pages/sync/push-guards.mjs": [
       "core/page.mjs"
@@ -1068,14 +966,12 @@
     "features/pages/sync/push-one.mjs": [
       "core/page.mjs",
       "features/pages/sync/push-guards.mjs",
-      "features/pages/sync/push-result.mjs",
       "features/pages/sync/push-review.mjs",
       "features/pages/sync/push-write.mjs"
     ],
     "features/pages/sync/push-related.mjs": [
       "core/page-tree.mjs"
     ],
-    "features/pages/sync/push-result.mjs": [],
     "features/pages/sync/push-review.mjs": [
       "core/page.mjs"
     ],
@@ -1095,11 +991,7 @@
     "features/pages/sync/session-state.mjs": [
       "features/pages/page-library.mjs"
     ],
-    "features/pages/sync/state-io.mjs": [],
     "features/pages/sync/state-shape.mjs": [],
-    "features/pages/sync/status-view.mjs": [
-      "features/pages/page-library.mjs"
-    ],
     "features/pages/sync/transitions.mjs": [
       "core/merge.mjs",
       "core/page.mjs"
@@ -1107,7 +999,6 @@
     "features/pages/sync/version-guard.mjs": [
       "core/version-fence.mjs"
     ],
-    "features/pages/sync/wiring.mjs": [],
     "features/settings/automation-controller.mjs": [
       "features/settings/settings-model.mjs"
     ],
@@ -1399,9 +1290,8 @@
     ],
     "ui/app/quarantine.mjs": [],
     "ui/app/settings-actions.mjs": [
-      "features/settings/settings-model.mjs",
-      "ui/app/settings/actions.mjs",
-      "ui/app/settings/device-rows.mjs"
+      "features/pages/sync-history.mjs",
+      "features/settings/settings-model.mjs"
     ],
     "ui/app/settings-advanced-actions.mjs": [
       "features/device/clear-local-data.mjs",
@@ -1424,9 +1314,6 @@
     "ui/app/settings-render.mjs": [
       "features/pages/deleted-pages-model.mjs",
       "features/settings/settings-model.mjs",
-      "ui/app/settings/automation-status.mjs",
-      "ui/app/settings/lazy-refresh.mjs",
-      "ui/app/settings/tabs.mjs",
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs"
     ],
@@ -1434,20 +1321,6 @@
       "ui/icons.mjs",
       "ui/settings/picker.mjs"
     ],
-    "ui/app/settings/action.mjs": [],
-    "ui/app/settings/actions.mjs": [
-      "ui/app/settings/action.mjs",
-      "ui/app/settings/lifecycle-action.mjs"
-    ],
-    "ui/app/settings/automation-status.mjs": [
-      "features/settings/settings-model.mjs"
-    ],
-    "ui/app/settings/device-rows.mjs": [],
-    "ui/app/settings/lazy-refresh.mjs": [],
-    "ui/app/settings/lifecycle-action.mjs": [
-      "features/pages/sync-history.mjs"
-    ],
-    "ui/app/settings/tabs.mjs": [],
     "ui/app/status.mjs": [
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -1462,29 +1335,15 @@
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs"
     ],
-    "ui/app/sync/after-sync.mjs": [
-      "features/pages/sync-status.mjs",
-      "features/settings/settings-model.mjs"
-    ],
     "ui/app/sync/delete-line.mjs": [],
-    "ui/app/sync/entry.mjs": [],
     "ui/app/sync/events.mjs": [],
     "ui/app/sync/mirror.mjs": [],
-    "ui/app/sync/push-selected.mjs": [
-      "features/pages/sync-history.mjs",
-      "features/settings/settings-model.mjs"
-    ],
     "ui/app/sync/report-text.mjs": [],
-    "ui/app/sync/resolve.mjs": [
-      "features/pages/sync-history.mjs"
-    ],
     "ui/app/sync/run.mjs": [
       "features/pages/sync-history.mjs",
-      "ui/app/sync/after-sync.mjs",
-      "ui/app/sync/entry.mjs",
-      "ui/app/sync/push-selected.mjs",
-      "ui/app/sync/report-text.mjs",
-      "ui/app/sync/resolve.mjs"
+      "features/pages/sync-status.mjs",
+      "features/settings/settings-model.mjs",
+      "ui/app/sync/report-text.mjs"
     ],
     "ui/app/sync/scheduling.mjs": [
       "features/pages/sync-status.mjs"
@@ -1529,9 +1388,6 @@
       "./ui/app/elements.mjs",
       "./ui/app/user-dots.mjs",
       "./ui/app/app-state.mjs",
-      "./ui/app/settings/tabs.mjs",
-      "./ui/app/settings/automation-status.mjs",
-      "./ui/app/settings/lazy-refresh.mjs",
       "./ui/app/settings-render.mjs",
       "./ui/app/home-render.mjs",
       "./ui/app/sync-operations.mjs",
@@ -1539,16 +1395,8 @@
       "./ui/app/sync/delete-line.mjs",
       "./ui/app/sync/mirror.mjs",
       "./ui/app/sync/report-text.mjs",
-      "./ui/app/sync/entry.mjs",
-      "./ui/app/sync/push-selected.mjs",
-      "./ui/app/sync/resolve.mjs",
-      "./ui/app/sync/after-sync.mjs",
       "./ui/app/sync/run.mjs",
       "./ui/app/sync/events.mjs",
-      "./ui/app/settings/actions.mjs",
-      "./ui/app/settings/action.mjs",
-      "./ui/app/settings/lifecycle-action.mjs",
-      "./ui/app/settings/device-rows.mjs",
       "./ui/app/settings-actions.mjs",
       "./ui/app/settings-device-actions.mjs",
       "./ui/app/settings-deleted-actions.mjs",
@@ -1584,11 +1432,6 @@
       "./features/pages/sync-session.mjs",
       "./features/pages/sync-status.mjs",
       "./features/pages/sync/state-shape.mjs",
-      "./features/pages/sync/page-ops.mjs",
-      "./features/pages/sync/state-io.mjs",
-      "./features/pages/sync/status-view.mjs",
-      "./features/pages/sync/wiring.mjs",
-      "./features/pages/sync/modules.mjs",
       "./features/pages/sync/metrics.mjs",
       "./features/pages/sync/session-state.mjs",
       "./features/pages/sync/relations.mjs",
@@ -1599,8 +1442,6 @@
       "./features/pages/sync/pull.mjs",
       "./features/pages/sync/pull-pending.mjs",
       "./features/pages/sync/pull-watermark.mjs",
-      "./features/pages/sync/push-depth.mjs",
-      "./features/pages/sync/push-result.mjs",
       "./features/pages/sync/push-one.mjs",
       "./features/pages/sync/push-dirty.mjs",
       "./features/pages/sync/push.mjs",
@@ -1670,15 +1511,9 @@
       "./data/onedrive/remove.mjs",
       "./data/dropbox-auth.mjs",
       "./data/dropbox-store.mjs",
-      "./data/graph/policy.mjs",
-      "./data/graph/ledger.mjs",
-      "./data/graph/http-error.mjs",
-      "./data/graph/attempt.mjs",
-      "./data/graph/token.mjs",
       "./data/graph/errors.mjs",
       "./data/graph/limits.mjs",
       "./data/graph/sanitize.mjs",
-      "./data/oauth/token-store.mjs",
       "./data/oauth/token-request.mjs",
       "./data/oauth/renew.mjs",
       "./data/oauth/redirect-flow.mjs",
@@ -1747,14 +1582,9 @@
       "data/dropbox/paths.mjs",
       "data/dropbox/transport.mjs",
       "data/graph-client.mjs",
-      "data/graph/attempt.mjs",
       "data/graph/errors.mjs",
-      "data/graph/http-error.mjs",
-      "data/graph/ledger.mjs",
       "data/graph/limits.mjs",
-      "data/graph/policy.mjs",
       "data/graph/sanitize.mjs",
-      "data/graph/token.mjs",
       "data/microsoft-auth.mjs",
       "data/oauth/encoding.mjs",
       "data/oauth/epoch.mjs",
@@ -1763,7 +1593,6 @@
       "data/oauth/renew.mjs",
       "data/oauth/storage.mjs",
       "data/oauth/token-request.mjs",
-      "data/oauth/token-store.mjs",
       "data/onedrive-store.mjs",
       "data/onedrive/layout.mjs",
       "data/onedrive/paths.mjs",
@@ -1799,31 +1628,24 @@
       "features/pages/sync/background.mjs",
       "features/pages/sync/maintenance.mjs",
       "features/pages/sync/metrics.mjs",
-      "features/pages/sync/modules.mjs",
       "features/pages/sync/operations.mjs",
-      "features/pages/sync/page-ops.mjs",
       "features/pages/sync/presence-guard.mjs",
       "features/pages/sync/pull-pending.mjs",
       "features/pages/sync/pull-watermark.mjs",
       "features/pages/sync/pull.mjs",
-      "features/pages/sync/push-depth.mjs",
       "features/pages/sync/push-dirty.mjs",
       "features/pages/sync/push-guards.mjs",
       "features/pages/sync/push-one.mjs",
       "features/pages/sync/push-related.mjs",
-      "features/pages/sync/push-result.mjs",
       "features/pages/sync/push-review.mjs",
       "features/pages/sync/push-write.mjs",
       "features/pages/sync/push.mjs",
       "features/pages/sync/refresh-devices.mjs",
       "features/pages/sync/relations.mjs",
       "features/pages/sync/session-state.mjs",
-      "features/pages/sync/state-io.mjs",
       "features/pages/sync/state-shape.mjs",
-      "features/pages/sync/status-view.mjs",
       "features/pages/sync/transitions.mjs",
       "features/pages/sync/version-guard.mjs",
-      "features/pages/sync/wiring.mjs",
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "features/tags/session/api.mjs",
@@ -1853,24 +1675,13 @@
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
-      "ui/app/settings/action.mjs",
-      "ui/app/settings/actions.mjs",
-      "ui/app/settings/automation-status.mjs",
-      "ui/app/settings/device-rows.mjs",
-      "ui/app/settings/lazy-refresh.mjs",
-      "ui/app/settings/lifecycle-action.mjs",
-      "ui/app/settings/tabs.mjs",
       "ui/app/status.mjs",
       "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
-      "ui/app/sync/after-sync.mjs",
       "ui/app/sync/delete-line.mjs",
-      "ui/app/sync/entry.mjs",
       "ui/app/sync/events.mjs",
       "ui/app/sync/mirror.mjs",
-      "ui/app/sync/push-selected.mjs",
       "ui/app/sync/report-text.mjs",
-      "ui/app/sync/resolve.mjs",
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
@@ -1910,7 +1721,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.79",
+      "name": "pixie-shell-v0.6.80",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
