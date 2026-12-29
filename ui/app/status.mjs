@@ -120,6 +120,19 @@ function renderViewChrome(status = session.status()) {
   S.userDots.microsoft.dataset.on = String(isSignedIn());
   S.userDots.dropbox.dataset.on = String(Boolean(dropboxAuth?.isSignedIn()));
   el['advanced-update'].disabled = false;
+  // The graph controls ship disabled in the markup so nothing can be pressed
+  // before the app is ready; the render pass is what makes them live, and a
+  // control left disabled here is a dead button (that is how ISOLATE and All
+  // were dead on the live site).
+  for (const id of ['home-graph', 'graph-parent', 'graph-reference', 'graph-tag',
+    'graph-all', 'graph-isolate']) {
+    if (el[id]) el[id].disabled = false;
+  }
+  if (el['graph-parent']) {
+    el['graph-parent'].setAttribute('aria-pressed', String((S.graphKinds ?? ['parent', 'tag']).includes('parent')));
+    el['graph-tag'].setAttribute('aria-pressed', String((S.graphKinds ?? ['parent', 'tag']).includes('tag')));
+    el['graph-reference'].setAttribute('aria-pressed', String((S.graphKinds ?? ['parent', 'tag']).includes('reference')));
+  }
   setText(el['settings-app-version'], `Version ${APP_VERSION}.`);
   renderSyncState();
 }
