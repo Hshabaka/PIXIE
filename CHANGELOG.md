@@ -1,5 +1,448 @@
 # Changelog
 
+## 0.6.82 — 2026-12-29
+
+- What: the last file that both drew something and controlled something is
+  split, on his yes. ui/app/status.mjs (219 -> 128) now only says what the app
+  says about a sync: the derived status, the diagnostics line, the Recent-syncs
+  history, and the view chrome that carries them. The attempt itself moved to
+  the new ui/app/sync/attempt.mjs: the single-flight guard with its generation,
+  the queued work drained after an attempt, and the retry timer with its
+  backoff. Nothing draws in the new file and nothing in status.mjs starts or
+  schedules work.
+- Why: his rule - no file both draws how something looks and controls sign-in,
+  sync or storage. This was the one remaining file where a look and a control
+  shared a file.
+- Layer: both files are UI; the new file imports Features only, and ui/app.mjs
+  installs it right after status.
+- Affects: ui/app/status.mjs, ui/app/sync/attempt.mjs, ui/app.mjs,
+  service-worker.js (SHELL), SPEC.md, docs/FUNCTION-REGISTRY.md,
+  docs/contracts.json. Behaviour is unchanged: the same guard, the same queue
+  order, the same backoff delays, and the retry countdown still repaints the
+  status through ctx.renderSyncState.
+- One test adjusted: tests/mitigation-gate.test.mjs padded ui/app/status.mjs
+  with 300 filler lines to trip the 450-line ceiling; the file is now shorter,
+  so the padding is 600. The gate's ceiling itself is unchanged.
+- User impact: none visible. Sync behaves exactly as before.
+- Tests/QA: check green with 194 registered source files, layers clean;
+  265 unit tests pass; browser E2E 105 checks green at laptop, mobile and
+  small-mobile on this head.
+- Evidence level: local unit, gate and browser evidence on this head; nothing
+  published, live stays 0.6.65.
+
+## 0.6.81 — 2026-12-29
+
+- What: two files still mixed how something looks with what it does, which is
+  the mix his rule forbids. Fixed by moving the drawing, not by splitting jobs.
+  ui/app/settings-actions.mjs (203 -> 128) no longer builds device rows; the
+  row markup and the synced-ago label moved to ui/app/settings-render.mjs,
+  which is the file that already owns how Settings looks and already set the
+  device buttons' state. The action runner now only runs operations.
+  ui/app/persistence.mjs (166 -> 132) no longer draws the restore notice or
+  the account-quarantine banner; both moved to ui/app/home-render.mjs, the
+  file that draws the screen those notices sit on. Persistence now only
+  persists, restores and runs guarded operations.
+- Why: one job per file. A storage file that also draws, and an action file
+  that also draws, cannot answer "what does this file do" in one line.
+- Affects: ui/app/settings-render.mjs, ui/app/settings-actions.mjs,
+  ui/app/home-render.mjs, ui/app/persistence.mjs, docs/SPEC.md,
+  docs/FUNCTION-REGISTRY.md, docs/contracts.json.
+- Layer: all four files stay in the UI layer; nothing moved across a layer.
+- User impact: none visible. Settings and Home look and behave exactly as
+  before; only which file the code lives in changed.
+- Tests/QA: check green with 193 registered source files, layers clean;
+  265 unit tests pass; browser E2E 105 checks green at laptop, mobile and
+  small-mobile on this head.
+- Evidence level: local unit, gate and browser evidence on this head; nothing
+  published, live stays 0.6.65.
+
+## 0.6.80 — 2026-12-29
+
+- What: the split work re-reviewed against his rule - one job per file, one
+  layer per file, size a target and never a reason to fragment one job. Five
+  files that had been cut only to fit 100 lines are whole again:
+  data/graph-client.mjs 88 -> 297 (token acquisition, request policy, the
+  ledger record, the error shapes and one attempt are one job: the Graph
+  client); features/pages/sync-session.mjs 88 -> 222 (page operations, state
+  export/import, the status view, the wiring and the install order are the
+  session, not five jobs); ui/app/sync/run.mjs 99 -> 249 (the sync entry
+  point with its guards, chosen push, resolve and after-sync);
+  ui/app/settings-render.mjs 97 -> 169 (the settings surface with its tab
+  strip, automation line and lazy refreshes); ui/app/settings-actions.mjs
+  44 -> 202 (the settings action runners with the device rows).
+  Also merged back: features/pages/sync/push-depth.mjs and push-result.mjs
+  into push-dirty and push-one; data/graph/ledger.mjs and http-error.mjs into
+  graph-client; data/oauth/token-store.mjs into auth-common.
+- Kept as separate jobs, because they are different questions: provider
+  errors, paths, error bodies, sanitizing and limits; the OAuth token
+  request, renewal and redirect flow; the Dropbox transport, listing and the
+  read and write halves; the OneDrive chunk loop and the write proof; the
+  cleanup round's inputs, eligibility and removals; the push decision path
+  and the dirty-page order; the app element map, the UI state and the ctx.
+- Why: he said 100 lines is not a requirement, one job per file is, and no
+  job may be spread over five files to hit a number. The report per file says
+  each file's one job.
+- Layer: no file changed layer; check green on the layer direction.
+- User impact: none. Nothing was published and no behaviour changed: the same
+  265 unit tests and 105 browser checks pass on the same code, now grouped by
+  job rather than by line count.
+- Binding rule recorded: AGENTS.md, section "How code is divided", carries his
+  five points - read the rules and the function registry first, one job per
+  file, one layer per file, size is a target and one job is never fragmented
+  for it, and every change names what it depends on and affects.
+- Tests/QA: 265 unit tests pass; check green with 193 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
+## 0.6.79 — 2026-12-29
+
+- What: data/onedrive/upload.mjs 193 -> 52, split by responsibility, no
+  behaviour change.
+  data/onedrive/upload-chunks.mjs (94) owns the chunk loop: the progress
+  callback, the final-chunk guard, the bounded per-chunk timeout, the retry
+  ladder and the resume through the session status.
+  data/onedrive/upload-verify.mjs (70) owns the write proof: the local digest,
+  Microsoft's returned QuickXorHash or SHA-1, and the read-back fallback when
+  no usable hash comes back.
+  upload.mjs keeps the upload address guard, the status probe and the install.
+- Why: the split rule applied to the resumable upload path.
+- Layer: Data (OneDrive). No import path changed for callers.
+- User impact: none visible. A large upload, a resumed upload and a lost
+  final-chunk response behave exactly as before - the contract tests that drive
+  all three pass unchanged.
+- Tests/QA: 265 unit tests pass; check green with 217 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: two new modules, no file removed, no public import
+  changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+- Tried and reverted: moving the upload address guard and the status probe into
+  their own module too. The contract test showed the resumed-session case then
+  allocated a second upload session, so that extraction was reverted rather
+  than shipped with a subtle change in the upload path. It stays in upload.mjs
+  until it gets its own pass.
+
+## 0.6.78 — 2026-12-29
+
+- What: the Graph client and the sync session taken to their seams, no
+  behaviour change.
+  data/graph-client.mjs 231 -> 88: graph/policy.mjs (34) owns the three
+  request policies - trusted URL, which requests may be replayed, and the
+  backoff; graph/ledger.mjs (27) owns the ledger entry and its cap;
+  graph/http-error.mjs (38) owns the error shapes for a failed response, a
+  transport failure and a timeout; graph/attempt.mjs (90) owns one bounded
+  attempt. graph-client keeps the token source, the retry loop and the client.
+  features/pages/sync-session.mjs 222 -> 88: sync/page-ops.mjs (42) owns the
+  page operations; sync/state-io.mjs (50) owns export and import;
+  sync/status-view.mjs (40) owns what the UI and the tests read;
+  sync/wiring.mjs (28) owns the tag session and the measured wrappers;
+  sync/modules.mjs (30) owns which modules install and in what order.
+  sync-session keeps the options, the state, the ctx and the facade.
+- Why: the split rule applied to the two files that carry the Graph wire and
+  the session surface.
+- Layer: Data (Graph) and Features (pages/sync). No import path changed.
+- User impact: none visible. Requests, retries, the ledger, the tag session and
+  every session method behave as before.
+- Tests/QA: 265 unit tests pass; check green with 215 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: nine new modules, no file removed, no public import
+  changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
+## 0.6.77 — 2026-12-29
+
+- What: ui/app/sync/run.mjs 249 -> 99, split by responsibility, no behaviour
+  change.
+  ui/app/sync/entry.mjs (9) decides whether a sync may start, may only be
+  queued, or cannot run.
+  ui/app/sync/push-selected.mjs (75) owns pushing the page the user chose.
+  ui/app/sync/resolve.mjs (68) owns resolving a held page, queued behind a
+  running attempt instead of overlapping it.
+  ui/app/sync/after-sync.mjs (42) owns what a finished sync still owes - the
+  device name, the pending tag and acknowledgement follow-ups, and when the
+  next auto sync is due.
+  run.mjs keeps syncNow: the guards it applies, the guarded run, and the two
+  record paths.
+- Why: the split rule applied to the sync entry point, where the coalescing and
+  the follow-ups were interleaved in one function.
+- Layer: UI (app/sync). No import path changed for callers.
+- User impact: none visible. Manual and automatic sync, the queued follow-up,
+  the retry and the history entry behave as before.
+- Tests/QA: 265 unit tests pass; check green with 206 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: four new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
+## 0.6.76 — 2026-12-29
+
+- What: the two largest data files taken to their seams, no behaviour change.
+  data/auth-common.mjs 262 -> 82: data/oauth/token-store.mjs (18) owns where
+  tokens live and when they are fresh; token-request.mjs (92) owns the one
+  token POST both providers use and the checks that keep a stale renewal from
+  relabelling a newer session; renew.mjs (73) owns the shared renewal, the
+  lock manager and the single flight; redirect-flow.mjs (60) owns sign-in start
+  and the redirect that comes back. auth-common keeps the epoch, the
+  generation, sign-out and the public surface, under the same exported names.
+  data/dropbox-store.mjs 253 -> 82: dropbox/listing.mjs (71) owns metadata,
+  layout creation and the folder listings; dropbox/objects.mjs (85) owns the
+  read side with its revision and stability guards; dropbox/objects-write.mjs
+  (99) owns upload, write and remove with their read-back proofs. The mirror's
+  own recursive listing stays in dropbox-store.mjs, because the M08 tripwire
+  names that file as its only allowed home - I did not widen a mitigation rule
+  to fit a refactor.
+- Why: the split rule applied to the two files that carry sign-in and Dropbox
+  I/O, with the epoch and generation passed as accessors so a stale renewal
+  still cannot resurrect a newer session.
+- Layer: Data (OAuth, Dropbox). No import path changed for callers.
+- User impact: none visible. Sign-in, silent renewal, sign-out, reads, writes
+  and deletes behave as before.
+- Tests/QA: 265 unit tests pass; check green with 202 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: seven new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
+## 0.6.75 — 2026-12-29
+
+- What: core/lifecycle/cleanup.mjs 258 -> 88, split by responsibility with no
+  behaviour change.
+  core/lifecycle/cleanup-inputs.mjs (70) owns the fresh reads one round needs -
+  operation index, presence cards, verified snapshot coverage - overlapped, the
+  speculative pages index that only starts when removal is possible, the marker
+  cache seeding from pages this session already synced, and the derived ledger
+  numbers and blockers.
+  core/lifecycle/cleanup-eligibility.mjs (82) owns which operation records may
+  go this round and which markers are safe to remove, proved against the
+  eligible operation bodies.
+  core/lifecycle/cleanup-removals.mjs (81) owns the removal engine: a bounded
+  parallel delete pass, one scoped index that proves it landed, and the
+  marker-then-operation order that makes a failed round converge next time.
+  cleanup.mjs keeps the round: full or partial, the early returns, and the
+  result it reports.
+- Why: the split rule applied to the file that decides final deletion, where
+  the ordering guarantees had to move with their own comments rather than be
+  spread across one long function.
+- Layer: Core (lifecycle). No import path changed for callers.
+- User impact: none visible. The same deletes happen in the same order with the
+  same verification and the same partial-failure reporting.
+- Tests/QA: 265 unit tests pass; check green with 195 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: three new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
+## 0.6.74 — 2026-12-29
+
+- What: ui/app.mjs 219 -> 96 and ui/app/settings-render.mjs 169 -> 97, split
+  by responsibility.
+  ui/app.mjs: elements.mjs (31) owns every element id and the lookup that
+  collects them; user-dots.mjs (24) owns the chrome painted once - the provider
+  dots and the two static icons; app-state.mjs (77) owns the one mutable UI
+  state object; app-context.mjs (24) owns the ctx shape and the session it
+  carries. app.mjs keeps the installs and the startup.
+  settings-render.mjs: settings/tabs.mjs (46) owns the tab strip with its aria
+  wiring and roving focus; settings/automation-status.mjs (22) owns the
+  automation line as a pure function of the state handed to it;
+  settings/lazy-refresh.mjs (20) owns the once-per-visit tag and device
+  refreshes. settings-render.mjs keeps the control state and the Deleted list.
+- Why: the split rule (one job per file, 40-100 lines) applied as a whole.
+  Every new module takes what it needs as a parameter.
+- Layer: UI (app shell). No import path changed for callers.
+- User impact: none visible. The tab strip, the automation line, the lazy
+  refreshes and the startup path behave as before.
+- Tests/QA: 265 unit tests pass; check green with 192 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: seven new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+- Not done in this version: core/lifecycle/cleanup.mjs (258) is still over
+  budget. Its one function decides eligibility, blockers, marker removal and
+  removals over a shared ledger, and every stage needs the same fifteen derived
+  values; splitting it means re-threading those through a plan object, which is
+  a behaviour-adjacent change I am not doing unreviewed at the end of a batch.
+  It is next, on its own.
+
+## 0.6.73 — 2026-12-29
+
+- What: two more files taken to their seams, no behaviour change.
+  ui/app/settings/actions.mjs (112) split into ui/app/settings/action.mjs (29,
+  the plain settings action) and ui/app/settings/lifecycle-action.mjs (85, the
+  lifecycle action with its status line, history entry and retry rules), with
+  actions.mjs left as the four-line import path so no caller changed.
+  features/pages/sync/push.mjs (227) split into features/pages/sync/push-one.mjs
+  (91, the decision path for one page push: guards, layout, base resolution,
+  review, write, finish), features/pages/sync/push-dirty.mjs (84, every dirty
+  page in parent-first order with bounded parallelism), push-depth.mjs (26, how
+  deep a page sits in the local tree) and push-result.mjs (14, the one result
+  envelope every branch returns). push.mjs keeps the install and pushPageInner
+  at 38 lines.
+- Why: the split rule (one job per file, 40-100 lines) applied as a whole.
+  Every module takes ctx and S explicitly; nothing is captured from the
+  installing closure.
+- Layer: UI (app/settings) and Features (pages/sync). No import path changed.
+- User impact: none visible. Push order, the held-child rule, the result fields
+  and the Settings status lines are what they were.
+- Tests/QA: 265 unit tests pass; check green with 183 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: six new modules, no file removed, no public import
+  changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
+## 0.6.72 — 2026-12-29
+
+- What: ui/app/settings-actions.mjs 202 -> 44, split by responsibility:
+  ui/app/settings/device-rows.mjs (67) owns the device list - one row per
+  registered device with its state, its sync time and its actions, built from
+  the container, the cards and this device's id passed in;
+  ui/app/settings/actions.mjs (112) owns the two action runners - a plain
+  settings action and a lifecycle action with its own status line - each
+  reading ctx.state, ctx.el, ctx.session, ctx.isSignedIn and ctx.describe from
+  the ctx it is given. What is left in settings-actions.mjs is the install and
+  the device refresh, and it still exports syncedLabel so no caller changed.
+- Why: the split rule (one job per file, 40-100 lines) applied as a whole,
+  not as a token extraction.
+- Layer: UI (app/settings). No import path changed for callers.
+- User impact: none visible. The device rows, the queued-operation line and
+  the snapshot/cleanup status text are what they were.
+- Tests/QA: 265 unit tests pass; check green with 179 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: two new modules under ui/app/settings/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
+## 0.6.71 — 2026-12-29
+
+- What: ui/app/status.mjs 221 -> 218. The diagnostics wording moved to
+  ui/app/status/format.mjs: formatLedger (the request ledger line) and
+  formatFailure (the failure report). Both are pure - the label, duration,
+  phase, described error, ledger text, request count and the held/conflict/
+  pending counts are passed in - so the sentences can be read without the
+  DOM, the session or the timers.
+- Why: the split rule and the word-by-word review, on a file that mixed
+  wording with rendering.
+- Layer: UI (app/status). No import path changed for callers.
+- User impact: none visible. The diagnostics text on a failed sync is
+  character-for-character what it was.
+- Tests/QA: 265 unit tests pass; check green with 177 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under ui/app/status/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
+## 0.6.70 — 2026-12-29
+
+- What: data/auth-common.mjs 266 -> 262. The pure half of the sign-in flow
+  moved to data/oauth/flow.mjs: createPkce (verifier, S256 challenge, state)
+  and pendingMatches (same state, within the ten-minute TTL, not stamped in
+  the future beyond a minute of clock skew). handleRedirect and beginSignIn
+  call them; the throwing, the storage writes and the epoch binding stay in
+  auth-common.
+- Why: the split rule, applied to the largest remaining file, and the part
+  that can be reasoned about without a browser session.
+- Layer: Data (OAuth). No import path changed for callers.
+- User impact: none visible. Sign-in and the pending-state check behave
+  exactly as before.
+- Tests/QA: 265 unit tests pass; check green with 176 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under data/oauth/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
+## 0.6.69 — 2026-12-29
+
+- What: data/graph-client.mjs 270 -> 231. Token acquisition moved to
+  data/graph/token.mjs as createTokenSource({ auth, stats, now }): the single
+  shared flight for parallel reads, the chaining of forced renewals behind an
+  ordinary one, and the authMs counter. Same rules, same counter, no hidden
+  capture - the auth port, the counters and the clock are passed in.
+- Why: the closure refactor he asked for, applied to the Graph client.
+- Layer: Data (Microsoft Graph). No import path changed for callers.
+- User impact: none visible. Sign-in refresh during sync behaves exactly as
+  before, including the overlapped-renewal case the old comment described.
+- Tests/QA: 265 unit tests pass; check green with 175 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under data/graph/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
+## 0.6.68 — 2026-12-29
+
+- What: data/dropbox-store.mjs 347 -> 253. The HTTP edge of the Dropbox store
+  moved to data/dropbox/transport.mjs (createTransport): one bounded request
+  with the 401 re-auth, the RPC helper, the single write queue and the bounded
+  429/503 retry, plus the store's counters. Same timeout, same retry rules,
+  same error contract.
+- Why: the closure refactor he asked for - one job per file, state passed in
+  explicitly instead of captured. The store file now owns only the provider
+  contract; the network rules have one home.
+- Layer: Data (Dropbox). No import path changed for callers.
+- User impact: none visible. Sign-in refresh, retries and the mirror behave
+  exactly as before; the same 265 tests and 105 browser checks prove it.
+- Tests/QA: 265 unit tests pass; check green with 174 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under data/dropbox/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
+## 0.6.67 — 2026-12-29
+
+- What: two more large files are split by job, with no behaviour change:
+  features/pages/sync-session.mjs 251 -> 222 (sync/state-shape.mjs, the one
+  mutable session state as createSessionState()) and data/onedrive/write.mjs
+  245 -> 157 (onedrive/resumable.mjs, the large-file branch as
+  createResumableUpload(ctx, S), same revision and digest guards, same
+  upload-session reuse, same error contract).
+- Why: the split rule we agreed (one job per file, roughly 40-100 lines) and
+  the word-by-word review he asked for in Telegram 294039988.
+- Layer: Features (pages/sync) and Data (OneDrive). No import path changed.
+- User impact: none visible. A resumed large OneDrive upload and a resumed
+  sync session behave exactly as before; the same 265 tests and 105 browser
+  checks prove it.
+- Tests/QA: 265 unit tests pass; check green with 173 registered source
+  files; browser E2E 105 checks green at mobile and small-mobile.
+- Size against live 0.6.65: two new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit, gate and browser evidence on this head.
+
+## 0.6.66 — 2026-12-29
+
+- What: eight of the largest source files are split by job, with no behaviour
+  change and no import left behind:
+  data/dropbox-store.mjs 415 -> 347 (errors, paths, error-body extracted);
+  data/graph-client.mjs 318 -> 270 (errors, limits, sanitize);
+  features/local-state/local-state.mjs 302 -> 175 (equality, merge);
+  data/auth-common.mjs 286 -> 266 (oauth/encoding, oauth/epoch, oauth/storage);
+  core/merge.mjs 265 -> 143 (merge-diff);
+  ui/app/sync/run.mjs 270 -> 249 (sync/report-text);
+  features/account/account-binding.mjs 240 -> 183 (account/binding/constants,
+  normalize, storage-error);
+  ui/app/tag-actions.mjs 238 -> 182 (tags/tag-action).
+  Each extracted module owns one job and keeps the header the repo requires.
+- Why: the split rule we agreed (one job per file, roughly 40-100 lines) and
+  the word-by-word review he asked for in Telegram 294039988.
+- Layer: Data (Dropbox, Graph, OAuth) and Core (merge), plus the local-state
+  feature. Every re-export keeps the old import paths working.
+- User impact: none visible. Sync, sign-in, the mirror and page merging behave
+  exactly as before; the same 265 tests and 105 browser checks prove it.
+- Tests/QA: 265 unit tests pass; check green with 171 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: eighteen new modules under data/, features/ and
+  ui/, no file removed, no public import changed.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.65 — 2026-12-29
 
 - What: the reviewed 0.6.64 tree, published under 0.6.65. Only the version

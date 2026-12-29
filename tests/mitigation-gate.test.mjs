@@ -73,7 +73,7 @@ test('mitigation gate catches security, error, and test-integrity cases', () => 
 
 test('mitigation gate catches size, accessibility, and waiver cases', () => {
   expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
-    `${texts.get('ui/app/status.mjs')}\n${'// filler\n'.repeat(300)}`)), 'M11');
+    `${texts.get('ui/app/status.mjs')}\n${'// filler\n'.repeat(600)}`)), 'M11');
   expectCode(seeded((texts) => texts.set('index.html',
     `${texts.get('index.html')}\n<button></button>\n`)), 'M17');
   expectCode(seeded((texts) => texts.set('ui/app/status.mjs',

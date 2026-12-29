@@ -10,70 +10,13 @@
 // versa. Unknown identity and binding-storage failure both fail
 // closed: an operation that cannot prove which account it would
 // write to, or cannot durably record the binding, does not run.
-export const ACCOUNT_BINDING_KEY = 'pixie.account-binding.v1';
-export const ACCOUNT_PROVIDERS = Object.freeze(['microsoft', 'dropbox']);
+import {
+  ACCOUNT_BINDING_KEY, ACCOUNT_PROVIDERS,
+} from './binding/constants.mjs';
+import { cleanId, normalizeAccountBinding } from './binding/normalize.mjs';
+import { storageError } from './binding/storage-error.mjs';
 
-function cleanId(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= 300
-    ? value : null;
-}
-
-function isPlainQuarantines(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function cleanQuarantine(provider, raw) {
-  if (!raw || typeof raw !== 'object' || !cleanId(raw.seenId)) return null;
-  return {
-    provider,
-    boundId: cleanId(raw.boundId),
-    seenId: cleanId(raw.seenId),
-    at: typeof raw.at === 'string' ? raw.at : null,
-  };
-}
-
-function normalizeAccountBinding(raw) {
-  const binding = {
-    microsoft: null,
-    dropbox: null,
-    quarantines: { microsoft: null, dropbox: null },
-    // Legacy single-quarantine mirror, kept in the normalized
-    // shape so older shells reading this blob still see a
-    // quarantine (the first one) instead of none.
-    quarantine: null,
-  };
-  if (!raw || typeof raw !== 'object') return binding;
-  for (const provider of ACCOUNT_PROVIDERS) {
-    binding[provider] = cleanId(raw[provider]);
-    binding.quarantines[provider] = cleanQuarantine(
-      provider, raw.quarantines?.[provider],
-    );
-  }
-  // Upgrade path: the previous shape stored one quarantine.
-  // Only read it when the per-provider shape is absent; in the
-  // new shape `quarantine` is a derived mirror and re-reading it
-  // would resurrect a quarantine that was just cleared.
-  const legacy = isPlainQuarantines(raw.quarantines) ? null : raw.quarantine;
-  if (legacy && ACCOUNT_PROVIDERS.includes(legacy.provider)
-    && !binding.quarantines[legacy.provider]) {
-    binding.quarantines[legacy.provider] = cleanQuarantine(
-      legacy.provider, legacy,
-    );
-  }
-  binding.quarantine = binding.quarantines.microsoft
-    ?? binding.quarantines.dropbox;
-  return binding;
-}
-
-function storageError() {
-  const error = new Error(
-    'Account binding could not be read or saved on this device. '
-    + 'Sync and mirror stay paused until local storage works again; '
-    + 'nothing was uploaded or erased.',
-  );
-  error.code = 'account-binding-storage-failed';
-  return error;
-}
+export { ACCOUNT_BINDING_KEY, ACCOUNT_PROVIDERS };
 
 export function createAccountBinding({
   storage = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })(),

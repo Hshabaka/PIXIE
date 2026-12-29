@@ -10,62 +10,14 @@
 // status, duration, and outcome, including the failed attempt.
 // Provider detail is capped and sanitized here, never copied raw
 // into logs, and tokens are never included.
-export class GraphError extends Error {
-  constructor({
-    status, code, message, requestId = null, retryAfterMs = null,
-    reason = null, method = null, durationMs = null, attempts = null,
-  }) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.requestId = requestId;
-    this.retryAfterMs = retryAfterMs;
-    this.reason = reason;
-    this.method = method;
-    this.durationMs = durationMs;
-    this.attempts = attempts;
-    // A network/timeout/throttle/server failure may succeed on a
-    // later whole-sync retry. Auth, conflict, and validation
-    // failures must not be retried blindly by the UI scheduler.
-    this.retryable = status === 0 || [408, 429, 500, 502, 503, 504].includes(status);
-  }
-  describe() {
-    const parts = [`${this.code} (HTTP ${this.status})`, this.message];
-    if (this.requestId) parts.push(`request-id: ${this.requestId}`);
-    return parts.join(' — ');
-  }
-}
+import { GraphError } from './graph/errors.mjs';
+import {
+  GRAPH_BASE, GRAPH_TIMEOUT_MS, GRAPH_MAX_RETRIES, GRAPH_LEDGER_LIMIT, MAX_RETRY_AFTER_MS,
+} from './graph/limits.mjs';
+import { sanitize, parseRetryAfter } from './graph/sanitize.mjs';
 
-const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
-const MAX_RETRY_AFTER_MS = 30_000;
-// Live mobile stall: one page-read-content paid 6449+7000+6000ms
-// across three attempts, then whole-sync retry compounded it to
-// a 22s failure beside conflict resolution. Eight seconds clears a
-// slow mobile read (a page read on a weak connection needs 5-7s)
-// while one replay still bounds a stalled safe request to about two
-// attempts, under the stall that started this; the UI whole-sync
-// retry is separately backed off.
-export const GRAPH_TIMEOUT_MS = 8_000;
-export const GRAPH_MAX_RETRIES = 1;
-export const GRAPH_LEDGER_LIMIT = 1000;
-
-function sanitize(text, cap = 300) {
-  return String(text ?? '')
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
-    .replace(/https?:\/\/\S+/gi, '[url redacted]')
-    .slice(0, cap)
-    .trim();
-}
-
-function parseRetryAfter(value, nowMs) {
-  if (!value) return null;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.min(Math.max(seconds, 0) * 1000, MAX_RETRY_AFTER_MS);
-  const at = Date.parse(value);
-  if (Number.isFinite(at)) return Math.min(Math.max(at - nowMs, 0), MAX_RETRY_AFTER_MS);
-  return null;
-}
+export { GraphError };
+export { GRAPH_TIMEOUT_MS, GRAPH_MAX_RETRIES, GRAPH_LEDGER_LIMIT };
 
 export function createGraphClient({
   auth,
@@ -79,6 +31,9 @@ export function createGraphClient({
 } = {}) {
   if (!auth?.getAccessToken) throw new Error('graph client requires auth.getAccessToken');
   const stats = { requests: 0, retries: 0, durationMs: 0, authMs: 0, ledger: [], ledgerSeq: 0, ledgerDropped: 0 };
+
+  // --- token acquisition -------------------------------------------------
+
   let authInFlight = null; // { forceRefresh, staleAccessToken, promise }
 
   // Parallel Graph reads after idle join one token acquisition.
@@ -121,58 +76,70 @@ export function createGraphClient({
     return acquisition;
   }
 
-  function resolveUrl(pathOrUrl) {
-    if (pathOrUrl.startsWith('/')) return GRAPH_BASE + pathOrUrl;
-    const url = new URL(pathOrUrl);
-    if (url.protocol !== 'https:' || url.hostname !== 'graph.microsoft.com'
-      || (url.port && url.port !== '443') || url.username || url.password) {
-      throw new GraphError({ status: 0, code: 'untrusted-graph-url', message: 'Refused a non-Graph URL.' });
-    }
-    return url.toString();
+  // --- request policy ----------------------------------------------------
+function resolveUrl(pathOrUrl) {
+  if (pathOrUrl.startsWith('/')) return GRAPH_BASE + pathOrUrl;
+  const url = new URL(pathOrUrl);
+  if (url.protocol !== 'https:' || url.hostname !== 'graph.microsoft.com'
+    || (url.port && url.port !== '443') || url.username || url.password) {
+    throw new GraphError({ status: 0, code: 'untrusted-graph-url', message: 'Refused a non-Graph URL.' });
   }
+  return url.toString();
+}
 
-  function retryableRequest(method, headers = {}) {
-    if (method === 'GET' || method === 'HEAD') return true;
-    // A conditional PUT replayed with the identical If-Match and
-    // body cannot overwrite a newer revision: if the first attempt
-    // actually landed, the replay is rejected 412 and Push
-    // re-reviews (adopting identical bytes or merging/conflicting).
-    if (method === 'PUT' && (headers['If-Match'] || headers['if-match'])) return true;
-    return false;
-  }
-  function retryableError(error) {
-    return error?.retryable === true;
-  }
-  function backoffMs(retryIndex, retryAfterMs) {
-    if (Number.isFinite(retryAfterMs)) return Math.min(retryAfterMs, MAX_RETRY_AFTER_MS);
-    const base = Math.min(400 * 2 ** retryIndex, 4_000);
-    return Math.round(base + random() * 250);
-  }
+function retryableRequest(method, headers = {}) {
+  if (method === 'GET' || method === 'HEAD') return true;
+  // A conditional PUT replayed with the identical If-Match and body cannot
+  // overwrite a newer revision: if the first attempt landed, the replay is
+  // rejected 412 and Push re-reviews (adopting identical bytes or merging).
+  if (method === 'PUT' && (headers['If-Match'] || headers['if-match'])) return true;
+  return false;
+}
 
-  async function attempt(url, { method, headers, body, raw, reason = 'graph-request' }, attemptNumber) {
+function retryableError(error) {
+  return error?.retryable === true;
+}
+
+function backoffMs(retryIndex, retryAfterMs, random = Math.random) {
+  if (Number.isFinite(retryAfterMs)) return Math.min(retryAfterMs, MAX_RETRY_AFTER_MS);
+  const base = Math.min(400 * 2 ** retryIndex, 4_000);
+  return Math.round(base + random() * 250);
+}
+
+  // --- one attempt -------------------------------------------------------
+function createLedgerRecord({ stats, now }) {
+  return function ledgerRecord({ method, reason, status, attemptNumber, outcome, requestStarted }) {
     const ledgerReason = /^[a-z0-9-]+$/.test(reason) ? reason : 'graph-request';
+    stats.durationMs += Math.max(0, now() - requestStarted);
+    stats.ledgerSeq += 1;
+    stats.ledger.push({
+      seq: stats.ledgerSeq,
+      method,
+      reason: ledgerReason,
+      phase: ledgerReason,
+      status,
+      durationMs: Math.max(0, now() - requestStarted),
+      attempt: attemptNumber,
+      outcome,
+    });
+    if (stats.ledger.length > GRAPH_LEDGER_LIMIT) {
+      const dropped = stats.ledger.length - GRAPH_LEDGER_LIMIT;
+      stats.ledger.splice(0, dropped);
+      stats.ledgerDropped += dropped;
+    }
+    return ledgerReason;
+  };
+}
+
+  const ledgerRecord = createLedgerRecord({ stats, now });
+  async function attempt(url, { method, headers, body, raw, reason = 'graph-request' }, attemptNumber) {
     const requestStarted = now();
+    const ledgerReason = /^[a-z0-9-]+$/.test(reason) ? reason : 'graph-request';
     let recorded = false;
     const record = (status, outcome) => {
       if (recorded) return;
       recorded = true;
-      stats.durationMs += Math.max(0, now() - requestStarted);
-      stats.ledgerSeq += 1;
-      stats.ledger.push({
-        seq: stats.ledgerSeq,
-        method,
-        reason: ledgerReason,
-        phase: ledgerReason,
-        status,
-        durationMs: Math.max(0, now() - requestStarted),
-        attempt: attemptNumber,
-        outcome,
-      });
-      if (stats.ledger.length > GRAPH_LEDGER_LIMIT) {
-        const dropped = stats.ledger.length - GRAPH_LEDGER_LIMIT;
-        stats.ledger.splice(0, dropped);
-        stats.ledgerDropped += dropped;
-      }
+      ledgerRecord({ method, reason, status, attemptNumber, outcome, requestStarted });
     };
     stats.requests += 1;
     let tokenUsed = null;
@@ -209,16 +176,9 @@ export function createGraphClient({
       const timedOut = error.name === 'AbortError' || controller.signal.aborted;
       clearTimeout(timer);
       record(0, timedOut ? 'timeout' : 'network-error');
-      throw new GraphError({
-        status: 0,
-        code: timedOut ? 'timeout' : 'network',
-        message: timedOut
-          ? `Microsoft Graph did not answer within ${timeoutMs} ms.`
-          : sanitize(error.message),
-        reason: ledgerReason,
-        method,
-        durationMs: Math.max(0, now() - requestStarted),
-        attempts: attemptNumber,
+      throw graphNetworkError({
+        timedOut, message: error.message, timeoutMs, now, method,
+        ledgerReason, attemptNumber, requestStarted,
       });
     }
     if (response.ok) {
@@ -237,38 +197,57 @@ export function createGraphClient({
         const timedOut = error.name === 'AbortError' || controller.signal.aborted;
         clearTimeout(timer);
         record(timedOut ? 0 : response.status, timedOut ? 'timeout' : 'body-error');
-        throw new GraphError({
-          status: 0,
-          code: timedOut ? 'timeout' : 'network',
-          message: sanitize(error.message),
-          reason: ledgerReason,
-          method,
-          durationMs: Math.max(0, now() - requestStarted),
-          attempts: attemptNumber,
+        throw graphNetworkError({
+          timedOut, message: error.message, timeoutMs, now, method,
+          ledgerReason, attemptNumber, requestStarted,
         });
       }
     }
     const payload = await response.json().catch(() => null);
+    response.jsonBody = payload;
     const provider = payload?.error ?? {};
     clearTimeout(timer);
     record(response.status, 'http-error');
-    const httpError = new GraphError({
-      status: response.status,
-      code: sanitize(provider.code ?? `http-${response.status}`, 80) || `http-${response.status}`,
-      message: sanitize(provider.message ?? response.statusText ?? 'Microsoft Graph request failed.'),
-      requestId: sanitize(provider.innerError?.['request-id'] ?? response.headers?.get?.('request-id') ?? '', 80) || null,
-      retryAfterMs: parseRetryAfter(response.headers?.get?.('retry-after'), now()),
-      reason: ledgerReason,
-      method,
-      durationMs: Math.max(0, now() - requestStarted),
-      attempts: attemptNumber,
+    throw graphHttpError({
+      response, now, method, ledgerReason, attemptNumber, requestStarted, tokenUsed,
     });
-    // Internal only: lets a 401 renewal prove whether another
-    // tab already replaced this exact token. Never described,
-    // logged, or put in the ledger.
-    Object.defineProperty(httpError, 'accessTokenUsed', { value: tokenUsed });
-    throw httpError;
   }
+
+function graphHttpError({ response, now, method, ledgerReason, attemptNumber, requestStarted, tokenUsed }) {
+  const payload = response.jsonBody ?? null;
+  const provider = payload?.error ?? {};
+  const httpError = new GraphError({
+    status: response.status,
+    code: sanitize(provider.code ?? `http-${response.status}`, 80) || `http-${response.status}`,
+    message: sanitize(provider.message ?? response.statusText ?? 'Microsoft Graph request failed.'),
+    requestId: sanitize(provider.innerError?.['request-id'] ?? response.headers?.get?.('request-id') ?? '', 80) || null,
+    retryAfterMs: parseRetryAfter(response.headers?.get?.('retry-after'), now()),
+    reason: ledgerReason,
+    method,
+    durationMs: Math.max(0, now() - requestStarted),
+    attempts: attemptNumber,
+  });
+  // Internal only: lets a 401 renewal prove whether another tab already
+  // replaced this exact token. Never described, logged or put in the ledger.
+  Object.defineProperty(httpError, 'accessTokenUsed', { value: tokenUsed });
+  return httpError;
+}
+
+// The error a transport failure or a timeout produces: same shape as an HTTP
+// error, with the timeout message when the bound fired.
+function graphNetworkError({ timedOut, message, timeoutMs, now, method, ledgerReason, attemptNumber, requestStarted }) {
+  return new GraphError({
+    status: 0,
+    code: timedOut ? 'timeout' : 'network',
+    message: timedOut
+      ? `Microsoft Graph did not answer within ${timeoutMs} ms.`
+      : sanitize(message),
+    reason: ledgerReason,
+    method,
+    durationMs: Math.max(0, now() - requestStarted),
+    attempts: attemptNumber,
+  });
+}
 
   async function request(pathOrUrl, options = {}) {
     const url = resolveUrl(pathOrUrl);
@@ -302,7 +281,7 @@ export function createGraphClient({
           continue;
         }
         if (mayRetry && retryableError(error) && retries < maxRetries) {
-          const delay = backoffMs(retries, error.retryAfterMs);
+          const delay = backoffMs(retries, error.retryAfterMs, random);
           retries += 1;
           stats.retries += 1;
           await sleep(delay);
