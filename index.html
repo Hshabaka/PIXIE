@@ -44,7 +44,26 @@
     <ul id="home-lines" class="home-lines" aria-label="Lines"></ul>
     <form id="home-input" class="home-input" autocomplete="off">
       <input id="home-new-line" class="home-input-field" type="text" placeholder="Write a line and press Enter" aria-label="New line">
+      <button disabled id="home-graph" class="graph-toggle" type="button" aria-label="Pages graph" aria-pressed="false">Graph</button>
     </form>
+    <section id="graph-view" class="home-graph" aria-label="Pages graph" hidden>
+      <div class="graph-controls">
+        <div class="graph-filters" role="group" aria-label="Graph edges">
+          <button disabled id="graph-parent" class="graph-filter" type="button" aria-pressed="true">Parent</button>
+          <button disabled id="graph-reference" class="graph-filter" type="button" aria-pressed="false">Reference</button>
+          <button disabled id="graph-tag" class="graph-filter" type="button" aria-pressed="true">Tags</button>
+          <button disabled id="graph-all" class="graph-filter" type="button" aria-pressed="false">All</button>
+        </div>
+        <div class="graph-legend" aria-hidden="true">
+          <span class="graph-legend-parent">Parent</span>
+          <span class="graph-legend-tag">Tag</span>
+          <span class="graph-legend-reference">Reference</span>
+        </div>
+        <button disabled id="graph-isolate" class="graph-isolate" type="button" hidden>ISOLATE</button>
+      </div>
+      <div id="graph-canvas" class="graph-canvas-host"></div>
+      <p id="graph-live" class="graph-live" aria-live="polite"></p>
+    </section>
     <section id="conflict-panel" class="conflict-panel" hidden aria-labelledby="conflict-h">
       <h3 id="conflict-h" tabindex="-1">Conflict — choose the final version</h3>
       <p id="conflict-note" role="alert"></p>
