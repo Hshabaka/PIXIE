@@ -28,9 +28,11 @@ are numbered operations in a shared log behind the scenes. Each
 device has one presence card recording the last operation it
 applied. Cleanup happens with the weekly snapshot, only for
 operations every active device applied. A deactivated device
-leaves the active set; its edits are never pulled again. A card
-silent for three months may be retired automatically, and a
-returning device reviews conflicts before its first upload.
+leaves the active set; its edits are never pulled again. A card is
+never retired automatically: a device that dies or is wiped stays
+active until the owner disconnects it by hand, which is the safe
+direction, and a returning device reviews conflicts before its
+first upload.
 
 ## 2026-12-26 — Sign-in and OneDrive adapter contract
 
