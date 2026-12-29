@@ -1,17 +1,60 @@
 // PIXIE ui/app/home-render: how Home looks: one line per page, one input row,
-// and the restore and account notices that sit above it. Installed by
-// ui/app.mjs with the shared ctx and S. It never writes storage.
+// the graph panel those pages draw when it is open, and the restore and
+// account notices that sit above them. Installed by ui/app.mjs with the
+// shared ctx and S. It never writes storage.
 import { partitionVisiblePages } from '../../features/pages/page-library.mjs';
 import { homeLines } from '../../features/pages/home-lines.mjs';
 import { renderHomeLines } from '../home/home-lines.mjs';
 
 import { REMOVED_FROM_CLOUD, summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
+import { buildGraph } from '../../features/graph/graph-edges.mjs';
+import { isolateControlState } from '../../features/graph/graph-isolate-control.mjs';
+import { renderGraph } from '../graph/graph-view.mjs';
 import { restoreNoticeText, shouldShowRestoreNotice } from '../../features/local-state/restore-notice.mjs';
 
 
 export function installHomeRender(ctx) {
   const { el, session, accountBinding } = ctx;
   const S = ctx.state;
+  // The Graph button opens and closes the panel; the panel keeps its own
+  // zoom and pan, so closing it never loses the picture, only hides it.
+  el['home-graph']?.addEventListener('click', () => {
+    const open = Boolean(el['graph-view'].hidden);
+    el['graph-view'].hidden = !open;
+    el['home-graph'].setAttribute('aria-pressed', String(open));
+    render();
+  });
+  el['graph-isolate']?.addEventListener('click', () => {
+    const seed = S.graphIsolated ?? S.graphSelectedId ?? S.selectedId ?? null;
+    if (!seed) return;
+    if (S.graphIsolated) ctx.showWholeGraph();
+    else ctx.isolateGraph(seed);
+  });
+// The graph panel is Home's other way of reading the same pages: nodes are
+// pages and tags, edges are the parent tree and the tags a page carries.
+// It draws only while it is open, so a closed panel costs nothing.
+function renderGraphPanel() {
+  if (!el['graph-view'] || el['graph-view'].hidden) return;
+  const graph = buildGraph(session.listLocal(), session.listTags(),
+    { kinds: S.graphKinds ?? ['parent', 'tag'] });
+  const isolate = el['graph-isolate'];
+  if (isolate) {
+    const seed = S.graphSelectedId ?? S.selectedId ?? null;
+    const state = isolateControlState(seed, S.graphIsolated ?? null);
+    isolate.hidden = state.hidden;
+    isolate.setAttribute('aria-pressed', String(state.pressed));
+    isolate.textContent = state.label;
+  }
+  renderGraph(el['graph-canvas'], {
+    graph,
+    selectedId: S.graphSelectedId ?? S.selectedId ?? null,
+    onOpen: (node) => ctx.openGraphNode(node),
+    onSelect: (id) => {
+      S.graphSelectedId = id;
+      renderGraphPanel();
+    },
+  });
+}
 function render() {
   // Focus preservation: rebuilding a control drops focus to <body>, so
   // remember it here and restore it once the replacement exists.
