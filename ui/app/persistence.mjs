@@ -5,6 +5,7 @@
 
 import { normalizeSyncHistory } from '../../features/pages/sync-history.mjs';
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
+import { restoreNoticeText, shouldShowRestoreNotice } from '../../features/local-state/restore-notice.mjs';
 
 
 
@@ -81,7 +82,8 @@ function persist() {
       if (raw && !localStorage.getItem(`${APP_KEY}.backup`)) {
         localStorage.setItem(`${APP_KEY}.backup`, raw);
       }
-    } catch { /* storage unavailable; cloud is reviewed on Pull */ }
+      S.restoreBackupKept = Boolean(raw && localStorage.getItem(`${APP_KEY}.backup`));
+    } catch { S.restoreBackupKept = false; }
     S.restoreFailed = false;
   }
   // Versioned persist: if another tab wrote since our base
@@ -127,8 +129,11 @@ async function guardedOperationRun(action, options, providers = ['microsoft']) {
 // told once, on screen, instead of finding empty pages with no explanation.
 function renderRestoreNotice() {
   if (!el['restore-notice']) return;
-  el['restore-notice'].hidden = !S.restoreNotice;
+  el['restore-notice'].hidden = !shouldShowRestoreNotice({ restoreNotice: S.restoreNotice });
   el['restore-notice-dismiss'].disabled = !S.restoreNotice;
+  if (S.restoreNotice && el['restore-notice-note']) {
+    el['restore-notice-note'].textContent = restoreNoticeText(S.restoreBackupKept);
+  }
 }
 el['restore-notice-dismiss']?.addEventListener('click', () => {
   S.restoreNotice = false;
