@@ -129,7 +129,7 @@ function scheduleSave() {
 }
 
   Object.assign(ctx, {
-    scheduleAutoSync, saveLocal, scheduleSave, settleAutoSync,
+    scheduleAutoSync, saveLocal, settleAutoSync,
     checkSyncMaxAge, startSyncMaxAgeTimer,
   });
 }
