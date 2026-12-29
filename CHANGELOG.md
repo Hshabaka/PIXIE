@@ -41,8 +41,11 @@
 - User impact: no unexplained empty pages, a tag list that stays closed, sync
   that resumes on his interval after a manual recovery, and a snapshot
   history that keeps a snapshot from every week.
-- Tests/QA: 259 unit tests pass; check green with 151 registered source
-  files; browser E2E 99 checks green at laptop, mobile and small-mobile.
+- What: the restore notice is wired (it was not in the element list, so it
+  could never appear), its wording depends on whether a backup was actually
+  kept, and a recovery that ends held also ends the self-sync backoff.
+- Tests/QA: 263 unit tests pass; check green with 154 registered source
+  files; browser E2E 100 checks green at laptop, mobile and small-mobile.
 - Size against live 0.6.63: ui/ 137,480 -> 139,364 bytes, theme 27,538 ->
   27,436 bytes (mjs and css files).
 - Evidence level: local unit, gate, and browser evidence on this head.
