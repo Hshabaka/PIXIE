@@ -64,11 +64,11 @@ function applyState(saved, { preserveDirtyPages = false } = {}) {
       lastStatus: typeof saved.automationState?.lastStatus === 'string'
         ? saved.automationState.lastStatus.slice(0, 300) : '',
     };
-  } catch { S.restoreFailed = true; }
+  } catch { S.restoreFailed = true; S.restoreNotice = true; }
   try {
     session.importState(saved.session);
     for (const page of dirtyPages) session.setLocal(page);
-  } catch { S.restoreFailed = true; }
+  } catch { S.restoreFailed = true; S.restoreNotice = true; }
 }
 function persist() {
   if (S.persistFrozen) return false;
@@ -109,7 +109,7 @@ function restore() {
   let envelope;
   try {
     envelope = localState.load();
-  } catch { S.restoreFailed = true; return; }
+  } catch { S.restoreFailed = true; S.restoreNotice = true; return; }
   if (envelope?.state) applyState(envelope.state);
 }
 restore();
@@ -123,6 +123,17 @@ restore();
 async function guardedOperationRun(action, options, providers = ['microsoft']) {
   return guardedOperation.run(action, { ...options, providers });
 }
+// A state blob that could not be read is replaced by a fresh copy; he is
+// told once, on screen, instead of finding empty pages with no explanation.
+function renderRestoreNotice() {
+  if (!el['restore-notice']) return;
+  el['restore-notice'].hidden = !S.restoreNotice;
+  el['restore-notice-dismiss'].disabled = !S.restoreNotice;
+}
+el['restore-notice-dismiss']?.addEventListener('click', () => {
+  S.restoreNotice = false;
+  ctx.render();
+});
 function renderAccountQuarantine() {
   const quarantines = accountBinding.quarantines();
   if (!el['account-quarantine']) return;
@@ -139,5 +150,5 @@ function renderAccountQuarantine() {
   el['account-return-previous'].disabled = S.quarantineResolving;
 }
 
-  Object.assign(ctx, { applyState, collectState, guardedOperationRun, persist, persistSoon, renderAccountQuarantine, restore });
+  Object.assign(ctx, { applyState, collectState, guardedOperationRun, persist, persistSoon, renderAccountQuarantine, renderRestoreNotice, restore });
 }
