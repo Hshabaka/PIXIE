@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.71 — 2026-12-29
+
+- What: ui/app/status.mjs 221 -> 218. The diagnostics wording moved to
+  ui/app/status/format.mjs: formatLedger (the request ledger line) and
+  formatFailure (the failure report). Both are pure - the label, duration,
+  phase, described error, ledger text, request count and the held/conflict/
+  pending counts are passed in - so the sentences can be read without the
+  DOM, the session or the timers.
+- Why: the split rule and the word-by-word review, on a file that mixed
+  wording with rendering.
+- Layer: UI (app/status). No import path changed for callers.
+- User impact: none visible. The diagnostics text on a failed sync is
+  character-for-character what it was.
+- Tests/QA: 265 unit tests pass; check green with 177 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under ui/app/status/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
 ## 0.6.70 — 2026-12-29
 
 - What: data/auth-common.mjs 266 -> 262. The pure half of the sign-in flow
