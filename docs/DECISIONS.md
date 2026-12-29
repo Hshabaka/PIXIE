@@ -474,3 +474,34 @@ it now fails when CSP connect-src loses a required Graph content
 host, proved by seeded removals. Gate change approved: owner
 ordered the live defect fixed and published under the written
 QA/QC rules; approval is recorded here and on the pull request.
+
+## 2026-12-29 — Publishing the reorganised tree (0.6.82)
+
+The tree at 3538623 is the same app live 0.6.65 serves, with its
+code grouped by job: files that had been cut only to fit a line
+count are whole again, files that stayed separate are separate
+questions, and the two files that both drew and performed an
+action are split. Containment was proved before publishing: every
+file live ships exists in this tree (0 missing, 40 added), and
+every function the 29 changed files no longer hold by name lives
+in a named file here, with one rename (`syncedLabel` is now
+`deviceSyncedLabel` in `ui/app/settings-render.mjs`, aliased back
+on ctx).
+
+The pull request that publishes it touches `AGENTS.md` and
+`package.json`, which the PR gate counts as enforcement chain.
+Neither changes how the gate works: `AGENTS.md` gained the
+section "How code is divided", which records the owner's own
+rules of 2026-12-29 (read the rules and the function registry
+before writing code, one job per file, one layer per file, size is
+a target and never a reason to split one job, every change says
+what it depends on and what it affects), and `package.json` holds
+the version bump to 0.6.82. No check, no mitigation rule, no
+registry tool and no workflow is modified.
+Gate change: none. The enforcement chain is untouched; the gate
+that reads this file is the same one that demanded it.
+Gate change approved: the owner approved publishing this tree
+("of course publish it", Telegram 298851142), the independent
+review returned CLEAR for 3538623 against 1bc6890 with no
+behaviour difference, and the approval is recorded here and on the
+pull request.
