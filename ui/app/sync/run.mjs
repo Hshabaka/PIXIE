@@ -69,7 +69,7 @@ async function syncNow({ trigger = 'manual' } = {}) {
         : '') +
       (result.tagHeld?.length ? `Tag assignments held: ${result.tagHeld.length} (Settings > Tags). ` : '') +
       (result.tagUnknownIds?.length ? `Unknown tag id(s) preserved: ${result.tagUnknownIds.join(', ')}. ` : '') +
-      (result.tagRefreshWarning ? `${result.tagRefreshWarning} ` : '') +
+      (session.status().tagRefreshWarning ? `${session.status().tagRefreshWarning} ` : '') +
       (pull.watermarkCheck?.checked
         ? `Delete/restore operation check: watermark ${pull.watermarkCheck.watermark}. `
         : result.postPushWatermark?.scheduled
