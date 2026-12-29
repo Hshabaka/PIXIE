@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.76",
-    "appVersion": "0.6.76",
-    "serviceWorkerCache": "pixie-shell-v0.6.76",
-    "expectedCache": "pixie-shell-v0.6.76"
+    "package": "0.6.77",
+    "appVersion": "0.6.77",
+    "serviceWorkerCache": "pixie-shell-v0.6.77",
+    "expectedCache": "pixie-shell-v0.6.77"
   },
   "registry": {
     "specRows": [
@@ -156,6 +156,10 @@
       "ui/app/sync/events.mjs",
       "ui/app/sync/mirror.mjs",
       "ui/app/sync/delete-line.mjs",
+      "ui/app/sync/entry.mjs",
+      "ui/app/sync/push-selected.mjs",
+      "ui/app/sync/resolve.mjs",
+      "ui/app/sync/after-sync.mjs",
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
@@ -414,10 +418,14 @@
       "ui/app/status.mjs",
       "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
+      "ui/app/sync/after-sync.mjs",
       "ui/app/sync/delete-line.mjs",
+      "ui/app/sync/entry.mjs",
       "ui/app/sync/events.mjs",
       "ui/app/sync/mirror.mjs",
+      "ui/app/sync/push-selected.mjs",
       "ui/app/sync/report-text.mjs",
+      "ui/app/sync/resolve.mjs",
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
@@ -430,10 +438,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 228,
-      "functionRegistryFiles": 227,
-      "namedFunctionsMethodsValues": 1292,
-      "specRows": 209,
+      "repositoryFiles": 232,
+      "functionRegistryFiles": 231,
+      "namedFunctionsMethodsValues": 1297,
+      "specRows": 213,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -652,10 +660,14 @@
     "ui/app/status.mjs": "ui",
     "ui/app/status/format.mjs": "ui",
     "ui/app/sync-operations.mjs": "ui",
+    "ui/app/sync/after-sync.mjs": "ui",
     "ui/app/sync/delete-line.mjs": "ui",
+    "ui/app/sync/entry.mjs": "ui",
     "ui/app/sync/events.mjs": "ui",
     "ui/app/sync/mirror.mjs": "ui",
+    "ui/app/sync/push-selected.mjs": "ui",
     "ui/app/sync/report-text.mjs": "ui",
+    "ui/app/sync/resolve.mjs": "ui",
     "ui/app/sync/run.mjs": "ui",
     "ui/app/sync/scheduling.mjs": "ui",
     "ui/app/tag-actions.mjs": "ui",
@@ -1380,15 +1392,29 @@
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs"
     ],
+    "ui/app/sync/after-sync.mjs": [
+      "features/pages/sync-status.mjs",
+      "features/settings/settings-model.mjs"
+    ],
     "ui/app/sync/delete-line.mjs": [],
+    "ui/app/sync/entry.mjs": [],
     "ui/app/sync/events.mjs": [],
     "ui/app/sync/mirror.mjs": [],
+    "ui/app/sync/push-selected.mjs": [
+      "features/pages/sync-history.mjs",
+      "features/settings/settings-model.mjs"
+    ],
     "ui/app/sync/report-text.mjs": [],
+    "ui/app/sync/resolve.mjs": [
+      "features/pages/sync-history.mjs"
+    ],
     "ui/app/sync/run.mjs": [
       "features/pages/sync-history.mjs",
-      "features/pages/sync-status.mjs",
-      "features/settings/settings-model.mjs",
-      "ui/app/sync/report-text.mjs"
+      "ui/app/sync/after-sync.mjs",
+      "ui/app/sync/entry.mjs",
+      "ui/app/sync/push-selected.mjs",
+      "ui/app/sync/report-text.mjs",
+      "ui/app/sync/resolve.mjs"
     ],
     "ui/app/sync/scheduling.mjs": [
       "features/pages/sync-status.mjs"
@@ -1443,6 +1469,10 @@
       "./ui/app/sync/delete-line.mjs",
       "./ui/app/sync/mirror.mjs",
       "./ui/app/sync/report-text.mjs",
+      "./ui/app/sync/entry.mjs",
+      "./ui/app/sync/push-selected.mjs",
+      "./ui/app/sync/resolve.mjs",
+      "./ui/app/sync/after-sync.mjs",
       "./ui/app/sync/run.mjs",
       "./ui/app/sync/events.mjs",
       "./ui/app/settings/actions.mjs",
@@ -1741,10 +1771,14 @@
       "ui/app/status.mjs",
       "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
+      "ui/app/sync/after-sync.mjs",
       "ui/app/sync/delete-line.mjs",
+      "ui/app/sync/entry.mjs",
       "ui/app/sync/events.mjs",
       "ui/app/sync/mirror.mjs",
+      "ui/app/sync/push-selected.mjs",
       "ui/app/sync/report-text.mjs",
+      "ui/app/sync/resolve.mjs",
       "ui/app/sync/run.mjs",
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
@@ -1784,7 +1818,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.76",
+      "name": "pixie-shell-v0.6.77",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
