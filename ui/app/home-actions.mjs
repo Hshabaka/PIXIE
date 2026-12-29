@@ -40,14 +40,19 @@ function renameLine(id, text) {
 // A line carries one tag at a time, chosen from the definitions this
 // device knows. The picker is one component, moved under the line that
 // opened it, so Home never builds a list per row.
+// Which line the open list belongs to. The list reports a close before a
+// choice, so the id is held here rather than read from the state the close
+// has already cleared.
+let openLineId = null;
 const tagPicker = createPicker({
   id: 'line-tag-picker',
   label: 'Tag this line',
   columns: 1,
-  onSelect: (value) => setLineTag(S.tagPickerLineId, value || null),
+  onSelect: (value) => setLineTag(openLineId, value || null),
   // A dismissed list closes the row with it, so the next tap on the tag
   // icon opens the list again instead of closing a stale row.
   onClose: () => {
+    openLineId = null;
     if (S.tagPickerLineId === null) return;
     S.tagPickerLineId = null;
     ctx.render();
@@ -69,11 +74,13 @@ function tagItems(assignedId) {
 function toggleLineTag(id) {
   if (S.tagPickerLineId === id) {
     S.tagPickerLineId = null;
+    openLineId = null;
     ctx.render();
     return;
   }
   const page = session.getLocal(id);
   S.tagPickerLineId = id;
+  openLineId = id;
   tagItems((page?.tags ?? [])[0] ?? null);
   ctx.render();
 }
