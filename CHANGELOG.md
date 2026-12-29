@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.73 — 2026-12-29
+
+- What: two more files taken to their seams, no behaviour change.
+  ui/app/settings/actions.mjs (112) split into ui/app/settings/action.mjs (29,
+  the plain settings action) and ui/app/settings/lifecycle-action.mjs (85, the
+  lifecycle action with its status line, history entry and retry rules), with
+  actions.mjs left as the four-line import path so no caller changed.
+  features/pages/sync/push.mjs (227) split into features/pages/sync/push-one.mjs
+  (91, the decision path for one page push: guards, layout, base resolution,
+  review, write, finish), features/pages/sync/push-dirty.mjs (84, every dirty
+  page in parent-first order with bounded parallelism), push-depth.mjs (26, how
+  deep a page sits in the local tree) and push-result.mjs (14, the one result
+  envelope every branch returns). push.mjs keeps the install and pushPageInner
+  at 38 lines.
+- Why: the split rule (one job per file, 40-100 lines) applied as a whole.
+  Every module takes ctx and S explicitly; nothing is captured from the
+  installing closure.
+- Layer: UI (app/settings) and Features (pages/sync). No import path changed.
+- User impact: none visible. Push order, the held-child rule, the result fields
+  and the Settings status lines are what they were.
+- Tests/QA: 265 unit tests pass; check green with 183 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: six new modules, no file removed, no public import
+  changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
 ## 0.6.72 — 2026-12-29
 
 - What: ui/app/settings-actions.mjs 202 -> 44, split by responsibility:
