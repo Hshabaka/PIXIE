@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.68 — 2026-12-29
+
+- What: data/dropbox-store.mjs 347 -> 253. The HTTP edge of the Dropbox store
+  moved to data/dropbox/transport.mjs (createTransport): one bounded request
+  with the 401 re-auth, the RPC helper, the single write queue and the bounded
+  429/503 retry, plus the store's counters. Same timeout, same retry rules,
+  same error contract.
+- Why: the closure refactor he asked for - one job per file, state passed in
+  explicitly instead of captured. The store file now owns only the provider
+  contract; the network rules have one home.
+- Layer: Data (Dropbox). No import path changed for callers.
+- User impact: none visible. Sign-in refresh, retries and the mirror behave
+  exactly as before; the same 265 tests and 105 browser checks prove it.
+- Tests/QA: 265 unit tests pass; check green with 174 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: one new module under data/dropbox/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
 ## 0.6.67 — 2026-12-29
 
 - What: two more large files are split by job, with no behaviour change:
