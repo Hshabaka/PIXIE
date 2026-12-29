@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createPage, pagePath, serializePage } from '../core/page.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 
 const PHONE = 'device-phone';
@@ -579,6 +579,29 @@ test('cleanup revalidates known snapshot coverage after the snapshot is deleted'
   assert.equal(await store.read(pagePath(page.id)), null);
 });
 
+test('weekly retention keeps one snapshot per week, not the four newest', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  const snap = async (name, createdAt) => {
+    const path = `backups/proof-snapshot-through-0-`
+      + `${createdAt.replace(/[^0-9]/g, '').slice(0, 14)}-${name}.json`;
+    await store.write(path, JSON.stringify({
+      schema: 1, kind: 'proof-snapshot', createdAt,
+      createdBy: PHONE, throughSeq: 0, page: null, operations: [], presenceCards: [],
+    }), null);
+    return path;
+  };
+  // Four snapshots inside one week, plus one from the week before.
+  const earlier = await snap('earlier', '2026-11-03T00:00:00.000Z');
+  for (let i = 0; i < 4; i += 1) {
+    await snap(`same${i}`, `2026-11-${String(10 + i).padStart(2, '0')}T00:00:00.000Z`);
+  }
+  const result = await life.pruneSnapshotRetention({ now: new Date('2026-11-14T00:00:00.000Z') });
+  assert.ok(result.keep.some((entry) => entry.path === earlier && entry.reason === 'weekly'),
+    'the earlier week keeps a snapshot even though four newer ones share a week');
+  assert.equal(await store.read(earlier) !== null, true);
+});
+
 test('retention execution deletes old snapshots but never incomplete-deletion coverage', async () => {
   const store = createMemoryStore();
   const life = lifecycle(store);
@@ -596,8 +619,10 @@ test('retention execution deletes old snapshots but never incomplete-deletion co
   };
   const old = await snap('old', 0, '2025-01-01T00:00:00.000Z');
   const covering = await snap('cover', op.seq, '2025-02-01T00:00:00.000Z');
+  // One snapshot per week for five weeks: the weekly rule keeps the newest
+  // snapshot of each of the last four weeks, so the oldest week goes.
   for (let i = 0; i < 5; i += 1) {
-    await snap(`new${i}`, 0, `2026-12-${20 + i}T00:00:00.000Z`);
+    await snap(`new${i}`, 0, `2026-11-${String(1 + i * 7).padStart(2, '0')}T00:00:00.000Z`);
   }
   const result = await life.pruneSnapshotRetention({
     now: new Date('2026-12-27T00:00:00.000Z'),
