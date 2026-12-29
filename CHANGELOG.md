@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.75 — 2026-12-29
+
+- What: core/lifecycle/cleanup.mjs 258 -> 88, split by responsibility with no
+  behaviour change.
+  core/lifecycle/cleanup-inputs.mjs (70) owns the fresh reads one round needs -
+  operation index, presence cards, verified snapshot coverage - overlapped, the
+  speculative pages index that only starts when removal is possible, the marker
+  cache seeding from pages this session already synced, and the derived ledger
+  numbers and blockers.
+  core/lifecycle/cleanup-eligibility.mjs (82) owns which operation records may
+  go this round and which markers are safe to remove, proved against the
+  eligible operation bodies.
+  core/lifecycle/cleanup-removals.mjs (81) owns the removal engine: a bounded
+  parallel delete pass, one scoped index that proves it landed, and the
+  marker-then-operation order that makes a failed round converge next time.
+  cleanup.mjs keeps the round: full or partial, the early returns, and the
+  result it reports.
+- Why: the split rule applied to the file that decides final deletion, where
+  the ordering guarantees had to move with their own comments rather than be
+  spread across one long function.
+- Layer: Core (lifecycle). No import path changed for callers.
+- User impact: none visible. The same deletes happen in the same order with the
+  same verification and the same partial-failure reporting.
+- Tests/QA: 265 unit tests pass; check green with 195 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: three new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
 ## 0.6.74 — 2026-12-29
 
 - What: ui/app.mjs 219 -> 96 and ui/app/settings-render.mjs 169 -> 97, split
