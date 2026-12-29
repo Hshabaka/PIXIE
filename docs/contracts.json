@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.70",
-    "appVersion": "0.6.70",
-    "serviceWorkerCache": "pixie-shell-v0.6.70",
-    "expectedCache": "pixie-shell-v0.6.70"
+    "package": "0.6.71",
+    "appVersion": "0.6.71",
+    "serviceWorkerCache": "pixie-shell-v0.6.71",
+    "expectedCache": "pixie-shell-v0.6.71"
   },
   "registry": {
     "specRows": [
@@ -109,6 +109,7 @@
       "features/tags/session/write.mjs",
       "features/tags/tag-session.mjs",
       "ui/app.mjs",
+      "ui/app/status/format.mjs",
       "ui/app/tags/tag-action.mjs",
       "ui/app/sync/report-text.mjs",
       "ui/app/device-id.mjs",
@@ -362,6 +363,7 @@
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
       "ui/app/status.mjs",
+      "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/sync/delete-line.mjs",
       "ui/app/sync/events.mjs",
@@ -378,10 +380,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 202,
-      "functionRegistryFiles": 201,
-      "namedFunctionsMethodsValues": 1259,
-      "specRows": 183,
+      "repositoryFiles": 203,
+      "functionRegistryFiles": 202,
+      "namedFunctionsMethodsValues": 1260,
+      "specRows": 184,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -574,6 +576,7 @@
     "ui/app/settings-render.mjs": "ui",
     "ui/app/settings-tags-render.mjs": "ui",
     "ui/app/status.mjs": "ui",
+    "ui/app/status/format.mjs": "ui",
     "ui/app/sync-operations.mjs": "ui",
     "ui/app/sync/delete-line.mjs": "ui",
     "ui/app/sync/events.mjs": "ui",
@@ -1221,8 +1224,10 @@
     "ui/app/status.mjs": [
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
-      "features/pages/sync-status.mjs"
+      "features/pages/sync-status.mjs",
+      "ui/app/status/format.mjs"
     ],
+    "ui/app/status/format.mjs": [],
     "ui/app/sync-operations.mjs": [
       "ui/app/sync/delete-line.mjs",
       "ui/app/sync/events.mjs",
@@ -1276,6 +1281,7 @@
       "./app/registry.mjs",
       "./ui/app.mjs",
       "./ui/app/persistence.mjs",
+      "./ui/app/status/format.mjs",
       "./ui/app/status.mjs",
       "./ui/app/settings-render.mjs",
       "./ui/app/home-render.mjs",
@@ -1538,6 +1544,7 @@
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
       "ui/app/status.mjs",
+      "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/sync/delete-line.mjs",
       "ui/app/sync/events.mjs",
@@ -1581,7 +1588,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.70",
+      "name": "pixie-shell-v0.6.71",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
