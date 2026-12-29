@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.78",
-    "appVersion": "0.6.78",
-    "serviceWorkerCache": "pixie-shell-v0.6.78",
-    "expectedCache": "pixie-shell-v0.6.78"
+    "package": "0.6.79",
+    "appVersion": "0.6.79",
+    "serviceWorkerCache": "pixie-shell-v0.6.79",
+    "expectedCache": "pixie-shell-v0.6.79"
   },
   "registry": {
     "specRows": [
@@ -41,6 +41,8 @@
       "data/onedrive/paths.mjs",
       "data/onedrive/read.mjs",
       "data/onedrive/remove.mjs",
+      "data/onedrive/upload-chunks.mjs",
+      "data/onedrive/upload-verify.mjs",
       "data/onedrive/upload.mjs",
       "data/onedrive/write-small.mjs",
       "data/onedrive/resumable.mjs",
@@ -306,6 +308,8 @@
       "data/onedrive/read.mjs",
       "data/onedrive/remove.mjs",
       "data/onedrive/resumable.mjs",
+      "data/onedrive/upload-chunks.mjs",
+      "data/onedrive/upload-verify.mjs",
       "data/onedrive/upload.mjs",
       "data/onedrive/write-small.mjs",
       "data/onedrive/write.mjs",
@@ -456,10 +460,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 241,
-      "functionRegistryFiles": 240,
-      "namedFunctionsMethodsValues": 1306,
-      "specRows": 222,
+      "repositoryFiles": 243,
+      "functionRegistryFiles": 242,
+      "namedFunctionsMethodsValues": 1308,
+      "specRows": 224,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -546,6 +550,8 @@
     "data/onedrive/read.mjs": "data",
     "data/onedrive/remove.mjs": "data",
     "data/onedrive/resumable.mjs": "data",
+    "data/onedrive/upload-chunks.mjs": "data",
+    "data/onedrive/upload-verify.mjs": "data",
     "data/onedrive/upload.mjs": "data",
     "data/onedrive/write-small.mjs": "data",
     "data/onedrive/write.mjs": "data",
@@ -954,8 +960,16 @@
       "data/onedrive/paths.mjs",
       "data/provider-contract.mjs"
     ],
-    "data/onedrive/upload.mjs": [
+    "data/onedrive/upload-chunks.mjs": [
       "data/onedrive/paths.mjs"
+    ],
+    "data/onedrive/upload-verify.mjs": [
+      "data/onedrive/paths.mjs"
+    ],
+    "data/onedrive/upload.mjs": [
+      "data/onedrive/paths.mjs",
+      "data/onedrive/upload-chunks.mjs",
+      "data/onedrive/upload-verify.mjs"
     ],
     "data/onedrive/write-small.mjs": [
       "data/provider-contract.mjs"
@@ -1647,6 +1661,8 @@
       "./data/onedrive/paths.mjs",
       "./data/onedrive/layout.mjs",
       "./data/onedrive/read.mjs",
+      "./data/onedrive/upload-chunks.mjs",
+      "./data/onedrive/upload-verify.mjs",
       "./data/onedrive/upload.mjs",
       "./data/onedrive/write-small.mjs",
       "./data/onedrive/resumable.mjs",
@@ -1754,6 +1770,8 @@
       "data/onedrive/read.mjs",
       "data/onedrive/remove.mjs",
       "data/onedrive/resumable.mjs",
+      "data/onedrive/upload-chunks.mjs",
+      "data/onedrive/upload-verify.mjs",
       "data/onedrive/upload.mjs",
       "data/onedrive/write-small.mjs",
       "data/onedrive/write.mjs",
@@ -1892,7 +1910,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.78",
+      "name": "pixie-shell-v0.6.79",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
