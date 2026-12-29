@@ -2,13 +2,17 @@
 
 ## 0.6.66 — 2026-12-29
 
-- What: five of the largest source files are split by job, with no behaviour
+- What: eight of the largest source files are split by job, with no behaviour
   change and no import left behind:
   data/dropbox-store.mjs 415 -> 347 (errors, paths, error-body extracted);
   data/graph-client.mjs 318 -> 270 (errors, limits, sanitize);
   features/local-state/local-state.mjs 302 -> 175 (equality, merge);
   data/auth-common.mjs 286 -> 266 (oauth/encoding, oauth/epoch, oauth/storage);
-  core/merge.mjs 265 -> 143 (merge-diff).
+  core/merge.mjs 265 -> 143 (merge-diff);
+  ui/app/sync/run.mjs 270 -> 249 (sync/report-text);
+  features/account/account-binding.mjs 240 -> 183 (account/binding/constants,
+  normalize, storage-error);
+  ui/app/tag-actions.mjs 238 -> 182 (tags/tag-action).
   Each extracted module owns one job and keeps the header the repo requires.
 - Why: the split rule we agreed (one job per file, roughly 40-100 lines) and
   the word-by-word review he asked for in Telegram 294039988.
@@ -16,10 +20,10 @@
   feature. Every re-export keeps the old import paths working.
 - User impact: none visible. Sync, sign-in, the mirror and page merging behave
   exactly as before; the same 265 tests and 105 browser checks prove it.
-- Tests/QA: 265 unit tests pass; check green with 166 registered source
+- Tests/QA: 265 unit tests pass; check green with 171 registered source
   files; browser E2E 105 checks green at laptop, mobile and small-mobile.
-- Size against live 0.6.65: ui/ unchanged, eleven new modules added under
-  data/ and features/, no file removed.
+- Size against live 0.6.65: eighteen new modules under data/, features/ and
+  ui/, no file removed, no public import changed.
 - Evidence level: local unit, gate and browser evidence on this head.
 
 ## 0.6.65 — 2026-12-29
