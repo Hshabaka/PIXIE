@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.77';
+const CACHE = 'pixie-shell-v0.6.78';
 const SHELL = [
   './',
   './index.html',
@@ -27,7 +27,7 @@ const SHELL = [
   './app/app-version.mjs',
   './features/pages/page-library.mjs',
   './features/pages/sync-session.mjs', './features/pages/sync-status.mjs',
-  './features/pages/sync/state-shape.mjs', './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
+  './features/pages/sync/state-shape.mjs', './features/pages/sync/page-ops.mjs', './features/pages/sync/state-io.mjs', './features/pages/sync/status-view.mjs', './features/pages/sync/wiring.mjs', './features/pages/sync/modules.mjs', './features/pages/sync/metrics.mjs', './features/pages/sync/session-state.mjs',
   './features/pages/sync/relations.mjs', './features/pages/sync/background.mjs',
   './features/pages/sync/presence-guard.mjs', './features/pages/sync/version-guard.mjs',
   './features/pages/sync/transitions.mjs',
@@ -63,7 +63,7 @@ const SHELL = [
   './data/onedrive/remove.mjs',
   './data/dropbox-auth.mjs',
   './data/dropbox-store.mjs',
-  './data/graph/token.mjs', './data/graph/errors.mjs', './data/graph/limits.mjs', './data/graph/sanitize.mjs',
+  './data/graph/policy.mjs', './data/graph/ledger.mjs', './data/graph/http-error.mjs', './data/graph/attempt.mjs', './data/graph/token.mjs', './data/graph/errors.mjs', './data/graph/limits.mjs', './data/graph/sanitize.mjs',
   './data/oauth/token-store.mjs', './data/oauth/token-request.mjs', './data/oauth/renew.mjs', './data/oauth/redirect-flow.mjs', './data/oauth/flow.mjs', './data/oauth/encoding.mjs', './data/oauth/epoch.mjs', './data/oauth/storage.mjs',
   './data/dropbox/listing.mjs', './data/dropbox/objects.mjs', './data/dropbox/objects-write.mjs', './data/dropbox/transport.mjs', './data/dropbox/errors.mjs', './data/dropbox/paths.mjs', './data/dropbox/error-body.mjs', './data/update-client.mjs',
 ];
