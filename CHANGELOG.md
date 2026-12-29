@@ -2,21 +2,24 @@
 
 ## 0.6.66 — 2026-12-29
 
-- What: the Dropbox store stops being one 415-line file. Its error type and
-  request bound move to data/dropbox/errors.mjs, its app-folder path contract
-  to data/dropbox/paths.mjs, and its failure-body reading to
-  data/dropbox/error-body.mjs. The store keeps the provider contract and
-  re-exports the error type and the timeout it always exported, so nothing
-  that imports it changes.
+- What: five of the largest source files are split by job, with no behaviour
+  change and no import left behind:
+  data/dropbox-store.mjs 415 -> 347 (errors, paths, error-body extracted);
+  data/graph-client.mjs 318 -> 270 (errors, limits, sanitize);
+  features/local-state/local-state.mjs 302 -> 175 (equality, merge);
+  data/auth-common.mjs 286 -> 266 (oauth/encoding, oauth/epoch, oauth/storage);
+  core/merge.mjs 265 -> 143 (merge-diff).
+  Each extracted module owns one job and keeps the header the repo requires.
 - Why: the split rule we agreed (one job per file, roughly 40-100 lines) and
   the word-by-word review he asked for in Telegram 294039988.
-- Layer: Data (Dropbox provider only). No behaviour change: same paths, same
-  timeouts, same retry and read-back rules.
-- User impact: none visible; the mirror behaves exactly as before.
-- Tests/QA: 265 unit tests pass; check green with 157 registered source
+- Layer: Data (Dropbox, Graph, OAuth) and Core (merge), plus the local-state
+  feature. Every re-export keeps the old import paths working.
+- User impact: none visible. Sync, sign-in, the mirror and page merging behave
+  exactly as before; the same 265 tests and 105 browser checks prove it.
+- Tests/QA: 265 unit tests pass; check green with 166 registered source
   files; browser E2E 105 checks green at laptop, mobile and small-mobile.
-- Size against live 0.6.65: ui/ unchanged, data/ 3 files added, store file
-  415 -> 347 lines.
+- Size against live 0.6.65: ui/ unchanged, eleven new modules added under
+  data/ and features/, no file removed.
 - Evidence level: local unit, gate and browser evidence on this head.
 
 ## 0.6.65 — 2026-12-29
