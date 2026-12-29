@@ -150,5 +150,5 @@ function renderAccountQuarantine() {
   el['account-return-previous'].disabled = S.quarantineResolving;
 }
 
-  Object.assign(ctx, { applyState, collectState, guardedOperationRun, persist, persistSoon, renderAccountQuarantine, renderRestoreNotice, restore });
+  Object.assign(ctx, { applyState, guardedOperationRun, persist, persistSoon, renderAccountQuarantine, renderRestoreNotice, restore });
 }
