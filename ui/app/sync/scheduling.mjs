@@ -83,6 +83,14 @@ function checkSyncMaxAge() {
 // backing off instead of restarting at the first step every time a retry
 // lands. Only a successful auto-age sync clears it.
 function ageFailureCount() {
+  // A successful sync of any kind ends the backoff: a manual Sync now that
+  // works must put automatic sync back on his interval, not leave it
+  // waiting out the doubling.
+  if ((S.syncHistory ?? [])[0]?.outcome === 'synced') {
+    S.syncMaxAgeFailures = 0;
+    S.syncMaxAgeFailedAt = null;
+    return 0;
+  }
   const newest = (S.syncHistory ?? []).find((entry) => entry.trigger === 'auto-age');
   if (!newest) return S.syncMaxAgeFailures ?? 0;
   if (newest.outcome !== 'failed') {
