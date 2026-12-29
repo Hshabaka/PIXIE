@@ -7,6 +7,7 @@ import { pageTitle } from '../../features/pages/page-library.mjs';
 import { deriveSyncStatus, settleSyncActivity, shouldScheduleAutoSync } from '../../features/pages/sync-status.mjs';
 
 import { appendSyncHistory, formatSyncHistoryEntry } from '../../features/pages/sync-history.mjs';
+import { formatFailure, formatLedger } from './status/format.mjs';
 
 
 export function installStatus(ctx) {
@@ -124,27 +125,23 @@ function renderSyncHistory() {
     })
     : [Object.assign(document.createElement('li'), { textContent: 'No sync attempts recorded yet.' })]));
 }
-function formatLedger(entries = []) {
-  return entries.map((entry, index) =>
-    `${index + 1} ${entry.reason} ${entry.method} ${entry.durationMs}ms/${entry.status}` +
-    `${entry.attempt > 1 ? ` attempt ${entry.attempt}` : ''}` +
-    `${entry.outcome && entry.outcome !== 'ok' ? ` ${entry.outcome}` : ''}`,
-  ).join('; ') || 'none';
-}
 function failureDiagnostics(label, error, started) {
   const detail = error?.syncDiagnostics;
-  const duration = detail?.durationMs ?? Math.round(performance.now() - started);
-  const ledger = formatLedger(detail?.requests?.ledger ?? []);
   const dirty = detail?.dirty?.length
     ? detail.dirty.map((id) => pageTitle(session.getLocal(id) ?? { id, title: id })).join(', ')
     : 'none';
-  return `${label} failed after ${duration} ms` +
-    `${detail?.failedPhase ? ` in phase ${detail.failedPhase}` : ''}.\n` +
-    `${describe(error)}\nLedger: ${ledger}. ` +
-    `Graph requests ${detail?.requests?.graphRequests ?? 'n/a'}. ` +
-    `Local edits preserved/pending: ${dirty}. ` +
-    `Held: ${detail?.held?.length ?? 0}; conflicts: ${detail?.conflicts?.length ?? 0}; ` +
-    `pending delete/restore ops: ${detail?.pendingOps?.length ?? 0}.`;
+  return formatFailure({
+    label,
+    duration: detail?.durationMs ?? Math.round(performance.now() - started),
+    phase: detail?.failedPhase,
+    describe: describe(error),
+    ledger: formatLedger(detail?.requests?.ledger ?? []),
+    graphRequests: detail?.requests?.graphRequests,
+    dirty,
+    held: detail?.held?.length,
+    conflicts: detail?.conflicts?.length,
+    pendingOps: detail?.pendingOps?.length,
+  });
 }
 function clearRetryTimers() {
   clearTimeout(S.retryTimer);
