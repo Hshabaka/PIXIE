@@ -86,5 +86,5 @@ export function installVersionGuard(ctx) {
     await requireCurrentVersion(action);
   };
 
-  Object.assign(ctx, { readFence, requireCurrentVersion });
+  Object.assign(ctx, { requireCurrentVersion });
 }
