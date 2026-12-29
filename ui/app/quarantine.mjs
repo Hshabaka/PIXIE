@@ -166,5 +166,4 @@ globalThis.addEventListener('offline', () => {
   ctx.persist();
   ctx.render();
 });
-  Object.assign(ctx, { resolveQuarantine });
 }
