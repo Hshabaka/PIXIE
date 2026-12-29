@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.67 — 2026-12-29
+
+- What: two more large files are split by job, with no behaviour change:
+  features/pages/sync-session.mjs 251 -> 222 (sync/state-shape.mjs, the one
+  mutable session state as createSessionState()) and data/onedrive/write.mjs
+  245 -> 157 (onedrive/resumable.mjs, the large-file branch as
+  createResumableUpload(ctx, S), same revision and digest guards, same
+  upload-session reuse, same error contract).
+- Why: the split rule we agreed (one job per file, roughly 40-100 lines) and
+  the word-by-word review he asked for in Telegram 294039988.
+- Layer: Features (pages/sync) and Data (OneDrive). No import path changed.
+- User impact: none visible. A resumed large OneDrive upload and a resumed
+  sync session behave exactly as before; the same 265 tests and 105 browser
+  checks prove it.
+- Tests/QA: 265 unit tests pass; check green with 173 registered source
+  files; browser E2E 105 checks green at mobile and small-mobile.
+- Size against live 0.6.65: two new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.66 — 2026-12-29
 
 - What: eight of the largest source files are split by job, with no behaviour
