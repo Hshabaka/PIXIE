@@ -105,6 +105,21 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
   const importsByFile = new Map(files.filter((file) => CODE.test(file))
     .map((file) => [file, importsIn(file, texts.get(file))]));
 
+  // M15 dead code: an exported function nothing imports and nothing in its
+  // own file calls is dead weight; un-export it or delete it.
+  for (const [file, text] of texts) {
+    if (!PRODUCTION.test(file) || !file.endsWith('.mjs')) continue;
+    const bare = stripCommentsAndStrings(text);
+    for (const match of bare.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)) {
+      const name = match[1];
+      const uses = bare.match(new RegExp(`\\b${name}\\b`, 'g'))?.length ?? 0;
+      if (uses > 1) continue;
+      const imported = files.some((other) => other !== file
+        && new RegExp(`\\b${name}\\b`).test(stripCommentsAndStrings(texts.get(other))));
+      if (!imported) add('M15', file, `exported function never used: ${name}`);
+    }
+  }
+
   // M01 placement and ownership.
   for (const [file, text] of texts) {
     const bare = stripCommentsAndStrings(text);
@@ -496,9 +511,4 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     }
   }
   return problems.sort();
-}
-
-export function mitigationProblems(root, listFiles, readFile) {
-  const texts = new Map(listFiles(root).map((file) => [file, readFile(file)]));
-  return analyzeMitigation(texts);
 }
