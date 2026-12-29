@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.6.74 — 2026-12-29
+
+- What: ui/app.mjs 219 -> 96 and ui/app/settings-render.mjs 169 -> 97, split
+  by responsibility.
+  ui/app.mjs: elements.mjs (31) owns every element id and the lookup that
+  collects them; user-dots.mjs (24) owns the chrome painted once - the provider
+  dots and the two static icons; app-state.mjs (77) owns the one mutable UI
+  state object; app-context.mjs (24) owns the ctx shape and the session it
+  carries. app.mjs keeps the installs and the startup.
+  settings-render.mjs: settings/tabs.mjs (46) owns the tab strip with its aria
+  wiring and roving focus; settings/automation-status.mjs (22) owns the
+  automation line as a pure function of the state handed to it;
+  settings/lazy-refresh.mjs (20) owns the once-per-visit tag and device
+  refreshes. settings-render.mjs keeps the control state and the Deleted list.
+- Why: the split rule (one job per file, 40-100 lines) applied as a whole.
+  Every new module takes what it needs as a parameter.
+- Layer: UI (app shell). No import path changed for callers.
+- User impact: none visible. The tab strip, the automation line, the lazy
+  refreshes and the startup path behave as before.
+- Tests/QA: 265 unit tests pass; check green with 192 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: seven new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+- Not done in this version: core/lifecycle/cleanup.mjs (258) is still over
+  budget. Its one function decides eligibility, blockers, marker removal and
+  removals over a shared ledger, and every stage needs the same fifteen derived
+  values; splitting it means re-threading those through a plan object, which is
+  a behaviour-adjacent change I am not doing unreviewed at the end of a batch.
+  It is next, on its own.
+
 ## 0.6.73 — 2026-12-29
 
 - What: two more files taken to their seams, no behaviour change.
