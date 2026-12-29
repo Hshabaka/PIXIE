@@ -330,7 +330,7 @@
     "audit": {
       "repositoryFiles": 177,
       "functionRegistryFiles": 176,
-      "namedFunctionsMethodsValues": 1213,
+      "namedFunctionsMethodsValues": 1211,
       "specRows": 158,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -519,10 +519,12 @@
     "app/auth-warmup.mjs": [],
     "app/connection-actions.mjs": [],
     "app/dropbox-redirect.mjs": [
+      "app/frame-guard.mjs",
       "app/registry.mjs"
     ],
     "app/frame-guard.mjs": [],
     "app/redirect.mjs": [
+      "app/frame-guard.mjs",
       "app/registry.mjs"
     ],
     "app/registry.mjs": [
