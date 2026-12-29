@@ -5,6 +5,19 @@
 // cleaned up only after every active device applied it AND a
 // snapshot taken after it exists. A deactivated device no longer
 // blocks cleanup; its edits are never pulled again.
+// ISO week key in UTC ('2026-W52'), so one week keeps one snapshot
+// whatever day of it the snapshot was taken.
+function isoWeekKey(iso) {
+  const ms = Date.parse(iso ?? '');
+  if (!Number.isFinite(ms)) return null;
+  const date = new Date(ms);
+  const day = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - day + 3);
+  const firstThursday = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
+  const week = 1 + Math.round((date - firstThursday) / (7 * 24 * 3600 * 1000));
+  return `${date.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
 export function cleanupEligible(log, presenceCards, snapshotSeq) {
   const active = presenceCards.filter((card) => card.active !== false);
   if (!active.length) return [];
@@ -54,8 +67,15 @@ export function snapshotRetentionPlan(snapshots, {
       'incomplete-deletion-coverage');
   }
   mark(dated.at(-1), 'latest');
-  // Latest four weekly snapshots: newest first, at most four.
-  for (const entry of [...dated].reverse().slice(0, Math.max(0, weeklyKeep))) {
+  // Latest four weekly snapshots: the newest snapshot in each of the last
+  // four ISO weeks. Taking the four newest outright kept four snapshots
+  // taken on one day and dropped the earlier weeks entirely.
+  const weeks = new Set();
+  for (const entry of [...dated].reverse()) {
+    if (weeks.size >= Math.max(0, weeklyKeep)) break;
+    const week = isoWeekKey(entry.createdAt);
+    if (!week || weeks.has(week)) continue;
+    weeks.add(week);
     mark(entry, 'weekly');
   }
   // Then one per calendar month (UTC, matching snapshot stamps)

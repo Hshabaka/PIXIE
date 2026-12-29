@@ -12,7 +12,7 @@ import { analyzePageTree, descendantIds, sortedSiblings } from '../core/page-tre
 import { analyzeTagAssignments, createTag } from '../core/tag.mjs';
 import { cleanupEligible, snapshotRetentionPlan } from '../core/deletion-log.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 
 function library(count) {
   return Array.from({ length: count }, (_, i) => createPage({

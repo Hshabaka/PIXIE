@@ -69,7 +69,7 @@ async function syncNow({ trigger = 'manual' } = {}) {
         : '') +
       (result.tagHeld?.length ? `Tag assignments held: ${result.tagHeld.length} (Settings > Tags). ` : '') +
       (result.tagUnknownIds?.length ? `Unknown tag id(s) preserved: ${result.tagUnknownIds.join(', ')}. ` : '') +
-      (result.tagRefreshWarning ? `${result.tagRefreshWarning} ` : '') +
+      (session.status().tagRefreshWarning ? `${session.status().tagRefreshWarning} ` : '') +
       (pull.watermarkCheck?.checked
         ? `Delete/restore operation check: watermark ${pull.watermarkCheck.watermark}. `
         : result.postPushWatermark?.scheduled
@@ -80,7 +80,7 @@ async function syncNow({ trigger = 'manual' } = {}) {
       `Applied delete/restore operation ${session.status().appliedOp}.`,
     );
     ctx.recordSyncHistory({
-      trigger, outcome: result.pendingOperations?.length || result.tagRefreshWarning ? 'held' : 'synced', totalMs: result.durationMs,
+      trigger, outcome: result.pendingOperations?.length || session.status().tagRefreshWarning ? 'held' : 'synced', totalMs: result.durationMs,
       pushed: result.pushed, fetched: pull.metrics.fetched,
       held: result.held.length, conflicts: result.conflicts.length,
       ledger: summarizeLedger(result.requests.ledger ?? []),

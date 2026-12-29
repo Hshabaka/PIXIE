@@ -51,14 +51,16 @@ secondary, both later), and Android then generated local HTML last,
 after the app itself. Hosting stays on free GitHub Pages (no custom
 domain); the shared-origin trust boundary and account-binding
 quarantine apply.
-The core surface is one responsive source: Home is a clean
-outline (quarter-circle elbow connectors, tag-colored row
-dots, hollow selection circle right of each row, arrow beside
-it, right-side tag/date/reminder/repeat metadata, centered
-selected-row edit bar) with one notification/status line;
-title/text/date/reminder edit only inside the focused page,
-above its children. Outline parts are separate `ui/outline/`
-components over `features/pages/outline-model.mjs`; icon
+The core surface is one responsive source. Home today is a flat
+line list (`ui/home/home-lines.mjs`) with one notification/status
+line. The planned shape phase replaces it with a clean outline
+(quarter-circle elbow connectors, tag-colored row dots, hollow
+selection circle right of each row, arrow beside it, right-side
+tag/date/reminder/repeat metadata, centered selected-row edit bar);
+title/text/date/reminder edit only inside the focused page, above
+its children. None of that exists yet: the outline parts
+(`ui/outline/` components over `features/pages/outline-model.mjs`)
+are the planned shape, not shipped files; icon
 shapes live once in `ui/icons.mjs`; connector/dot/selection/
 arrow/meta visuals are single Theme tokens. the top-right
 user icon shows OneDrive/Dropbox connection state and opens

@@ -5,7 +5,7 @@ import { partitionVisiblePages } from '../../features/pages/page-library.mjs';
 import { homeLines } from '../../features/pages/home-lines.mjs';
 import { renderHomeLines } from '../home/home-lines.mjs';
 
-import { summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
+import { REMOVED_FROM_CLOUD, summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
 
 
 export function installHomeRender(ctx) {
@@ -84,7 +84,7 @@ function render() {
       // explicit choice behind a stuck Syncing header.
       const fallback = (version) => version
         ? `Title: ${version.title || '(empty)'}; Text: ${version.lines?.join(' / ').trim() || '(empty)'}; Deleted: ${version.deleted ? 'Yes' : 'No'}`
-        : 'Permanently removed from OneDrive.';
+        : REMOVED_FROM_CLOUD;
       summary = { local: fallback(page), cloud: fallback(conflict.remote) };
     }
     el['conflict-local'].textContent = summary.local;
@@ -102,6 +102,7 @@ function render() {
     el['conflict-accept-delete'].disabled = resolutionQueued;
   }
   ctx.renderAccountQuarantine();
+  ctx.renderRestoreNotice();
   // Per-provider quarantine: a Dropbox quarantine pauses only
   // the mirror; a Microsoft quarantine pauses sync/automation
   // and the mirror. The gate inside the lock is the authority;

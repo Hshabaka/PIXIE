@@ -42,7 +42,7 @@ export function createSyncSession(options = {}) {
 // and the cross-tab slot agree. The gate is rechecked inside
 // the lock by the runner for every operation, background work
 // included.
-export function createAccountGuard({
+function createAccountGuard({
   auth = null,
   dropboxAuth = null,
   accountBinding = createAccountBinding(),

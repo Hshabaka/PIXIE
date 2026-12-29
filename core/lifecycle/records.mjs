@@ -5,6 +5,8 @@ import { OPERATION_SCHEMA, PRESENCE_SCHEMA, RECORD_SCHEMAS, SNAPSHOT_SCHEMA, isD
 
 export { OPERATION_SCHEMA, PRESENCE_SCHEMA, SNAPSHOT_SCHEMA };
 export const SEQUENCE_PATH = 'trash/sequence.json';
+// One sentence for every reader that refuses a malformed sequence record.
+export const SEQUENCE_ERROR = 'malformed operation sequence';
 
 export const OPERATION_PATH = /^trash\/op-(\d+)\.json$/;
 export const SNAPSHOT_PATH = /^backups\/proof-snapshot-.*\.json$/;

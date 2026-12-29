@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 import { createPage, serializePage } from '../core/page.mjs';
 import { createSyncEngine } from '../core/sync-engine.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 import { visiblePages } from '../features/pages/page-library.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 import { createLifecycle } from '../core/lifecycle.mjs';
@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.63');
+  assert.equal(pkg.version, '0.6.65');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

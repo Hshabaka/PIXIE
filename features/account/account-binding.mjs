@@ -32,7 +32,7 @@ function cleanQuarantine(provider, raw) {
   };
 }
 
-export function normalizeAccountBinding(raw) {
+function normalizeAccountBinding(raw) {
   const binding = {
     microsoft: null,
     dropbox: null,

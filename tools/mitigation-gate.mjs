@@ -6,7 +6,7 @@
 
 const PRODUCTION = /^(app|core|data|features|ui|theme)\//;
 const CODE = /\.(mjs|js)$/;
-const TEST_ONLY = new Set(['data/memory-store.mjs']);
+const TEST_ONLY = new Set();
 
 function normalizePath(path) {
   return path.split('/').reduce((parts, part) => {
@@ -104,6 +104,21 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
   const files = [...texts.keys()].sort();
   const importsByFile = new Map(files.filter((file) => CODE.test(file))
     .map((file) => [file, importsIn(file, texts.get(file))]));
+
+  // M15 dead code: an exported function nothing imports and nothing in its
+  // own file calls is dead weight; un-export it or delete it.
+  for (const [file, text] of texts) {
+    if (!PRODUCTION.test(file) || !file.endsWith('.mjs')) continue;
+    const bare = stripCommentsAndStrings(text);
+    for (const match of bare.matchAll(/^export\s+(?:async\s+)?(?:function\s+(\w+)|const\s+(\w+)\s*=\s*(?:async\s*)?(?:\(|\w+\s*=>)|class\s+(\w+))/gm)) {
+      const name = match[1] ?? match[2] ?? match[3];
+      const uses = bare.match(new RegExp(`\\b${name}\\b`, 'g'))?.length ?? 0;
+      if (uses > 1) continue;
+      const imported = files.some((other) => other !== file
+        && new RegExp(`\\b${name}\\b`).test(stripCommentsAndStrings(texts.get(other))));
+      if (!imported) add('M15', file, `exported function never used: ${name}`);
+    }
+  }
 
   // M01 placement and ownership.
   for (const [file, text] of texts) {
@@ -452,7 +467,6 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     }
     for (const file of files) {
       if (!PRODUCTION.test(file) || !file.endsWith('.mjs')) continue;
-      if (file === 'data/memory-store.mjs') continue;
       if (!shell.includes(file)) add('M14', 'service-worker.js', `production module missing from shell: ${file}`);
     }
     for (const entry of shell) {
@@ -497,9 +511,4 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     }
   }
   return problems.sort();
-}
-
-export function mitigationProblems(root, listFiles, readFile) {
-  const texts = new Map(listFiles(root).map((file) => [file, readFile(file)]));
-  return analyzeMitigation(texts);
 }

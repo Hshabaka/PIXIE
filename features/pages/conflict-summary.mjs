@@ -31,6 +31,10 @@ function dateValue(value) {
   return String(value).replace('T', ' ').replace(/:\d{2}(?:\.\d+)?Z$/, ' UTC');
 }
 
+// One sentence, one place: the conflict summary and the Home notice both
+// say this when a page exists only in the deleted copy.
+export const REMOVED_FROM_CLOUD = 'Permanently removed from OneDrive.';
+
 export function summarizePageConflict(local, remote, { pages = [], tags = [] } = {}) {
   const pageById = new Map((pages ?? []).filter(Boolean).map((page) => [page.id, page]));
   const tagById = new Map((tags ?? []).filter(Boolean).map((tag) => [tag.id, tag]));
@@ -57,7 +61,7 @@ export function summarizePageConflict(local, remote, { pages = [], tags = [] } =
     return {
       fields: fields.map(([label]) => label),
       local: fields.map(([label, value]) => `${label}: ${value}`).join('; '),
-      cloud: 'Permanently removed from OneDrive.',
+      cloud: REMOVED_FROM_CLOUD,
     };
   }
 

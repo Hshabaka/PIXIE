@@ -12,7 +12,7 @@ const T0 = Date.parse('2026-12-29T00:00:00Z');
 // Runs the module for `seconds` of virtual time and returns the log. Every
 // sync fails unless `healthy` is set, and a failure starts the same retry
 // chain the app uses (5, 15, 30, 60 seconds, then a final failed state).
-function run(seconds, { healthy = false, value = 10 } = {}) {
+function run(seconds, { healthy = false, value = 10, manualRecoveryAt = null, heldAt = null } = {}) {
   const clock = { now: T0 };
   const realNow = Date.now;
   const realSet = globalThis.setTimeout;
@@ -63,7 +63,15 @@ function run(seconds, { healthy = false, value = 10 } = {}) {
     installSyncScheduling(ctx);
     ctx.startSyncMaxAgeTimer();
     const end = T0 + seconds * 1000;
+    let recovered = false;
     for (;;) {
+      // His manual Sync now lands at the given second, once.
+      const recoveryAt = manualRecoveryAt ?? heldAt;
+      if (recoveryAt !== null && !recovered && clock.now >= T0 + recoveryAt * 1000) {
+        recovered = true;
+        record('manual', heldAt !== null ? 'held' : 'synced');
+        S.syncActivity = { kind: 'failed' };
+      }
       const due = [...timers.entries()].filter(([, t]) => t.due <= end).sort((a, b) => a[1].due - b[1].due)[0];
       if (!due) break;
       timers.delete(due[0]);
@@ -94,4 +102,20 @@ test('a dead connection backs off instead of retrying at one pace', () => {
   assert.equal(age.some((entry) => entry.retrying), false,
     'no age attempt lands while the shared retry is pending');
   assert.ok(age.length > 1, 'a failed state never stops the self-sync for good');
+});
+
+test('a manual recovery ends the backoff, whether it synced or held', () => {
+  // Dead connection for the first minute, then he taps Sync now and it gets
+  // through: automatic sync must resume his interval, not wait out the
+  // doubling. Same when the attempt ends held rather than clean.
+  const synced = run(120, { manualRecoveryAt: 60 });
+  const afterRecovery = synced.filter((entry) => entry.at > 60 && entry.trigger === 'auto-age');
+  assert.ok(afterRecovery.length > 0, 'self-sync keeps running after the recovery');
+  const gap = afterRecovery[0].at - 60;
+  assert.ok(gap <= 20, `resumes at about the typed interval, got ${gap}s`);
+
+  const held = run(120, { heldAt: 60 });
+  const afterHeld = held.filter((entry) => entry.at > 60 && entry.trigger === 'auto-age');
+  assert.ok(afterHeld.length > 0, 'a held recovery does not stop the self-sync');
+  assert.ok(afterHeld[0].at - 60 <= 20, 'and it is not left backed off');
 });

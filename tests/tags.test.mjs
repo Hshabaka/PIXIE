@@ -11,7 +11,7 @@ import {
 } from '../core/tag.mjs';
 import { mergePages } from '../core/merge.mjs';
 import { createPage } from '../core/page.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 import { createTagSession } from '../features/tags/tag-session.mjs';
 import {

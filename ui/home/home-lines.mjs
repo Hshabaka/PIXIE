@@ -8,6 +8,9 @@ function tagChip(tag) {
   chip.className = 'home-line-tag';
   if (tag.color) chip.dataset.tagColor = tag.color;
   if (tag.icon) chip.append(createIcon(tag.icon, { className: 'home-line-tag-icon' }));
+  // Without an icon the chip would be an empty coloured pill on a phone,
+  // where the name is hidden; the class keeps the name readable there.
+  if (!tag.icon) chip.classList.add('home-line-tag-named');
   const name = document.createElement('span');
   name.className = 'home-line-tag-name';
   name.textContent = tag.name;
@@ -68,8 +71,6 @@ function lineItem(line, {
     holder.className = 'home-line-tag-picker';
     holder.append(tagPicker.element);
     item.append(holder);
-    // One tap opens the list: the picker is mounted already expanded.
-    tagPicker.open();
   }
   return item;
 }
@@ -94,4 +95,7 @@ export function renderHomeLines(container, lines, {
     }));
   }
   container.replaceChildren(list);
+  // Opened after the nodes are in the document, so focus lands on a live
+  // option and the button's expanded state matches what is on screen.
+  if (tagPickerLineId && tagPicker) tagPicker.open();
 }

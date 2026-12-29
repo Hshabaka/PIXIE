@@ -268,13 +268,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 [data-tag-color="brown"] { --tag-color: var(--pixie-tag-brown); }
 [data-tag-color="pink"] { --tag-color: var(--pixie-tag-pink); }
 
-/* Selected-row edit bar: one panel, seven square actions.
-   Move/tag panels open under it; nothing here knows sync. */
-@media (max-width: 700px) {
-  :root {
-  }
-}
-
 /* Deleted pages: one card per deleted page, restore/final actions. */
 .deleted-list { display: grid; gap: var(--pixie-space-2); margin-top: var(--pixie-space-3); }
 .deleted-item {
@@ -497,6 +490,7 @@ main[data-view="settings"] { padding-bottom: 72px; }
   .settings-field-grid { grid-template-columns: minmax(0, 1fr); }
   .home-line-tag { padding: 0 7px; }
   .home-line-tag-name { display: none; }
+  .home-line-tag-named .home-line-tag-name { display: inline; }
   .deleted-actions { flex-wrap: nowrap; }
   .deleted-actions button { flex: 1 1 0; min-width: 0; padding: 4px 8px; font-size: var(--pixie-settings-sub); overflow-wrap: normal; }
   .settings-device-head { flex-wrap: wrap; }

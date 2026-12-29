@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { buildContracts, contractsText } from '../tools/contracts.mjs';
 import { functionsIn, listRepoFiles } from '../tools/spec-registry.mjs';
 import { assertProviderContract, PROVIDER_METHODS } from '../data/provider-contract.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { createGraphClient } from '../data/graph-client.mjs';
 import { createOneDriveStore } from '../data/onedrive-store.mjs';

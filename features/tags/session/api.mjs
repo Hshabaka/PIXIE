@@ -8,6 +8,9 @@ export function createTagApi(ctx) {
   const S = ctx.state;
 return {
     refresh: ctx.refresh,
+    // The one-reading path: reads a tag's text and the revision it belongs
+    // to, re-reading while the two disagree.
+    readRemote: (id) => ctx.readRemote(id),
     refreshForUnknown: ctx.refreshForUnknown,
     noteUnknown: ctx.noteUnknown,
     pendingUnknownIds: () => [...S.pendingUnknown],

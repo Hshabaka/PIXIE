@@ -197,6 +197,6 @@ async function lifecycleAction(label, operation, action, describeResult, counts,
 }
 
   Object.assign(ctx, {
-    lifecycleAction, refreshDevices, renderDeviceRows, renderDevices, settingsAction, syncedLabel,
+    lifecycleAction, refreshDevices, renderDevices, settingsAction, syncedLabel,
   });
 }

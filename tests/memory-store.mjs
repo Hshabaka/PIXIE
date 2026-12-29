@@ -5,7 +5,7 @@
 //   write(path, text, expectedRev) -> { rev }
 //     expectedRev null means create-only. A stale expectedRev is
 //     rejected with code 'rev-mismatch'; it never overwrites.
-import { RevMismatch } from './provider-contract.mjs';
+import { RevMismatch } from '../data/provider-contract.mjs';
 export { RevMismatch };
 
 export function createMemoryStore() {

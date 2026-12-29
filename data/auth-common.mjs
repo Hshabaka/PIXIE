@@ -6,7 +6,7 @@
 // identity extraction, endpoints, messages) stay in
 // microsoft-auth.mjs and dropbox-auth.mjs as explicit hooks.
 
-export function base64Url(bytes) {
+function base64Url(bytes) {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
@@ -16,7 +16,7 @@ export function defaultStorage(kind) {
   try { return globalThis[kind] ?? null; } catch { return null; }
 }
 
-export function createSessionEpoch(storage, key) {
+function createSessionEpoch(storage, key) {
   const readEpoch = () => {
     try {
       const value = Number(storage?.getItem(key));

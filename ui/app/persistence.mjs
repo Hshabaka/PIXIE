@@ -5,6 +5,7 @@
 
 import { normalizeSyncHistory } from '../../features/pages/sync-history.mjs';
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
+import { restoreNoticeText, shouldShowRestoreNotice } from '../../features/local-state/restore-notice.mjs';
 
 
 
@@ -64,11 +65,11 @@ function applyState(saved, { preserveDirtyPages = false } = {}) {
       lastStatus: typeof saved.automationState?.lastStatus === 'string'
         ? saved.automationState.lastStatus.slice(0, 300) : '',
     };
-  } catch { S.restoreFailed = true; }
+  } catch { S.restoreFailed = true; S.restoreNotice = true; }
   try {
     session.importState(saved.session);
     for (const page of dirtyPages) session.setLocal(page);
-  } catch { S.restoreFailed = true; }
+  } catch { S.restoreFailed = true; S.restoreNotice = true; }
 }
 function persist() {
   if (S.persistFrozen) return false;
@@ -81,8 +82,12 @@ function persist() {
       if (raw && !localStorage.getItem(`${APP_KEY}.backup`)) {
         localStorage.setItem(`${APP_KEY}.backup`, raw);
       }
-    } catch { /* storage unavailable; cloud is reviewed on Pull */ }
+      S.restoreBackupKept = Boolean(raw && localStorage.getItem(`${APP_KEY}.backup`));
+    } catch { S.restoreBackupKept = false; }
     S.restoreFailed = false;
+    // The notice is on screen while this runs; it must not keep saying
+    // there is no backup after one was just written.
+    renderRestoreNotice();
   }
   // Versioned persist: if another tab wrote since our base
   // revision, disjoint changes merge instead of this tab's
@@ -108,8 +113,11 @@ function persist() {
 function restore() {
   let envelope;
   try {
+    // A storage that throws is not the same as "nothing saved yet": say so
+    // instead of showing a fresh device with no explanation.
+    globalThis.localStorage?.getItem(APP_KEY);
     envelope = localState.load();
-  } catch { S.restoreFailed = true; return; }
+  } catch { S.restoreFailed = true; S.restoreNotice = true; S.restoreBackupKept = false; return; }
   if (envelope?.state) applyState(envelope.state);
 }
 restore();
@@ -123,6 +131,20 @@ restore();
 async function guardedOperationRun(action, options, providers = ['microsoft']) {
   return guardedOperation.run(action, { ...options, providers });
 }
+// A state blob that could not be read is replaced by a fresh copy; he is
+// told once, on screen, instead of finding empty pages with no explanation.
+function renderRestoreNotice() {
+  if (!el['restore-notice']) return;
+  el['restore-notice'].hidden = !shouldShowRestoreNotice({ restoreNotice: S.restoreNotice });
+  el['restore-notice-dismiss'].disabled = !S.restoreNotice;
+  if (S.restoreNotice && el['restore-notice-note']) {
+    el['restore-notice-note'].textContent = restoreNoticeText(S.restoreBackupKept);
+  }
+}
+el['restore-notice-dismiss']?.addEventListener('click', () => {
+  S.restoreNotice = false;
+  ctx.render();
+});
 function renderAccountQuarantine() {
   const quarantines = accountBinding.quarantines();
   if (!el['account-quarantine']) return;
@@ -139,5 +161,5 @@ function renderAccountQuarantine() {
   el['account-return-previous'].disabled = S.quarantineResolving;
 }
 
-  Object.assign(ctx, { applyState, collectState, guardedOperationRun, persist, persistSoon, renderAccountQuarantine, restore });
+  Object.assign(ctx, { applyState, guardedOperationRun, persist, persistSoon, renderAccountQuarantine, renderRestoreNotice, restore });
 }

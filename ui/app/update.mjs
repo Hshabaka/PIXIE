@@ -93,5 +93,5 @@ if ('serviceWorker' in navigator) {
       ctx.setDiagnostics(`Offline app shell could not register.\n${describe(error)}`);
     });
 }
-  Object.assign(ctx, { checkForAppUpdate, reloadForUpdate, setUpdateStatus });
+  Object.assign(ctx, { setUpdateStatus });
 }

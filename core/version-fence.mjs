@@ -11,7 +11,7 @@ export const FENCE_SCHEMA = 1;
 // Three numeric parts, compared left to right. Anything else is
 // unknown, and an unknown version never locks a device out: a build
 // whose version cannot be read is not evidence that it is old.
-export function parseVersion(version) {
+function parseVersion(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version ?? ''));
   return match ? match.slice(1).map(Number) : null;
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { createPage, serializePage } from '../core/page.mjs';
 import { createMirror } from '../core/mirror.mjs';
-import { createMemoryStore } from '../data/memory-store.mjs';
+import { createMemoryStore } from './memory-store.mjs';
 import { createDropboxAuth, DROPBOX_CONFIG } from '../data/dropbox-auth.mjs';
 import { createDropboxStore } from '../data/dropbox-store.mjs';
 import { createDropboxSimulator, dropboxSimError, dropboxSimResponse } from './simulator/dropbox-simulator.mjs';
@@ -261,4 +261,3 @@ test('mirror resumes partial progress and adopts existing target bytes', async (
   assert.equal(warm.metrics.copied, 0);
   assert.equal(warm.metrics.fetched, 0);
 });
-

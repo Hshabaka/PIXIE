@@ -40,19 +40,9 @@ import { installSettingsEvents } from './app/settings-events.mjs';
 import { installQuarantine } from './app/quarantine.mjs';
 import { installUpdate } from './app/update.mjs';
 import { installExternalState } from './app/external-state.mjs';
+import { DEVICE_KEY, stableDeviceId } from './app/device-id.mjs';
 
 const APP_KEY = 'pixie.app.v1';
-const DEVICE_KEY = 'pixie.device.v1';
-
-function stableDeviceId() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? 'null');
-    if (/^device-[A-Za-z0-9-]+$/.test(saved?.id ?? '')) return saved.id;
-  } catch { /* create below */ }
-  const id = `device-${globalThis.crypto.randomUUID()}`;
-  localStorage.setItem(DEVICE_KEY, JSON.stringify({ id }));
-  return id;
-}
 
 export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg = null, deps } = {}) {
   if (!deps?.createSession || !deps?.guardedOperation || !deps?.accountBinding) {
@@ -87,6 +77,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'advanced-update', 'advanced-update-status', 'advanced-clear-data', 'advanced-clear-status',
     'diagnostics', 'sync-history', 'account-quarantine', 'account-quarantine-note',
     'account-continue-new', 'account-return-previous',
+    'restore-notice', 'restore-notice-note', 'restore-notice-dismiss',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
   if (!el['home-lines']) return { refresh() {} };
@@ -147,6 +138,8 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     installPrompt: null,
     updateStatus: '',
     restoreFailed: false,
+    restoreNotice: false,
+    restoreBackupKept: false,
     lastMetrics: 'No sync measured yet on this device.',
     // Last five sync attempts (content-free) so an auto-sync push
     // is not erased by a later manual no-change Sync now.

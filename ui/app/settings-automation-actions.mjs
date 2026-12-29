@@ -79,5 +79,5 @@ const runAutomation = (options) => automation.run(options);
 const scheduleAutomationTimer = () => automation.schedule();
 
   ctx.automation = automation;
-  Object.assign(ctx, { describeAutomation, runAutomation, scheduleAutomationTimer });
+  Object.assign(ctx, { runAutomation, scheduleAutomationTimer });
 }

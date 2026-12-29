@@ -4,13 +4,11 @@
 // bar and history before the exchange, and failures show a fixed
 // local message: provider/URL error text is never echoed under
 // PIXIE branding, where a crafted link could phish with it.
+import { assertNotFramed } from './frame-guard.mjs';
 import { handleMicrosoftRedirect } from './registry.mjs';
 // Meta CSP cannot set frame-ancestors on this host; refuse to
 // initialize inside a frame so clicks cannot be overlaid.
-if (window.top !== window.self) {
-  document.body.textContent = 'PIXIE cannot run inside a frame. Open it directly.';
-  throw new Error('framed');
-}
+assertNotFramed();
 
 const statusEl = document.querySelector('#status');
 const landingUrl = location.href;

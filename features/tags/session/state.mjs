@@ -27,12 +27,23 @@ async function run(operation, action) {
     // current revision; the content read that follows is then
     // content-only and its revision is exact, never the stale
     // listing revision a failed conditional write just proved old.
-    const stat = ctx.store.stat ? await ctx.store.stat(tagPath(id)) : null;
-    if (!stat) return null;
-    const entry = ctx.store.readContent
-      ? await ctx.store.readContent(tagPath(id))
-      : await ctx.store.read(tagPath(id));
-    return entry ? { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev: stat.rev, id: stat.id ?? entry.id ?? null } : null;
+    // The tag can still change between the two reads, which would
+    // record a revision that never matched that text and raise a false
+    // conflict, so read again until they agree, bounded.
+    let last = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const stat = ctx.store.stat ? await ctx.store.stat(tagPath(id)) : null;
+      if (!stat) return null;
+      const entry = ctx.store.readContent
+        ? await ctx.store.readContent(tagPath(id))
+        : await ctx.store.read(tagPath(id));
+      if (!entry) return null;
+      last = { tag: assertRecordFilename('tag', tagPath(id), parseTag(entry.text)), rev: stat.rev, id: stat.id ?? entry.id ?? null };
+      const after = ctx.store.stat ? await ctx.store.stat(tagPath(id)) : null;
+      if (!after || after.rev === stat.rev) return last;
+    }
+    // Still moving: hand back the newest reading; the next refresh settles it.
+    return last;
   }
 
   function queueRefresh(action) {

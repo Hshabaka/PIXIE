@@ -18,7 +18,7 @@ import { ONEDRIVE_CACHE_CONTRACT, ONEDRIVE_FOLDERS } from '../data/onedrive-stor
 import { RECORD_SCHEMAS } from '../core/schema-registry.mjs';
 
 const LAYERS = ['data', 'core', 'features', 'ui', 'theme', 'app', 'tools', 'tests'];
-export function layerOf(file) {
+function layerOf(file) {
   const head = file.split('/')[0];
   return LAYERS.includes(head) ? head : 'shell';
 }
@@ -38,11 +38,11 @@ export function importsOf(file, text) {
 export function specRows(specText) {
   return [...specText.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]);
 }
-export function shellEntries(serviceWorkerText) {
+function shellEntries(serviceWorkerText) {
   const block = /const SHELL = \[([\s\S]*?)\];/.exec(serviceWorkerText)?.[1] ?? '';
   return [...block.matchAll(/'([^']+)'/g)].map((match) => match[1]);
 }
-export function shellClosure(root, texts) {
+function shellClosure(root, texts) {
   const seen = new Set();
   const queue = ['index.html', 'auth-redirect.html', 'dropbox-redirect.html'];
   while (queue.length) {
@@ -103,7 +103,7 @@ export function buildContracts(root) {
       stores: {
         onedrive: 'data/onedrive-store.mjs',
         dropbox: 'data/dropbox-store.mjs',
-        memory: 'data/memory-store.mjs',
+        memory: 'tests/memory-store.mjs',
       },
     },
     caches: {
