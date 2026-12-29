@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.78 — 2026-12-29
+
+- What: the Graph client and the sync session taken to their seams, no
+  behaviour change.
+  data/graph-client.mjs 231 -> 88: graph/policy.mjs (34) owns the three
+  request policies - trusted URL, which requests may be replayed, and the
+  backoff; graph/ledger.mjs (27) owns the ledger entry and its cap;
+  graph/http-error.mjs (38) owns the error shapes for a failed response, a
+  transport failure and a timeout; graph/attempt.mjs (90) owns one bounded
+  attempt. graph-client keeps the token source, the retry loop and the client.
+  features/pages/sync-session.mjs 222 -> 88: sync/page-ops.mjs (42) owns the
+  page operations; sync/state-io.mjs (50) owns export and import;
+  sync/status-view.mjs (40) owns what the UI and the tests read;
+  sync/wiring.mjs (28) owns the tag session and the measured wrappers;
+  sync/modules.mjs (30) owns which modules install and in what order.
+  sync-session keeps the options, the state, the ctx and the facade.
+- Why: the split rule applied to the two files that carry the Graph wire and
+  the session surface.
+- Layer: Data (Graph) and Features (pages/sync). No import path changed.
+- User impact: none visible. Requests, retries, the ledger, the tag session and
+  every session method behave as before.
+- Tests/QA: 265 unit tests pass; check green with 215 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: nine new modules, no file removed, no public import
+  changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
 ## 0.6.77 — 2026-12-29
 
 - What: ui/app/sync/run.mjs 249 -> 99, split by responsibility, no behaviour
