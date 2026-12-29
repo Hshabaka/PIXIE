@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.77 — 2026-12-29
+
+- What: ui/app/sync/run.mjs 249 -> 99, split by responsibility, no behaviour
+  change.
+  ui/app/sync/entry.mjs (9) decides whether a sync may start, may only be
+  queued, or cannot run.
+  ui/app/sync/push-selected.mjs (75) owns pushing the page the user chose.
+  ui/app/sync/resolve.mjs (68) owns resolving a held page, queued behind a
+  running attempt instead of overlapping it.
+  ui/app/sync/after-sync.mjs (42) owns what a finished sync still owes - the
+  device name, the pending tag and acknowledgement follow-ups, and when the
+  next auto sync is due.
+  run.mjs keeps syncNow: the guards it applies, the guarded run, and the two
+  record paths.
+- Why: the split rule applied to the sync entry point, where the coalescing and
+  the follow-ups were interleaved in one function.
+- Layer: UI (app/sync). No import path changed for callers.
+- User impact: none visible. Manual and automatic sync, the queued follow-up,
+  the retry and the history entry behave as before.
+- Tests/QA: 265 unit tests pass; check green with 206 registered source files;
+  browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: four new modules, no file removed, no public
+  import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E re-run
+  on the pushed head.
+
 ## 0.6.76 — 2026-12-29
 
 - What: the two largest data files taken to their seams, no behaviour change.
