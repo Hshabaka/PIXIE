@@ -11,6 +11,13 @@ export function createAppState({ userDots }) {
     editingLineId: null,
     activeSection: 'account',
     activeView: 'home',
+    // Graph view state: which node is selected, which edge kinds are drawn,
+    // and the node an isolate is rooted at (null means the whole picture).
+    focusedPageId: null,
+    graphSelectedId: null,
+    graphKinds: ['parent', 'tag'],
+    graphIsolated: null,
+    outlineSelectedId: null,
     userMenuOpen: false,
     cards: [],
     userDots,
