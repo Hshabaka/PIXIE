@@ -2,7 +2,7 @@
 // Installed by lifecycle.mjs on the shared ctx and S (the one
 // mutable lifecycle state object). Cross-module calls go through
 // ctx; cleanup guards are unchanged by this division.
-import { SEQUENCE_PATH, OPERATION_PATH, presencePath, serializePresence, isRevMismatch } from './records.mjs';
+import { SEQUENCE_PATH, SEQUENCE_ERROR, OPERATION_PATH, presencePath, serializePresence, isRevMismatch } from './records.mjs';
 import { RECORD_SCHEMAS } from '../schema-registry.mjs';
 
 export function installWatermark(ctx) {
@@ -35,7 +35,7 @@ async function readOperationWatermark() {
     if (!sequenceEntry) throw new Error('operation sequence vanished while reading watermark');
     const raw = JSON.parse(sequenceEntry.text);
     if (raw.schema !== undefined && !RECORD_SCHEMAS.sequence.readable.includes(raw.schema)
-        || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error('malformed operation sequence');
+        || !Number.isInteger(raw.nextSeq) || raw.nextSeq < 1) throw new Error(SEQUENCE_ERROR);
     S.sequenceCache = {
       id: sequenceEntry.id ?? sequenceListed.id ?? null,
       nextSeq: Math.max(raw.nextSeq, appended + 1),
