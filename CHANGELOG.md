@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.72 — 2026-12-29
+
+- What: ui/app/settings-actions.mjs 202 -> 44, split by responsibility:
+  ui/app/settings/device-rows.mjs (67) owns the device list - one row per
+  registered device with its state, its sync time and its actions, built from
+  the container, the cards and this device's id passed in;
+  ui/app/settings/actions.mjs (112) owns the two action runners - a plain
+  settings action and a lifecycle action with its own status line - each
+  reading ctx.state, ctx.el, ctx.session, ctx.isSignedIn and ctx.describe from
+  the ctx it is given. What is left in settings-actions.mjs is the install and
+  the device refresh, and it still exports syncedLabel so no caller changed.
+- Why: the split rule (one job per file, 40-100 lines) applied as a whole,
+  not as a token extraction.
+- Layer: UI (app/settings). No import path changed for callers.
+- User impact: none visible. The device rows, the queued-operation line and
+  the snapshot/cleanup status text are what they were.
+- Tests/QA: 265 unit tests pass; check green with 179 registered source
+  files; browser E2E 105 checks green at laptop, mobile and small-mobile.
+- Size against live 0.6.65: two new modules under ui/app/settings/, no file
+  removed, no public import changed.
+- Evidence level: local unit and gate evidence on this head; browser E2E
+  re-run on the pushed head.
+
 ## 0.6.71 — 2026-12-29
 
 - What: ui/app/status.mjs 221 -> 218. The diagnostics wording moved to
