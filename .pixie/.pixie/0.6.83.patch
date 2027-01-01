@@ -1,1003 +1,199 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index d078cf8..df60cca 100644
+index df60cca..28b8b57 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -1,5 +1,45 @@
+@@ -1,5 +1,26 @@
  # Changelog
  
-+## 0.6.83 — 2027-01-02
++## 0.6.84 — 2027-01-02
 +
-+- What: the Tags card in Settings is rebuilt to the design he approved. The card
-+  opens with the tag's own chip (its colour and name) and the page count, then
-+  reads in groups: the tag selector, the preview, the name, Appearance with the
-+  icon and the colour side by side, and "What this tag means" with two rows.
-+  Save changes is the filled button and Delete tag the quiet one. The status
-+  line and the standing rules are now one small grey foot: the status stays
-+  visible at footnote size, the rules fold behind a "Tag rules" summary.
-+- What: a tag definition gains two flags, Task and Personal, each a switch on
-+  that card. They are properties of the tag, not of a page: every page carrying
-+  the tag carries the meaning. A record written before the flags existed reads
-+  as neither, and the definition merge treats a flag edit like a name edit - one
-+  side changing it wins, and the flags never raise a false conflict because a
-+  flag is one bit.
-+- What: features/tags/tag-flags.mjs answers the filter question the flags exist
-+  for: which live pages match a chosen flag, or both together. Asking for both
-+  means the page carries a task tag and a personal tag, whether that is one tag
-+  or two. The count beside each switch is the same question asked once. No
-+  filter surface is drawn yet: this is the rule a filter will call.
-+- Why: his note on the Tags card (helper text smaller and tucked away, the card
-+  more professional) and his two flags, Task and Personal, filterable alone or
-+  together.
-+- Layer: Features (tag flags), UI (the card), Theme (the card's look).
-+- Affects: index.html, theme/pixie-theme.css, ui/app/settings-tags-render.mjs,
-+  ui/app/tag-actions.mjs, ui/app/elements.mjs, core/tag.mjs,
-+  features/tags/tag-flags.mjs, service-worker.js (SHELL), SPEC.md,
-+  docs/FUNCTION-REGISTRY.md, docs/contracts.json, tests.
-+- One test repaired, not changed in meaning: tests/lifecycle.test.mjs anchored
-+  the weekly-snapshot window to a fixed 2026-12-25, so once real time moved past
-+  that week the second run made a second snapshot and the test failed on a
-+  correct build. The anchor is now one hour before the run, which keeps the
-+  window and the assertion about a duplicated week intact.
-+- User impact: the Tags card reads cleaner and shorter, and a tag can now say it
-+  is a task tag and/or a personal tag. Nothing else on the screen changed and no
-+  existing tag behaves differently.
-+- Tests/QA: gate green with 196 registered source files, layers clean; 276 unit
-+  tests pass; browser E2E green at laptop, mobile and small-mobile.
++- What: the Tags card is compact. The header, the field labels, the section
++  labels, the two flag rows and the foot each lose most of their vertical
++  padding, the gap between the two appearance fields halves, and the card's
++  bottom is its own zone: the actions, the status line and the "Tag rules"
++  summary sit tight behind one hairline instead of floating in space. An empty
++  status line now takes no room at all.
++- Why: his note on the published card - the lines and the buttons should sit
++  down at the bottom and the shape should be compact, with the spacing cut.
++- Layer: Theme only.
++- Affects: theme/pixie-theme.css, and the version line in package.json,
++  app/app-version.mjs, service-worker.js (shell cache), docs/contracts.json,
++  tests/app.test.mjs.
++- User impact: the same card, shorter, with the buttons and the foot where the
++  eye expects them. Nothing moved between groups and no control changed size:
++  the fields and the switches keep their 44px touch targets.
++- Tests/QA: gate green; unit suite unchanged and green; browser E2E green at
++  laptop, mobile and small-mobile.
 +- Evidence level: local unit, gate and browser evidence on this head.
 +
- ## 0.6.82 — 2026-12-29
+ ## 0.6.83 — 2027-01-02
  
- - What: the last file that both drew something and controlled something is
-diff --git a/SPEC.md b/SPEC.md
-index 39cf8bd..1dcd609 100644
---- a/SPEC.md
-+++ b/SPEC.md
-@@ -123,6 +123,7 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
- | `features/tags/session/state.mjs` | Tag-session shared helpers: measured wrapper, definition list/analysis, remote read, refresh queue, adopt, loaded-entry guard; installed on shared ctx/S | Programmatic | App composition | features layer behavior owned by this module |
- | `features/tags/session/write.mjs` | Conditional tag-definition writes: create-only create, If-Match edit/rename/delete/restore, merge-on-mismatch or visible conflict, explicit conflict choice; installed on shared ctx/S | Programmatic | App composition | features layer behavior owned by this module |
- | `features/tags/tag-session.mjs` | Composition only (one mutable state S + shared ctx, installs features/tags/session/*): tag definition session over tags/ scope sharing the sync session ledger/active guard/page Pull-Push. | Programmatic | Settings > Tags, row edit-bar tag panel | Tag definitions and assignments |
-+| `features/tags/tag-flags.mjs` | The two flags a tag carries (task, personal) and the filter question they answer: which live pages match a chosen flag or both, counted for the switch rows | Programmatic | App composition | features layer behavior owned by this module |
- | `ui/app.mjs` | Composition only: element map, one mutable UI state object, session, shared ctx, installs ui/app/* responsibility modules in order, startup render/automation/sync | Focused-page Title/Text/Date/Time-reminder only, Settings > Tags management tab (list/select, name/icon/color, create/edit/delete/refresh, held and conflict choices) + user menu + settings tabs | `index.html` | Sync testing and settings  Settings > Automation and per-provider account-quarantine gate/banner/choices included |
- | `ui/app/status/format.mjs` | The wording of the sync diagnostics: the request ledger line and the failure report, as pure functions of the values passed in | Programmatic | status.mjs | Diagnostics sentences readable without the DOM or timers |
- | `ui/app/tags/tag-action.mjs` | Run one tag definition operation: its status line, its Recent-syncs record, its queueing behind a running sync, and its retry rules | Programmatic | ui/app/tag-actions.mjs | Every tag operation reports the same way |
-@@ -206,6 +207,7 @@ map: inputs, outputs, listens-to (imports/DOM/events), hands-to
- | `tests/stress.test.mjs` | Stress benchmarks with correctness asserted at scale: 500/5000-page cold/warm pull, dirty scan, edit convergence, tree/siblings/tag analysis, 5000-deep chain and stored cycle, 5000-line spread-edit merge, 10000-operation cleanup and 2000-snapshot retention, 200 concurrent disjoint writers | CLI | CI | Scaling headroom and regression timings |
- | `tests/sync.test.mjs` | Sync foundation tests, synthetic data | CLI | CI | Sync core |
- | `tests/tags.test.mjs` | Tag core merge/guard/held analysis, CRUD rename-no-page-rewrite, delete guard/unassign-all, concurrent assign-vs-delete held/restore/unassign, definition merge conflicts, assign/refresh/warm budgets, date/reminder divergent conflicts, synthetic data | CLI | CI | Tag definitions and assignments |
-+| `tests/tag-flags.test.mjs` | The two tag flags: defaults, write/read, old records read as neither, merge of a flag edit, and the filter question alone, together, and with an unknown id | Test | Test harness | proves the tag flag rules above |
- | `assets/pixie-icon.svg` | PIXIE PWA icon | Asset | Manifest, entry page | Install identity |
- | `auth-redirect.html` | Registered Microsoft redirect page | Browser | Microsoft sign-in | Sign-in completion |
- | `dropbox-redirect.html` | Registered Dropbox redirect page | Browser | Dropbox sign-in | Mirror sign-in completion |
+ - What: the Tags card in Settings is rebuilt to the design he approved. The card
 diff --git a/app/app-version.mjs b/app/app-version.mjs
-index 5e2b738..4a940a4 100644
+index 4a940a4..a1f28de 100644
 --- a/app/app-version.mjs
 +++ b/app/app-version.mjs
 @@ -3,4 +3,4 @@
  // worker cache name must carry the same version; tests enforce
  // that so a retained record can be tied to the shell that made
  // it instead of looking like a current attempt.
--export const APP_VERSION = '0.6.82';
-+export const APP_VERSION = '0.6.83';
-diff --git a/core/tag.mjs b/core/tag.mjs
-index eb3a4e4..5d33d96 100644
---- a/core/tag.mjs
-+++ b/core/tag.mjs
-@@ -31,7 +31,7 @@ function normalizeToken(value, label, { required = false, max = 80 } = {}) {
- export function normalizeTag(tag) {
-   const id = normalizeToken(tag?.id, 'id', { required: true, max: 128 });
-   if (!isStableId(id)) throw tagError('malformed-tag', 'malformed tag id');
--  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'deleted']);
-+  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'deleted', 'task', 'personal']);
-   const extras = Object.fromEntries(
-     Object.entries(tag).filter(([key]) => !known.has(key)));
-   return {
-@@ -41,20 +41,33 @@ export function normalizeTag(tag) {
-     name: normalizeToken(tag.name, 'name', { required: true }),
-     icon: normalizeIconToken(tag.icon ?? null, (m) => tagError('malformed-tag', m)),
-     color: normalizeColorToken(tag.color ?? null, (m) => tagError('malformed-tag', m)),
-+    // Two plain flags of the tag, not of the page: a tag is a task tag, and a
-+    // tag is personal. They travel with the definition, so every page that
-+    // carries the tag carries the meaning, and a filter can ask for either one
-+    // alone or for both together. A record written before they existed reads
-+    // as neither, which is what it meant.
-+    task: tag.task === true,
-+    personal: tag.personal === true,
-     deleted: tag.deleted === true,
-   };
- }
- 
--export function createTag({ id, name, icon = null, color = null }) {
-+export function createTag({
-+  id, name, icon = null, color = null, task = false, personal = false,
-+}) {
-   assertRegisteredVisualTokens({ icon, color }, (m) => tagError('malformed-tag', m));
--  return normalizeTag({ id, name, icon, color, deleted: false });
-+  return normalizeTag({
-+    id, name, icon, color, task, personal, deleted: false,
-+  });
- }
- 
- export function serializeTag(tag) {
-   const normalized = normalizeTag(tag);
--  const { schema, id, name, icon, color, deleted, ...extras } = normalized;
-+  const {
-+    schema, id, name, icon, color, task, personal, deleted, ...extras
-+  } = normalized;
-   return JSON.stringify({
--    ...extras, schema, id, name, icon, color, deleted,
-+    ...extras, schema, id, name, icon, color, task, personal, deleted,
-   }, null, 2) + '\n';
- }
- 
-@@ -85,7 +98,7 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
-   const base = normalizeTag(baseInput);
-   const local = normalizeTag(localInput);
-   const remote = normalizeTag(remoteInput);
--  const fieldsChanged = (tag) => ['name', 'icon', 'color']
-+  const fieldsChanged = (tag) => ['name', 'icon', 'color', 'task', 'personal']
-     .some((field) => tag[field] !== base[field]);
-   if (local.deleted !== remote.deleted && !base.deleted) {
-     const deleter = local.deleted ? local : remote;
-@@ -103,7 +116,7 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
-     ...local,
-     deleted: local.deleted === remote.deleted ? local.deleted : false,
-   };
--  for (const field of ['name', 'icon', 'color']) {
-+  for (const field of ['name', 'icon', 'color', 'task', 'personal']) {
-     if (local[field] === remote[field]) merged[field] = local[field];
-     else if (local[field] === base[field]) merged[field] = remote[field];
-     else if (remote[field] === base[field]) merged[field] = local[field];
-diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 86d5f8e..a633e72 100644
---- a/docs/DECISIONS.md
-+++ b/docs/DECISIONS.md
-@@ -505,3 +505,28 @@ Gate change approved: the owner approved publishing this tree
- review returned CLEAR for 3538623 against 1bc6890 with no
- behaviour difference, and the approval is recorded here and on the
- pull request.
-+
-+## 2027-01-02 — A tag carries two flags, and they belong to the tag
-+
-+A tag definition gains `task` and `personal`, both booleans defaulting to false.
-+They are properties of the definition, never of a page, so a page carries the
-+meaning of every tag on it and renaming or recolouring a tag never rewrites a
-+page. A record written before the flags existed reads as neither, which is what
-+it meant; no schema bump and no migration are needed because the record keeps
-+unknown fields and the two new ones are optional.
-+
-+Why: he asked for two switches on the Tags card, Task and Personal, and said
-+both should be filterable on their own and together. Putting them on the page
-+would have made "is this personal" a per-page answer that drifts from the tag
-+that gives it meaning, and a filter could then disagree with the tag list.
-+
-+Consequences: the definition merge treats a flag like a name - the side that
-+changed it wins when the other did not, and because a flag is one bit it can
-+never conflict the way a rename can. features/tags/tag-flags.mjs owns the filter
-+question: a page matches when every chosen flag is carried by at least one of
-+its tags, so asking for both means a task tag and a personal tag, whether that
-+is one tag or two. No filter surface is drawn in this change; the rule is there
-+for the one that comes next. The version line in package.json moves to 0.6.83
-+and nothing in the enforcement chain changes: no rule, check, threshold,
-+workflow or binding document is touched.
-+Evidence level: local.
+-export const APP_VERSION = '0.6.83';
++export const APP_VERSION = '0.6.84';
 diff --git a/docs/FUNCTION-REGISTRY.md b/docs/FUNCTION-REGISTRY.md
-index 0a5ed5b..35a0286 100644
+index 35a0286..b8ea3bf 100644
 --- a/docs/FUNCTION-REGISTRY.md
 +++ b/docs/FUNCTION-REGISTRY.md
-@@ -1,7 +1,7 @@
- # PIXIE — Function Registry (generated)
- 
- Generated by `tools/spec-registry.mjs`; do not edit by hand.
--Coverage: 219 repository files (this registry excluded), 1288 named functions/methods/values.
-+Coverage: 221 repository files (this registry excluded), 1295 named functions/methods/values.
- For every file: purpose (SPEC row or file header), what it
- listens to (imports, DOM ids, events), what it hands to
- (importers), and every named function with line, kind, inputs,
 @@ -72,7 +72,7 @@ and the return expressions literally found in its body.
  
  | Line | Name | Kind | Exported | Inputs | Return expressions found |
  |---:|---|---|---|---|---|
--| 6 | `APP_VERSION` | exported value | yes | none | '0.6.82' |
-+| 6 | `APP_VERSION` | exported value | yes | none | '0.6.83' |
+-| 6 | `APP_VERSION` | exported value | yes | none | '0.6.83' |
++| 6 | `APP_VERSION` | exported value | yes | none | '0.6.84' |
  
  ## `app/auth-warmup.mjs`
  
-@@ -603,7 +603,7 @@ and the return expressions literally found in its body.
- 
- - Purpose: Tag definition schema 1 in organized tags/ scope, one plain file per stable id (tags/<stable-id>.json): name/icon/color/deleted tombstone; pages store ids only so rename rewrites no pages; independent field merge, same-field and delete-vs-edit conflicts, assignment analysis (held tombstone assignments preserved, unkno…
- - Listens to: ./schema-registry.mjs, ./visual-tokens.mjs
--- Hands to: features/tags/session/api.mjs, features/tags/session/delete.mjs, features/tags/session/refresh.mjs, features/tags/session/state.mjs, features/tags/session/write.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/tags.test.mjs
-+- Hands to: features/tags/session/api.mjs, features/tags/session/delete.mjs, features/tags/session/refresh.mjs, features/tags/session/state.mjs, features/tags/session/write.mjs, tests/fuzz.test.mjs, tests/stress.test.mjs, tests/tag-flags.test.mjs, tests/tags.test.mjs
- 
- | Line | Name | Kind | Exported | Inputs | Return expressions found |
- |---:|---|---|---|---|---|
-@@ -611,15 +611,15 @@ and the return expressions literally found in its body.
- | 14 | `tagError` | function | internal | code, message | error |
- | 20 | `normalizeToken` | function | internal | value, label, { required = false, max = 80 } = {} | null ; value.trim() |
- | 31 | `normalizeTag` | function | yes | tag | { |
--| 48 | `createTag` | function | yes | { id, name, icon = null, color = null } | normalizeTag({ id, name, icon, color, deleted: false }) |
--| 53 | `serializeTag` | function | yes | tag | JSON.stringify({ |
--| 61 | `parseTag` | function | yes | text | normalizeTag(raw) |
--| 72 | `tagPath` | function | yes | id | undefined (bare return) |
--| 84 | `mergeTagDefinitions` | function | yes | baseInput, localInput, remoteInput | { ; { ok: true, tag: { ...deleter, deleted: true } } ; { ok: false, conflicts, local, remote } ; { ok: true, tag: normalizeTag(merged) } |
--| 88 | `fieldsChanged` | arrow/function value | internal | tag | ['name', 'icon', 'color'] |
--| 127 | `analyzeTagAssignments` | function | yes | pages, tags | { |
--| 148 | `countFor` | property function | internal | tagId | assigned.get(tagId)?.length ?? 0 |
--| 156 | `planTagDelete` | function | yes | tag, pages, { unassignAll = false } = {} | { action: , pageIds: [] } ; { action: , pageIds } ; { action: , pageIds, count: pageIds.length } |
-+| 55 | `createTag` | function | yes | { id, name, icon = null, color = null, task = false, personal = false, } | normalizeTag({ |
-+| 64 | `serializeTag` | function | yes | tag | JSON.stringify({ |
-+| 74 | `parseTag` | function | yes | text | normalizeTag(raw) |
-+| 85 | `tagPath` | function | yes | id | undefined (bare return) |
-+| 97 | `mergeTagDefinitions` | function | yes | baseInput, localInput, remoteInput | { ; { ok: true, tag: { ...deleter, deleted: true } } ; { ok: false, conflicts, local, remote } ; { ok: true, tag: normalizeTag(merged) } |
-+| 101 | `fieldsChanged` | arrow/function value | internal | tag | ['name', 'icon', 'color', 'task', 'personal'] |
-+| 140 | `analyzeTagAssignments` | function | yes | pages, tags | { |
-+| 161 | `countFor` | property function | internal | tagId | assigned.get(tagId)?.length ?? 0 |
-+| 169 | `planTagDelete` | function | yes | tag, pages, { unassignAll = false } = {} | { action: , pageIds: [] } ; { action: , pageIds } ; { action: , pageIds, count: pageIds.length } |
- 
- ## `core/version-fence.mjs`
- 
-@@ -1924,8 +1924,23 @@ and the return expressions literally found in its body.
- | 7 | `installTagWrite` | function | yes | ctx | { status: , tag } ; { |
- | 9 | `prepareDefinition` | function | internal | entry | { id: entry.id, rev: entry.rev } ; { id: cached.id, rev: entry.rev } ; null ; stat ? { id: stat.id ?? null, rev: stat.rev } : { absent: true } |
- | 18 | `writeDefinition` | function | internal | base, proposed, prepared = null | { status: , reason: , tag: proposed } ; { status: , tag: proposed } ; { ; { status: , tag: remote.tag } |
--| 70 | `createInner` | function | internal | { id, name, icon = null, color = null } | { status: , tag } ; { |
--| 89 | `resolveConflictInner` | function | internal | id, choice | { status: , tag: conflict.remote } ; { status: , tag: conflict.local } |
-+| 70 | `createInner` | function | internal | { id, name, icon = null, color = null, task = false, personal = false, } | { status: , tag } ; { |
-+| 93 | `resolveConflictInner` | function | internal | id, choice | { status: , tag: conflict.remote } ; { status: , tag: conflict.local } |
-+
-+## `features/tags/tag-flags.mjs`
-+
-+- Purpose: The two flags a tag carries (task, personal) and the filter question they answer: which live pages match a chosen flag or both, counted for the switch rows
-+- Listens to: nothing (leaf / document)
-+- Hands to: tests/tag-flags.test.mjs, ui/app/settings-tags-render.mjs
-+
-+| Line | Name | Kind | Exported | Inputs | Return expressions found |
-+|---:|---|---|---|---|---|
-+| 7 | `tagFlags` | function | yes | tag | { task: tag?.task === true, personal: tag?.personal === true } |
-+| 16 | `pagesMatchingTagFlags` | function | yes | pages, tags, wanted = {} | live ; live.filter((page) => { |
-+| 19 | `live` | arrow/function value | internal | pages ?? [] | page && !page.deleted); |
-+| 23 | `carried` | arrow/function value | internal | page.tags ?? [] | byId.get(id)).filter(Boolean); |
-+| 24 | `carries` | arrow/function value | internal | flag | carried.some((tag) => tag[flag] === true); |
-+| 31 | `countByTagFlag` | function | yes | pages, tags, flag | pagesMatchingTagFlags(pages, tags, { [flag]: true }).length |
- 
- ## `features/tags/tag-session.mjs`
- 
-@@ -2173,13 +2188,13 @@ and the return expressions literally found in its body.
- | 90 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
- | 93 | `sleep` | property function | internal | none | none (side effect) |
- | 203 | `pickOption` | arrow/function value | internal | buttonId, value | none (side effect) |
--| 481 | `remoteRow` | arrow/function value | internal | none | document.querySelector('#device-rows .settings-device-row[data-device-id="device-remote"]'); |
--| 533 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
--| 540 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
--| 620 | `restoreSteps` | arrow/function value | internal | () => { try { return JSON.parse(sessionStorage.getItem(RESTORE_KEY) ?? '[]'); } catch { return []; } } | none (side effect) |
--| 623 | `restoreCheck` | function | internal | name, condition, detail = '' | none (side effect) |
--| 626 | `noticePhase` | function | internal | none | none (side effect) |
--| 629 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
-+| 506 | `remoteRow` | arrow/function value | internal | none | document.querySelector('#device-rows .settings-device-row[data-device-id="device-remote"]'); |
-+| 558 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
-+| 565 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
-+| 645 | `restoreSteps` | arrow/function value | internal | () => { try { return JSON.parse(sessionStorage.getItem(RESTORE_KEY) ?? '[]'); } catch { return []; } } | none (side effect) |
-+| 648 | `restoreCheck` | function | internal | name, condition, detail = '' | none (side effect) |
-+| 651 | `noticePhase` | function | internal | none | none (side effect) |
-+| 654 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
- 
- ## `tests/failure-evidence.test.mjs`
- 
-@@ -2570,6 +2585,13 @@ and the return expressions literally found in its body.
- | 228 | `write` | property function | internal | path, text, expectedRev | memory.write(path, text, expectedRev) |
- | 341 | `write` | property function | internal | ...args | inner.write(...args) |
- 
-+## `tests/tag-flags.test.mjs`
-+
-+- Purpose: The two tag flags: defaults, write/read, old records read as neither, merge of a flag edit, and the filter question alone, together, and with an unknown id
-+- Listens to: node:test, node:assert/strict, ../core/tag.mjs, ../features/tags/tag-flags.mjs
-+- Hands to: entry point / reader
-+- Functions: none (document / asset / markup)
-+
- ## `tests/tags.test.mjs`
- 
- - Purpose: Tag core merge/guard/held analysis, CRUD rename-no-page-rewrite, delete guard/unassign-all, concurrent assign-vs-delete held/restore/unassign, definition merge conflicts, assign/refresh/warm budgets, date/reminder divergent conflicts, synthetic data
-@@ -2769,7 +2791,7 @@ and the return expressions literally found in its body.
- | Line | Name | Kind | Exported | Inputs | Return expressions found |
- |---:|---|---|---|---|---|
- | 4 | `ELEMENT_IDS` | exported value | yes | none | [ |
--| 29 | `collectElements` | function | yes | doc = document | Object.fromEntries(ELEMENT_IDS.map((id) => [id, doc.querySelector( )])) |
-+| 30 | `collectElements` | function | yes | doc = document | Object.fromEntries(ELEMENT_IDS.map((id) => [id, doc.querySelector( )])) |
- 
- ## `ui/app/external-state.mjs`
- 
-@@ -2952,20 +2974,21 @@ and the return expressions literally found in its body.
- ## `ui/app/settings-tags-render.mjs`
- 
- - Purpose: Tags panel rendering only: tag/icon/color square drop lists fed from the loaded definitions, live preview chip, Save changes or Create tag, held and conflict choices; installed by ui/app.mjs on shared ctx/S
--- Listens to: ../icons.mjs, ../settings/picker.mjs
-+- Listens to: ../icons.mjs, ../settings/picker.mjs, ../../features/tags/tag-flags.mjs
- - Hands to: ui/app.mjs
- 
- | Line | Name | Kind | Exported | Inputs | Return expressions found |
- |---:|---|---|---|---|---|
--| 8 | `TAG_ICONS` | exported value | yes | none | Object.freeze([ |
--| 15 | `TAG_COLORS` | exported value | yes | none | Object.freeze([ |
--| 22 | `NEW_TAG_VALUE` | exported value | yes | none | '__new__' |
--| 24 | `installSettingsTagsRender` | function | yes | ctx | none (side effect) |
--| 29 | `onSelect` | property function | internal | value | none (side effect) |
--| 41 | `onSelect` | property function | internal | none | ctx.render() |
--| 48 | `onSelect` | property function | internal | none | ctx.render() |
--| 55 | `renderTagPreview` | function | internal | selected | none (side effect) |
--| 66 | `renderTagsPanel` | function | internal | none | none (side effect) |
-+| 9 | `TAG_ICONS` | exported value | yes | none | Object.freeze([ |
-+| 16 | `TAG_COLORS` | exported value | yes | none | Object.freeze([ |
-+| 23 | `NEW_TAG_VALUE` | exported value | yes | none | '__new__' |
-+| 25 | `installSettingsTagsRender` | function | yes | ctx | none (side effect) |
-+| 30 | `onSelect` | property function | internal | value | none (side effect) |
-+| 42 | `onSelect` | property function | internal | none | ctx.render() |
-+| 49 | `onSelect` | property function | internal | none | ctx.render() |
-+| 56 | `renderTagPreview` | function | internal | selected | none (side effect) |
-+| 67 | `renderTagCardHead` | function | internal | selected | none (side effect) |
-+| 79 | `renderTagsPanel` | function | internal | none | none (side effect) |
- 
- ## `ui/app/status.mjs`
- 
-@@ -3108,7 +3131,7 @@ and the return expressions literally found in its body.
- ## `ui/app/tag-actions.mjs`
- 
- - Purpose: Tag definition operations with ledger/history and their event wiring; one primary button creates while no tag is selected and saves the selected one, reading icon/color from the drop lists; installed by ui/app.mjs on the shared ctx/S, UI imports Features and ui components only
--- Listens to: ./tags/tag-action.mjs, event:input, event:click
-+- Listens to: ./tags/tag-action.mjs, event:input, event:change, event:click
- - Hands to: ui/app.mjs
- 
- | Line | Name | Kind | Exported | Inputs | Return expressions found |
-@@ -3117,7 +3140,7 @@ and the return expressions literally found in its body.
- | 19 | `duplicateTagName` | function | internal | name, exceptId = null | session.listTags().some((tag) => !tag.deleted && tag.id !== exceptId |
- | 29 | `refreshTags` | function | internal | none | tagAction( |
- | 42 | `createTag` | function | internal | none | undefined (bare return) |
--| 72 | `saveTag` | function | internal | none | undefined (bare return) |
-+| 74 | `saveTag` | function | internal | none | undefined (bare return) |
- 
- ## `ui/app/tags/tag-action.mjs`
- 
 diff --git a/docs/contracts.json b/docs/contracts.json
-index fcf58b5..6753cff 100644
+index 6753cff..6bb78d7 100644
 --- a/docs/contracts.json
 +++ b/docs/contracts.json
 @@ -1,10 +1,10 @@
  {
    "generatedBy": "tools/contracts.mjs",
    "version": {
--    "package": "0.6.82",
--    "appVersion": "0.6.82",
--    "serviceWorkerCache": "pixie-shell-v0.6.82",
--    "expectedCache": "pixie-shell-v0.6.82"
-+    "package": "0.6.83",
-+    "appVersion": "0.6.83",
-+    "serviceWorkerCache": "pixie-shell-v0.6.83",
-+    "expectedCache": "pixie-shell-v0.6.83"
+-    "package": "0.6.83",
+-    "appVersion": "0.6.83",
+-    "serviceWorkerCache": "pixie-shell-v0.6.83",
+-    "expectedCache": "pixie-shell-v0.6.83"
++    "package": "0.6.84",
++    "appVersion": "0.6.84",
++    "serviceWorkerCache": "pixie-shell-v0.6.84",
++    "expectedCache": "pixie-shell-v0.6.84"
    },
    "registry": {
      "specRows": [
-@@ -120,6 +120,7 @@
-       "features/tags/session/state.mjs",
-       "features/tags/session/write.mjs",
-       "features/tags/tag-session.mjs",
-+      "features/tags/tag-flags.mjs",
-       "ui/app.mjs",
-       "ui/app/status/format.mjs",
-       "ui/app/tags/tag-action.mjs",
-@@ -203,6 +204,7 @@
-       "tests/stress.test.mjs",
-       "tests/sync.test.mjs",
-       "tests/tags.test.mjs",
-+      "tests/tag-flags.test.mjs",
-       "assets/pixie-icon.svg",
-       "auth-redirect.html",
-       "dropbox-redirect.html",
-@@ -333,6 +335,7 @@
-       "features/tags/session/refresh.mjs",
-       "features/tags/session/state.mjs",
-       "features/tags/session/write.mjs",
-+      "features/tags/tag-flags.mjs",
-       "features/tags/tag-session.mjs",
-       "index.html",
-       "manifest.webmanifest",
-@@ -367,6 +370,7 @@
-       "tests/stress.test.mjs",
-       "tests/sync-settle.test.mjs",
-       "tests/sync.test.mjs",
-+      "tests/tag-flags.test.mjs",
-       "tests/tags.test.mjs",
-       "tests/version-fence.test.mjs",
-       "theme/pixie-theme.css",
-@@ -414,10 +418,10 @@
-       "ui/settings/picker.mjs"
-     ],
-     "audit": {
--      "repositoryFiles": 220,
--      "functionRegistryFiles": 219,
--      "namedFunctionsMethodsValues": 1288,
--      "specRows": 201,
-+      "repositoryFiles": 222,
-+      "functionRegistryFiles": 221,
-+      "namedFunctionsMethodsValues": 1295,
-+      "specRows": 203,
-       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
-     }
-   },
-@@ -562,6 +566,7 @@
-     "features/tags/session/refresh.mjs": "features",
-     "features/tags/session/state.mjs": "features",
-     "features/tags/session/write.mjs": "features",
-+    "features/tags/tag-flags.mjs": "features",
-     "features/tags/tag-session.mjs": "features",
-     "index.html": "shell",
-     "manifest.webmanifest": "shell",
-@@ -597,6 +602,7 @@
-     "tests/stress.test.mjs": "tests",
-     "tests/sync-settle.test.mjs": "tests",
-     "tests/sync.test.mjs": "tests",
-+    "tests/tag-flags.test.mjs": "tests",
-     "tests/tags.test.mjs": "tests",
-     "tests/version-fence.test.mjs": "tests",
-     "theme/pixie-theme.css": "theme",
-@@ -1026,6 +1032,7 @@
-     "features/tags/session/write.mjs": [
-       "core/tag.mjs"
-     ],
-+    "features/tags/tag-flags.mjs": [],
-     "features/tags/tag-session.mjs": [
-       "features/tags/session/api.mjs",
-       "features/tags/session/delete.mjs",
-@@ -1208,6 +1215,10 @@
-       "core/sync-engine.mjs",
-       "tests/memory-store.mjs"
-     ],
-+    "tests/tag-flags.test.mjs": [
-+      "core/tag.mjs",
-+      "features/tags/tag-flags.mjs"
-+    ],
-     "tests/tags.test.mjs": [
-       "app/registry.mjs",
-       "core/merge.mjs",
-@@ -1323,6 +1334,7 @@
-       "ui/settings/deleted-pages.mjs"
-     ],
-     "ui/app/settings-tags-render.mjs": [
-+      "features/tags/tag-flags.mjs",
-       "ui/icons.mjs",
-       "ui/settings/picker.mjs"
-     ],
-@@ -1468,6 +1480,7 @@
-       "./features/settings/automation-controller.mjs",
-       "./features/local-state/local-state.mjs",
-       "./features/tags/tag-session.mjs",
-+      "./features/tags/tag-flags.mjs",
-       "./features/tags/session/state.mjs",
-       "./features/tags/session/refresh.mjs",
-       "./features/tags/session/write.mjs",
-@@ -1662,6 +1675,7 @@
-       "features/tags/session/refresh.mjs",
-       "features/tags/session/state.mjs",
-       "features/tags/session/write.mjs",
-+      "features/tags/tag-flags.mjs",
-       "features/tags/tag-session.mjs",
-       "index.html",
-       "manifest.webmanifest",
-@@ -1731,7 +1745,7 @@
+@@ -1745,7 +1745,7 @@
    },
    "caches": {
      "serviceWorker": {
--      "name": "pixie-shell-v0.6.82",
-+      "name": "pixie-shell-v0.6.83",
+-      "name": "pixie-shell-v0.6.83",
++      "name": "pixie-shell-v0.6.84",
        "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
      },
      "onedrive": {
-diff --git a/features/tags/session/write.mjs b/features/tags/session/write.mjs
-index 04f8fbb..05e41ff 100644
---- a/features/tags/session/write.mjs
-+++ b/features/tags/session/write.mjs
-@@ -67,8 +67,12 @@ async function prepareDefinition(entry) {
-     return { status: 'merged', tag: merged.tag };
-   }
- 
--async function createInner({ id, name, icon = null, color = null }) {
--    const tag = createTag({ id, name, icon, color });
-+async function createInner({
-+    id, name, icon = null, color = null, task = false, personal = false,
-+  }) {
-+    const tag = createTag({
-+      id, name, icon, color, task, personal,
-+    });
-     await ctx.store.ensureLayout();
-     await ctx.requireActive('Tag definition upload');
-     try {
-diff --git a/features/tags/tag-flags.mjs b/features/tags/tag-flags.mjs
-new file mode 100644
-index 0000000..717f09a
---- /dev/null
-+++ b/features/tags/tag-flags.mjs
-@@ -0,0 +1,33 @@
-+// PIXIE features/tags/tag-flags: the two flags a tag carries, and the one
-+// question a filter asks of them. A tag is a task tag, a personal tag, both or
-+// neither; the flags live on the definition, so a page carries the meaning of
-+// every tag on it. Nothing here stores state or draws anything: it answers
-+// "which pages match these flags" for whatever surface asks next.
-+
-+export function tagFlags(tag) {
-+  return { task: tag?.task === true, personal: tag?.personal === true };
-+}
-+
-+// A page matches when every flag asked for is carried by at least one of its
-+// tags. Asking for nothing returns the live pages, which is what a filter with
-+// no flag chosen means. Asking for both means the page carries a task tag and
-+// a personal tag - they may be the same tag or two different ones, because the
-+// question is about the page, not about one definition.
-+export function pagesMatchingTagFlags(pages, tags, wanted = {}) {
-+  const task = wanted.task === true;
-+  const personal = wanted.personal === true;
-+  const live = (pages ?? []).filter((page) => page && !page.deleted);
-+  if (!task && !personal) return live;
-+  const byId = new Map((tags ?? []).map((tag) => [tag.id, tag]));
-+  return live.filter((page) => {
-+    const carried = (page.tags ?? []).map((id) => byId.get(id)).filter(Boolean);
-+    const carries = (flag) => carried.some((tag) => tag[flag] === true);
-+    return (!task || carries('task')) && (!personal || carries('personal'));
-+  });
-+}
-+
-+// The count a switch row shows beside its name: how many live pages the flag
-+// would keep. Zero is a real answer and reads as zero, never as blank.
-+export function countByTagFlag(pages, tags, flag) {
-+  return pagesMatchingTagFlags(pages, tags, { [flag]: true }).length;
-+}
-diff --git a/index.html b/index.html
-index bb85324..657289c 100644
---- a/index.html
-+++ b/index.html
-@@ -87,7 +87,11 @@
-         </section>
-         <section class="settings-panel" id="settings-panel-tags" data-settings-panel="tags" role="tabpanel" tabindex="0" aria-labelledby="tags-h" hidden>
-           <div class="settings-panel-head"><h3 id="tags-h">Tags</h3></div>
--          <div class="settings-card">
-+          <div class="settings-card tag-card">
-+            <div class="tag-card-head">
-+              <span class="tag-card-chip" id="tag-card-chip"><i></i><span id="tag-card-chip-name">Tag</span></span>
-+              <span class="tag-card-count" id="tag-card-count"></span>
-+            </div>
-             <div class="settings-field">
-               <span class="settings-field-label">Tag</span>
-               <div id="tag-picker"></div>
-@@ -100,6 +104,7 @@
-               <label class="settings-field-label" for="tag-name">Name</label>
-               <input id="tag-name" type="text" placeholder="Tag name" autocomplete="off" aria-describedby="tags-status">
-             </div>
-+            <p class="tag-card-section">Appearance</p>
-             <div class="settings-field-grid">
-               <div class="settings-field">
-                 <span class="settings-field-label">Icon</span>
-@@ -110,6 +115,21 @@
-                 <div id="tag-color-picker"></div>
-               </div>
-             </div>
-+            <p class="tag-card-section">What this tag means</p>
-+            <div class="tag-switch-row">
-+              <div class="tag-switch-text">
-+                <b>Task</b>
-+                <span>Every page with this tag counts as a task, and the ring counts what is done.</span>
-+              </div>
-+              <label class="settings-switch"><input type="checkbox" id="tag-task" aria-label="This tag makes its pages tasks"></label>
-+            </div>
-+            <div class="tag-switch-row">
-+              <div class="tag-switch-text">
-+                <b>Personal</b>
-+                <span>A flag of its own. Filter by it later, alone or together with Task.</span>
-+              </div>
-+              <label class="settings-switch"><input type="checkbox" id="tag-personal" aria-label="This tag is personal"></label>
-+            </div>
-             <div class="actions settings-row-actions">
-               <button disabled id="tag-save" class="primary" type="button">Save changes</button>
-               <button disabled id="tag-delete" type="button">Delete tag</button>
-@@ -118,7 +138,10 @@
-             <p id="tags-status" role="status" aria-live="polite"></p>
-             <div id="tag-held" class="tag-held"></div>
-             <div id="tag-conflict" class="tag-held" hidden><p id="tag-conflict-note" role="status" aria-live="polite"></p><div class="actions"><button disabled id="tag-conflict-mine" class="primary" type="button">Use my tag edit</button><button disabled id="tag-conflict-cloud" type="button">Use cloud tag</button></div></div>
--            <p class="settings-footnote">Renaming keeps the tag on its pages. Delete is refused while a page still uses it.</p>
-+            <details class="tag-card-foot">
-+              <summary>Tag rules<span class="tag-foot-chevron" aria-hidden="true">⌄</span></summary>
-+              <p class="settings-footnote">Renaming keeps the tag on its pages. Delete is refused while a page still uses it.</p>
-+            </details>
-           </div>
-         </section>
-         <section class="settings-panel" id="settings-panel-deleted" data-settings-panel="deleted" role="tabpanel" tabindex="0" aria-labelledby="deleted-h" hidden>
 diff --git a/package.json b/package.json
-index ba83409..3b23aec 100644
+index 3b23aec..d3b0458 100644
 --- a/package.json
 +++ b/package.json
 @@ -9,5 +9,5 @@
      "verify": "npm test && npm run check"
    },
    "type": "module",
--  "version": "0.6.82"
-+  "version": "0.6.83"
+-  "version": "0.6.83"
++  "version": "0.6.84"
  }
 diff --git a/service-worker.js b/service-worker.js
-index 749fba6..7b32731 100644
+index 7b32731..a830f32 100644
 --- a/service-worker.js
 +++ b/service-worker.js
 @@ -2,7 +2,7 @@
  // Private OneDrive/Dropbox data, auth responses, and API calls are
  // never cached here. Page data lives in local app state and in the
  // user's OneDrive app folder, not in Cache Storage.
--const CACHE = 'pixie-shell-v0.6.82';
-+const CACHE = 'pixie-shell-v0.6.83';
+-const CACHE = 'pixie-shell-v0.6.83';
++const CACHE = 'pixie-shell-v0.6.84';
  const SHELL = [
    './',
    './index.html',
-@@ -38,7 +38,7 @@ const SHELL = [
-   './features/settings/settings-model.mjs',
-   './features/settings/automation-controller.mjs',
-   './features/local-state/local-state.mjs',
--  './features/tags/tag-session.mjs', './features/tags/session/state.mjs', './features/tags/session/refresh.mjs', './features/tags/session/write.mjs', './features/tags/session/delete.mjs', './features/tags/session/api.mjs',
-+  './features/tags/tag-session.mjs', './features/tags/tag-flags.mjs', './features/tags/session/state.mjs', './features/tags/session/refresh.mjs', './features/tags/session/write.mjs', './features/tags/session/delete.mjs', './features/tags/session/api.mjs',
-   './core/schema-registry.mjs',
-   './core/merge-diff.mjs', './core/page.mjs', './core/bounded-map.mjs', './core/visual-tokens.mjs',
-   './core/page-tree.mjs',
 diff --git a/tests/app.test.mjs b/tests/app.test.mjs
-index f6ce2dd..4063c7d 100644
+index 4063c7d..15255ad 100644
 --- a/tests/app.test.mjs
 +++ b/tests/app.test.mjs
 @@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
    assert.match(worker, /app\/app-version\.mjs/);
    assert.match(worker, /features\/pages\/sync-history\.mjs/);
    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
--  assert.equal(pkg.version, '0.6.82');
-+  assert.equal(pkg.version, '0.6.83');
+-  assert.equal(pkg.version, '0.6.83');
++  assert.equal(pkg.version, '0.6.84');
    assert.match(worker, /url\.origin !== self\.location\.origin/);
    assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
    const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-diff --git a/tests/e2e/harness.mjs b/tests/e2e/harness.mjs
-index c124de9..83fd596 100644
---- a/tests/e2e/harness.mjs
-+++ b/tests/e2e/harness.mjs
-@@ -213,6 +213,24 @@ async function run() {
-     Boolean(document.querySelector('#settings-panel-tags .settings-card'))
-     && Boolean($('tag-picker-button')) && Boolean($('tag-icon-button'))
-     && Boolean($('tag-color-button')));
-+  check('the tag card opens with its chip and its page count',
-+    Boolean($('tag-card-chip')) && Boolean($('tag-card-chip-name'))
-+    && Boolean($('tag-card-count')));
-+  check('a new tag starts as neither a task nor a personal tag',
-+    $('tag-task').checked === false && $('tag-personal').checked === false);
-+  for (const id of ['tag-task', 'tag-personal']) {
-+    $(id).checked = true;
-+    $(id).dispatchEvent(new Event('change', { bubbles: true }));
-+  }
-+  // Typing the name repaints the card's preview, which is exactly what used to
-+  // undo a switch that had just been moved.
-+  $('tag-name').value = 'Task';
-+  $('tag-name').dispatchEvent(new Event('input', { bubbles: true }));
-+  await sleep(20);
-+  check('a moved switch survives a repaint of the card',
-+    $('tag-task').checked === true && $('tag-personal').checked === true);
-+  check('the foot keeps the rules folded away',
-+    document.querySelector('#settings-panel-tags .tag-card-foot')?.open === false);
-   await pickOption('tag-icon-button', 'check');
-   await pickOption('tag-color-button', 'accent');
-   setValue('tag-name', 'Task');
-@@ -226,6 +244,13 @@ async function run() {
-   createdTag.click();
-   await sleep(20);
-   const createdTagId = createdTag.dataset.pickerValue;
-+  const storedTag = JSON.parse(simulator.readPath(`tags/${createdTagId}.json`));
-+  check('both flags are saved on the tag definition',
-+    storedTag.task === true && storedTag.personal === true,
-+    JSON.stringify({ task: storedTag.task, personal: storedTag.personal }));
-+  check('the chip header names the tag being edited',
-+    $('tag-card-chip-name').textContent === 'Task');
-+
-   // Put that tag on a line from Home: the line carries it, and the
-   // assignment is an ordinary page write.
-   $('close-settings').click();
-diff --git a/tests/lifecycle.test.mjs b/tests/lifecycle.test.mjs
-index e7207b3..0b7b5b7 100644
---- a/tests/lifecycle.test.mjs
-+++ b/tests/lifecycle.test.mjs
-@@ -642,7 +642,10 @@ test('weekly automation snapshots once, cleans guarded, then retention runs', as
-   const session = createSyncSession({
-     store, deviceId: PHONE, deviceName: () => 'Phone',
-   });
--  const dueAt = '2026-12-25T06:00:00.000Z';
-+  // The window is [dueAt, dueAt + 7d) and a snapshot counts only when it falls
-+  // inside it and is not in the future, so the anchor has to be relative to the
-+  // run: a fixed date silently left the window behind once real time moved on.
-+  const dueAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-   const first = await session.runAutomation({ dueAt });
-   assert.equal(first.status, 'completed');
-   assert.ok(first.snapshot?.path);
-diff --git a/tests/tag-flags.test.mjs b/tests/tag-flags.test.mjs
-new file mode 100644
-index 0000000..6dce3a7
---- /dev/null
-+++ b/tests/tag-flags.test.mjs
-@@ -0,0 +1,125 @@
-+// PIXIE tests: the two tag flags and the filter question they answer.
-+// A flag lives on the definition, never on the page; a record written before
-+// the flags existed reads as neither; asking for both flags means the page
-+// carries a task tag and a personal tag, whether that is one tag or two.
-+import { test } from 'node:test';
-+import assert from 'node:assert/strict';
-+import {
-+  createTag, mergeTagDefinitions, parseTag, serializeTag,
-+} from '../core/tag.mjs';
-+import {
-+  countByTagFlag, pagesMatchingTagFlags, tagFlags,
-+} from '../features/tags/tag-flags.mjs';
-+
-+const ID = 'tag-11111111-1111-4111-8111-111111111111';
-+const ID2 = 'tag-22222222-2222-4222-8222-222222222222';
-+
-+test('a new tag is neither a task tag nor a personal tag', () => {
-+  const tag = createTag({ id: ID, name: 'Work' });
-+  assert.deepEqual(tagFlags(tag), { task: false, personal: false });
-+});
-+
-+test('both flags survive a write and a read', () => {
-+  const tag = createTag({ id: ID, name: 'Work', task: true, personal: true });
-+  const read = parseTag(serializeTag(tag));
-+  assert.equal(read.task, true);
-+  assert.equal(read.personal, true);
-+  assert.deepEqual(tagFlags(read), { task: true, personal: true });
-+});
-+
-+test('a record written before the flags existed reads as neither', () => {
-+  const old = JSON.stringify({
-+    schema: 1, id: ID, name: 'Work', icon: null, color: null, deleted: false,
-+  });
-+  const tag = parseTag(old);
-+  assert.equal(tag.task, false);
-+  assert.equal(tag.personal, false);
-+});
-+
-+test('a flag edit merges when the other side did not touch it', () => {
-+  const base = createTag({ id: ID, name: 'Work' });
-+  const local = createTag({ id: ID, name: 'Work', task: true });
-+  const remote = createTag({ id: ID, name: 'Job' });
-+  const result = mergeTagDefinitions(base, local, remote);
-+  assert.equal(result.ok, true);
-+  assert.equal(result.tag.name, 'Job');
-+  assert.equal(result.tag.task, true);
-+});
-+
-+test('two devices setting the same flag never conflict, and one side wins by merge', () => {
-+  const base = createTag({ id: ID, name: 'Work' });
-+  const local = createTag({ id: ID, name: 'Work', personal: true });
-+  const remote = createTag({ id: ID, name: 'Work', personal: true });
-+  const same = mergeTagDefinitions(base, local, remote);
-+  assert.equal(same.ok, true);
-+  assert.equal(same.tag.personal, true);
-+  // A flag is one bit, so both sides cannot disagree in a way the base does
-+  // not already settle: the one side that changed it wins, silently and safely.
-+  const oneSided = mergeTagDefinitions(base, local, base);
-+  assert.equal(oneSided.ok, true);
-+  assert.equal(oneSided.tag.personal, true);
-+  const cleared = mergeTagDefinitions(
-+    createTag({ id: ID, name: 'Work', personal: true }),
-+    createTag({ id: ID, name: 'Work', personal: false }),
-+    createTag({ id: ID, name: 'Work', personal: false }),
-+  );
-+  assert.equal(cleared.ok, true);
-+  assert.equal(cleared.tag.personal, false);
-+});
-+
-+const tags = [
-+  createTag({ id: ID, name: 'Work', task: true }),
-+  createTag({ id: ID2, name: 'Family', personal: true }),
-+];
-+const pages = [
-+  { id: 'p1', title: 'Ship the release', tags: [ID], deleted: false },
-+  { id: 'p2', title: 'Call mum', tags: [ID2], deleted: false },
-+  { id: 'p3', title: 'Plan the week', tags: [ID, ID2], deleted: false },
-+  { id: 'p4', title: 'No tag at all', tags: [], deleted: false },
-+  { id: 'p5', title: 'Gone', tags: [ID], deleted: true },
-+];
-+
-+test('no flag chosen keeps every live page and drops the deleted one', () => {
-+  assert.deepEqual(
-+    pagesMatchingTagFlags(pages, tags).map((page) => page.id),
-+    ['p1', 'p2', 'p3', 'p4'],
-+  );
-+});
-+
-+test('task alone, personal alone', () => {
-+  assert.deepEqual(
-+    pagesMatchingTagFlags(pages, tags, { task: true }).map((page) => page.id),
-+    ['p1', 'p3'],
-+  );
-+  assert.deepEqual(
-+    pagesMatchingTagFlags(pages, tags, { personal: true }).map((page) => page.id),
-+    ['p2', 'p3'],
-+  );
-+});
-+
-+test('both flags together mean the page carries both, not either', () => {
-+  assert.deepEqual(
-+    pagesMatchingTagFlags(pages, tags, { task: true, personal: true })
-+      .map((page) => page.id),
-+    ['p3'],
-+  );
-+});
-+
-+test('a page whose one tag is both flags matches the pair on its own', () => {
-+  const both = createTag({ id: ID, name: 'Work', task: true, personal: true });
-+  assert.deepEqual(
-+    pagesMatchingTagFlags([{ id: 'p1', tags: [ID], deleted: false }], [both], { task: true, personal: true })
-+      .map((page) => page.id),
-+    ['p1'],
-+  );
-+});
-+
-+test('an unknown tag id never matches a flag', () => {
-+  const page = [{ id: 'p9', tags: ['tag-99999999-9999-4999-8999-999999999999'], deleted: false }];
-+  assert.deepEqual(pagesMatchingTagFlags(page, tags, { task: true }), []);
-+});
-+
-+test('the count beside a switch is the number of live pages it keeps', () => {
-+  assert.equal(countByTagFlag(pages, tags, 'task'), 2);
-+  assert.equal(countByTagFlag(pages, tags, 'personal'), 2);
-+});
 diff --git a/theme/pixie-theme.css b/theme/pixie-theme.css
-index f1828cd..9e47c33 100644
+index 9e47c33..a1585dd 100644
 --- a/theme/pixie-theme.css
 +++ b/theme/pixie-theme.css
-@@ -496,3 +496,53 @@ main[data-view="settings"] { padding-bottom: 72px; }
-   .settings-device-head { flex-wrap: wrap; }
-   .app-bar { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+@@ -500,49 +500,56 @@ main[data-view="settings"] { padding-bottom: 72px; }
+ /* The Tags card: one header that says which tag is open, grouped
+    sections with a hairline between them, and two flag rows whose
+    switches are the Settings switch the rest of the app already
+-   uses. The status line stays visible but quiet; the standing rules
+-   fold away behind a summary. */
++   uses. The card is compact: every gap is the smallest that still
++   separates one thing from the next, and the actions and the foot
++   sit tight at the bottom behind their own hairline. */
+ .tag-card { padding: 0; overflow: hidden; }
+ .tag-card-head {
+-  display: flex; align-items: center; gap: 12px;
+-  padding: 14px 14px 12px; border-bottom: 1px solid var(--pixie-settings-border);
++  display: flex; align-items: center; gap: 10px;
++  padding: 9px 12px 8px; border-bottom: 1px solid var(--pixie-settings-border);
  }
-+
-+/* The Tags card: one header that says which tag is open, grouped
-+   sections with a hairline between them, and two flag rows whose
-+   switches are the Settings switch the rest of the app already
-+   uses. The status line stays visible but quiet; the standing rules
-+   fold away behind a summary. */
-+.tag-card { padding: 0; overflow: hidden; }
-+.tag-card-head {
-+  display: flex; align-items: center; gap: 12px;
-+  padding: 14px 14px 12px; border-bottom: 1px solid var(--pixie-settings-border);
-+}
-+.tag-card-chip {
-+  display: inline-flex; align-items: center; gap: 8px;
-+  padding: 6px 11px 6px 9px; border-radius: 999px;
-+  background: var(--pixie-settings-pill-bg); border: 1px solid var(--pixie-settings-border);
-+  font-size: var(--pixie-settings-title); color: var(--pixie-text);
-+}
-+.tag-card-chip i {
-+  width: 9px; height: 9px; border-radius: 999px; background: var(--pixie-accent); display: block;
-+}
-+.tag-card-count { margin-left: auto; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); }
-+.tag-card .settings-field { padding: 10px 14px 0; margin: 0 0 8px; }
-+.tag-card .settings-field-grid { padding: 0 14px; }
-+.tag-card-section {
-+  margin: 6px 0 0; padding: 10px 14px 0; border-top: 1px solid var(--pixie-settings-border);
-+  font-size: 0.625rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pixie-muted);
-+}
-+.tag-switch-row {
-+  display: flex; align-items: center; gap: 16px; padding: 10px 14px;
-+}
-+.tag-switch-row + .tag-switch-row { border-top: 1px solid var(--pixie-settings-border); }
-+.tag-switch-text { flex: 1; min-width: 0; }
-+.tag-switch-text b { display: block; font-size: var(--pixie-settings-title); font-weight: 550; }
-+.tag-switch-text span {
-+  display: block; margin-top: 2px; font-size: var(--pixie-settings-sub);
-+  color: var(--pixie-muted); line-height: 1.35; max-width: 58ch;
-+}
-+.tag-card .settings-row-actions { padding: 12px 14px 4px; }
-+.tag-card #tags-status {
-+  margin: 4px 14px 0; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); opacity: .8;
-+}
-+.tag-card-foot { border-top: 1px solid var(--pixie-settings-border); }
-+.tag-card-foot summary {
-+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
-+  padding: 10px 14px; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); opacity: .8;
-+}
-+.tag-card-foot summary::-webkit-details-marker { display: none; }
-+.tag-card-foot .tag-foot-chevron { margin-left: auto; }
-+.tag-card-foot[open] .tag-foot-chevron { transform: rotate(180deg); }
-+.tag-card-foot .settings-footnote { margin: 0; padding: 0 14px 12px; }
-diff --git a/ui/app/elements.mjs b/ui/app/elements.mjs
-index 028129c..069b7c8 100644
---- a/ui/app/elements.mjs
-+++ b/ui/app/elements.mjs
-@@ -7,6 +7,7 @@ export const ELEMENT_IDS = [
-     'close-settings', 'home-lines', 'home-input', 'home-new-line',
-     'tag-picker', 'tag-icon-picker', 'tag-color-picker', 'tag-preview',
-     'tag-name', 'tag-save', 'tag-delete', 'tag-unassign-delete',
-+    'tag-card-chip', 'tag-card-chip-name', 'tag-card-count', 'tag-task', 'tag-personal',
-     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
-     'tag-conflict-mine', 'tag-conflict-cloud',
-     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
-diff --git a/ui/app/settings-tags-render.mjs b/ui/app/settings-tags-render.mjs
-index 69613ff..41ea64b 100644
---- a/ui/app/settings-tags-render.mjs
-+++ b/ui/app/settings-tags-render.mjs
-@@ -4,6 +4,7 @@
- // this module feeds them the definitions and paints the preview chip.
- import { createIcon } from '../icons.mjs';
- import { createPicker } from '../settings/picker.mjs';
-+import { tagFlags } from '../../features/tags/tag-flags.mjs';
- 
- export const TAG_ICONS = Object.freeze([
-   'star', 'moon', 'heart', 'briefcase', 'check', 'dot', 'tag', 'date',
-@@ -63,6 +64,18 @@ function renderTagPreview(selected) {
-     document.createTextNode(name),
-   );
+ .tag-card-chip {
+-  display: inline-flex; align-items: center; gap: 8px;
+-  padding: 6px 11px 6px 9px; border-radius: 999px;
++  display: inline-flex; align-items: center; gap: 7px;
++  padding: 4px 10px 4px 8px; border-radius: 999px;
+   background: var(--pixie-settings-pill-bg); border: 1px solid var(--pixie-settings-border);
+   font-size: var(--pixie-settings-title); color: var(--pixie-text);
  }
-+function renderTagCardHead(selected) {
-+  const name = el['tag-name'].value.trim() || selected?.name || 'Tag';
-+  el['tag-card-chip-name'].textContent = name;
-+  const color = colorPicker.value || selected?.color || '';
-+  if (color) el['tag-card-chip'].dataset.tagColor = color;
-+  else delete el['tag-card-chip'].dataset.tagColor;
-+  const count = selected?.assignedCount ?? 0;
-+  el['tag-card-count'].textContent = selected
-+    ? `${count} ${count === 1 ? 'page' : 'pages'}`
-+    : 'Not saved yet';
-+}
-+
- function renderTagsPanel() {
-   const list = session.listTags();
-   if (S.selectedTagId && !list.some((tag) => tag.id === S.selectedTagId)) {
-@@ -87,9 +100,20 @@ function renderTagsPanel() {
-     ctx.setValue(el['tag-name'], selected?.name ?? '');
-     iconPicker.setValue(selected?.icon ?? '');
-     colorPicker.setValue(selected?.color ?? '');
-+    // The flags are part of the draft, not of the painted tag: a render must
-+    // never undo a switch he just moved before he saves it.
-+    S.tagFlagsDraft = tagFlags(selected);
-   }
-   renderTagPreview(selected);
-+  renderTagCardHead(selected);
-   const signedIn = isSignedIn() && !accountBinding.quarantineFor('microsoft');
-+  // The two flags are part of the definition, so they read off the selected
-+  // tag and go back through the same save. A new tag starts as neither.
-+  const flags = S.tagFlagsDraft ?? tagFlags(selected);
-+  el['tag-task'].checked = flags.task === true;
-+  el['tag-personal'].checked = flags.personal === true;
-+  el['tag-task'].disabled = !signedIn || S.syncing;
-+  el['tag-personal'].disabled = !signedIn || S.syncing;
-   el['tag-save'].disabled = !signedIn || S.syncing;
-   el['tag-save'].textContent = selected ? 'Save changes' : 'Create tag';
-   el['tag-delete'].disabled = !signedIn || S.syncing || !selected || selected.deleted;
-diff --git a/ui/app/tag-actions.mjs b/ui/app/tag-actions.mjs
-index d5a9dd5..5116355 100644
---- a/ui/app/tag-actions.mjs
-+++ b/ui/app/tag-actions.mjs
-@@ -58,6 +58,8 @@ function createTag() {
-       name,
-       icon: ctx.tagPickers.icon.value || null,
-       color: ctx.tagPickers.color.value || null,
-+      task: S.tagFlagsDraft?.task === true,
-+      personal: S.tagFlagsDraft?.personal === true,
-     }),
-     (result) => {
-       if (result.status === 'created') {
-@@ -87,6 +89,8 @@ function saveTag() {
-       name,
-       icon: ctx.tagPickers.icon.value || null,
-       color: ctx.tagPickers.color.value || null,
-+      task: S.tagFlagsDraft?.task === true,
-+      personal: S.tagFlagsDraft?.personal === true,
-       deleted: false,
-     }),
-     (result) => result.status === 'conflict'
-@@ -94,6 +98,13 @@ function saveTag() {
-       : `Tag "${result.tag.name}" saved (${result.status}). Pages keep the same tag id; no page was rewritten.`,
-   );
+ .tag-card-chip i {
+-  width: 9px; height: 9px; border-radius: 999px; background: var(--pixie-accent); display: block;
++  width: 8px; height: 8px; border-radius: 999px; background: var(--pixie-accent); display: block;
  }
-+// A switch writes the draft only. Nothing is stored until Save, which is the
-+// same rule the name, the icon and the colour already follow.
-+for (const [id, flag] of [['tag-task', 'task'], ['tag-personal', 'personal']]) {
-+  el[id].addEventListener('change', () => {
-+    S.tagFlagsDraft = { ...(S.tagFlagsDraft ?? { task: false, personal: false }), [flag]: el[id].checked };
-+  });
+ .tag-card-count { margin-left: auto; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); }
+-.tag-card .settings-field { padding: 10px 14px 0; margin: 0 0 8px; }
+-.tag-card .settings-field-grid { padding: 0 14px; }
++.tag-card .settings-field { padding: 5px 12px 0; margin: 0; }
++.tag-card .settings-field-label { margin: 0 0 2px; }
++.tag-card .settings-field-grid { padding: 0 12px; gap: 8px; }
++.tag-card .settings-field-grid .settings-field { padding: 4px 0 0; }
+ .tag-card-section {
+-  margin: 6px 0 0; padding: 10px 14px 0; border-top: 1px solid var(--pixie-settings-border);
++  margin: 6px 0 0; padding: 5px 12px 0; border-top: 1px solid var(--pixie-settings-border);
+   font-size: 0.625rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pixie-muted);
+ }
+-.tag-switch-row {
+-  display: flex; align-items: center; gap: 16px; padding: 10px 14px;
+-}
++.tag-switch-row { display: flex; align-items: center; gap: 12px; padding: 5px 12px; }
+ .tag-switch-row + .tag-switch-row { border-top: 1px solid var(--pixie-settings-border); }
+ .tag-switch-text { flex: 1; min-width: 0; }
+ .tag-switch-text b { display: block; font-size: var(--pixie-settings-title); font-weight: 550; }
+ .tag-switch-text span {
+-  display: block; margin-top: 2px; font-size: var(--pixie-settings-sub);
+-  color: var(--pixie-muted); line-height: 1.35; max-width: 58ch;
++  display: block; margin-top: 1px; font-size: var(--pixie-settings-sub);
++  color: var(--pixie-muted); line-height: 1.25; max-width: 58ch;
 +}
- el['tag-save'].addEventListener('click', () => {
-   if (S.selectedTagId) saveTag(); else createTag();
- });
++.tag-card .settings-row-actions {
++  padding: 8px 12px 6px; margin: 6px 0 0;
++  border-top: 1px solid var(--pixie-settings-border);
+ }
+-.tag-card .settings-row-actions { padding: 12px 14px 4px; }
+ .tag-card #tags-status {
+-  margin: 4px 14px 0; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); opacity: .8;
++  margin: 0; padding: 0 12px 6px; font-size: var(--pixie-settings-sub);
++  color: var(--pixie-muted); opacity: .8;
+ }
++.tag-card #tags-status:empty { display: none; }
++.tag-card .tag-held:not(:empty) { padding: 0 12px 6px; }
+ .tag-card-foot { border-top: 1px solid var(--pixie-settings-border); }
+ .tag-card-foot summary {
+   display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+-  padding: 10px 14px; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); opacity: .8;
++  padding: 6px 12px; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); opacity: .8;
+ }
+ .tag-card-foot summary::-webkit-details-marker { display: none; }
+ .tag-card-foot .tag-foot-chevron { margin-left: auto; }
+ .tag-card-foot[open] .tag-foot-chevron { transform: rotate(180deg); }
+-.tag-card-foot .settings-footnote { margin: 0; padding: 0 14px 12px; }
++.tag-card-foot .settings-footnote { margin: 0; padding: 0 12px 8px; }
