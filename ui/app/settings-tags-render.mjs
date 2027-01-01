@@ -2,7 +2,6 @@
 // Installed by ui/app.mjs with the shared ctx and S. The tag, icon,
 // and color choices are square drop lists built from one component;
 // this module feeds them the definitions and paints the preview chip.
-import { createIcon } from '../icons.mjs';
 import { createPicker } from '../settings/picker.mjs';
 import { tagFlags } from '../../features/tags/tag-flags.mjs';
 
@@ -53,23 +52,21 @@ export function installSettingsTagsRender(ctx) {
   el['tag-color-picker'].replaceChildren(colorPicker.element);
   ctx.tagPickers = { tag: tagPicker, icon: iconPicker, color: colorPicker };
 
-function renderTagPreview(selected) {
-  const chip = el['tag-preview'];
-  const name = el['tag-name'].value.trim() || selected?.name || 'Tag';
+// The header chip is the tag's own face: its colour dot and the name, taken
+// from what he is typing so it reads like the tag before it is saved. The
+// count belongs to the saved tag, so it is painted only when there is one.
+function renderTagChip() {
+  const typed = el['tag-name'].value.trim();
+  el['tag-card-chip-name'].textContent = typed
+    || el['tag-card-chip-name'].dataset.savedName || 'Tag';
   const color = colorPicker.value;
-  if (color) chip.dataset.tagColor = color; else delete chip.dataset.tagColor;
-  const icon = iconPicker.value;
-  chip.replaceChildren(
-    ...(icon ? [createIcon(icon, { className: 'picker-option-icon' })] : []),
-    document.createTextNode(name),
-  );
-}
-function renderTagCardHead(selected) {
-  const name = el['tag-name'].value.trim() || selected?.name || 'Tag';
-  el['tag-card-chip-name'].textContent = name;
-  const color = colorPicker.value || selected?.color || '';
   if (color) el['tag-card-chip'].dataset.tagColor = color;
   else delete el['tag-card-chip'].dataset.tagColor;
+}
+
+function renderTagCardHead(selected) {
+  el['tag-card-chip-name'].dataset.savedName = selected?.name ?? 'Tag';
+  renderTagChip();
   const count = selected?.assignedCount ?? 0;
   el['tag-card-count'].textContent = selected
     ? `${count} ${count === 1 ? 'page' : 'pages'}`
@@ -104,7 +101,6 @@ function renderTagsPanel() {
     // never undo a switch he just moved before he saves it.
     S.tagFlagsDraft = tagFlags(selected);
   }
-  renderTagPreview(selected);
   renderTagCardHead(selected);
   const signedIn = isSignedIn() && !accountBinding.quarantineFor('microsoft');
   // The two flags are part of the definition, so they read off the selected
@@ -159,5 +155,5 @@ function renderTagsPanel() {
   el['tag-conflict-cloud'].disabled = !signedIn || S.syncing || !conflict;
 }
 
-  Object.assign(ctx, { renderTagPreview, renderTagsPanel });
+  Object.assign(ctx, { renderTagChip, renderTagsPanel });
 }

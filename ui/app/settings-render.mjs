@@ -144,6 +144,7 @@ function renderSettings() {
   maybeRefreshDevices();
   maybeRefreshTags();
   renderDeviceRows(ctx);
+  ctx.renderTheme();
   // Device rows outlive a render, so their buttons take their state
   // here instead of at build time.
   // A press during a sync is queued with a visible message by the

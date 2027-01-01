@@ -22,7 +22,7 @@ function duplicateTagName(name, exceptId = null) {
 }
 el['tag-name'].addEventListener('input', () => {
   el['tag-name'].removeAttribute('aria-invalid');
-  ctx.renderTagPreview();
+  ctx.renderTagChip();
 });
 // Opening Tags asks for the definitions this device has not seen, so a
 // tag created on another device shows up without a manual button.

@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.83",
-    "appVersion": "0.6.83",
-    "serviceWorkerCache": "pixie-shell-v0.6.83",
-    "expectedCache": "pixie-shell-v0.6.83"
+    "package": "0.6.85",
+    "appVersion": "0.6.85",
+    "serviceWorkerCache": "pixie-shell-v0.6.85",
+    "expectedCache": "pixie-shell-v0.6.85"
   },
   "registry": {
     "specRows": [
@@ -121,12 +121,14 @@
       "features/tags/session/write.mjs",
       "features/tags/tag-session.mjs",
       "features/tags/tag-flags.mjs",
+      "features/theme/theme-model.mjs",
       "ui/app.mjs",
       "ui/app/status/format.mjs",
       "ui/app/tags/tag-action.mjs",
       "ui/app/sync/report-text.mjs",
       "ui/app/device-id.mjs",
       "ui/app/external-state.mjs",
+      "ui/app/theme-tab.mjs",
       "ui/app/home-actions.mjs",
       "ui/app/home-render.mjs",
       "ui/app/persistence.mjs",
@@ -181,6 +183,7 @@
       "tests/version-fence.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
+      "tests/theme.test.mjs",
       "tests/dropbox.test.mjs",
       "tests/e2e/harness.mjs",
       "tests/failure-evidence.test.mjs",
@@ -337,6 +340,7 @@
       "features/tags/session/write.mjs",
       "features/tags/tag-flags.mjs",
       "features/tags/tag-session.mjs",
+      "features/theme/theme-model.mjs",
       "index.html",
       "manifest.webmanifest",
       "service-worker.js",
@@ -372,6 +376,7 @@
       "tests/sync.test.mjs",
       "tests/tag-flags.test.mjs",
       "tests/tags.test.mjs",
+      "tests/theme.test.mjs",
       "tests/version-fence.test.mjs",
       "theme/pixie-theme.css",
       "tools/check.mjs",
@@ -410,6 +415,7 @@
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
       "ui/app/tags/tag-action.mjs",
+      "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
       "ui/app/user-dots.mjs",
       "ui/home/home-lines.mjs",
@@ -418,10 +424,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 222,
-      "functionRegistryFiles": 221,
-      "namedFunctionsMethodsValues": 1295,
-      "specRows": 203,
+      "repositoryFiles": 225,
+      "functionRegistryFiles": 224,
+      "namedFunctionsMethodsValues": 1316,
+      "specRows": 206,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -568,6 +574,7 @@
     "features/tags/session/write.mjs": "features",
     "features/tags/tag-flags.mjs": "features",
     "features/tags/tag-session.mjs": "features",
+    "features/theme/theme-model.mjs": "features",
     "index.html": "shell",
     "manifest.webmanifest": "shell",
     "package.json": "shell",
@@ -604,6 +611,7 @@
     "tests/sync.test.mjs": "tests",
     "tests/tag-flags.test.mjs": "tests",
     "tests/tags.test.mjs": "tests",
+    "tests/theme.test.mjs": "tests",
     "tests/version-fence.test.mjs": "tests",
     "theme/pixie-theme.css": "theme",
     "tools/check.mjs": "tools",
@@ -642,6 +650,7 @@
     "ui/app/sync/scheduling.mjs": "ui",
     "ui/app/tag-actions.mjs": "ui",
     "ui/app/tags/tag-action.mjs": "ui",
+    "ui/app/theme-tab.mjs": "ui",
     "ui/app/update.mjs": "ui",
     "ui/app/user-dots.mjs": "ui",
     "ui/home/home-lines.mjs": "ui",
@@ -1040,6 +1049,7 @@
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs"
     ],
+    "features/theme/theme-model.mjs": [],
     "service-worker.js": [],
     "tests/account-binding.test.mjs": [
       "data/dropbox-auth.mjs",
@@ -1228,6 +1238,9 @@
       "features/tags/tag-session.mjs",
       "tests/memory-store.mjs"
     ],
+    "tests/theme.test.mjs": [
+      "features/theme/theme-model.mjs"
+    ],
     "tests/version-fence.test.mjs": [
       "app/registry.mjs",
       "core/version-fence.mjs",
@@ -1272,6 +1285,7 @@
       "ui/app/sync-operations.mjs",
       "ui/app/sync/attempt.mjs",
       "ui/app/tag-actions.mjs",
+      "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
       "ui/app/user-dots.mjs",
       "ui/icons.mjs"
@@ -1281,7 +1295,8 @@
       "ui/app/device-id.mjs"
     ],
     "ui/app/app-state.mjs": [
-      "features/settings/settings-model.mjs"
+      "features/settings/settings-model.mjs",
+      "features/theme/theme-model.mjs"
     ],
     "ui/app/device-id.mjs": [],
     "ui/app/elements.mjs": [],
@@ -1335,7 +1350,6 @@
     ],
     "ui/app/settings-tags-render.mjs": [
       "features/tags/tag-flags.mjs",
-      "ui/icons.mjs",
       "ui/settings/picker.mjs"
     ],
     "ui/app/status.mjs": [
@@ -1373,6 +1387,9 @@
     ],
     "ui/app/tags/tag-action.mjs": [
       "features/pages/sync-history.mjs"
+    ],
+    "ui/app/theme-tab.mjs": [
+      "features/theme/theme-model.mjs"
     ],
     "ui/app/update.mjs": [],
     "ui/app/user-dots.mjs": [],
@@ -1424,6 +1441,8 @@
       "./ui/app/settings-automation-actions.mjs",
       "./ui/app/settings-advanced-actions.mjs",
       "./ui/app/settings-tags-render.mjs",
+      "./ui/app/theme-tab.mjs",
+      "./features/theme/theme-model.mjs",
       "./ui/app/tags/tag-action.mjs",
       "./ui/app/tag-actions.mjs",
       "./ui/app/settings-events.mjs",
@@ -1677,6 +1696,7 @@
       "features/tags/session/write.mjs",
       "features/tags/tag-flags.mjs",
       "features/tags/tag-session.mjs",
+      "features/theme/theme-model.mjs",
       "index.html",
       "manifest.webmanifest",
       "theme/pixie-theme.css",
@@ -1710,6 +1730,7 @@
       "ui/app/sync/scheduling.mjs",
       "ui/app/tag-actions.mjs",
       "ui/app/tags/tag-action.mjs",
+      "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
       "ui/app/user-dots.mjs",
       "ui/home/home-lines.mjs",
@@ -1745,7 +1766,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.83",
+      "name": "pixie-shell-v0.6.85",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
