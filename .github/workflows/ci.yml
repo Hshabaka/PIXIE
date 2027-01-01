@@ -35,5 +35,5 @@ jobs:
           git checkout -B work origin/live-0.6.82-stable
           git show origin/live-tags-0.6.83:.pixie/.pixie/0.6.83.patch > /tmp/staged.patch
           git apply --index /tmp/staged.patch
-          git commit -m "tags: the Tags card he approved, with two flags on the tag"
+          git commit -m "tags: a compact Tags card"
           git push --force origin HEAD:refs/heads/live-tags-0.6.83-final
