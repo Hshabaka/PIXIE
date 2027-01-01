@@ -49,7 +49,7 @@ export function normalizeSettings(raw = {}) {
 }
 
 export const SETTINGS_SECTION_IDS = Object.freeze([
-  'account', 'tags', 'deleted', 'sync', 'automation', 'advanced', 'diagnostics',
+  'account', 'tags', 'theme', 'deleted', 'sync', 'automation', 'advanced', 'diagnostics',
 ]);
 // A stored section id from an older rail still opens something real:
 // the removed Device tab folded into Account, and the old Diagnostics
@@ -65,6 +65,7 @@ export function settingsSections() {
   return [
     { id: 'account', icon: 'user', title: 'Account' },
     { id: 'tags', icon: 'tag', title: 'Tags' },
+    { id: 'theme', icon: 'moon', title: 'Theme' },
     { id: 'deleted', icon: 'delete', title: 'Deleted pages' },
     { id: 'sync', icon: 'sync', title: 'Sync & backup' },
     { id: 'automation', icon: 'automation', title: 'Automation' },

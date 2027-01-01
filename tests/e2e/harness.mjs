@@ -111,7 +111,7 @@ async function run() {
 
   // User menu, settings tabs, version, update control presence.
   $('open-settings').click();
-  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
+  check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
   // No second word under a tab, and no kind pill on the page it opens.
   check('settings tabs carry no sub-label', document.querySelectorAll('.settings-tab-summary').length === 0
     && document.querySelectorAll('.settings-kind').length === 0);
@@ -129,13 +129,38 @@ async function run() {
   ageUnit.value = 'minutes';
   ageValue.dispatchEvent(new Event('change', { bubbles: true }));
   check('self-sync interval turns off at 0', (JSON.parse(localStorage.getItem('pixie.app.v1') ?? '{}').state?.settings ?? {}).syncMaxAgeValue === 0);
-  check('settings panels use sample row cards', document.querySelectorAll('.settings-panel .settings-row').length >= 14 && document.querySelectorAll('.settings-switch input[role="switch"]').length === 5);
+  // Seven switches now: the five Settings rows plus the two tag flags on the
+  // Tags card, which carry the same switch and the same role.
+  check('settings panels use sample row cards', document.querySelectorAll('.settings-panel .settings-row').length >= 14 && document.querySelectorAll('.settings-switch input[role="switch"]').length === 7);
   check('one top bar names the view', $('app-title').textContent === 'Settings' && !$('app-bar').hidden);
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
     tab.click();
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
     check(`settings tab ${tab.id.replace('settings-tab-','')}`, panel && !panel.hidden);
   }
+  // Theme tab: a choice lands on the root element, is saved on this device
+  // under its own key, and Reset returns every choice to the default.
+  document.querySelector('#settings-tab-theme').click();
+  check('theme tab offers six accent swatches and the honest icon set',
+    document.querySelectorAll('#theme-accent button').length === 6
+      && document.querySelectorAll('#theme-surface button').length === 3
+      && [...document.querySelectorAll('[aria-label="Icon set"] button')].every((b) => b.disabled));
+  const roseSwatch = document.querySelector('#theme-accent button[data-value="rose"]');
+  check('theme controls are live after render', !roseSwatch.disabled && !$('theme-zoom-in').disabled);
+  roseSwatch.click();
+  check('accent choice reaches the root element', document.documentElement.getAttribute('data-theme-accent') === 'rose'
+    && roseSwatch.getAttribute('aria-pressed') === 'true');
+  $('theme-zoom-in').click();
+  check('zoom step moves the root font size', document.documentElement.getAttribute('data-theme-zoom') === '105'
+    && $('theme-zoom-value').textContent.trim() === '105%');
+  check('theme is saved on this device under its own key',
+    JSON.parse(localStorage.getItem('pixie.theme.v1') ?? '{}').accent === 'rose'
+      && !('theme' in (JSON.parse(localStorage.getItem('pixie.app.v1') ?? '{}').state?.settings ?? {})));
+  $('theme-reset').click();
+  check('reset returns the theme to the default',
+    document.documentElement.getAttribute('data-theme-accent') === 'violet'
+      && document.documentElement.getAttribute('data-theme-zoom') === '100'
+      && $('theme-reset').disabled === true);
   $('close-settings').click();
   check('Home title and no bottom bar', $('app-title').textContent === 'PIXIE' && $('app-bar').hidden);
 
@@ -234,7 +259,7 @@ async function run() {
   await pickOption('tag-icon-button', 'check');
   await pickOption('tag-color-button', 'accent');
   setValue('tag-name', 'Task');
-  check('preview follows the typed name', $('tag-preview').textContent.includes('Task'));
+  check('the card header follows the typed name', $('tag-card-chip-name').textContent.includes('Task'));
   $('tag-save').click();
   await waitFor('tag created', () => $('tags-status').textContent.includes('created'));
   const createdTag = [...document.querySelectorAll('#tag-picker-button')].length
@@ -355,7 +380,7 @@ async function run() {
   $('open-settings').click();
   check('settings reachable during conflict', !$('open-settings').disabled);
   $('open-settings').click();
-  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 7);
+  check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
   $('close-settings').click();
   $('conflict-mine').focus();
   $('conflict-mine').click();

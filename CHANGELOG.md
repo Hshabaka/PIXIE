@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.6.85 — 2027-01-02
+
+- What: a Theme tab in Settings, on this device only. Colour: six accent
+  colours and three surfaces (Charcoal, Slate, Paper). Type: System, Serif or
+  Mono font, and three text sizes. Zoom: a ladder from 85% to 120% that scales
+  the whole app, type and controls together, with minus, a slider and plus.
+  Icons: three stroke weights and three sizes; a second icon set is shown
+  dimmed because it needs a second shape drawn for every icon. Reset theme
+  returns every choice to the default.
+- What: every variant is a data attribute on the root element that the Theme
+  stylesheet keys off; the tab only sets attributes and stores the choice
+  under its own device-local key, so it never enters the synced settings blob
+  and each device keeps its own theme.
+- Why: he asked for a Theme tab (colours, font, zoom, icon styles) and
+  approved the mockups; per device was his answer to the sync question.
+- Layer: Features (theme model), UI (theme tab, elements, app wiring), Theme
+  (variant blocks, token scale), Settings section list.
+- Affects: features/theme/theme-model.mjs, ui/app/theme-tab.mjs,
+  ui/app.mjs, ui/app/elements.mjs, ui/app/app-state.mjs,
+  ui/app/settings-render.mjs, features/settings/settings-model.mjs,
+  index.html, theme/pixie-theme.css, service-worker.js, package.json,
+  app/app-version.mjs, tests/theme.test.mjs, tests/e2e/harness.mjs.
+- User impact: the app's look can be changed from Settings without a rebuild;
+  theme settings stay on the device they were chosen on.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
+## 0.6.84 — 2027-01-02
+
+- What: the Tags card is compact, and the space it has is used. The header, the
+  field and section labels and the two flag rows lose most of their vertical
+  padding and the two appearance fields sit closer together. Task and Personal
+  share one row - name, switch, name, switch - with no explanation lines under
+  them. The Preview block is gone: the header chip already shows the tag's
+  colour and name, so the row that repeated it had nothing left to say. The
+  card's bottom is one zone: Save and Delete at the left, the folded "Tag
+  rules" summary at the right, and the rules open as a small sheet under that
+  row so nothing above it moves. An empty status line takes no room.
+- Why: his notes on the published card - compact it, bring the lines and the
+  buttons down, drop the two explanation lines, put Task and Personal on one
+  line, and lift the rules row up beside the buttons.
+- Layer: Theme, UI markup and the Tags render.
+- Affects: index.html, theme/pixie-theme.css, ui/app/settings-tags-render.mjs,
+  ui/app/tag-actions.mjs, ui/app/elements.mjs, and the version line in
+  package.json, app/app-version.mjs, service-worker.js (shell cache),
+  docs/contracts.json, tests/app.test.mjs.
+- User impact: the same card in about half the height, with the actions and the
+  rules where the eye expects them. No control changed size: every field and
+  switch keeps its 44px touch target.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.83 — 2027-01-02
 
 - What: the Tags card in Settings is rebuilt to the design he approved. The card

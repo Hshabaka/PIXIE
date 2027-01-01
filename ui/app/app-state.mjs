@@ -3,10 +3,12 @@
 // place. Fields whose starting value comes from elsewhere (the settings,
 // the provider dots) are passed in.
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
+import { normalizeTheme } from '../../features/theme/theme-model.mjs';
 
 export function createAppState({ userDots }) {
   return {
     settings: normalizeSettings(),
+    theme: normalizeTheme(),
     selectedId: null,
     editingLineId: null,
     activeSection: 'account',
