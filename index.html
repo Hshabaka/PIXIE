@@ -134,80 +134,81 @@
         </section>
         <section class="settings-panel" id="settings-panel-theme" data-settings-panel="theme" role="tabpanel" tabindex="0" aria-labelledby="theme-h" hidden>
           <div class="settings-panel-head"><h3 id="theme-h">Theme</h3></div>
-          <p class="theme-section">Colour</p>
-          <div class="settings-row">
-            <div class="settings-row-text"><h4>Accent</h4><p>Buttons, focus, the selected tab and the ring</p></div>
-            <div class="theme-swatches" id="theme-accent" role="group" aria-label="Accent colour">
-              <button type="button" disabled class="theme-swatch" data-value="violet" aria-label="Violet" aria-pressed="false"></button>
-              <button type="button" disabled class="theme-swatch" data-value="mint" aria-label="Mint" aria-pressed="false"></button>
-              <button type="button" disabled class="theme-swatch" data-value="sky" aria-label="Sky" aria-pressed="false"></button>
-              <button type="button" disabled class="theme-swatch" data-value="amber" aria-label="Amber" aria-pressed="false"></button>
-              <button type="button" disabled class="theme-swatch" data-value="rose" aria-label="Rose" aria-pressed="false"></button>
-              <button type="button" disabled class="theme-swatch" data-value="teal" aria-label="Teal" aria-pressed="false"></button>
+          <div class="settings-card theme-card">
+            <p class="theme-section">Colour</p>
+            <div class="settings-field-grid">
+              <div class="settings-field">
+                <span class="settings-field-label">Accent</span>
+                <div id="theme-accent-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Surface</span>
+                <div id="theme-surface-picker"></div>
+              </div>
             </div>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-text"><h4>Surface</h4><p>Background and panel shade</p></div>
-            <div class="theme-seg" id="theme-surface" role="group" aria-label="Surface">
-              <button type="button" disabled data-value="charcoal">Charcoal</button>
-              <button type="button" disabled data-value="slate">Slate</button>
-              <button type="button" disabled data-value="paper">Paper</button>
+            <p class="theme-section">Type</p>
+            <div class="settings-field-grid">
+              <div class="settings-field">
+                <span class="settings-field-label">Font</span>
+                <div id="theme-font-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Text size</span>
+                <div id="theme-textsize-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Text weight</span>
+                <div id="theme-weight-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Line spacing</span>
+                <div id="theme-spacing-picker"></div>
+              </div>
             </div>
-          </div>
-          <p class="theme-section">Type</p>
-          <div class="settings-row">
-            <div class="settings-row-text"><h4>Font</h4><p>System fonts only, so nothing is downloaded</p></div>
-            <div class="theme-seg" id="theme-font" role="group" aria-label="Font">
-              <button type="button" disabled data-value="system">System</button>
-              <button type="button" disabled data-value="serif">Serif</button>
-              <button type="button" disabled data-value="mono">Mono</button>
+            <p class="theme-section">Shape</p>
+            <div class="settings-field-grid">
+              <div class="settings-field">
+                <span class="settings-field-label">Corners</span>
+                <div id="theme-radius-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Density</span>
+                <div id="theme-density-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Shadow</span>
+                <div id="theme-shadow-picker"></div>
+              </div>
             </div>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-text"><h4>Text size</h4><p>Scales the type, not the buttons</p></div>
-            <div class="theme-seg" id="theme-textsize" role="group" aria-label="Text size">
-              <button type="button" disabled data-value="small">Small</button>
-              <button type="button" disabled data-value="default">Default</button>
-              <button type="button" disabled data-value="large">Large</button>
+            <p class="theme-section">Icons</p>
+            <div class="settings-field-grid">
+              <div class="settings-field">
+                <span class="settings-field-label">Stroke</span>
+                <div id="theme-stroke-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Size</span>
+                <div id="theme-iconsize-picker"></div>
+              </div>
+              <div class="settings-field">
+                <span class="settings-field-label">Set</span>
+                <div id="theme-iconset-picker"></div>
+              </div>
             </div>
-          </div>
-          <p class="theme-section">Zoom</p>
-          <div class="settings-row settings-row-stack theme-zoom-row">
-            <div class="settings-row-text"><h4>Interface zoom</h4><p>The whole app, type and controls together</p></div>
-            <div class="theme-zoom">
-              <button type="button" disabled id="theme-zoom-out" class="theme-step" aria-label="Zoom out">-</button>
-              <input type="range" id="theme-zoom-range" min="0" max="7" step="1" aria-label="Interface zoom">
-              <button type="button" disabled id="theme-zoom-in" class="theme-step" aria-label="Zoom in">+</button>
-              <span id="theme-zoom-value" class="theme-zoom-value" aria-live="polite"></span>
+            <p class="theme-section">Zoom</p>
+            <div class="theme-zoom-row">
+              <div class="settings-row-text"><h4>Interface zoom</h4><p>The whole app, type and controls together</p></div>
+              <div class="theme-zoom">
+                <button type="button" disabled id="theme-zoom-out" class="theme-step" aria-label="Zoom out">-</button>
+                <input type="range" id="theme-zoom-range" min="0" max="7" step="1" aria-label="Interface zoom">
+                <button type="button" disabled id="theme-zoom-in" class="theme-step" aria-label="Zoom in">+</button>
+                <span id="theme-zoom-value" class="theme-zoom-value" aria-live="polite"></span>
+              </div>
             </div>
-          </div>
-          <p class="theme-section">Icons</p>
-          <div class="settings-row">
-            <div class="settings-row-text"><h4>Stroke</h4><p>Line weight of every icon</p></div>
-            <div class="theme-seg" id="theme-stroke" role="group" aria-label="Icon stroke">
-              <button type="button" disabled data-value="light">Light</button>
-              <button type="button" disabled data-value="regular">Regular</button>
-              <button type="button" disabled data-value="bold">Bold</button>
+            <div class="theme-foot">
+              <button type="button" disabled id="theme-reset">Reset theme</button>
+              <p id="theme-status" class="settings-footnote" role="status" aria-live="polite">Saved on this device only. Your other devices keep their own theme.</p>
             </div>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-text"><h4>Size</h4><p>Icon size in the bar and in lists</p></div>
-            <div class="theme-seg" id="theme-iconsize" role="group" aria-label="Icon size">
-              <button type="button" disabled data-value="small">Tiny</button>
-              <button type="button" disabled data-value="default">Normal</button>
-              <button type="button" disabled data-value="large">Big</button>
-            </div>
-          </div>
-          <div class="settings-row theme-row-dim">
-            <div class="settings-row-text"><h4>Set</h4><p>Line is what PIXIE draws today. Solid needs a second shape drawn for each icon.</p></div>
-            <div class="theme-seg" role="group" aria-label="Icon set">
-              <button type="button" aria-pressed="true" disabled>Line</button>
-              <button type="button" aria-pressed="false" disabled>Solid</button>
-            </div>
-          </div>
-          <div class="theme-foot">
-            <button type="button" disabled id="theme-reset">Reset theme</button>
-            <p id="theme-status" class="settings-footnote" role="status" aria-live="polite">Saved on this device only. Your other devices keep their own theme.</p>
           </div>
         </section>
         <section class="settings-panel" id="settings-panel-deleted" data-settings-panel="deleted" role="tabpanel" tabindex="0" aria-labelledby="deleted-h" hidden>

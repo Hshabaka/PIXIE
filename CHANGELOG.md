@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.86 — 2027-01-02
+
+- What: the Theme tab is all drop lists now - accent, surface, font, text
+  size, text weight, line spacing, corners, density, shadow, icon stroke and
+  icon size - each with more choices (13 accents, 6 surfaces including a true
+  black one, 6 fonts, and four steps on the size, weight, spacing, corners,
+  density, shadow, stroke and icon-size lists). The switch tokens follow the
+  accent and the surface, so every toggle in Settings changes with the theme.
+- Why: his notes after using 0.6.85 - theme everywhere (the switches ignored
+  it), a black background option, dropdowns instead of pill rows, more theme
+  variables, and more options in each.
+- Layer: Features (theme model), UI (theme tab, picker swatch), Theme
+  (variants, switch tokens, density and radius tokens).
+- Affects: features/theme/theme-model.mjs, ui/app/theme-tab.mjs,
+  ui/settings/picker.mjs, ui/app/elements.mjs, index.html,
+  theme/pixie-theme.css, service-worker.js, package.json,
+  app/app-version.mjs, tests/theme.test.mjs, tests/e2e/harness.mjs,
+  tests/app.test.mjs.
+- User impact: one Theme tab of dropdowns, a Black surface, and switches that
+  take the accent colour like the rest of the app.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.85 — 2027-01-02
 
 - What: a Theme tab in Settings, on this device only. Colour: six accent

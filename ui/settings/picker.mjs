@@ -14,6 +14,11 @@ function optionContent(item) {
     dot.className = 'picker-swatch';
     dot.dataset.tagColor = item.color;
     parts.push(dot);
+  } else if (item.themeSwatch) {
+    const dot = document.createElement('span');
+    dot.className = 'picker-swatch';
+    dot.dataset.themeSwatch = item.themeSwatch;
+    parts.push(dot);
   }
   const label = document.createElement('span');
   label.className = 'picker-option-label';

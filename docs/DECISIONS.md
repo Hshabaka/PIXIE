@@ -531,25 +531,22 @@ and nothing in the enforcement chain changes: no rule, check, threshold,
 workflow or binding document is touched.
 Evidence level: local.
 
-## 2027-01-02 — A Theme tab, kept on the device that chose it
+## 2027-01-02 — Theme round 2: drop lists, a black surface, more of everything
 
-Settings gains a Theme tab with the look of the app: six accent colours, three
-surfaces (Charcoal, Slate, Paper), three font stacks, three text sizes, an
-interface zoom ladder (85% to 120%), three icon stroke weights and three icon
-sizes, plus Reset theme. Every variant is a data attribute on the root element;
-the stylesheet holds every value and the tab sets attributes only, so no visual
-literal enters script. Size tokens became relative so zoom scales the whole app
-(type, spacing, icons, the Settings rail) while the 44px touch target stays a
-floor; at 100% the tokens resolve to the old pixel values. The icon Set row is
-shown dimmed: a second icon set needs a second shape drawn for every icon.
+The Theme tab turns every choice into a square drop list and widens each one:
+13 accents, 6 surfaces (Charcoal, Slate, Midnight, Black, Paper, Sepia - Black
+is a true black page), 6 fonts, and four steps on text size, weight, line
+spacing, corners, density, shadow, icon stroke and icon size. Text weight, line
+spacing, corners, density and shadow are new theme variables; density sets the
+row padding and spacing tokens, corners set the radius tokens. The switch tokens
+now follow the accent and the surface, so every toggle in Settings takes the
+theme instead of a fixed violet, and the tag rules sheet shadow is a token.
 
-Per device, by his answer: the theme is stored under its own device-local key
-(`pixie.theme.v1`), never inside the synced settings blob, so each device keeps
-its own theme and no schema or migration is touched. The version line in
-package.json moves to 0.6.85 and nothing in the enforcement chain changes: no
-rule, check, threshold, workflow or binding document is touched.
+Why: his notes after using 0.6.85 - the theme must apply everywhere (the
+switches ignored it), a black background option, dropdowns instead of pill
+rows, more theme variables, and more options in each. No new enforcement rule
+or workflow; the version line in package.json moves to 0.6.86.
+Gate change: none. The enforcement chain is untouched.
+Gate change approved: nothing in the gate to approve; the owner approved
+publishing this tree ("go ahead", Telegram 338642596).
 Evidence level: local.
-Gate change: none. The enforcement chain is untouched; the only
-enforcement-path file in this change is package.json's version line.
-Gate change approved: nothing in the gate to approve; the owner
-approved publishing this tree ("go ahead", Telegram 338400479).

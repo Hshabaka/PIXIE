@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.85",
-    "appVersion": "0.6.85",
-    "serviceWorkerCache": "pixie-shell-v0.6.85",
-    "expectedCache": "pixie-shell-v0.6.85"
+    "package": "0.6.86",
+    "appVersion": "0.6.86",
+    "serviceWorkerCache": "pixie-shell-v0.6.86",
+    "expectedCache": "pixie-shell-v0.6.86"
   },
   "registry": {
     "specRows": [
@@ -426,7 +426,7 @@
     "audit": {
       "repositoryFiles": 225,
       "functionRegistryFiles": 224,
-      "namedFunctionsMethodsValues": 1316,
+      "namedFunctionsMethodsValues": 1322,
       "specRows": 206,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -1389,7 +1389,8 @@
       "features/pages/sync-history.mjs"
     ],
     "ui/app/theme-tab.mjs": [
-      "features/theme/theme-model.mjs"
+      "features/theme/theme-model.mjs",
+      "ui/settings/picker.mjs"
     ],
     "ui/app/update.mjs": [],
     "ui/app/user-dots.mjs": [],
@@ -1766,7 +1767,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.85",
+      "name": "pixie-shell-v0.6.86",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
