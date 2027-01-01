@@ -2,9 +2,12 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, live-tags-0.6.83]
+permissions:
+  contents: write
 jobs:
   test-and-check:
+    if: github.event_name == 'pull_request' || github.ref_name == 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,3 +19,21 @@ jobs:
       # focus, and layout; tools/e2e.mjs finds the runner's Chrome and
       # fails loudly when none is present, so it is never a silent skip.
       - run: npm run e2e
+  stage:
+    if: github.ref_name == 'live-tags-0.6.83'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the staged patch onto the live base
+        run: |
+          set -e
+          git config user.name "PIXIE release"
+          git config user.email "pixie-release@users.noreply.github.com"
+          git fetch origin
+          git checkout -B work origin/live-0.6.82-stable
+          git show origin/live-tags-0.6.83:.pixie/.pixie/0.6.83.patch > /tmp/staged.patch
+          git apply --index /tmp/staged.patch
+          git commit -m "tags: the Tags card he approved, with two flags on the tag"
+          git push --force origin HEAD:refs/heads/live-tags-0.6.83-final
