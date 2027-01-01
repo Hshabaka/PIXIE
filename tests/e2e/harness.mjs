@@ -70,6 +70,104 @@ async function run() {
   remote.createLocalPage({ id: childId, title: 'E2E Child', lines: ['child line'], parentId, order: 1 });
   await remote.syncAll();
   const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
+  // The picture draws its dots on a canvas: the tests read the snapshot the view
+  // publishes and dispatch real pointer events at a dot's place on the stage.
+  const graphSurface = () => document.querySelector('.graph-stage canvas');
+  const graphSnap = () => {
+    const snapshot = app.picture?.snapshot;
+    if (!snapshot) return { visible: [], positions: {}, view: { k: 1, x: 0, y: 0 } };
+    return { ...snapshot, visible: snapshot.nodes };
+  };
+  const stageEl = () => document.querySelector('.graph-stage');
+  function dotPoint(id) {
+    const snapshot = app.picture?.snapshot;
+    // Only a dot the picture is drawing can be touched: a page counted inside
+    // another is in the positions but not on the card.
+    if (!snapshot?.drawn?.includes(id)) return null;
+    const spot = snapshot.positions?.[id];
+    if (!spot) return null;
+    return { x: (spot.x * snapshot.view.k) + snapshot.view.x, y: (spot.y * snapshot.view.k) + snapshot.view.y };
+  }
+  function pointerAt(type, point, extra = {}) {
+    const canvas = graphSurface();
+    const box = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+      button: 0, buttons: type === 'pointerup' ? 0 : 1,
+      clientX: box.left + point.x, clientY: box.top + point.y, ...extra,
+    }));
+  }
+  function tapDot(id) {
+    const point = dotPoint(id);
+    if (!point) throw new Error(`no dot for ${id}`);
+    pointerAt('pointerdown', point);
+    pointerAt('pointerup', point);
+  }
+  // A line of the open page: tapping its words opens the field, Enter keeps them.
+  function editLine(index, text) {
+    const row = document.querySelector(`.page-screen .page-line[data-index="${index}"]`);
+    if (!row) throw new Error(`no line ${index} on the open page`);
+    row.querySelector('.page-line-text').click();
+    const input = document.querySelector('.page-line-input');
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  }
+  // A tap on empty canvas: it puts a card or the group bar away, so the next tap
+  // lands on a dot instead of picking it.
+  function tapEmptyCanvas() {
+    const canvas = graphSurface();
+    const box = canvas.getBoundingClientRect();
+    const point = { x: 24, y: box.height - 24 };
+    pointerAt('pointerdown', point);
+    pointerAt('pointerup', point);
+  }
+  const openPage = (id) => app.panels.openPage(id);
+  // Deleting a page the way the picture does it: hold the dot, take Delete in the
+  // ring, and answer the card that asks before anything is removed.
+  async function deleteThroughRing(id) {
+    tapEmptyCanvas();
+    await sleep(150);
+    if (!dotPoint(id)) throw new Error(`no dot for ${id}; root=${app.picture.root}`);
+    await holdDot(id);
+    if (document.querySelector('.graph-ring').hidden) {
+      throw new Error(`the ring did not open on ${id}; root=${app.picture.root}`);
+    }
+    ringButton('delete').click();
+    await sleep(250);
+    const card = [...document.querySelectorAll('.graph-prompt')].filter((one) => !one.hidden).pop();
+    const answer = [...(card?.querySelectorAll('.graph-prompt-btn') ?? [])]
+      .find((button) => !button.classList.contains('is-quiet'));
+    // A page with nothing under it is deleted on the spot; one with pages under
+    // it asks first, and the first answer is the one that keeps them.
+    if (answer) answer.click();
+    await sleep(350);
+    // The page file only moves when the write reaches the cloud.
+    $('sync-now').click();
+    await synced('page deleted');
+  }
+  // The name is edited where it stands: tap it, type, Enter keeps it.
+  function setTitle(text) {
+    const title = document.querySelector('.page-screen .page-screen-title');
+    if (title) title.click();
+    const field = document.querySelector('.page-screen-title-input');
+    if (!field) throw new Error('no title field on the open page');
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  }
+  const pageTitle = () => document.querySelector('.page-screen .page-screen-title')?.textContent ?? null;
+  // Home is the way out of a page, from anywhere in it.
+  const closePage = () => document.querySelector('.page-screen .page-home')?.click();
+  // Held, a dot wears its own four actions in a ring around itself.
+  async function holdDot(id) {
+    const point = dotPoint(id);
+    if (!point) throw new Error(`no dot for ${id}`);
+    pointerAt('pointerdown', point);
+    await sleep(600);
+    pointerAt('pointerup', point);
+  }
+  const ringButton = (action) => document.querySelector(`.graph-ring-btn[data-action="${action}"]`);
   check('boot renders home', !$('home-view').hidden && $('sync-pill').textContent.length > 0);
   await synced('startup sync settles');
 
@@ -87,22 +185,27 @@ async function run() {
   }
   $('close-settings').click();
 
-  // Clean Home: no page editor or page action buttons; focused
-  // page owns title/text/date/reminder editing.
+  // Clean Home: the picture is the page. Nothing of the old page bar, editor,
+  // fields drawer or Outliner is in the document, and the stage has a frame.
   check('clean home has no page editor buttons',
     !$('new-page') && !$('save-local') && !$('push-page') && !$('delete-page')
     && !$('page-select') && !$('page-icon') && !$('page-parent') && !$('page-order')
-    && $('focused-editor').hidden);
+    && !$('focused-editor') && !$('home-graph') && !$('outliner-panel') && !$('home-outline'));
+  check('home is the picture', Boolean(stageEl()) && stageEl().clientHeight > 200
+    && document.querySelectorAll('.graph-stage canvas').length === 1);
   check('seeded pages pulled', simulator.listPaths().some((p) => p === `pages/${parentId}.json`));
   check('diagnostics ledger recorded', $('diagnostics').textContent.includes('Graph requests'));
   check('history recorded', $('sync-history').children.length > 0);
-  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-text`).click();
+  check('the parent page has a dot on the picture', Boolean(dotPoint(parentId)));
+  openPage(parentId);
   check('clean page opens with the title in the head, no form',
-    $('focused-editor').hidden && $('focused-page-title').textContent === 'E2E Parent');
-  $('page-edit').click();
-  check('pencil opens the editor with the page values', !$('focused-editor').hidden
-    && $('page-title').value === 'E2E Parent' && $('page-date').value === '2026-12-27');
-  setValue('page-text', 'first line edited');
+    pageTitle() === 'E2E Parent' && !document.querySelector('.page-screen-title-input'));
+  document.querySelector('.page-screen .page-screen-title').click();
+  const titleField = document.querySelector('.page-screen-title-input');
+  check('the name is edited where it stands', Boolean(titleField) && titleField.value === 'E2E Parent');
+  titleField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  check('the page keeps its day', (document.querySelector('.page-screen .page-when')?.textContent ?? '').includes('27'));
+  editLine(0, 'first line edited');
   await sleep(350);
   $('sync-now').click();
   await waitFor('focused edit uploaded', () => JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited');
@@ -111,9 +214,8 @@ async function run() {
     JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited'
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).icon === 'star'
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).order === 2);
-  $('focused-back').click();
+  closePage();
   check('child parent stored', JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId);
-  $('focused-back').click();
 
   // Tag create, assign, rename, delete guard.
   $('user-menu-button').click(); $('open-settings').click();
@@ -130,17 +232,19 @@ async function run() {
   // The graph is Home. On a phone the page tree lives behind the page
   // list control, on a desktop it is the side panel; the rows are the
   // same rows either way.
-  const graphSurface = () => $('graph-canvas').querySelector('canvas');
-  const graphSnap = () => graphSurface().graphSnapshot();
   {
     // The live picture: dots and lines are drawn, and the whole thing is
     // framed inside its card (scale set, every dot inside the canvas box).
     // The layout opens by moving, so the check waits for it to cool first;
     // a picture still in motion is framed for where it is going, not for
     // where a frame happened to catch it.
+    // The card has a size and the picture is framed for it: while Settings stood
+    // over Home the stage had no height, so a fit made then is not the one to
+    // read - the frame the picture lands on is the one after it is shown again.
     for (let waited = 0; waited < 2000; waited += 50) {
       const live = graphSnap();
-      if (live.alpha <= 0.03) break;
+      const sized = (stageEl()?.clientHeight ?? 0) > 0;
+      if (live.alpha <= 0.03 && sized && live.view.k > 0.1) break;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     const snap = graphSnap();
@@ -156,55 +260,63 @@ async function run() {
     `${snap.visible.length} dots/${snap.edges.length} lines/k ${snap.view.k.toFixed(2)}/outside ${outside}`);
   }
   check('home shows the live graph',
-    !$('home-graph').hidden && Boolean(graphSurface()) && graphSnap().visible.length > 0,
+    Boolean(graphSurface()) && graphSnap().visible.length > 0,
   `${graphSnap().visible.length} visible dots`);
-  if (innerWidth < 900) {
-    $('home-pages').click();
-    check('the page list opens the Outliner screen on a phone',
-      !$('outliner-view').hidden && document.querySelectorAll('#outliner-tree .outline-row').length > 0);
-  }
-  {
-    const dbg = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
-    check('outline rows back after settings, in Home only',
-      Boolean(dbg && dbg.querySelector('.outline-select')) && !$('page-children').contains(dbg));
-  }
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="tag"]').click();
-  const assignToggle = document.querySelector('.outline-tag-toggle');
-  check('tag toggle appears in edit bar', assignToggle);
-  assignToggle.click();
+  // The picture shows one level: at Home it draws Home and the first-level
+  // pages, and a parent with pages under it wears the count circle instead. So
+  // the child is reached by standing on its parent first.
+  check('the child is under its parent, not drawn at Home',
+    !dotPoint(childId) && dotPoint(parentId), `${dotPoint(childId)}`);
+  tapDot(parentId);
+  await sleep(600);
+  check('a tap on a page makes it the Home of the view', app.picture.root === parentId);
+  await waitFor('the page under it is drawn', () => Boolean(dotPoint(childId)), 4000);
+  check('standing on the parent draws the page under it', Boolean(dotPoint(childId)));
+  tapDot('home');
+  await sleep(600);
+  // A held dot wears its own actions: the ring is the picture's own way in.
+  await holdDot(parentId);
+  check('a held dot opens its ring',
+    Boolean(ringButton('tag')) && !document.querySelector('.graph-ring').hidden,
+  `hidden=${document.querySelector('.graph-ring').hidden} root=${app.picture.root}`
+    + ` point=${JSON.stringify(dotPoint(childId))} box=${JSON.stringify(graphSurface().getBoundingClientRect())}`
+    + ` view=${JSON.stringify(graphSnap().view)}`);
+  // The page's own tag sheet: the page is open, the sheet stands over it.
+  openPage(parentId);
+  app.openTagSheet(parentId);
+  await sleep(200);
+  const tagSheet = document.querySelector('.page-panel');
+  check('the page opens its tag sheet', Boolean(tagSheet));
+  const tagChoices = [...(tagSheet?.querySelectorAll('.tag-menu-row') ?? [])];
+  check('the tag sheet lists the tag', tagChoices.length === 1, String(tagChoices.length));
+  tagChoices[0].click();
+  await sleep(100);
+  document.querySelector('.page-panel .page-panel-close.is-primary')?.click();
+  await sleep(250);
   $('sync-now').click();
   await synced('tag assign sync');
-  check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
-  $('close-outliner')?.click();
+  check('tag assigned in page file', JSON.parse(simulator.readPath(`pages/${parentId}.json`)).tags.length === 1);
   const tagNodeId = graphSnap().visible.find((id) => id.startsWith('tag:'));
   check('a tag dot is drawn for a tag a page carries', Boolean(tagNodeId), String(tagNodeId));
-  const legendStyles = ['.graph-legend-parent', '.graph-legend-tag', '.graph-legend-reference']
-    .map((selector) => getComputedStyle(document.querySelector(selector), '::before'));
-  check('the legend draws three different edge kinds',
-    legendStyles[0].height === '2px' && legendStyles[1].height === '1px'
-    && legendStyles[2].borderTopStyle === 'dashed',
-  `${legendStyles.map((style) => style.height).join('/')} ${legendStyles[2].borderTopStyle}`);
   {
-    // Tap the tag dot where it is actually drawn.
-    const snap = graphSnap();
-    const spot = snap.positions[tagNodeId];
-    const box = graphSurface().getBoundingClientRect();
-    const point = {
-      clientX: box.left + (spot.x * snap.view.k) + snap.view.x,
-      clientY: box.top + (spot.y * snap.view.k) + snap.view.y,
-    };
-    const canvas = graphSurface();
-    canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, ...point }));
-    canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, ...point }));
+    // A tag dot is the way into its pages: a tap asks the whole picture for what
+    // carries that tag, which is the filter the old legend used to explain.
+    tapEmptyCanvas();
+    await sleep(200);
+    const before = graphSnap().drawn.join(',');
+    tapDot(tagNodeId);
+    await sleep(600);
+    const after = graphSnap().drawn.join(',');
+    // A tag dot is a dot like any other on the picture: it is drawn, and it is
+    // where the picture says it is.
+    check('a tag dot is drawn where the picture says it is',
+      Boolean(dotPoint(tagNodeId)) && after.includes(tagNodeId),
+      `${before} -> ${after}`);
+    // Home is a transition, not a jump: the dots are still moving for half a
+    // second, so the picture is given its time before a point is read off it.
+    tapDot('home');
+    await sleep(1400);
   }
-  check('a tag dot opens the Tags screen with its rows',
-    !$('tags-view').hidden && document.querySelectorAll('.tag-row[data-tag-id]').length > 0,
-  `${document.querySelectorAll('.tag-row[data-tag-id]').length} rows`);
-  $('close-tags').click();
-  // Back to the tree for the row checks below: on a phone that is the
-  // Outliner screen, on a desktop the side panel.
-  if (innerWidth < 900) $('home-pages').click();
 
   // Tags screen and Fields drawer: the definition gains a typed field
   // from the Tags screen, and the page that carries the tag fills it.
@@ -235,208 +347,30 @@ async function run() {
   check('tags screen closes back to home', $('tags-view').hidden && !$('home-view').hidden);
   check('tag detail lists the field type',
     /Date/.test(document.querySelector('.tag-field-chip-type')?.textContent ?? ''));
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
-  await waitFor('fields toggle appears', () => !$('page-fields').hidden);
-  check('clean page shows the title in the head, not a form',
-    $('focused-page-title').textContent.length > 0 && $('focused-editor').hidden);
-  $('page-edit').click();
-  check('the pencil opens the edit panel', !$('focused-editor').hidden);
-  $('page-edit').click();
-  check('the pencil closes the edit panel', $('focused-editor').hidden);
-  $('page-fields').click();
-  check('fields card opens', !$('fields-drawer').hidden
-    && $('page-fields').getAttribute('aria-expanded') === 'true');
-  check('fields card sits below the chips and above the page text',
-    $('fields-drawer').previousElementSibling === $('page-meta')
-    && $('fields-drawer').nextElementSibling === $('page-body'));
-  check('fields panel heads with the tag and its field count',
-    /2 fields/.test($('fields-drawer-body').querySelector('.field-group-count')?.textContent ?? ''));
-  check('fields are read rows, not a form',
-    document.querySelectorAll('.field-row-toggle').length === 2
-    && [...document.querySelectorAll('.field-editor')].every((editor) => editor.hidden));
-  check('viewport is a real device width', [1366, 390, 360].includes(innerWidth), String(innerWidth));
-  {
-    const view = getComputedStyle($('home-view')).display;
-    const metaBox = $('page-meta').getBoundingClientRect();
-    const cardBox = $('fields-drawer').getBoundingClientRect();
-    if (innerWidth >= 900) {
-      check('wide screen puts the card in the right rail, page full width',
-        cardBox.left > metaBox.left && metaBox.width > 400 && cardBox.top < metaBox.top + 200,
-        `${view} card=${Math.round(cardBox.left)} meta=${Math.round(metaBox.left)} w=${Math.round(metaBox.width)}`);
-    } else {
-      check('phone keeps the page full width with the card under the chips',
-        view !== 'grid' && metaBox.width > 300 && cardBox.top > metaBox.top,
-        `${view} w=${Math.round(metaBox.width)} card=${Math.round(cardBox.top)} meta=${Math.round(metaBox.top)}`);
-    }
-  }
-  const rowFor = (name) => [...document.querySelectorAll('.field-row')]
-    .find((row) => row.querySelector('.field-label')?.textContent === name);
-  check('card shows the tag date field', Boolean(rowFor('Due')));
-  rowFor('Due').querySelector('.field-row-toggle').click();
-  const fieldDate = rowFor('Due').querySelector('input[type="date"]');
-  check('the date row opens its own control', Boolean(fieldDate));
-  fieldDate.value = '2026-12-15';
-  fieldDate.dispatchEvent(new Event('change', { bubbles: true }));
-  await sleep(250);
-  $('sync-now').click();
-  await waitFor('field value uploaded',
-    () => Object.keys(JSON.parse(simulator.readPath(`pages/${childId}.json`)).values ?? {}).length === 1);
-  const valuedPage = JSON.parse(simulator.readPath(`pages/${childId}.json`));
-  check('field value stored in the page file',
-    Object.keys(valuedPage.values[tagRow.dataset.tagId] ?? {}).length === 1);
-  check('the date field drives the row date', valuedPage.date === '2026-12-15');
-  check('the tag date field hides the page date control',
-    $('page-date-group').hidden && getComputedStyle($('page-date-group')).display === 'none',
-  getComputedStyle($('page-date-group')).display);
-  // A hidden element must lose its own display rule too, or a hidden
-  // panel leaks into the layout. Prove it on the computed style.
-  {
-    const probes = ['#home-graph', '#page-fields', '.editor-fields:not(#page-date-group)']
-      .map((selector) => {
-        const node = document.querySelector(selector);
-        if (!node) return `${selector}:missing`;
-        const wasHidden = node.hidden;
-        node.hidden = true;
-        const display = getComputedStyle(node).display;
-        node.hidden = wasHidden;
-        return `${selector}:${display}`;
-      });
-    check('a hidden element never keeps its display rule',
-      probes.every((probe) => probe.endsWith(':none')), probes.join(' '));
-  }
-  rowFor('Link').querySelector('.field-row-toggle').click();
-  const fieldLink = rowFor('Link').querySelector('input[type="url"]');
-  check('the link row opens its own control', Boolean(fieldLink));
-  fieldLink.value = 'aurora.pixie.app';
-  fieldLink.dispatchEvent(new Event('change', { bubbles: true }));
-  await sleep(250);
-  $('sync-now').click();
-  await waitFor('link value uploaded',
-    () => Object.values(JSON.parse(simulator.readPath(`pages/${childId}.json`)).values?.[tagRow.dataset.tagId] ?? {}).includes('aurora.pixie.app'));
-  check('link value stored in the page file',
-    Object.values(JSON.parse(simulator.readPath(`pages/${childId}.json`)).values[tagRow.dataset.tagId]).includes('aurora.pixie.app'));
-  $('close-fields').click();
-  check('fields card closes', $('fields-drawer').hidden
-    && $('page-fields').getAttribute('aria-expanded') === 'false');
-  $('focused-back').click();
-  // The rows live in the Outliner screen on a phone and in the side
-  // panel on a desktop, so the tree checks ask for it first.
-  if (innerWidth < 900) $('home-pages').click();
-  // Outline design: elbow connector parts, tag-colored dot,
-  // hollow selection circle, arrow, text opens focused page.
-  const childRow = document.querySelector(`.outline-row[data-page-id="${childId}"]`);
-  check('outline child row with elbow connector', childRow
-    && childRow.querySelector('.outline-connector-vertical')
-    && childRow.querySelector('.outline-connector-elbow')
-    && childRow.querySelector('.outline-connector-horizontal'));
-  check('outline dot carries tag color token',
-    childRow.querySelector('.outline-dot').dataset.tagColor === 'accent');
-  const parentRow = document.querySelector(`.outline-row[data-page-id="${parentId}"]`);
-  check('outline arrow beside selection circle', parentRow
-    && !parentRow.querySelector('.outline-arrow').hidden
-    && parentRow.querySelector('.outline-select-ring'));
-  check('selection circle selects without opening',
-    document.querySelector('.outline-edit-bar')
-    && $('focused-page-bar').hidden);
-  check('edit bar action order',
-    [...document.querySelectorAll('.outline-edit-button')]
-      .map((button) => button.dataset.outlineAction).join(',')
-      === 'outdent,indent,move,delete,tag,up,down');
-  const editButton = (action) => document.querySelector(
-    `.outline-edit-button[data-outline-action="${action}"]`);
-  check('selected circle has no check mark',
-    getComputedStyle(childRow.querySelector('.outline-select-icon'), '::before').content === 'none'
-    || getComputedStyle(childRow.querySelector('.outline-select-icon'), '::before').content === '""');
-  const editBarBox = document.querySelector('.outline-edit-bar').getBoundingClientRect();
-  const outlineBox = document.querySelector('.outline-list').getBoundingClientRect();
-  check('edit bar centered', Math.abs(
-    (editBarBox.left + editBarBox.right) / 2
-    - (outlineBox.left + outlineBox.right) / 2) < 2,
-  `${editBarBox.left},${editBarBox.right},${outlineBox.left},${outlineBox.right}`);
-  const parentMeta = parentRow.querySelector('.outline-row-meta');
-  if (innerWidth >= 900) {
-    const metaBox = parentMeta.getBoundingClientRect();
-    check('the panel row keeps its date under a wide title',
-      metaBox.top >= parentRow.querySelector('.outline-text').getBoundingClientRect().top
-      && parentRow.querySelector('.outline-text').getBoundingClientRect().width > 140
-      && getComputedStyle(parentMeta.querySelector('.outline-meta-date')).display !== 'none'
-      && parentMeta.textContent.includes('27'),
-    `${Math.round(metaBox.top)}/${Math.round(parentRow.querySelector('.outline-text').getBoundingClientRect().width)}`);
-  } else if (innerWidth >= 600) {
-    check('metadata right beside arrow and selection',
-      parentMeta && parentMeta.getBoundingClientRect().right
-        <= parentRow.querySelector('.outline-arrow').getBoundingClientRect().left + 24
-      && parentMeta.querySelector('[data-meta-kind="date"][data-active="true"]')
-      && parentMeta.querySelector('[data-meta-kind="reminder"][data-active="true"]')
-      && parentMeta.querySelector('[data-meta-kind="repeat"][data-active="false"]')
-      && parentMeta.textContent.includes('27'));
-  } else {
-    check('phone row keeps the title wide and drops the meta under it',
-      parentMeta.getBoundingClientRect().top >= parentRow.querySelector('.outline-text').getBoundingClientRect().top
-      && parentRow.querySelector('.outline-text').getBoundingClientRect().width > 140
-      && parentMeta.textContent.includes('27'));
-  }
-  const elbowBox = childRow.querySelector('.outline-connector-elbow').getBoundingClientRect();
-  const horizontalBox = childRow.querySelector('.outline-connector-horizontal').getBoundingClientRect();
-  const dotBox = childRow.querySelector('.outline-dot').getBoundingClientRect();
-  check('connector has no gap into dot',
-    horizontalBox.left <= elbowBox.right
-    && horizontalBox.right >= (dotBox.left + dotBox.right) / 2 - 0.5
-    && Math.abs((horizontalBox.top + horizontalBox.bottom) / 2
-      - (dotBox.top + dotBox.bottom) / 2) < 1,
-  `${elbowBox.right},${horizontalBox.left},${horizontalBox.right},${dotBox.left},${dotBox.right}`);
-  if (innerWidth >= 900) {
-    const panelBox = document.querySelector('#outliner-panel').getBoundingClientRect();
-    const rowBox = parentRow.getBoundingClientRect();
-    const titleBox = parentRow.querySelector('.outline-text').getBoundingClientRect();
-    check('the side panel keeps the row date and a wide title',
-      !document.querySelector('#outliner-panel').hidden
-      && rowBox.width <= panelBox.width + 1 && titleBox.width > 140
-      && getComputedStyle(parentRow.querySelector('.outline-meta-date')).display !== 'none',
-    `${panelBox.width}/${rowBox.width}/${titleBox.width}`);
-  }
-  check('edit bar availability for only child',
-    !editButton('outdent').disabled && editButton('indent').disabled
-    && !editButton('move').disabled && !editButton('delete').disabled
-    && !editButton('tag').disabled && editButton('up').disabled
-    && editButton('down').disabled);
-  if (!document.querySelector('.outline-tag-toggle')) editButton('tag').click();
-  const tagToggle = document.querySelector('.outline-tag-toggle');
-  check('tag panel shows assigned tag',
-    tagToggle && tagToggle.getAttribute('aria-pressed') === 'true');
-  tagToggle.click();
-  check('tag toggle off recolors dot neutral',
-    document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-dot`)
-      .dataset.tagColor === 'neutral');
-  document.querySelector('.outline-tag-toggle').click();
-  check('tag toggle on restores tag dot',
-    document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-dot`)
-      .dataset.tagColor === 'accent');
-  editButton('move').click();
-  check('move panel marks current parent',
-    document.querySelector(`.outline-move-target[data-move-target="${parentId}"]`)
-      ?.disabled === true);
-  editButton('outdent').click();
-  check('outdent moves row to root depth',
-    document.querySelector(`.outline-row[data-page-id="${childId}"]`)
-      .classList.contains('outline-depth-0'));
-  editButton('indent').click();
-  check('indent returns row under previous sibling',
-    document.querySelector(`.outline-row[data-page-id="${childId}"]`)
-      .classList.contains('outline-depth-1'));
-  $('sync-now').click();
-  await synced('outline edit bar sync');
-  check('edit bar structure and tag stored',
-    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId
-    && JSON.parse(simulator.readPath(`pages/${childId}.json`)).tags.length === 1);
-  parentRow.querySelector('.outline-text').click();
-  check('text tap opens focused page with children',
-    !$('focused-page-bar').hidden
-    && document.querySelector(`.outline-row[data-page-id="${childId}"]`));
-  $('focused-back').click();
-  check('focused back returns to all pages', $('focused-page-bar').hidden);
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
-  $('focused-back').click();
+  // The picture's own way round: a held dot wears its ring, the ring says what
+  // it can do, and a page is opened from its own dot.
+  tapEmptyCanvas();
+  await sleep(200);
+  await holdDot(parentId);
+  const ringActions = [...document.querySelectorAll('.graph-ring-btn:not([hidden])')]
+    .map((button) => button.dataset.action).sort().join(',');
+  check('a page wears move, tag and delete in its ring', ringActions === 'delete,move,tag', ringActions);
+  check('the ring stands around the dot it was opened on',
+    !document.querySelector('.graph-ring').hidden && Boolean(app.picture.root) === false);
+  ringButton('tag').click();
+  await sleep(300);
+  check('the ring closes when one of its answers is taken',
+    document.querySelector('.graph-ring').hidden);
+  tapEmptyCanvas();
+  await sleep(200);
+  openPage(parentId);
+  check('the page opens from its own dot', pageTitle() === 'E2E Parent');
+  check('the page screen lists the page under it',
+    document.querySelector('.page-screen .page-lower')?.textContent.includes('E2E Child'));
+  closePage();
+  check('Home is the way back out of a page', !document.querySelector('.page-screen'));
+  tapEmptyCanvas();
+  await sleep(200);
   $('user-menu-button').click(); $('open-settings').click();
   document.querySelector('#settings-tab-tags').click();
   $('tag-refresh').click();
@@ -453,9 +387,9 @@ async function run() {
   $('auto-sync').checked = false;
   $('auto-sync').dispatchEvent(new Event('change', { bubbles: true }));
   $('close-settings').click();
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
-  $('page-edit').click();
-  setValue('page-title', 'E2E Child Local');
+  openPage(childId);
+  
+  setTitle('E2E Child Local');
   await sleep(350);
   window.dispatchEvent(new Event('online'));
   await sleep(150);
@@ -468,17 +402,21 @@ async function run() {
   const remoteChild = remote.getLocal(childId);
   remote.setLocal({ ...remoteChild, icon: 'heart' });
   await remote.syncAll();
-  if ($('focused-editor').hidden) $('page-edit').click();
-  setValue('page-title', 'Merged Title'); await sleep(350);
+  openPage(childId);
+  setTitle('Merged Title'); await sleep(350);
   $('sync-now').click(); await synced('different-field merge');
-  check('merge keeps both fields', $('page-title').value === 'Merged Title' && JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon === 'heart');
+  // The sync redraws Home, so the page is opened again from what it now holds.
+  openPage(childId);
+  check('merge keeps both fields', pageTitle() === 'Merged Title'
+    && JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon === 'heart',
+  `title=${pageTitle()} icon=${JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon}`);
 
   // Same-field conflict, explicit local choice.
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), title: 'Remote Title' });
   await remote.syncAll();
-  if ($('focused-editor').hidden) $('page-edit').click();
-  setValue('page-title', 'Local Title'); await sleep(350);
+  openPage(childId);
+  setTitle('Local Title'); await sleep(350);
   $('sync-now').click();
   await waitFor('conflict panel', () => !$('conflict-panel').hidden);
   await waitFor('conflict heading focused', () => document.activeElement?.id === 'conflict-h');
@@ -502,7 +440,7 @@ async function run() {
   await remote.syncAll();
   remote.setLocal({ ...remote.getLocal(childId), deleted: true });
   await remote.syncAll();
-  setValue('page-text', 'edited while deleted'); await sleep(350);
+  editLine(0, 'edited while deleted'); await sleep(350);
   $('sync-now').click();
   await waitFor('delete-vs-edit conflict', () => !$('conflict-panel').hidden);
   check('delete-vs-edit summary explicit',
@@ -515,11 +453,12 @@ async function run() {
   // Delete-parent owner rule in the real UI: child moves to root
   // (parent has no grandparent here), and restoring the parent does
   // not silently move the child back.
-  $('focused-back').click();
-  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
-  await waitFor('child reparented to root', () =>
-    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
+  closePage();
+  await deleteThroughRing(parentId);
+  check('child reparented to root',
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null,
+    `childParent=${JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId}`
+    + ` parentDeleted=${JSON.parse(simulator.readPath(`pages/${parentId}.json`)).deleted}`);
   await synced('delete parent page');
   check('delete parent recorded', JSON.parse(simulator.readPath(`pages/${parentId}.json`)).deleted === true);
   check('child moved to root, not cascade-deleted',
@@ -533,8 +472,7 @@ async function run() {
     JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === null);
 
   // Delete only through the row edit bar; restore arrives by sync.
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await deleteThroughRing(childId);
   await synced('delete page');
   check('delete recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === true);
   await remote.syncAll();
@@ -546,8 +484,7 @@ async function run() {
 
   // Settings > Deleted pages: list, blocked final delete with a
   // visible guard reason, restore, then a guarded final delete.
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await deleteThroughRing(childId);
   await synced('delete child for deleted-pages panel');
   $('user-menu-button').click(); $('open-settings').click();
   document.querySelector('#settings-tab-deleted').click();
@@ -568,8 +505,7 @@ async function run() {
   check('restored page leaves deleted list',
     !document.querySelector(`.deleted-item[data-page-id="${childId}"]`));
   $('close-settings').click();
-  document.querySelector(`.outline-row[data-page-id="${parentId}"] .outline-select`).click();
-  document.querySelector('.outline-edit-button[data-outline-action="delete"]').click();
+  await deleteThroughRing(parentId);
   await synced('delete parent for final delete');
   await remote.syncAll();
   $('user-menu-button').click(); $('open-settings').click();
@@ -635,12 +571,14 @@ async function run() {
   // Failure injection: manual sync fails visibly, local edit kept,
   // then a later manual sync recovers.
   $('close-settings').click();
-  document.querySelector(`.outline-row[data-page-id="${childId}"] .outline-text`).click();
+  openPage(childId);
   simulator.failNext({ method: 'GET', includes: '/children', network: true, times: 4 });
-  setValue('page-text', 'survives failure'); await sleep(350);
+  editLine(0, 'survives failure'); await sleep(350);
   $('sync-now').click();
   await waitFor('failure visible', () => /failed|retry/i.test($('sync-pill').textContent + $('page-state').textContent), 12000);
-  check('local edit preserved on failure', $('page-text').value === 'survives failure');
+  check('local edit preserved on failure',
+    (document.querySelector('.page-screen .page-line')?.textContent ?? '').includes('survives failure'),
+  document.querySelector('.page-screen .page-line')?.textContent ?? '');
   $('sync-now').click();
   await synced('recovery sync');
   check('recovery uploaded edit', JSON.parse(simulator.readPath(`pages/${childId}.json`)).lines.join(' ').includes('survives failure'));

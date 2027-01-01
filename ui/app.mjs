@@ -42,9 +42,7 @@ import { installQuarantine } from './app/quarantine.mjs';
 import { installUpdate } from './app/update.mjs';
 import { installExternalState } from './app/external-state.mjs';
 import { installTagsScreen } from './app/tags-screen-actions.mjs';
-import { installFieldsDrawer } from './app/fields-drawer-actions.mjs';
-import { installPageViewActions } from './app/page-view-actions.mjs';
-import { installGraphActions } from './app/graph-actions.mjs';
+import { installPicture } from './app/picture-actions.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 const DEVICE_KEY = 'pixie.device.v1';
@@ -75,22 +73,13 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'user-icon-slot', 'user-connection-dot', 'menu-onedrive-status', 'menu-dropbox-status',
     'menu-device-status', 'menu-app-version', 'update-app', 'update-status',
     'settings-app-version', 'open-settings', 'home-view', 'settings-view',
-    'close-settings', 'home-outline', 'focused-page-bar', 'focused-back', 'page-edit',
-    'home-pages', 'home-tags', 'home-add', 'home-graph', 'graph-canvas',
-    'graph-parent', 'graph-tag', 'graph-reference', 'graph-all', 'graph-isolate',
-    'outliner-panel', 'outliner-panel-add', 'outliner-view', 'close-outliner',
-    'outliner-add', 'outliner-tree', 'outliner-slot',
-    'page-meta', 'page-body', 'page-children', 'page-date-group', 'page-fields', 'home-h',
-    'focused-page-title', 'focused-editor', 'page-title', 'page-text',
-    'page-date', 'page-reminder',
+    'close-settings', 'picture',
     'tag-select', 'tag-name', 'tag-icon', 'tag-color', 'tag-refresh',
     'tag-create', 'tag-save', 'tag-delete', 'tag-unassign-delete',
     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
     'tag-conflict-mine', 'tag-conflict-cloud',
     'open-tags', 'open-tags-icon', 'tags-view', 'close-tags', 'tags-new',
     'tags-list', 'tag-detail', 'tags-screen-status',
-    'page-fields', 'close-fields', 'fields-drawer', 'fields-drawer-body',
-    'fields-status',
     'page-state',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',
     'conflict-mine', 'conflict-cloud-use', 'conflict-accept-delete',
@@ -107,14 +96,9 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     'account-continue-new', 'account-return-previous',
   ];
   const el = Object.fromEntries(ids.map((id) => [id, document.querySelector(`#${id}`)]));
-  if (!el['home-outline']) return { refresh() {} };
+  if (!el['picture']) return { refresh() {} };
   el['user-icon-slot']?.replaceChildren(createIcon('user', { className: 'user-icon' }));
   el['open-tags-icon']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
-  el['home-pages']?.replaceChildren(createIcon('menu', { className: 'header-icon' }));
-  el['home-tags']?.replaceChildren(createIcon('tag', { className: 'header-icon' }));
-  el['home-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
-  el['outliner-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
-  el['outliner-panel-add']?.replaceChildren(createIcon('plus', { className: 'header-icon' }));
 
   const deviceId = stableDeviceId();
   // The one mutable UI state object. Modules read/write S.<field>;
@@ -211,9 +195,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installSettingsAdvancedActions(ctx);
   installTagActions(ctx);
   installTagsScreen(ctx);
-  installFieldsDrawer(ctx);
-  installPageViewActions(ctx);
-  installGraphActions(ctx);
+  installPicture(ctx);
   installSettingsEvents(ctx);
   installQuarantine(ctx);
   installUpdate(ctx);
@@ -228,5 +210,15 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
     void ctx.syncNow({ trigger: 'startup' });
   }
   else if (isSignedIn() && !navigator.onLine) { S.syncActivity = { kind: 'offline' }; ctx.render(); }
-  return { refresh: ctx.render, syncNow: ctx.syncNow };
+  // The picture is returned with the two calls the shell already hands out: the
+  // browser tests drive it through its own snapshot and real pointer events,
+  // because its dots are drawn on a canvas and cannot be clicked by selector.
+  // The picture and the page screens are returned with the two calls the shell
+  // already hands out: a browser test drives them through their own snapshot,
+  // real pointer events and the sheets they open, because a canvas has no
+  // element to click by selector.
+  return {
+    refresh: ctx.render, syncNow: ctx.syncNow, picture: ctx.picture, panels: ctx.panels,
+    openTagSheet: (id) => ctx.openTagSheet(id),
+  };
 }

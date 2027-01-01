@@ -1,4 +1,4 @@
-// PIXIE ui/graph/graph-surface: the canvas itself — its pixel size, its 2D
+// PIXIE ui/graph/graph-surface: the canvas itself - its pixel size, its 2D
 // context at device resolution, and one repaint from the current state.
 import { drawFrame } from './graph-draw.mjs';
 
@@ -17,12 +17,9 @@ export function surface(canvas) {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     return box;
   }
-  function paint({ nodes, edges, positions, view, colors, focusId, selectedId, hidden }) {
+  function paint(state) {
     const box = size();
-    drawFrame(ctx, {
-      nodes, edges, positions, view, colors, focusId, selectedId,
-      width: box.width, height: box.height, hidden,
-    });
+    drawFrame(ctx, { ...state, width: box.width, height: box.height });
   }
   return { size, paint };
 }

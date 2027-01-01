@@ -8,6 +8,8 @@ import { createSyncEngine } from '../core/sync-engine.mjs';
 import { createMemoryStore } from '../data/memory-store.mjs';
 import { createSyncSession } from '../app/registry.mjs';
 
+// A day, for the tests that need a due instant near the day the suite runs.
+const DAY_MS = 24 * 60 * 60 * 1000;
 const PHONE = 'device-phone';
 const LAPTOP = 'device-laptop';
 const OLD = 'device-old-test';
@@ -617,7 +619,10 @@ test('weekly automation snapshots once, cleans guarded, then retention runs', as
   const session = createSyncSession({
     store, deviceId: PHONE, deviceName: () => 'Phone',
   });
-  const dueAt = '2026-12-25T06:00:00.000Z';
+  // The week's window is [dueAt, dueAt + 7d) and the snapshot is stamped with the
+  // real clock, so the due instant has to be near the day the suite runs: a fixed
+  // date put the two in different weeks the moment a week had passed.
+  const dueAt = new Date(Date.now() - DAY_MS).toISOString();
   const first = await session.runAutomation({ dueAt });
   assert.equal(first.status, 'completed');
   assert.ok(first.snapshot?.path);
@@ -633,18 +638,24 @@ test('weekly automation snapshots once, cleans guarded, then retention runs', as
 test('future-dated snapshot does not suppress weekly automation snapshot', async () => {
   const store = createMemoryStore();
   await store.ensureLayout?.();
+  // Dated a week after this week's due instant, and after the clock: neither may
+  // count as this week's snapshot.
+  const nextWeek = new Date(Date.now() + (8 * DAY_MS)).toISOString();
+  const stamp = nextWeek.replace(/\D/g, '').slice(0, 14);
   await store.write(
-    'backups/proof-snapshot-through-0-20270101090000-device01.json',
+    `backups/proof-snapshot-through-0-${stamp}-device01.json`,
     JSON.stringify({
       schema: 1, kind: 'proof-snapshot', throughSeq: 0,
-      createdAt: '2027-01-01T09:00:00.000Z', createdBy: 'device-future',
+      createdAt: nextWeek, createdBy: 'device-future',
     }) + '\n',
     null,
   );
   const session = createSyncSession({
     store, deviceId: PHONE, deviceName: () => 'Phone',
   });
-  const result = await session.runAutomation({ dueAt: '2026-12-25T06:00:00.000Z' });
+  const result = await session.runAutomation({
+    dueAt: new Date(Date.now() - DAY_MS).toISOString(),
+  });
   assert.equal(result.snapshotSkipped, null,
     'snapshot dated next week is not this week\'s snapshot');
   assert.ok(result.snapshot?.path, 'this week still creates its snapshot');
