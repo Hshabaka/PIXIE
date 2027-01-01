@@ -530,3 +530,22 @@ for the one that comes next. The version line in package.json moves to 0.6.83
 and nothing in the enforcement chain changes: no rule, check, threshold,
 workflow or binding document is touched.
 Evidence level: local.
+
+## 2027-01-02 — A Theme tab, kept on the device that chose it
+
+Settings gains a Theme tab with the look of the app: six accent colours, three
+surfaces (Charcoal, Slate, Paper), three font stacks, three text sizes, an
+interface zoom ladder (85% to 120%), three icon stroke weights and three icon
+sizes, plus Reset theme. Every variant is a data attribute on the root element;
+the stylesheet holds every value and the tab sets attributes only, so no visual
+literal enters script. Size tokens became relative so zoom scales the whole app
+(type, spacing, icons, the Settings rail) while the 44px touch target stays a
+floor; at 100% the tokens resolve to the old pixel values. The icon Set row is
+shown dimmed: a second icon set needs a second shape drawn for every icon.
+
+Per device, by his answer: the theme is stored under its own device-local key
+(`pixie.theme.v1`), never inside the synced settings blob, so each device keeps
+its own theme and no schema or migration is touched. The version line in
+package.json moves to 0.6.85 and nothing in the enforcement chain changes: no
+rule, check, threshold, workflow or binding document is touched.
+Evidence level: local.
