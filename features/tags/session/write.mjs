@@ -67,8 +67,12 @@ async function prepareDefinition(entry) {
     return { status: 'merged', tag: merged.tag };
   }
 
-async function createInner({ id, name, icon = null, color = null }) {
-    const tag = createTag({ id, name, icon, color });
+async function createInner({
+    id, name, icon = null, color = null, task = false, personal = false,
+  }) {
+    const tag = createTag({
+      id, name, icon, color, task, personal,
+    });
     await ctx.store.ensureLayout();
     await ctx.requireActive('Tag definition upload');
     try {

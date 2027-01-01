@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.82",
-    "appVersion": "0.6.82",
-    "serviceWorkerCache": "pixie-shell-v0.6.82",
-    "expectedCache": "pixie-shell-v0.6.82"
+    "package": "0.6.83",
+    "appVersion": "0.6.83",
+    "serviceWorkerCache": "pixie-shell-v0.6.83",
+    "expectedCache": "pixie-shell-v0.6.83"
   },
   "registry": {
     "specRows": [
@@ -120,6 +120,7 @@
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
       "features/tags/tag-session.mjs",
+      "features/tags/tag-flags.mjs",
       "ui/app.mjs",
       "ui/app/status/format.mjs",
       "ui/app/tags/tag-action.mjs",
@@ -203,6 +204,7 @@
       "tests/stress.test.mjs",
       "tests/sync.test.mjs",
       "tests/tags.test.mjs",
+      "tests/tag-flags.test.mjs",
       "assets/pixie-icon.svg",
       "auth-redirect.html",
       "dropbox-redirect.html",
@@ -333,6 +335,7 @@
       "features/tags/session/refresh.mjs",
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
+      "features/tags/tag-flags.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
       "manifest.webmanifest",
@@ -367,6 +370,7 @@
       "tests/stress.test.mjs",
       "tests/sync-settle.test.mjs",
       "tests/sync.test.mjs",
+      "tests/tag-flags.test.mjs",
       "tests/tags.test.mjs",
       "tests/version-fence.test.mjs",
       "theme/pixie-theme.css",
@@ -414,10 +418,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 220,
-      "functionRegistryFiles": 219,
-      "namedFunctionsMethodsValues": 1288,
-      "specRows": 201,
+      "repositoryFiles": 222,
+      "functionRegistryFiles": 221,
+      "namedFunctionsMethodsValues": 1295,
+      "specRows": 203,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -562,6 +566,7 @@
     "features/tags/session/refresh.mjs": "features",
     "features/tags/session/state.mjs": "features",
     "features/tags/session/write.mjs": "features",
+    "features/tags/tag-flags.mjs": "features",
     "features/tags/tag-session.mjs": "features",
     "index.html": "shell",
     "manifest.webmanifest": "shell",
@@ -597,6 +602,7 @@
     "tests/stress.test.mjs": "tests",
     "tests/sync-settle.test.mjs": "tests",
     "tests/sync.test.mjs": "tests",
+    "tests/tag-flags.test.mjs": "tests",
     "tests/tags.test.mjs": "tests",
     "tests/version-fence.test.mjs": "tests",
     "theme/pixie-theme.css": "theme",
@@ -1026,6 +1032,7 @@
     "features/tags/session/write.mjs": [
       "core/tag.mjs"
     ],
+    "features/tags/tag-flags.mjs": [],
     "features/tags/tag-session.mjs": [
       "features/tags/session/api.mjs",
       "features/tags/session/delete.mjs",
@@ -1208,6 +1215,10 @@
       "core/sync-engine.mjs",
       "tests/memory-store.mjs"
     ],
+    "tests/tag-flags.test.mjs": [
+      "core/tag.mjs",
+      "features/tags/tag-flags.mjs"
+    ],
     "tests/tags.test.mjs": [
       "app/registry.mjs",
       "core/merge.mjs",
@@ -1323,6 +1334,7 @@
       "ui/settings/deleted-pages.mjs"
     ],
     "ui/app/settings-tags-render.mjs": [
+      "features/tags/tag-flags.mjs",
       "ui/icons.mjs",
       "ui/settings/picker.mjs"
     ],
@@ -1468,6 +1480,7 @@
       "./features/settings/automation-controller.mjs",
       "./features/local-state/local-state.mjs",
       "./features/tags/tag-session.mjs",
+      "./features/tags/tag-flags.mjs",
       "./features/tags/session/state.mjs",
       "./features/tags/session/refresh.mjs",
       "./features/tags/session/write.mjs",
@@ -1662,6 +1675,7 @@
       "features/tags/session/refresh.mjs",
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs",
+      "features/tags/tag-flags.mjs",
       "features/tags/tag-session.mjs",
       "index.html",
       "manifest.webmanifest",
@@ -1731,7 +1745,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.82",
+      "name": "pixie-shell-v0.6.83",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

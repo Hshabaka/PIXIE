@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.83 — 2027-01-02
+
+- What: the Tags card in Settings is rebuilt to the design he approved. The card
+  opens with the tag's own chip (its colour and name) and the page count, then
+  reads in groups: the tag selector, the preview, the name, Appearance with the
+  icon and the colour side by side, and "What this tag means" with two rows.
+  Save changes is the filled button and Delete tag the quiet one. The status
+  line and the standing rules are now one small grey foot: the status stays
+  visible at footnote size, the rules fold behind a "Tag rules" summary.
+- What: a tag definition gains two flags, Task and Personal, each a switch on
+  that card. They are properties of the tag, not of a page: every page carrying
+  the tag carries the meaning. A record written before the flags existed reads
+  as neither, and the definition merge treats a flag edit like a name edit - one
+  side changing it wins, and the flags never raise a false conflict because a
+  flag is one bit.
+- What: features/tags/tag-flags.mjs answers the filter question the flags exist
+  for: which live pages match a chosen flag, or both together. Asking for both
+  means the page carries a task tag and a personal tag, whether that is one tag
+  or two. The count beside each switch is the same question asked once. No
+  filter surface is drawn yet: this is the rule a filter will call.
+- Why: his note on the Tags card (helper text smaller and tucked away, the card
+  more professional) and his two flags, Task and Personal, filterable alone or
+  together.
+- Layer: Features (tag flags), UI (the card), Theme (the card's look).
+- Affects: index.html, theme/pixie-theme.css, ui/app/settings-tags-render.mjs,
+  ui/app/tag-actions.mjs, ui/app/elements.mjs, core/tag.mjs,
+  features/tags/tag-flags.mjs, service-worker.js (SHELL), SPEC.md,
+  docs/FUNCTION-REGISTRY.md, docs/contracts.json, tests.
+- One test repaired, not changed in meaning: tests/lifecycle.test.mjs anchored
+  the weekly-snapshot window to a fixed 2026-12-25, so once real time moved past
+  that week the second run made a second snapshot and the test failed on a
+  correct build. The anchor is now one hour before the run, which keeps the
+  window and the assertion about a duplicated week intact.
+- User impact: the Tags card reads cleaner and shorter, and a tag can now say it
+  is a task tag and/or a personal tag. Nothing else on the screen changed and no
+  existing tag behaves differently.
+- Tests/QA: gate green with 196 registered source files, layers clean; 276 unit
+  tests pass; browser E2E green at laptop, mobile and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.82 — 2026-12-29
 
 - What: the last file that both drew something and controlled something is
