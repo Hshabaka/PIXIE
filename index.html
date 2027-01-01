@@ -87,7 +87,11 @@
         </section>
         <section class="settings-panel" id="settings-panel-tags" data-settings-panel="tags" role="tabpanel" tabindex="0" aria-labelledby="tags-h" hidden>
           <div class="settings-panel-head"><h3 id="tags-h">Tags</h3></div>
-          <div class="settings-card">
+          <div class="settings-card tag-card">
+            <div class="tag-card-head">
+              <span class="tag-card-chip" id="tag-card-chip"><i></i><span id="tag-card-chip-name">Tag</span></span>
+              <span class="tag-card-count" id="tag-card-count"></span>
+            </div>
             <div class="settings-field">
               <span class="settings-field-label">Tag</span>
               <div id="tag-picker"></div>
@@ -100,6 +104,7 @@
               <label class="settings-field-label" for="tag-name">Name</label>
               <input id="tag-name" type="text" placeholder="Tag name" autocomplete="off" aria-describedby="tags-status">
             </div>
+            <p class="tag-card-section">Appearance</p>
             <div class="settings-field-grid">
               <div class="settings-field">
                 <span class="settings-field-label">Icon</span>
@@ -110,6 +115,21 @@
                 <div id="tag-color-picker"></div>
               </div>
             </div>
+            <p class="tag-card-section">What this tag means</p>
+            <div class="tag-switch-row">
+              <div class="tag-switch-text">
+                <b>Task</b>
+                <span>Every page with this tag counts as a task, and the ring counts what is done.</span>
+              </div>
+              <label class="settings-switch"><input type="checkbox" id="tag-task" aria-label="This tag makes its pages tasks"></label>
+            </div>
+            <div class="tag-switch-row">
+              <div class="tag-switch-text">
+                <b>Personal</b>
+                <span>A flag of its own. Filter by it later, alone or together with Task.</span>
+              </div>
+              <label class="settings-switch"><input type="checkbox" id="tag-personal" aria-label="This tag is personal"></label>
+            </div>
             <div class="actions settings-row-actions">
               <button disabled id="tag-save" class="primary" type="button">Save changes</button>
               <button disabled id="tag-delete" type="button">Delete tag</button>
@@ -118,7 +138,10 @@
             <p id="tags-status" role="status" aria-live="polite"></p>
             <div id="tag-held" class="tag-held"></div>
             <div id="tag-conflict" class="tag-held" hidden><p id="tag-conflict-note" role="status" aria-live="polite"></p><div class="actions"><button disabled id="tag-conflict-mine" class="primary" type="button">Use my tag edit</button><button disabled id="tag-conflict-cloud" type="button">Use cloud tag</button></div></div>
-            <p class="settings-footnote">Renaming keeps the tag on its pages. Delete is refused while a page still uses it.</p>
+            <details class="tag-card-foot">
+              <summary>Tag rules<span class="tag-foot-chevron" aria-hidden="true">⌄</span></summary>
+              <p class="settings-footnote">Renaming keeps the tag on its pages. Delete is refused while a page still uses it.</p>
+            </details>
           </div>
         </section>
         <section class="settings-panel" id="settings-panel-deleted" data-settings-panel="deleted" role="tabpanel" tabindex="0" aria-labelledby="deleted-h" hidden>

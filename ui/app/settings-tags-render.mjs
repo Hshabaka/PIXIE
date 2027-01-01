@@ -4,6 +4,7 @@
 // this module feeds them the definitions and paints the preview chip.
 import { createIcon } from '../icons.mjs';
 import { createPicker } from '../settings/picker.mjs';
+import { tagFlags } from '../../features/tags/tag-flags.mjs';
 
 export const TAG_ICONS = Object.freeze([
   'star', 'moon', 'heart', 'briefcase', 'check', 'dot', 'tag', 'date',
@@ -63,6 +64,18 @@ function renderTagPreview(selected) {
     document.createTextNode(name),
   );
 }
+function renderTagCardHead(selected) {
+  const name = el['tag-name'].value.trim() || selected?.name || 'Tag';
+  el['tag-card-chip-name'].textContent = name;
+  const color = colorPicker.value || selected?.color || '';
+  if (color) el['tag-card-chip'].dataset.tagColor = color;
+  else delete el['tag-card-chip'].dataset.tagColor;
+  const count = selected?.assignedCount ?? 0;
+  el['tag-card-count'].textContent = selected
+    ? `${count} ${count === 1 ? 'page' : 'pages'}`
+    : 'Not saved yet';
+}
+
 function renderTagsPanel() {
   const list = session.listTags();
   if (S.selectedTagId && !list.some((tag) => tag.id === S.selectedTagId)) {
@@ -87,9 +100,20 @@ function renderTagsPanel() {
     ctx.setValue(el['tag-name'], selected?.name ?? '');
     iconPicker.setValue(selected?.icon ?? '');
     colorPicker.setValue(selected?.color ?? '');
+    // The flags are part of the draft, not of the painted tag: a render must
+    // never undo a switch he just moved before he saves it.
+    S.tagFlagsDraft = tagFlags(selected);
   }
   renderTagPreview(selected);
+  renderTagCardHead(selected);
   const signedIn = isSignedIn() && !accountBinding.quarantineFor('microsoft');
+  // The two flags are part of the definition, so they read off the selected
+  // tag and go back through the same save. A new tag starts as neither.
+  const flags = S.tagFlagsDraft ?? tagFlags(selected);
+  el['tag-task'].checked = flags.task === true;
+  el['tag-personal'].checked = flags.personal === true;
+  el['tag-task'].disabled = !signedIn || S.syncing;
+  el['tag-personal'].disabled = !signedIn || S.syncing;
   el['tag-save'].disabled = !signedIn || S.syncing;
   el['tag-save'].textContent = selected ? 'Save changes' : 'Create tag';
   el['tag-delete'].disabled = !signedIn || S.syncing || !selected || selected.deleted;

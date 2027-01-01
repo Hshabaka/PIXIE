@@ -7,6 +7,7 @@ export const ELEMENT_IDS = [
     'close-settings', 'home-lines', 'home-input', 'home-new-line',
     'tag-picker', 'tag-icon-picker', 'tag-color-picker', 'tag-preview',
     'tag-name', 'tag-save', 'tag-delete', 'tag-unassign-delete',
+    'tag-card-chip', 'tag-card-chip-name', 'tag-card-count', 'tag-task', 'tag-personal',
     'tags-status', 'tag-held', 'tag-conflict', 'tag-conflict-note',
     'tag-conflict-mine', 'tag-conflict-cloud',
     'conflict-panel', 'conflict-h', 'conflict-note', 'conflict-local', 'conflict-cloud',

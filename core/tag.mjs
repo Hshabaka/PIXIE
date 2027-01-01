@@ -31,7 +31,7 @@ function normalizeToken(value, label, { required = false, max = 80 } = {}) {
 export function normalizeTag(tag) {
   const id = normalizeToken(tag?.id, 'id', { required: true, max: 128 });
   if (!isStableId(id)) throw tagError('malformed-tag', 'malformed tag id');
-  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'deleted']);
+  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'deleted', 'task', 'personal']);
   const extras = Object.fromEntries(
     Object.entries(tag).filter(([key]) => !known.has(key)));
   return {
@@ -41,20 +41,33 @@ export function normalizeTag(tag) {
     name: normalizeToken(tag.name, 'name', { required: true }),
     icon: normalizeIconToken(tag.icon ?? null, (m) => tagError('malformed-tag', m)),
     color: normalizeColorToken(tag.color ?? null, (m) => tagError('malformed-tag', m)),
+    // Two plain flags of the tag, not of the page: a tag is a task tag, and a
+    // tag is personal. They travel with the definition, so every page that
+    // carries the tag carries the meaning, and a filter can ask for either one
+    // alone or for both together. A record written before they existed reads
+    // as neither, which is what it meant.
+    task: tag.task === true,
+    personal: tag.personal === true,
     deleted: tag.deleted === true,
   };
 }
 
-export function createTag({ id, name, icon = null, color = null }) {
+export function createTag({
+  id, name, icon = null, color = null, task = false, personal = false,
+}) {
   assertRegisteredVisualTokens({ icon, color }, (m) => tagError('malformed-tag', m));
-  return normalizeTag({ id, name, icon, color, deleted: false });
+  return normalizeTag({
+    id, name, icon, color, task, personal, deleted: false,
+  });
 }
 
 export function serializeTag(tag) {
   const normalized = normalizeTag(tag);
-  const { schema, id, name, icon, color, deleted, ...extras } = normalized;
+  const {
+    schema, id, name, icon, color, task, personal, deleted, ...extras
+  } = normalized;
   return JSON.stringify({
-    ...extras, schema, id, name, icon, color, deleted,
+    ...extras, schema, id, name, icon, color, task, personal, deleted,
   }, null, 2) + '\n';
 }
 
@@ -85,7 +98,7 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
   const base = normalizeTag(baseInput);
   const local = normalizeTag(localInput);
   const remote = normalizeTag(remoteInput);
-  const fieldsChanged = (tag) => ['name', 'icon', 'color']
+  const fieldsChanged = (tag) => ['name', 'icon', 'color', 'task', 'personal']
     .some((field) => tag[field] !== base[field]);
   if (local.deleted !== remote.deleted && !base.deleted) {
     const deleter = local.deleted ? local : remote;
@@ -103,7 +116,7 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
     ...local,
     deleted: local.deleted === remote.deleted ? local.deleted : false,
   };
-  for (const field of ['name', 'icon', 'color']) {
+  for (const field of ['name', 'icon', 'color', 'task', 'personal']) {
     if (local[field] === remote[field]) merged[field] = local[field];
     else if (local[field] === base[field]) merged[field] = remote[field];
     else if (remote[field] === base[field]) merged[field] = local[field];

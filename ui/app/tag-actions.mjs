@@ -58,6 +58,8 @@ function createTag() {
       name,
       icon: ctx.tagPickers.icon.value || null,
       color: ctx.tagPickers.color.value || null,
+      task: S.tagFlagsDraft?.task === true,
+      personal: S.tagFlagsDraft?.personal === true,
     }),
     (result) => {
       if (result.status === 'created') {
@@ -87,12 +89,21 @@ function saveTag() {
       name,
       icon: ctx.tagPickers.icon.value || null,
       color: ctx.tagPickers.color.value || null,
+      task: S.tagFlagsDraft?.task === true,
+      personal: S.tagFlagsDraft?.personal === true,
       deleted: false,
     }),
     (result) => result.status === 'conflict'
       ? 'Tag edit conflict: the cloud definition changed too. Nothing was overwritten; choose below.'
       : `Tag "${result.tag.name}" saved (${result.status}). Pages keep the same tag id; no page was rewritten.`,
   );
+}
+// A switch writes the draft only. Nothing is stored until Save, which is the
+// same rule the name, the icon and the colour already follow.
+for (const [id, flag] of [['tag-task', 'task'], ['tag-personal', 'personal']]) {
+  el[id].addEventListener('change', () => {
+    S.tagFlagsDraft = { ...(S.tagFlagsDraft ?? { task: false, personal: false }), [flag]: el[id].checked };
+  });
 }
 el['tag-save'].addEventListener('click', () => {
   if (S.selectedTagId) saveTag(); else createTag();

@@ -505,3 +505,28 @@ Gate change approved: the owner approved publishing this tree
 review returned CLEAR for 3538623 against 1bc6890 with no
 behaviour difference, and the approval is recorded here and on the
 pull request.
+
+## 2027-01-02 — A tag carries two flags, and they belong to the tag
+
+A tag definition gains `task` and `personal`, both booleans defaulting to false.
+They are properties of the definition, never of a page, so a page carries the
+meaning of every tag on it and renaming or recolouring a tag never rewrites a
+page. A record written before the flags existed reads as neither, which is what
+it meant; no schema bump and no migration are needed because the record keeps
+unknown fields and the two new ones are optional.
+
+Why: he asked for two switches on the Tags card, Task and Personal, and said
+both should be filterable on their own and together. Putting them on the page
+would have made "is this personal" a per-page answer that drifts from the tag
+that gives it meaning, and a filter could then disagree with the tag list.
+
+Consequences: the definition merge treats a flag like a name - the side that
+changed it wins when the other did not, and because a flag is one bit it can
+never conflict the way a rename can. features/tags/tag-flags.mjs owns the filter
+question: a page matches when every chosen flag is carried by at least one of
+its tags, so asking for both means a task tag and a personal tag, whether that
+is one tag or two. No filter surface is drawn in this change; the rule is there
+for the one that comes next. The version line in package.json moves to 0.6.83
+and nothing in the enforcement chain changes: no rule, check, threshold,
+workflow or binding document is touched.
+Evidence level: local.

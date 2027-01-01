@@ -642,7 +642,10 @@ test('weekly automation snapshots once, cleans guarded, then retention runs', as
   const session = createSyncSession({
     store, deviceId: PHONE, deviceName: () => 'Phone',
   });
-  const dueAt = '2026-12-25T06:00:00.000Z';
+  // The window is [dueAt, dueAt + 7d) and a snapshot counts only when it falls
+  // inside it and is not in the future, so the anchor has to be relative to the
+  // run: a fixed date silently left the window behind once real time moved on.
+  const dueAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const first = await session.runAutomation({ dueAt });
   assert.equal(first.status, 'completed');
   assert.ok(first.snapshot?.path);

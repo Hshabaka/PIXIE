@@ -496,3 +496,53 @@ main[data-view="settings"] { padding-bottom: 72px; }
   .settings-device-head { flex-wrap: wrap; }
   .app-bar { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
 }
+
+/* The Tags card: one header that says which tag is open, grouped
+   sections with a hairline between them, and two flag rows whose
+   switches are the Settings switch the rest of the app already
+   uses. The status line stays visible but quiet; the standing rules
+   fold away behind a summary. */
+.tag-card { padding: 0; overflow: hidden; }
+.tag-card-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 14px 12px; border-bottom: 1px solid var(--pixie-settings-border);
+}
+.tag-card-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 11px 6px 9px; border-radius: 999px;
+  background: var(--pixie-settings-pill-bg); border: 1px solid var(--pixie-settings-border);
+  font-size: var(--pixie-settings-title); color: var(--pixie-text);
+}
+.tag-card-chip i {
+  width: 9px; height: 9px; border-radius: 999px; background: var(--pixie-accent); display: block;
+}
+.tag-card-count { margin-left: auto; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); }
+.tag-card .settings-field { padding: 10px 14px 0; margin: 0 0 8px; }
+.tag-card .settings-field-grid { padding: 0 14px; }
+.tag-card-section {
+  margin: 6px 0 0; padding: 10px 14px 0; border-top: 1px solid var(--pixie-settings-border);
+  font-size: 0.625rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pixie-muted);
+}
+.tag-switch-row {
+  display: flex; align-items: center; gap: 16px; padding: 10px 14px;
+}
+.tag-switch-row + .tag-switch-row { border-top: 1px solid var(--pixie-settings-border); }
+.tag-switch-text { flex: 1; min-width: 0; }
+.tag-switch-text b { display: block; font-size: var(--pixie-settings-title); font-weight: 550; }
+.tag-switch-text span {
+  display: block; margin-top: 2px; font-size: var(--pixie-settings-sub);
+  color: var(--pixie-muted); line-height: 1.35; max-width: 58ch;
+}
+.tag-card .settings-row-actions { padding: 12px 14px 4px; }
+.tag-card #tags-status {
+  margin: 4px 14px 0; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); opacity: .8;
+}
+.tag-card-foot { border-top: 1px solid var(--pixie-settings-border); }
+.tag-card-foot summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  padding: 10px 14px; font-size: var(--pixie-settings-sub); color: var(--pixie-muted); opacity: .8;
+}
+.tag-card-foot summary::-webkit-details-marker { display: none; }
+.tag-card-foot .tag-foot-chevron { margin-left: auto; }
+.tag-card-foot[open] .tag-foot-chevron { transform: rotate(180deg); }
+.tag-card-foot .settings-footnote { margin: 0; padding: 0 14px 12px; }

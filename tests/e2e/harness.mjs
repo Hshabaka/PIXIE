@@ -213,6 +213,24 @@ async function run() {
     Boolean(document.querySelector('#settings-panel-tags .settings-card'))
     && Boolean($('tag-picker-button')) && Boolean($('tag-icon-button'))
     && Boolean($('tag-color-button')));
+  check('the tag card opens with its chip and its page count',
+    Boolean($('tag-card-chip')) && Boolean($('tag-card-chip-name'))
+    && Boolean($('tag-card-count')));
+  check('a new tag starts as neither a task nor a personal tag',
+    $('tag-task').checked === false && $('tag-personal').checked === false);
+  for (const id of ['tag-task', 'tag-personal']) {
+    $(id).checked = true;
+    $(id).dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  // Typing the name repaints the card's preview, which is exactly what used to
+  // undo a switch that had just been moved.
+  $('tag-name').value = 'Task';
+  $('tag-name').dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(20);
+  check('a moved switch survives a repaint of the card',
+    $('tag-task').checked === true && $('tag-personal').checked === true);
+  check('the foot keeps the rules folded away',
+    document.querySelector('#settings-panel-tags .tag-card-foot')?.open === false);
   await pickOption('tag-icon-button', 'check');
   await pickOption('tag-color-button', 'accent');
   setValue('tag-name', 'Task');
@@ -226,6 +244,13 @@ async function run() {
   createdTag.click();
   await sleep(20);
   const createdTagId = createdTag.dataset.pickerValue;
+  const storedTag = JSON.parse(simulator.readPath(`tags/${createdTagId}.json`));
+  check('both flags are saved on the tag definition',
+    storedTag.task === true && storedTag.personal === true,
+    JSON.stringify({ task: storedTag.task, personal: storedTag.personal }));
+  check('the chip header names the tag being edited',
+    $('tag-card-chip-name').textContent === 'Task');
+
   // Put that tag on a line from Home: the line carries it, and the
   // assignment is an ordinary page write.
   $('close-settings').click();
