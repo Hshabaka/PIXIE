@@ -549,3 +549,7 @@ its own theme and no schema or migration is touched. The version line in
 package.json moves to 0.6.85 and nothing in the enforcement chain changes: no
 rule, check, threshold, workflow or binding document is touched.
 Evidence level: local.
+Gate change: none. The enforcement chain is untouched; the only
+enforcement-path file in this change is package.json's version line.
+Gate change approved: nothing in the gate to approve; the owner
+approved publishing this tree ("go ahead", Telegram 338400479).
