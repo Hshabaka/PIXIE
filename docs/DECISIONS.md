@@ -628,3 +628,53 @@ below it, and the fit reserves label room in proportion. Behavioural reference:
 Ultima draws its labels the same way. A fixed screen size drew full-size titles
 over dots that had shrunk in a small fit, so a phone's titles piled on each
 other while the dots read as specks.
+
+## 2027-01-01 — The preview front end replaces the old page, graph and outline UI
+
+The preview front end is now the app. Home, the picture, the page screen with its
+lines and comments, the tag card, the task ring and the filter are the preview's
+own, rebuilt on the app's modules: the graph reads a registered field set, every
+graph callback goes through one view API, and every write goes through the
+session and merge path the sync core already owns. Where a preview feature and an
+app feature did the same job, the preview's is the survivor and the app's old
+module is deleted with its tests: the old graph modules, the outline row and
+edit-bar modules, and the page-view, page-children and fields-drawer modules.
+
+Why: two implementations of one screen is how a file, a selector and a rule drift
+apart. The preview carried the shape he approved, so it wins and the older one
+goes rather than sitting beside it as dead code the gate would have to exempt.
+
+Consequences: the field set is registered in one place and the schema migration
+moves an older file up to it. A page with pages under it wears the count circle
+and its children are drawn only when the view stands on that page. A finished
+task page says so twice: the name struck through and the ring beside it. The task
+count walks the whole branch, not the direct children. A comment stays with its
+line when the line moves. The version line in package.json moves to 0.6.65 and
+nothing in the enforcement chain changes: no rule, check, threshold, workflow or
+binding document is touched by this release.
+Evidence level: local.
+
+## 2027-01-01 — The preview front end replaces the old page, graph and outline UI
+
+The preview front end is now the app. Home, the picture, the page screen with its
+lines and comments, the tag card, the task ring and the filter are the preview's
+own, rebuilt on the app's modules: the graph reads a registered field set, every
+graph callback goes through one view API, and every write goes through the
+session and merge path the sync core already owns. Where a preview feature and an
+app feature did the same job, the preview's is the survivor and the app's old
+module is deleted with its tests: the old graph modules, the outline row and
+edit-bar modules, and the page-view, page-children and fields-drawer modules.
+
+Why: two implementations of one screen is how a file, a selector and a rule drift
+apart. The preview carried the shape he approved, so it wins and the older one
+goes rather than sitting beside it as dead code the gate would have to exempt.
+
+Consequences: the field set is registered in one place and the schema migration
+moves an older file up to it. A page with pages under it wears the count circle
+and its children are drawn only when the view stands on that page. A finished
+task page says so twice: the name struck through and the ring beside it. The task
+count walks the whole branch, not the direct children. A comment stays with its
+line when the line moves. The version line in package.json moves to 0.6.65 and
+nothing in the enforcement chain changes: no rule, check, threshold, workflow or
+binding document is touched by this release.
+Evidence level: local.
