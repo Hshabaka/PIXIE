@@ -36,7 +36,8 @@ function openPage(pageId) {
     S.selectedId = pageId;
     S.focusedPageId = pageId;
     ctx.render();
-    el['page-title'].focus();
+    // The page opens in the picture's own page screen, the one the app keeps.
+    ctx.panels?.openPage?.(pageId);
   }
 function handlersFor(tag) {
     return {

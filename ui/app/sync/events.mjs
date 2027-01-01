@@ -5,10 +5,6 @@
 export function installSyncEvents(ctx) {
   const { el, session } = ctx;
   const S = ctx.state;
-el['focused-back'].addEventListener('click', () => {
-  S.focusedPageId = null;
-  ctx.render();
-});
 el['user-menu-button'].addEventListener('click', (event) => {
   event.stopPropagation();
   S.userMenuOpen = !S.userMenuOpen;
@@ -47,10 +43,6 @@ el['close-settings'].addEventListener('click', () => {
   el['user-menu-button'].focus();
 });
 
-el['page-title'].addEventListener('input', ctx.scheduleSave);
-el['page-text'].addEventListener('input', ctx.scheduleSave);
-el['page-date'].addEventListener('change', ctx.scheduleSave);
-el['page-reminder'].addEventListener('change', ctx.scheduleSave);
 el['sync-now'].addEventListener('click', () => { void ctx.syncNow(); });
 el['conflict-mine'].addEventListener('click', () => {
   const page = ctx.currentEditedPage();

@@ -54,75 +54,11 @@
   <section id="home-view" class="home-view" aria-labelledby="home-h">
     <div class="home-head">
       <h2 id="home-h">Home</h2>
-      <div class="home-head-actions">
-        <button disabled id="home-pages" class="page-head-icon" type="button" aria-label="Page list"></button>
-        <button disabled id="home-tags" class="page-head-icon" type="button" aria-label="Tags"></button>
-        <button disabled id="home-add" class="page-head-icon primary" type="button" aria-label="Add a page"></button>
-      </div>
     </div>
-    <div id="focused-page-bar" class="page-head" hidden>
-      <button disabled id="focused-back" class="page-head-back" type="button" aria-label="All pages"></button>
-      <h2 id="focused-page-title" class="page-head-title"></h2>
-      <button disabled id="page-fields" class="page-head-icon" type="button" aria-label="Tag fields" aria-expanded="false"></button>
-      <button disabled id="page-edit" class="page-head-edit" type="button" aria-label="Edit page"></button>
-    </div>
-    <p id="page-meta" class="page-meta" hidden></p>
-    <section id="fields-drawer" class="fields-drawer" aria-label="Tag fields" hidden>
-      <div class="fields-drawer-head">
-        <button disabled id="close-fields" class="fields-chevron" type="button" aria-label="Collapse tag fields"></button>
-      </div>
-      <div id="fields-drawer-body" class="fields-drawer-body"></div>
-      <p class="fields-note">Fields come from the tag definition. Change it once and every page with that tag shows the same fields.</p>
-      <p id="fields-status" class="notification" role="status" aria-live="polite"></p>
-    </section>
-    <p id="page-body" class="page-body" hidden></p>
-    <div id="page-children" class="page-children" aria-label="Lines under this page" hidden></div>
-    <section id="focused-editor" class="focused-editor" aria-label="Focused page editor" hidden>
-      <div class="editor-fields">
-        <label>Title
-          <input id="page-title" type="text" placeholder="Page title" autocomplete="off">
-        </label>
-        <label>Text
-          <input id="page-text" type="text" placeholder="Page text" autocomplete="off">
-        </label>
-      </div>
-      <div id="page-date-group" class="editor-fields" role="group" aria-label="Page date and reminder">
-        <label>Date
-          <input id="page-date" type="date">
-        </label>
-        <label>Time / reminder
-          <input id="page-reminder" type="datetime-local">
-        </label>
-      </div>
-    </section>
     <div class="home-body">
-    <section id="home-graph" class="home-graph" aria-label="Pages graph">
-      <div class="graph-controls">
-        <div class="graph-filters" role="group" aria-label="Graph edges">
-          <button disabled id="graph-parent" class="graph-filter" type="button" aria-pressed="true">Parent</button>
-          <button disabled id="graph-reference" class="graph-filter" type="button" aria-pressed="false">Reference</button>
-          <button disabled id="graph-tag" class="graph-filter" type="button" aria-pressed="true">Tags</button>
-          <button disabled id="graph-all" class="graph-filter" type="button" aria-pressed="false">All</button>
-        </div>
-        <div class="graph-legend" aria-hidden="true">
-          <span class="graph-legend-parent">Parent</span>
-          <span class="graph-legend-tag">Tag</span>
-          <span class="graph-legend-reference">Reference</span>
-        </div>
-        <button disabled id="graph-isolate" class="graph-isolate" type="button" hidden>ISOLATE</button>
-      </div>
-      <div id="graph-canvas" class="graph-canvas-host"></div>
-      <p id="graph-live" class="graph-live" aria-live="polite"></p>
-    </section>
-    <aside id="outliner-panel" class="outliner-panel" aria-labelledby="outliner-panel-h">
-      <div class="tags-heading">
-        <h3 id="outliner-panel-h">Outliner</h3>
-        <button disabled id="outliner-panel-add" class="page-head-icon" type="button" aria-label="Add a page"></button>
-      </div>
-      <div id="outliner-slot">
-        <section id="home-outline" class="home-outline" aria-label="Pages outline"></section>
-      </div>
-    </aside>
+      <!-- The picture is the page: the graph fills the frame, as in the preview.
+           It brings its own bar, filter, cards and page screen. -->
+      <section id="picture" class="picture-host" aria-label="Pages picture"></section>
     </div>
     <p id="page-state" class="notification" tabindex="-1"></p>
     <section id="conflict-panel" class="conflict-panel" hidden aria-labelledby="conflict-h">
@@ -136,15 +72,6 @@
         <button disabled id="conflict-accept-delete" type="button" hidden>Accept permanent deletion</button>
       </div>
     </section>
-  </section>
-
-  <section id="outliner-view" class="outliner-view" aria-labelledby="outliner-screen-h" hidden>
-    <div class="tags-heading">
-      <button disabled id="close-outliner" class="page-head-back" type="button" aria-label="Back"></button>
-      <h2 id="outliner-screen-h">Outliner</h2>
-      <button disabled id="outliner-add" class="page-head-icon primary" type="button" aria-label="Add a page"></button>
-    </div>
-    <section id="outliner-tree" class="outliner-tree" aria-label="Every page"></section>
   </section>
 
   <section id="tags-view" class="tags-view" aria-labelledby="tags-screen-h" hidden>

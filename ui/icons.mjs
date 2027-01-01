@@ -1,7 +1,7 @@
 // PIXIE ui: single icon registry. Every icon shape lives here
 // once; components choose placement, Theme owns size, stroke,
 // and color. Adding or replacing an icon is a one-file change.
-const ICON_PATHS = {
+export const ICON_PATHS = {
   user: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4.5 20c1.4-3.6 4-5.4 7.5-5.4s6.1 1.8 7.5 5.4'],
   outdent: ['M11 6l-6 6 6 6', 'M19 6l-6 6 6 6'],
   indent: ['M5 6l6 6-6 6', 'M13 6l6 6-6 6'],
@@ -33,6 +33,17 @@ const ICON_PATHS = {
   plus: ['M12 5v14', 'M5 12h14'],
   back: ['M15 5l-7 7 7 7'],
   chevron: ['M6 9l6 6 6-6'],
+  // The same chevron turned up: the bar under a line reads up and down from one
+  // pair of thin chevrons, not from the heavy arrows the ring wears.
+  chevronUp: ['M6 15l6-6 6 6'],
+  // The chevron turned round: the way on, not the way back.
+  forward: ['M9 5l7 7-7 7'],
+  // Out to the whole frame: the search card's own way in.
+  search: ['M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13', 'M16 16l4.5 4.5'],
+  // The filter: three lines, narrowing to the one answer.
+  filter: ['M4 6h16', 'M7 12h10', 'M10 18h4'],
+  // A paragraph: three lines of writing, the shortest one last.
+  text: ['M5 7h14', 'M5 12h10', 'M5 17h7'],
   edit: ['M4 20h4L20 8l-4-4L4 16v4z', 'M14 6l4 4'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
   link: ['M10 14a4 4 0 0 1 0-6l2-2a4 4 0 0 1 6 6l-1 1', 'M14 10a4 4 0 0 1 0 6l-2 2a4 4 0 0 1-6-6l1-1'],

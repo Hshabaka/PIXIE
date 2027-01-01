@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.6.65 — 2027-01-01
+
+- What: the preview front end moves onto PIXIE. Home is the picture now: the
+  graph fills the frame with its own bar, its own add, the filter card, the
+  search card and the quick note, and the page opens over it as its own screen
+  with the name edited where it stands, the lines in place, the Inside and Links
+  under them and the composer at the foot. The old page view, editor, fields
+  drawer, Outliner panel and screen, and the old graph controls are gone, not
+  hidden. Layer: UI, Features, Theme.
+- What: a held dot wears its own ring (move, tag, delete), a tap on a page makes
+  it the Home of the view, a tap on a tag asks the picture for that tag's pages,
+  and Back walks the steps the reader made.
+- What: the tag sheet writes the page through the session, so a tag chosen there
+  is saved and synced, and a conflict is resolved for the page the screen is
+  showing.
+- Fix: the drawn positions are one map for the picture's life, so the hit test,
+  the framing and the ring never read a stale picture: taps, holds and drags
+  reach their dots.
+- Fix: a page deleted from the ring is deleted (the cards asked for a page with
+  the wrong call and threw), the prompt card fits itself against the tag row, and
+  a change of Home transitions instead of throwing.
+- Fix: the comment beside a line moves with the line, the task counter counts
+  every task page down the branch at any depth, and a row's check mark sits
+  against its name (his three notes of 1 Jan).
+- Note: tag fields (a tag definition's typed fields, filled per page) are parked
+  by his decision; the Tags screen still defines them and no page shows them yet.
+- Why: he asked for the preview front end to move onto PIXIE as it is - same
+  look, same order, same functions - with Home rebuilt around it and nothing of
+  the demo left behind.
+- User impact: Home is the picture he designed - the whole screen, one level at a
+  time, a tap to stand on a page, a hold for its own actions, and the page itself
+  opening over it with its lines, its tags and its composer.
+- Tests/QA: `npm run verify` 249 tests pass, check green with 241 source files
+  registered, `npm run e2e` 106 checks at each of the three viewports, where the
+  picture is driven through its own snapshot and real pointer events.
+- Evidence level: local.
+
 ## 0.6.64 — 2026-12-28
 
 - What: the 0.6.63 review, fixed in one part. The top bar is one compact row

@@ -1,61 +1,100 @@
-// PIXIE ui/graph/graph-input: the pointer and keyboard a live graph listens
-// to. A press on a dot selects it and pins it; dragging past a few pixels
-// moves it, and a press that stays put opens it on release. Arrow keys travel
-// to the nearest dot in that direction and Enter opens the selected one, so
-// the canvas is usable without a pointer.
-// Behavioural reference: Ultima's graph input, over PIXIE's node shape.
-export function spatialNext(nodes, fromIndex, dx, dy, allowed) {
-  const from = nodes[fromIndex];
-  let best = -1;
-  let bestScore = Infinity;
-  nodes.forEach((node, index) => {
-    if (index === fromIndex || (allowed && !allowed(node))) return;
-    const vx = node.x - from.x;
-    const vy = node.y - from.y;
-    const along = (vx * dx) + (vy * dy);
-    if (along <= 1) return;
-    const perp = Math.abs((vx * dy) - (vy * dx));
-    const score = ((perp * perp) / along) + (along * 0.25);
-    if (score < bestScore) { bestScore = score; best = index; }
-  });
-  return best;
-}
+// PIXIE ui/graph/graph-input: the pointer a live graph listens to. It reports
+// what happened - pressed on this dot or on empty canvas, moved to here,
+// released, pinched to this scale, wheeled by this much - and the canvas
+// decides what that means, so the state machine has one owner. A second finger
+// turns the press into a pinch and cancels it, so a two-finger gesture can
+// never drag a dot by accident. A right-click never opens the browser menu over
+// the picture.
+import { pinchFactor } from '../../features/graph/graph-zoom.mjs';
 
-// Attach pointer handlers to the canvas. `at` maps an event to a canvas point,
-// `hit` returns the node id under a point, and `onOpen` fires on release.
-export function attachPointer(canvas, { at, hit, onSelect, onMove, onRelease }) {
+const WHEEL_RATE = 0.0015;
+
+export function attachPointer(canvas, {
+  at, hit, onDown = () => {}, onMove = () => {}, onUp = () => {},
+  onPinch = () => {}, onZoom = () => {},
+}) {
+  let pressed = false;
+  const fingers = new Map();
+  let pinch = null;
+
+  const point = (event) => at(event);
+  const pair = () => {
+    const spots = [...fingers.values()];
+    return { a: spots[0], b: spots[1] };
+  };
+
   const down = (event) => {
-    const id = hit(at(event));
-    if (!id) return;
-    canvas.setPointerCapture?.(event.pointerId);
-    onSelect(id);
+    if (event.button !== undefined && event.button !== 0) return;
+    const spot = point(event);
+    fingers.set(event.pointerId, spot);
+    if (fingers.size === 2) {
+      if (pressed) {
+        pressed = false;
+        onUp({ point: spot, id: null, event, cancelled: true });
+      }
+      pinch = pair();
+      return;
+    }
+    if (fingers.size > 2) return;
+    pressed = true;
+    try { canvas.setPointerCapture?.(event.pointerId); } catch { /* a synthetic press has no capture */ }
+    onDown({ point: spot, id: hit(spot), event });
   };
-  const move = (event) => onMove(at(event));
+
+  const move = (event) => {
+    const spot = point(event);
+    if (fingers.has(event.pointerId)) fingers.set(event.pointerId, spot);
+    if (pinch && fingers.size >= 2) {
+      const next = pair();
+      onPinch({ factor: pinchFactor(pinch, next), centre: { x: (next.a.x + next.b.x) / 2, y: (next.a.y + next.b.y) / 2 }, event });
+      pinch = next;
+      return;
+    }
+    if (!pressed) return;
+    onMove({ point: spot, event });
+  };
+
   const up = (event) => {
-    canvas.releasePointerCapture?.(event.pointerId);
-    onRelease();
+    fingers.delete(event.pointerId);
+    if (pinch) {
+      if (fingers.size < 2) pinch = null;
+      return;
+    }
+    if (!pressed) return;
+    pressed = false;
+    try { canvas.releasePointerCapture?.(event.pointerId); } catch { /* nothing was captured */ }
+    const spot = point(event);
+    onUp({ point: spot, id: hit(spot), event });
   };
+
+  const cancel = (event) => {
+    fingers.delete(event.pointerId);
+    if (pinch) { pinch = null; return; }
+    if (!pressed) return;
+    pressed = false;
+    onUp({ point: point(event), id: null, event, cancelled: true });
+  };
+
+  const wheel = (event) => {
+    if (!event.deltaY) return;
+    event.preventDefault();
+    onZoom({ factor: Math.exp(-event.deltaY * WHEEL_RATE), point: point(event), event });
+  };
+
+  const menu = (event) => event.preventDefault();
+
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('pointercancel', cancel);
+  canvas.addEventListener('wheel', wheel, { passive: false });
+  canvas.addEventListener('contextmenu', menu);
   return () => {
     canvas.removeEventListener('pointerdown', down);
     canvas.removeEventListener('pointermove', move);
     canvas.removeEventListener('pointerup', up);
-    canvas.removeEventListener('pointercancel', up);
+    canvas.removeEventListener('pointercancel', cancel);
+    canvas.removeEventListener('wheel', wheel);
+    canvas.removeEventListener('contextmenu', menu);
   };
-}
-
-// One announcement per selection: "Microsoft To Do, page, 3 of 9. Press Enter
-// to open." The live region is the only thing a screen reader hears.
-export function announce(live, node, index, total) {
-  if (!live) return;
-  if (!node) { live.textContent = ''; return; }
-  // The tag title already carries its hash, so the kind is named once and the
-  // title is never prefixed a second time. The root is not a page, so it is
-  // never offered as something Enter opens.
-  const kind = node.kind === 'tag' ? 'tag' : node.kind === 'root' ? 'root' : 'page';
-  const openable = node.kind === 'root' ? '' : ' Press Enter to open.';
-  live.textContent = `${node.title}, ${kind}, ${index + 1} of ${total}.${openable}`;
 }

@@ -223,7 +223,6 @@ function renderViewChrome(status = session.status()) {
   el['home-view'].hidden = S.activeView !== 'home';
   el['settings-view'].hidden = S.activeView !== 'settings';
   el['tags-view'].hidden = S.activeView !== 'tags';
-  el['outliner-view'].hidden = S.activeView !== 'outliner';
   el['user-menu'].hidden = !S.userMenuOpen;
   el['user-menu-button'].disabled = false;
   el['open-settings'].disabled = false;
@@ -231,27 +230,8 @@ function renderViewChrome(status = session.status()) {
   el['close-settings'].disabled = false;
   el['open-tags'].disabled = false;
   el['close-tags'].disabled = false;
-  el['close-outliner'].disabled = false;
-  el['home-pages'].disabled = false;
-  el['home-tags'].disabled = false;
-  el['home-add'].disabled = false;
-  el['outliner-add'].disabled = false;
-  el['outliner-panel-add'].disabled = false;
-  for (const id of ['graph-parent', 'graph-tag', 'graph-reference']) {
-    el[id].disabled = false;
-    el[id].setAttribute('aria-pressed',
-      String((S.graphKinds ?? ['parent', 'tag']).includes(id.replace('graph-', ''))));
-  }
-  // "All" and ISOLATE are graph controls too, and neither was ever enabled:
-  // a disabled button takes no press, so both were dead on the live site.
-  el['graph-all'].disabled = false;
-  el['graph-isolate'].disabled = false;
   el['tags-new'].disabled = false;
-  el['page-fields'].disabled = false;
-  el['close-fields'].disabled = false;
   el['advanced-update'].disabled = false;
-  el['focused-back'].disabled = false;
-  el['page-edit'].disabled = false;
   el['user-menu-button'].setAttribute('aria-expanded', String(S.userMenuOpen));
   const oneDriveConnected = isSignedIn();
   const dropboxConnected = dropboxAuth.isSignedIn();
