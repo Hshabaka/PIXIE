@@ -72,7 +72,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 6 | `APP_VERSION` | exported value | yes | none | '0.6.93' |
+| 6 | `APP_VERSION` | exported value | yes | none | '0.6.94' |
 
 ## `app/auth-warmup.mjs`
 
@@ -2115,53 +2115,53 @@ and the return expressions literally found in its body.
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
 | 26 | `read` | property function | internal | path | store.read(path) |
-| 258 | `at` | arrow/function value | internal | second | `2026-12-26T13:26:${String(second).padStart(2, '0')}.000Z`; |
-| 323 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 324 | `list` | property function | internal | prefix | base.list(prefix) |
-| 325 | `read` | property function | internal | path | base.read(path) |
-| 326 | `write` | property function | internal | ...args | base.write(...args) |
-| 381 | `list` | property function | internal | prefix | base.list(prefix) |
-| 382 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 461 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 462 | `read` | property function | internal | path | base.read(path) |
-| 463 | `write` | property function | internal | ...args | base.write(...args) |
-| 464 | `stat` | property function | internal | path | base.stat(path) |
-| 486 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 487 | `read` | property function | internal | path | base.read(path) |
-| 488 | `write` | property function | internal | ...args | base.write(...args) |
-| 489 | `stat` | property function | internal | path | base.stat(path) |
-| 673 | `request` | property function | internal | name, options, callback | callback(null) ; await callback({ name }) |
-| 704 | `networkError` | arrow/function value | internal | reason | Object.assign( |
-| 717 | `listEntries` | property function | internal | ...args | base.listEntries(...args) |
-| 721 | `stat` | property function | internal | ...args | base.stat(...args) |
-| 725 | `write` | property function | internal | ...args | base.write(...args) |
-| 731 | `stats` | property function | internal | none | ({ |
-| 913 | `isEnabled` | property function | internal | none | true |
-| 914 | `isSignedIn` | property function | internal | none | true |
-| 915 | `isOnline` | property function | internal | none | true |
-| 916 | `getState` | property function | internal | none | state |
-| 917 | `setState` | property function | internal | next | none (side effect) |
-| 918 | `describeResult` | property function | internal | result | `status ${result.status}` |
-| 919 | `execute` | property function | internal | none | outcome |
-| 922 | `runLifecycle` | property function | internal | action, { onSettled } | null |
-| 926 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
-| 927 | `setTimer` | property function | internal | fn, ms | timers.length |
-| 928 | `clearTimer` | property function | internal | none | none (side effect) |
-| 943 | `isEnabled` | property function | internal | none | true |
-| 944 | `isSignedIn` | property function | internal | none | true |
-| 945 | `isOnline` | property function | internal | none | true |
-| 946 | `getState` | property function | internal | none | state |
-| 947 | `setState` | property function | internal | next | none (side effect) |
-| 948 | `describeResult` | property function | internal | result | `status ${result.status}` |
-| 949 | `execute` | property function | internal | none | outcome |
-| 950 | `runLifecycle` | property function | internal | action, { onSettled } | result |
-| 955 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
-| 956 | `setTimer` | property function | internal | fn, ms | timers.length |
-| 957 | `clearTimer` | property function | internal | none | none (side effect) |
-| 970 | `backgroundGuard` | property function | internal | none | none (side effect) |
-| 990 | `read` | arrow/function value | internal | path | readFileSync(new URL(path, import.meta.url), 'utf8'); |
-| 1015 | `backgroundGuard` | property function | internal | none | none (side effect) |
-| 1054 | `read` | arrow/function value | internal | path | readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'); |
+| 263 | `at` | arrow/function value | internal | second | `2026-12-26T13:26:${String(second).padStart(2, '0')}.000Z`; |
+| 328 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 329 | `list` | property function | internal | prefix | base.list(prefix) |
+| 330 | `read` | property function | internal | path | base.read(path) |
+| 331 | `write` | property function | internal | ...args | base.write(...args) |
+| 386 | `list` | property function | internal | prefix | base.list(prefix) |
+| 387 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 466 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 467 | `read` | property function | internal | path | base.read(path) |
+| 468 | `write` | property function | internal | ...args | base.write(...args) |
+| 469 | `stat` | property function | internal | path | base.stat(path) |
+| 491 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 492 | `read` | property function | internal | path | base.read(path) |
+| 493 | `write` | property function | internal | ...args | base.write(...args) |
+| 494 | `stat` | property function | internal | path | base.stat(path) |
+| 678 | `request` | property function | internal | name, options, callback | callback(null) ; await callback({ name }) |
+| 709 | `networkError` | arrow/function value | internal | reason | Object.assign( |
+| 722 | `listEntries` | property function | internal | ...args | base.listEntries(...args) |
+| 726 | `stat` | property function | internal | ...args | base.stat(...args) |
+| 730 | `write` | property function | internal | ...args | base.write(...args) |
+| 736 | `stats` | property function | internal | none | ({ |
+| 918 | `isEnabled` | property function | internal | none | true |
+| 919 | `isSignedIn` | property function | internal | none | true |
+| 920 | `isOnline` | property function | internal | none | true |
+| 921 | `getState` | property function | internal | none | state |
+| 922 | `setState` | property function | internal | next | none (side effect) |
+| 923 | `describeResult` | property function | internal | result | `status ${result.status}` |
+| 924 | `execute` | property function | internal | none | outcome |
+| 927 | `runLifecycle` | property function | internal | action, { onSettled } | null |
+| 931 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
+| 932 | `setTimer` | property function | internal | fn, ms | timers.length |
+| 933 | `clearTimer` | property function | internal | none | none (side effect) |
+| 948 | `isEnabled` | property function | internal | none | true |
+| 949 | `isSignedIn` | property function | internal | none | true |
+| 950 | `isOnline` | property function | internal | none | true |
+| 951 | `getState` | property function | internal | none | state |
+| 952 | `setState` | property function | internal | next | none (side effect) |
+| 953 | `describeResult` | property function | internal | result | `status ${result.status}` |
+| 954 | `execute` | property function | internal | none | outcome |
+| 955 | `runLifecycle` | property function | internal | action, { onSettled } | result |
+| 960 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
+| 961 | `setTimer` | property function | internal | fn, ms | timers.length |
+| 962 | `clearTimer` | property function | internal | none | none (side effect) |
+| 975 | `backgroundGuard` | property function | internal | none | none (side effect) |
+| 995 | `read` | arrow/function value | internal | path | readFileSync(new URL(path, import.meta.url), 'utf8'); |
+| 1020 | `backgroundGuard` | property function | internal | none | none (side effect) |
+| 1059 | `read` | arrow/function value | internal | path | readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'); |
 
 ## `tests/capture/harness.mjs`
 
@@ -3037,17 +3037,17 @@ and the return expressions literally found in its body.
 | 175 | `renameDone` | function | internal | pageId, value | undefined (bare return) |
 | 181 | `isWide` | arrow/function value | internal | none | typeof window.matchMedia === 'function' |
 | 184 | `renderNav` | function | internal | model | none (side effect) |
-| 214 | `onMenu` | property function | internal | id | none (side effect) |
-| 218 | `onRename` | property function | internal | id | none (side effect) |
-| 221 | `onDelete` | property function | internal | id | none (side effect) |
-| 222 | `onIcon` | property function | internal | id | none (side effect) |
-| 227 | `onDragEnd` | property function | internal | fromId, target | undefined (bare return) |
-| 234 | `onPin` | property function | internal | none | none (side effect) |
-| 235 | `onCollapse` | property function | internal | none | none (side effect) |
-| 240 | `onAddFolder` | property function | internal | none | none (side effect) |
-| 250 | `onAddTag` | property function | internal | none | openSettings('tags') |
-| 251 | `onUser` | property function | internal | none | openSettings('account') |
-| 252 | `onTheme` | property function | internal | none | openSettings('theme') |
+| 223 | `onMenu` | property function | internal | id | none (side effect) |
+| 227 | `onRename` | property function | internal | id | none (side effect) |
+| 230 | `onDelete` | property function | internal | id | none (side effect) |
+| 231 | `onIcon` | property function | internal | id | none (side effect) |
+| 236 | `onDragEnd` | property function | internal | fromId, target | undefined (bare return) |
+| 243 | `onPin` | property function | internal | none | none (side effect) |
+| 244 | `onCollapse` | property function | internal | none | none (side effect) |
+| 249 | `onAddFolder` | property function | internal | none | none (side effect) |
+| 259 | `onAddTag` | property function | internal | none | openSettings('tags') |
+| 260 | `onUser` | property function | internal | none | openSettings('account') |
+| 261 | `onTheme` | property function | internal | none | openSettings('theme') |
 
 ## `ui/app/persistence.mjs`
 
@@ -3432,7 +3432,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 61 | `createIcon` | function | yes | name, { className = '', label = '' } = {} | svg |
+| 62 | `createIcon` | function | yes | name, { className = '', label = '' } = {} | svg |
 
 ## `ui/nav/bottom-bar.mjs`
 
@@ -3508,7 +3508,7 @@ and the return expressions literally found in its body.
 | 75 | `onOutside` | function | internal | event | none (side effect) |
 | 79 | `choose` | function | internal | next | none (side effect) |
 | 91 | `placePanel` | function | internal | none | undefined (bare return) |
-| 110 | `open` | function | internal | none | undefined (bare return) |
-| 121 | `moveFocus` | function | internal | event | undefined (bare return) |
-| 132 | `setItems` | function | internal | nextItems, nextValue = current | none (side effect) |
-| 176 | `setValue` | property function | internal | next | none (side effect) |
+| 115 | `open` | function | internal | none | undefined (bare return) |
+| 126 | `moveFocus` | function | internal | event | undefined (bare return) |
+| 137 | `setItems` | function | internal | nextItems, nextValue = current | none (side effect) |
+| 181 | `setValue` | property function | internal | next | none (side effect) |

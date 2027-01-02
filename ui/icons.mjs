@@ -19,6 +19,7 @@ const ICON_PATHS = {
   up: ['M12 20V5', 'M5 12l7-7 7 7'],
   back: ['M15 5l-7 7 7 7'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
+  menu: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
   chevron: ['M6 9l6 6 6-6'],
   pulse: ['M3 13h4l2.5-6 3 12 2.5-6h6'],
   down: ['M12 4v15', 'M5 12l7 7 7-7'],

@@ -89,21 +89,26 @@ export function createPicker({
   // the popup scrolls its own content, and an absolute panel would be cut
   // by that scroll box.
   function placePanel() {
-    if (!root.closest('.settings-popup')) return;
+    const frame = root.closest('.settings-popup')?.getBoundingClientRect();
+    if (!frame) return;
+    // The panel opens inside the popup's own box, so it never spills over
+    // the work area: width covers the longest label, and the height stops
+    // at the popup edge with the panel scrolling instead of growing.
     const box = button.getBoundingClientRect();
-    const below = window.innerHeight - box.bottom - 16;
-    const above = box.top - 16;
+    const width = Math.max(96, Math.min(Math.max(box.width, 176), frame.width - 16));
+    const below = frame.bottom - box.bottom - 8;
+    const above = box.top - frame.top - 8;
     panel.style.position = 'fixed';
-    panel.style.left = `${box.left}px`;
-    panel.style.width = `${box.width}px`;
+    panel.style.width = `${width}px`;
+    panel.style.left = `${Math.min(box.left, frame.right - width - 8)}px`;
     if (below >= 160 || below >= above) {
       panel.style.top = `${box.bottom + 4}px`;
       panel.style.bottom = 'auto';
-      panel.style.maxHeight = `${Math.max(120, below)}px`;
+      panel.style.maxHeight = `${Math.max(96, below)}px`;
     } else {
       panel.style.top = 'auto';
       panel.style.bottom = `${window.innerHeight - box.top + 4}px`;
-      panel.style.maxHeight = `${Math.max(120, above)}px`;
+      panel.style.maxHeight = `${Math.max(96, above)}px`;
     }
   }
 

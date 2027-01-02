@@ -203,6 +203,15 @@ export function installNavRender(ctx) {
       el['open-nav'].disabled = wide;
       el['open-nav'].setAttribute('aria-expanded', String(Boolean(S.nav.open && !S.nav.folded)));
     }
+    if (el['nav-toggle']) {
+      // A phone has no visible way into the drawer without this: one toggle
+      // at the head of the work area, the only sidebar control on a phone.
+      // On a wide screen the column carries its own pin and collapse buttons.
+      el['nav-toggle'].hidden = wide;
+      el['nav-toggle'].disabled = wide;
+      el['nav-toggle'].setAttribute('aria-expanded', String(Boolean(S.nav.open)));
+      el['nav-toggle'].setAttribute('aria-label', S.nav.open ? 'Close navigation' : 'Open navigation');
+    }
     if (el['sidebar-scrim']) el['sidebar-scrim'].hidden = !(S.nav.open && !wide);
     el['home-view']?.classList.toggle('is-home-empty', scope.kind === 'home' && !rows.length);
     renderSidebar(el['sidebar-nav'], {
@@ -285,6 +294,13 @@ export function installNavRender(ctx) {
     }
   }
 
+  el['nav-toggle']?.addEventListener('click', () => {
+    if (isWide()) return;
+    S.nav.touched = true;
+    S.nav.menuId = null;
+    S.nav.open = !S.nav.open;
+    ctx.render();
+  });
   el['open-nav']?.addEventListener('click', () => {
     if (isWide()) return;
     S.nav.touched = true;

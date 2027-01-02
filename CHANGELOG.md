@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.94 — 2027-01-02
+
+- What: two batches in one version. First, the picker dropdown: the Settings
+  drop lists open inside the popup's own box. The panel is as wide as its trigger or 176px, whichever is
+  wider, clamped to the popup, so no label breaks per character; its height
+  stops at the popup edge and the list scrolls inside it. The theme zoom row
+  wraps and its range input can shrink, which removes the horizontal scrollbar
+  the popup showed.
+  Second, his phone review: a visible navigation toggle sits at the head of the
+  work area on a phone and opens and closes the drawer, with the
+  title still centred beside it; Settings is a split popup, the tab rail on the
+  left and the content column on the right, on the phone and on a wide screen,
+  so the panel is visible without scrolling past eight full-width tabs; on Home
+  the input bar is the centred element and the list reads under it instead of
+  the bar sitting at the bottom against the tab bar.
+- Why: the two dropdown defects he saw on the live build, and his phone review
+  of 0.6.93 (voice note 341005266).
+- Layer: UI (ui/settings/picker.mjs, ui/app/nav-render.mjs, ui/app/elements.mjs,
+  ui/app/static-icons.mjs, ui/icons.mjs, index.html), Theme (theme/pixie-theme.css).
+- User impact: readable drop lists inside the popup; a phone can reach the
+  sidebar; Settings reads at a glance; Home looks like a page with one centred
+  input instead of a bar pinned to the bottom.
+- Tests/QA: gate green (212 source files, layers clean); unit 298 pass; browser
+  E2E green at laptop, mobile and small-mobile (133 checks each); captures at
+  1280x800 and 390x844 for every fix.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.93 — 2027-01-02
 
 - What: the remaining seven items of the approved sheet. The collapsed rail is
