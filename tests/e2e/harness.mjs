@@ -138,18 +138,23 @@ async function run() {
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
     check(`settings tab ${tab.id.replace('settings-tab-','')}`, panel && !panel.hidden);
   }
-  // Theme tab: a choice lands on the root element, is saved on this device
-  // under its own key, and Reset returns every choice to the default.
+  // Theme tab: every choice is a drop list, a choice lands on the root
+  // element, is saved on this device under its own key, and Reset returns
+  // every choice to the default.
   document.querySelector('#settings-tab-theme').click();
-  check('theme tab offers six accent swatches and the honest icon set',
-    document.querySelectorAll('#theme-accent button').length === 6
-      && document.querySelectorAll('#theme-surface button').length === 3
-      && [...document.querySelectorAll('[aria-label="Icon set"] button')].every((b) => b.disabled));
-  const roseSwatch = document.querySelector('#theme-accent button[data-value="rose"]');
-  check('theme controls are live after render', !roseSwatch.disabled && !$('theme-zoom-in').disabled);
-  roseSwatch.click();
+  check('theme tab is drop lists and the honest icon set',
+    document.querySelectorAll('#settings-panel-theme .picker').length === 12
+      && document.querySelector('#theme-iconset-button').disabled === true
+      && document.querySelector('#theme-accent-picker-button').disabled === false);
+  document.querySelector('#theme-accent-picker-button').click();
+  const roseOption = document.querySelector('#settings-panel-theme .picker-option[data-picker-value="rose"]');
+  check('accent drop list opens on its options', Boolean(roseOption));
+  roseOption.click();
   check('accent choice reaches the root element', document.documentElement.getAttribute('data-theme-accent') === 'rose'
-    && roseSwatch.getAttribute('aria-pressed') === 'true');
+    && document.querySelector('#theme-accent-picker-button').getAttribute('aria-label').includes('Rose'));
+  document.querySelector('#theme-surface-picker-button').click();
+  document.querySelector('#settings-panel-theme .picker-option[data-picker-value="black"]').click();
+  check('black surface reaches the root element', document.documentElement.getAttribute('data-theme-surface') === 'black');
   $('theme-zoom-in').click();
   check('zoom step moves the root font size', document.documentElement.getAttribute('data-theme-zoom') === '105'
     && $('theme-zoom-value').textContent.trim() === '105%');
@@ -159,6 +164,7 @@ async function run() {
   $('theme-reset').click();
   check('reset returns the theme to the default',
     document.documentElement.getAttribute('data-theme-accent') === 'violet'
+      && document.documentElement.getAttribute('data-theme-surface') === 'charcoal'
       && document.documentElement.getAttribute('data-theme-zoom') === '100'
       && $('theme-reset').disabled === true);
   $('close-settings').click();

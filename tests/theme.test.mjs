@@ -16,18 +16,20 @@ test('theme defaults are complete and frozen', () => {
 test('unknown theme values fall back to the default', () => {
   const t = normalizeTheme({
     accent: 'neon', surface: 'glass', font: 'comic', textSize: 'huge',
-    zoom: 137, iconStroke: 'hairline', iconSize: 'giant',
+    weight: 'black', spacing: 'wide', radius: 'square', density: 'huge',
+    shadow: 'neon', zoom: 137, iconStroke: 'hairline', iconSize: 'giant',
   });
   assert.deepEqual(t, DEFAULT_THEME);
 });
 
 test('theme keeps valid choices and ignores a non-object', () => {
   const t = normalizeTheme({
-    accent: 'rose', surface: 'paper', font: 'mono', textSize: 'large',
-    zoom: 115, iconStroke: 'bold', iconSize: 'small',
+    accent: 'rose', surface: 'black', font: 'mono', textSize: 'large',
+    weight: 'medium', spacing: 'relaxed', radius: 'sharp', density: 'compact',
+    shadow: 'deep', zoom: 115, iconStroke: 'bold', iconSize: 'small',
   });
   assert.equal(t.accent, 'rose');
-  assert.equal(t.surface, 'paper');
+  assert.equal(t.surface, 'black');
   assert.equal(t.zoom, 115);
   assert.deepEqual(normalizeTheme(null), DEFAULT_THEME);
   assert.deepEqual(normalizeTheme('x'), DEFAULT_THEME);
@@ -47,6 +49,11 @@ test('root attributes carry every theme choice as a string', () => {
     'data-theme-surface': 'charcoal',
     'data-theme-font': 'system',
     'data-theme-text': 'default',
+    'data-theme-weight': 'regular',
+    'data-theme-spacing': 'normal',
+    'data-theme-radius': 'soft',
+    'data-theme-density': 'normal',
+    'data-theme-shadow': 'soft',
     'data-theme-zoom': '110',
     'data-theme-stroke': 'regular',
     'data-theme-iconsize': 'default',
