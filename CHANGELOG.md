@@ -27,7 +27,7 @@
   types in the opened page, leaves, reopens, and verifies the uploaded
   lines at laptop, mobile and small-mobile.
 - Evidence level: local unit, gate and browser evidence on this head;
-  GitHub CI and merge evidence recorded in the pull requests.
+  GitHub CI and merge evidence recorded in PR #98 and the promotion PR.
 
 ## 0.6.94 — 2027-01-02
 
