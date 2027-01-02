@@ -5,11 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createTag, mergeTagDefinitions, parseTag, serializeTag,
+  TAG_FIELD_TYPES, createTag, mergeTagDefinitions, parseTag, serializeTag,
 } from '../core/tag.mjs';
 import {
-  countByTagFlag, pagesMatchingTagFlags, tagFlags,
+  TAG_FIELD_TYPE_OPTIONS, cleanTagFieldDraft, countByTagFlag,
+  pagesMatchingTagFlags, tagFieldDraft, tagFlags,
 } from '../features/tags/tag-flags.mjs';
+import { readFileSync } from 'node:fs';
 
 const ID = 'tag-11111111-1111-4111-8111-111111111111';
 const ID2 = 'tag-22222222-2222-4222-8222-222222222222';
@@ -122,4 +124,28 @@ test('an unknown tag id never matches a flag', () => {
 test('the count beside a switch is the number of live pages it keeps', () => {
   assert.equal(countByTagFlag(pages, tags, 'task'), 2);
   assert.equal(countByTagFlag(pages, tags, 'personal'), 2);
+});
+
+test('field draft: type options are the core registry, draft validates before save', () => {
+  assert.deepEqual(TAG_FIELD_TYPE_OPTIONS.map((option) => option.value),
+    [...TAG_FIELD_TYPES]);
+  const tag = createTag({
+    id: ID, name: 'Work',
+    fields: [{ id: 'field-cost', name: 'Cost', type: 'number', futureHint: 1 }],
+  });
+  const draft = tagFieldDraft(tag);
+  draft[0].name = 'Price';
+  assert.equal(tag.fields[0].name, 'Cost', 'draft is a copy, not the definition');
+  assert.deepEqual(cleanTagFieldDraft(draft).fields,
+    [{ id: 'field-cost', name: 'Price', type: 'number', futureHint: 1 }],
+    'future per-field extras ride through a save');
+  assert.match(cleanTagFieldDraft([{ id: 'field-a', name: ' ', type: 'text' }]).error,
+    /needs a name/);
+  assert.match(cleanTagFieldDraft([
+    { id: 'field-a', name: 'Cost', type: 'number' },
+    { id: 'field-b', name: 'cost', type: 'text' },
+  ]).error, /Two fields/);
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(index.includes('id="tag-fields"'), 'Settings draws field definitions');
+  assert.ok(index.includes('id="tag-field-add"'), 'Settings can add a field');
 });

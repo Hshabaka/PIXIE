@@ -42,7 +42,7 @@ test('mitigation gate catches wrong place, duplication, and dead code', () => {
 
 test('mitigation gate catches stacked styling and false state', () => {
   expectCode(seeded((texts) => texts.set('theme/pixie-theme.css',
-    `${texts.get('theme/pixie-theme.css')}\n.settings-tab { color: red; }\n.settings-tab { color: blue; }\n`)), 'M04');
+    `${texts.get('theme/pixie-theme.css')}\n.seeded-tab { color: red; }\n.seeded-tab { color: blue; }\n`)), 'M04');
   expectCode(seeded((texts) => texts.set('theme/pixie-theme.css',
     `${texts.get('theme/pixie-theme.css')}\n.dead-class-xyz { color: red; }\n`)), 'M03');
   // A status pill hardcoding a live claim is still caught; the class is
@@ -98,4 +98,63 @@ test('mitigation gate catches M08/M12/M13/M14 tripwires', () => {
     texts.get('service-worker.js').replace(/pixie-shell-v[0-9.]+/, 'pixie-shell-v0.0.1'))), 'M14');
   expectCode(seeded((texts) => texts.set('service-worker.js',
     texts.get('service-worker.js').replace("'./core/page.mjs',", "'./core/page.mjs', './core/page.mjs',"))), 'M14');
+});
+
+test('mitigation gate catches duplicate nested bodies, lists, dead internals, UI storage', () => {
+  const body = `async function uploadOnce(path) {
+    const mode = path ? 'update' : 'add';
+    const headers = { mode, autorename: false, mute: true, strict: true };
+    const response = await request(path, { method: 'POST', headers, body: encode(path) });
+    if (!response.ok) throw new Error('upload failed for ' + path + ' with mode ' + mode);
+    return response.json();
+  }`;
+  expectCode(seeded((texts) => {
+    texts.set('data/dropbox/objects.mjs', `${texts.get('data/dropbox/objects.mjs')}\n${body}\n`);
+    texts.set('data/dropbox/objects-write.mjs', `${texts.get('data/dropbox/objects-write.mjs')}\n${body.replace('uploadOnce', 'uploadCopy')}\n`);
+  }), 'M02');
+  expectCode(seeded((texts) => {
+    const list = "['violet', 'indigo', 'blue', 'sky', 'cyan', 'teal']";
+    texts.set('ui/app/status.mjs', `${texts.get('ui/app/status.mjs')}\nconst copy = ${list};\n`);
+    texts.set('ui/app/nav-render.mjs', `${texts.get('ui/app/nav-render.mjs')}\nconst copy2 = ${list};\n`);
+  }), 'M02');
+  expectCode(seeded((texts) => texts.set('core/page.mjs',
+    `${texts.get('core/page.mjs')}\nfunction neverCalledHelper(value) {\n`
+    + `  const doubled = value * 2;\n  const labelled = 'value:' + doubled;\n`
+    + `  const trimmed = labelled.trim();\n  const upper = trimmed.toUpperCase();\n`
+    + `  const padded = upper.padStart(12, '0');\n  return padded.slice(0, 12) + ':' + doubled;\n}\n`)), 'M03');
+  expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
+    `${texts.get('ui/app/status.mjs')}\nconst raw = localStorage.getItem('pixie.x.v1');\n`)), 'M01');
+  expectCode(seeded((texts) => texts.set('tools/check.mjs',
+    `${texts.get('tools/check.mjs')}\n${'// filler\n'.repeat(300)}`)), 'M11');
+});
+
+test('waiver suppresses exactly one scoped issue and fails closed otherwise', () => {
+  const waiver = (reason, css = false) => `${css ? '/*' : '//'} ${'mitigation-'}waiver: code=M04 reason=${reason} expiry=2027-12-31${css ? ' */' : ''}\n`;
+  const stacked = (texts) => texts.set('theme/pixie-theme.css',
+    `${texts.get('theme/pixie-theme.css')}\n.seeded-tab { color: red; }\n.seeded-tab { color: blue; }\n`);
+  // Scoped: same file (the CSS), same code, reason slug in detail.
+  const suppressed = seeded((texts) => {
+    stacked(texts);
+    texts.set('theme/pixie-theme.css',
+      `${texts.get('theme/pixie-theme.css')}${waiver('stacked-override-seeded-tab', true)}`);
+  });
+  assert.ok(!suppressed.some((p) => p.startsWith('M04 ')), suppressed.join('\n'));
+  // Stale: reason matches nothing in that file.
+  expectCode(seeded((texts) => texts.set('ui/app/status.mjs',
+    `${texts.get('ui/app/status.mjs')}${waiver('no-such-issue')}`)), 'M15');
+  // Wrong file: the issue is in the CSS, the waiver is not.
+  const wrongFile = seeded((texts) => {
+    stacked(texts);
+    texts.set('ui/app/status.mjs', `${texts.get('ui/app/status.mjs')}${waiver('stacked-override', true)}`);
+  });
+  expectCode(wrongFile, 'M04');
+  expectCode(wrongFile, 'M15');
+  // Ambiguous: one waiver, two matching issues.
+  const ambiguous = seeded((texts) => {
+    texts.set('theme/pixie-theme.css',
+      `${texts.get('theme/pixie-theme.css')}\n.seeded-tab { color: red; }\n.seeded-tab { color: blue; }`
+      + `\n.settings-row { color: red; }\n.settings-row { color: blue; }\n${waiver('stacked-override', true)}`);
+  });
+  expectCode(ambiguous, 'M15');
+  expectCode(ambiguous, 'M04');
 });

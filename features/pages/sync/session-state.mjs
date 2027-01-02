@@ -4,6 +4,7 @@
 // ctx; no module keeps a private copy of another module's state.
 import { PROOF_PAGE_ID } from '../page-library.mjs';
 
+// ctx-contract: requires=deviceId,engine,lifecycle,readOwnPresence,state,tagSession install-requires=state provides=acknowledgementDebt,cleanForAcknowledgement,dirtyPageIds,rememberCard,rememberLocallyAuthoredUnknownTags,startPresenceIdentity,startPresenceRefresh
 export function installSessionState(ctx) {
   const S = ctx.state;
 function rememberCard(card, verified = false) {

@@ -147,7 +147,7 @@ const candidates = [process.env.PIXIE_CHROME, ...playwrightChromes,
 let found = false;
 for (const binary of candidates) {
   let missing = false;
-  for (const [label, width, height] of [['laptop', 1366, 900], ['mobile', 390, 844], ['small-mobile', 360, 740]]) {
+  for (const [label, width, height] of [['laptop', 1366, 900], ['narrow-desktop', 920, 800], ['tablet', 800, 1000], ['mobile', 390, 844], ['small-mobile', 360, 740]]) {
     let result;
     try {
       result = await runBrowser(binary, width, height);

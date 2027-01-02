@@ -1,62 +1,51 @@
 // PIXIE ui/app/theme-tab: the Theme tab. Reads this device's saved
 // theme, puts its data attributes on the root element, feeds the
 // square drop lists that hold every choice, and wires zoom and
-// reset. The saved copy is device-local (its own storage key), never
-// part of the synced settings blob, so each device keeps its own.
+// reset. The saved copy is device-local (its own storage key, via
+// the local-state feature adapter), never part of the synced
+// settings blob, so each device keeps its own. Option values come
+// from features/theme THEME_OPTIONS only; this file owns labels
+// and placement, Theme owns every visual value.
 import {
-  THEME_ZOOM_STEPS, normalizeTheme, themeAttributes, themeIsDefault, zoomStep,
+  THEME_OPTIONS, THEME_ZOOM_STEPS, normalizeTheme, themeAttributes,
+  themeIsDefault, zoomStep,
 } from '../../features/theme/theme-model.mjs';
+import { browserStorage } from '../../features/local-state/local-state.mjs';
 import { createPicker } from '../settings/picker.mjs';
 
 export const THEME_KEY = 'pixie.theme.v1';
 
 // One drop list per theme choice: [element id, theme field, label,
-// columns, options]. Labels are the words he reads; values are ids
-// the stylesheet answers to.
+// swatch?]. Values are THEME_OPTIONS[field]; labels are derived
+// from the value id, with the few readings that differ named here.
 const THEME_PICKERS = [
-  ['theme-accent-picker-button', 'accent', 'Accent', 1, [
-    ['violet', 'Violet'], ['indigo', 'Indigo'], ['blue', 'Blue'], ['sky', 'Sky'],
-    ['cyan', 'Cyan'], ['teal', 'Teal'], ['mint', 'Mint'], ['green', 'Green'],
-    ['lime', 'Lime'], ['amber', 'Amber'], ['orange', 'Orange'], ['rose', 'Rose'],
-    ['pink', 'Pink'],
-  ], 'themeSwatch'],
-  ['theme-surface-picker-button', 'surface', 'Surface', 1, [
-    ['charcoal', 'Charcoal'], ['slate', 'Slate'], ['midnight', 'Midnight'],
-    ['black', 'Black'], ['paper', 'Paper'], ['sepia', 'Sepia'],
-  ], 'themeSwatch'],
-  ['theme-font-picker-button', 'font', 'Font', 1, [
-    ['system', 'System'], ['serif', 'Serif'], ['mono', 'Mono'],
-    ['rounded', 'Rounded'], ['sans', 'Sans'], ['verdana', 'Verdana'],
-  ]],
-  ['theme-textsize-picker-button', 'textSize', 'Text size', 1, [
-    ['small', 'Small'], ['default', 'Default'], ['large', 'Large'], ['xlarge', 'Extra large'],
-  ]],
-  ['theme-weight-picker-button', 'weight', 'Text weight', 1, [
-    ['light', 'Light'], ['regular', 'Regular'], ['medium', 'Medium'], ['bold', 'Bold'],
-  ]],
-  ['theme-spacing-picker-button', 'spacing', 'Line spacing', 1, [
-    ['tight', 'Tight'], ['normal', 'Normal'], ['relaxed', 'Relaxed'], ['loose', 'Loose'],
-  ]],
-  ['theme-radius-picker-button', 'radius', 'Corners', 1, [
-    ['sharp', 'Sharp'], ['soft', 'Soft'], ['round', 'Round'], ['pill', 'Pill'],
-  ]],
-  ['theme-density-picker-button', 'density', 'Density', 1, [
-    ['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy'], ['airy', 'Airy'],
-  ]],
-  ['theme-shadow-picker-button', 'shadow', 'Shadow', 1, [
-    ['off', 'Off'], ['soft', 'Soft'], ['medium', 'Medium'], ['deep', 'Deep'],
-  ]],
-  ['theme-stroke-picker-button', 'iconStroke', 'Icon stroke', 1, [
-    ['thin', 'Thin'], ['light', 'Light'], ['regular', 'Regular'], ['bold', 'Bold'],
-  ]],
-  ['theme-iconsize-picker-button', 'iconSize', 'Icon size', 1, [
-    ['small', 'Tiny'], ['default', 'Normal'], ['large', 'Big'], ['xlarge', 'Huge'],
-  ]],
+  ['theme-accent-picker-button', 'accent', 'Accent', true],
+  ['theme-surface-picker-button', 'surface', 'Surface', true],
+  ['theme-font-picker-button', 'font', 'Font', false],
+  ['theme-textsize-picker-button', 'textSize', 'Text size', false],
+  ['theme-weight-picker-button', 'weight', 'Text weight', false],
+  ['theme-spacing-picker-button', 'spacing', 'Line spacing', false],
+  ['theme-radius-picker-button', 'radius', 'Corners', false],
+  ['theme-density-picker-button', 'density', 'Density', false],
+  ['theme-shadow-picker-button', 'shadow', 'Shadow', false],
+  ['theme-stroke-picker-button', 'iconStroke', 'Icon stroke', false],
+  ['theme-iconsize-picker-button', 'iconSize', 'Icon size', false],
 ];
+const OPTION_LABELS = {
+  xlarge: 'Extra large',
+  // Icon-size readings: the stored ids are shared with text size,
+  // the words he reads for icons are their own.
+  'iconSize:small': 'Tiny', 'iconSize:default': 'Normal',
+  'iconSize:large': 'Big', 'iconSize:xlarge': 'Huge',
+};
+function optionLabel(field, value) {
+  return OPTION_LABELS[`${field}:${value}`] ?? OPTION_LABELS[value]
+    ?? value.charAt(0).toUpperCase() + value.slice(1);
+}
 
 function readStoredTheme() {
   try {
-    const raw = globalThis.localStorage?.getItem(THEME_KEY);
+    const raw = browserStorage().get(THEME_KEY);
     return normalizeTheme(raw ? JSON.parse(raw) : {});
   } catch {
     return normalizeTheme({});
@@ -64,11 +53,8 @@ function readStoredTheme() {
 }
 
 function writeStoredTheme(theme) {
-  try {
-    globalThis.localStorage?.setItem(THEME_KEY, JSON.stringify(theme));
-  } catch {
-    // A blocked or full store leaves the theme for this session only.
-  }
+  // A blocked or full store leaves the theme for this session only.
+  browserStorage().set(THEME_KEY, JSON.stringify(theme));
 }
 
 function applyThemeToRoot(theme) {
@@ -77,8 +63,22 @@ function applyThemeToRoot(theme) {
   for (const [name, value] of Object.entries(themeAttributes(theme))) {
     root.setAttribute(name, value);
   }
+  // Browser chrome follows the surface: read the Theme-owned
+  // background token back instead of restating a colour here.
+  const meta = globalThis.document.querySelector?.('meta[name="theme-color"]');
+  const bg = globalThis.getComputedStyle?.(root)
+    .getPropertyValue('--pixie-bg').trim();
+  if (meta && bg) meta.setAttribute('content', bg);
 }
 
+// Applied at module load, before the app shell installs: index.html
+// loads this module render-blocking in <head>, so a saved light
+// surface (Paper/Sepia) is on the root element before first paint
+// instead of flashing the dark default. Idempotent; the tab
+// install below re-reads and re-applies the same theme.
+applyThemeToRoot(readStoredTheme());
+
+// ctx-contract: requires=el,setText,state install-requires=el,state provides=renderTheme,setTheme
 export function installThemeTab(ctx) {
   const { el } = ctx;
   const S = ctx.state;
@@ -105,25 +105,18 @@ export function installThemeTab(ctx) {
     renderTheme();
   }
 
-  for (const [id, key, label, columns, options, swatch] of THEME_PICKERS) {
+  for (const [id, key, label, swatch] of THEME_PICKERS) {
     const picker = createPicker({
-      id, label, columns,
-      items: options.map(([value, text]) => (swatch
-        ? { value, label: text, [swatch]: value } : { value, label: text })),
+      id, label, columns: 1,
+      items: THEME_OPTIONS[key].map((value) => (swatch
+        ? { value, label: optionLabel(key, value), themeSwatch: value }
+        : { value, label: optionLabel(key, value) })),
       value: S.theme[key],
       onSelect: (value) => setTheme({ [key]: value }),
     });
     pickers[key] = picker;
     el[id.replace('-button', '')].replaceChildren(picker.element);
   }
-  // The icon set is shown but not offered: Line is all PIXIE draws today.
-  const iconSet = createPicker({
-    id: 'theme-iconset-button', label: 'Icon set', columns: 1,
-    items: [{ value: 'line', label: 'Line' }],
-    value: 'line',
-  });
-  el['theme-iconset-picker'].replaceChildren(iconSet.element);
-  el['theme-iconset-picker'].querySelector('.picker-button').disabled = true;
 
   el['theme-zoom-out'].addEventListener('click', () => {
     setTheme({ zoom: zoomStep(S.theme, -1) });

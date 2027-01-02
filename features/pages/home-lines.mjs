@@ -22,11 +22,15 @@ export function lineFromText(text) {
   return value ? { title: value, lines: [value] } : null;
 }
 
-// A typed line becomes a page whose first line is the typed words.
-export function createLinePage({ id, text, order }) {
+// A typed line becomes a page whose first line is the typed words. The
+// scope it was typed in travels with it: a folder scope parents the page
+// there and a hashtag/tasks scope tags it, so creating never jumps scope.
+export function createLinePage({ id, text, order, parentId = null, tags = [] }) {
   const spec = lineFromText(text);
   if (!spec) return null;
-  return createPage({ id, title: spec.title, lines: spec.lines, order });
+  return createPage({
+    id, title: spec.title, lines: spec.lines, order, parentId, tags,
+  });
 }
 
 // The opened page body is every line after the title line. Writing it

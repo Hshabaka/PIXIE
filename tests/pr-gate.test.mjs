@@ -2,7 +2,7 @@
 // pull-request gate; every guard must be able to fail.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzePr, versionGreater, QA_QC_LABELS } from '../tools/pr-gate.mjs';
+import { analyzePr, analyzePush, versionGreater, QA_QC_LABELS } from '../tools/pr-gate.mjs';
 
 const boxes = QA_QC_LABELS.map((label) => `- [x] ${label}`).join('\n');
 const goodBody = `## What changed
@@ -20,6 +20,7 @@ const goodChanged = [
   { path: 'CHANGELOG.md', status: 'M' },
   { path: 'docs/FUNCTION-REGISTRY.md', status: 'M' },
   { path: 'docs/contracts.json', status: 'M' },
+  { path: 'SPEC.md', status: 'M' },
 ];
 const run = (overrides = {}) => analyzePr({
   body: goodBody, changed: goodChanged, baseVersion: '0.6.48', headVersion: '0.6.49', ...overrides,
@@ -44,7 +45,8 @@ test('production change without test, changelog, or version bump fails', () => {
   for (const needle of ['accompanying test', 'CHANGELOG', 'version bump', 'function registry', 'contracts']) {
     assert.ok(problems.some((p) => p.includes(needle)), needle);
   }
-  assert.ok(run({ changed: [...goodChanged, { path: 'ui/new-panel.mjs', status: 'A' }] })
+  assert.ok(run({ changed: [...goodChanged.filter((e) => e.path !== 'SPEC.md'),
+    { path: 'ui/new-panel.mjs', status: 'A' }] })
     .some((p) => p.includes('SPEC.md')));
 });
 test('enforcement tampering without record fails', () => {
@@ -70,4 +72,34 @@ test('generic clauses, bare M15, and template gate N/A fail', () => {
   assert.ok(run({ changed: tamper,
     body: `${goodBody}\n- Gate change: N/A: enforcement chain untouched\n- Gate change approved: owner` })
     .some((p) => p.includes('Gate change:')));
+});
+
+
+test('ticked QA/QC claims are checked against the diff', () => {
+  const lying = run({ changed: [{ path: 'ui/app.mjs', status: 'M' }] });
+  assert.ok(lying.some((p) => p.includes('claims') && p.includes('SPEC.md')));
+  assert.ok(lying.some((p) => p.includes('claims') && p.includes('accompanying test')));
+  const naVerify = run({
+    body: goodBody.replace(`- [x] ${QA_QC_LABELS[0]}`,
+      `- [ ] ${QA_QC_LABELS[0]} N/A: docs only`),
+  });
+  assert.ok(naVerify.some((p) => p.includes('never N/A')));
+  const unseeded = run({
+    changed: [...goodChanged, { path: 'tools/check.mjs', status: 'M' },
+      { path: 'docs/DECISIONS.md', status: 'M' }],
+    body: `${goodBody}\n- Gate change: strengthen\n- Gate change approved: owner`
+      .replace(`- [x] ${QA_QC_LABELS[8]}`, `- [ ] ${QA_QC_LABELS[8]} N/A: no new guard`),
+  });
+  assert.ok(unseeded.some((p) => p.includes('seeded-guard')));
+});
+
+test('direct push to the live branch fails; merged PR pushes pass', () => {
+  assert.equal(analyzePush({ ref: 'refs/heads/live-0.6.57', message: 'fix thing' }).length, 1);
+  assert.deepEqual(analyzePush({
+    ref: 'refs/heads/live-0.6.57', message: 'Merge pull request #12 from x',
+  }), []);
+  assert.deepEqual(analyzePush({
+    ref: 'refs/heads/live-0.6.57', message: 'Theme contrast gate (#12)',
+  }), []);
+  assert.deepEqual(analyzePush({ ref: 'refs/heads/topic', message: 'fix' }), []);
 });

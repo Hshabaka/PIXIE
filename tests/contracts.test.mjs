@@ -248,3 +248,23 @@ test('large upload accepts the personal-content session host Graph returns', asy
   assert.equal(fake.readPath('media/personal-large.txt'), text);
   assert.ok(fake.calls.some((call) => call.url.includes('my.microsoftpersonalcontent.com')));
 });
+
+test('large create is guarded against a concurrent create before the final fragment', async () => {
+  const fake = createGraphSimulator();
+  const store = connectedStore(fake, {
+    fetchFn: async (url, options = {}) => {
+      const response = await fake.fetchFn(url, options);
+      const range = options.headers?.['Content-Range'] ?? '';
+      if (String(url).includes('upload.sharepoint.com') && range.startsWith('bytes 0-')) {
+        fake.seed('media/large-create.txt', 'concurrent create wins visibly');
+      }
+      return response;
+    },
+  });
+  await store.ensureLayout();
+  const text = 'e'.repeat(4 * 1024 * 1024 + 10);
+  await assert.rejects(store.write('media/large-create.txt', text, null),
+    (error) => error.code === 'rev-mismatch');
+  assert.equal(fake.readPath('media/large-create.txt'), 'concurrent create wins visibly',
+    'final absence guard aborts instead of replacing the concurrent create');
+});

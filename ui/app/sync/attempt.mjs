@@ -4,6 +4,7 @@
 // shared ctx and S. It draws nothing; ui/app/status.mjs draws the result.
 import { settleSyncActivity, shouldScheduleAutoSync } from '../../../features/pages/sync-status.mjs';
 
+// ctx-contract: requires=RETRY_DELAYS_SECONDS,render,renderSyncState,resolve,session,state,syncNow install-requires=RETRY_DELAYS_SECONDS,session,state provides=beginSyncAttempt,clearRetryTimers,drainQueuedOperation,finishSyncAttempt,scheduleRetry
 export function installSyncAttempt(ctx) {
   const { session, RETRY_DELAYS_SECONDS } = ctx;
   const S = ctx.state;

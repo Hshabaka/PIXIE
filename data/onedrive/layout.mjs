@@ -5,6 +5,7 @@
 import { ONEDRIVE_FOLDERS, SELECT, LAYOUT_KEY, ONEDRIVE_CACHE_CONTRACT, OneDriveError } from './paths.mjs';
 
 
+// ctx-contract: requires=graph,now,state,storage install-requires=state provides=appRoot,cacheItem,cachedItem,children,childrenMeta,clearLayoutCache,ensureFolder,ensureLayout,forgetItem,invalidateChildren,knownItem,saveLayout,withLayoutRecovery
 export function installLayout(ctx) {
   const S = ctx.state;
 function saveLayout() {
@@ -24,6 +25,7 @@ function clearLayoutCache() {
   S.folderIds.clear();
   S.childrenCache.clear();
   S.itemCache.clear();
+  S.pagesDelta = null;
   // Resumable upload sessions are bearer-capability URLs bound
   // to the layout/account they were allocated under; a cache
   // clear (layout recovery, account change) must not let a
@@ -35,7 +37,36 @@ function clearLayoutCache() {
 }
 
 function cacheItem(path, entry) {
-  if (entry?.id) S.itemCache.set(path, { ...entry, at: ctx.now() });
+  if (!entry?.id) return;
+  S.itemCache.set(path, { ...entry, at: ctx.now() });
+  // Keep every cached index that names this item at the same
+  // revision: a stale cached index entry must not later prove
+  // an old revision (or, after a rename, an old name) current.
+  const name = path.split('/').at(-1);
+  for (const cached of S.childrenCache.values()) {
+    const item = cached.items.find((candidate) => candidate.id === entry.id);
+    if (item) { item.eTag = entry.rev ?? item.eTag; item.name = name; }
+  }
+  if (S.pagesDelta && path.startsWith('pages/')) {
+    S.pagesDelta.byId.set(entry.id, {
+      path, rev: entry.rev ?? null, id: entry.id,
+      ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
+    });
+  }
+}
+function forgetItem(path) {
+  const known = S.itemCache.get(path);
+  S.itemCache.delete(path);
+  const name = path.split('/').at(-1);
+  for (const cached of S.childrenCache.values()) {
+    cached.items = cached.items.filter((item) =>
+      item.id !== known?.id && item.name !== name);
+  }
+  if (S.pagesDelta) {
+    for (const [id, entry] of S.pagesDelta.byId) {
+      if (id === known?.id || entry.path === path) S.pagesDelta.byId.delete(id);
+    }
+  }
 }
 function cachedItem(path) {
   const entry = S.itemCache.get(path);
@@ -56,11 +87,11 @@ function knownItem(path, expectedRev) {
     ? { id: entry.id, rev: entry.rev } : null;
 }
 
-async function children(parentId, { fresh = false, reason = 'children-index' } = {}) {
+async function childrenMeta(parentId, { fresh = false, reason = 'children-index' } = {}) {
   const cached = S.childrenCache.get(parentId);
   if (!fresh && cached
       && ctx.now() - cached.at <= ONEDRIVE_CACHE_CONTRACT.childrenTtlMs) {
-    return cached.items;
+    return { items: cached.items, fromCache: true, at: cached.at };
   }
   S.stats.childrenRequests += 1;
   const items = [];
@@ -70,7 +101,8 @@ async function children(parentId, { fresh = false, reason = 'children-index' } =
     items.push(...(page.value ?? []));
     next = page['@odata.nextLink'] ?? null;
   }
-  S.childrenCache.set(parentId, { items, fresh: true, at: ctx.now() });
+  const at = ctx.now();
+  S.childrenCache.set(parentId, { items, at });
   const folder = [...S.folderIds.entries()].find(([, id]) => id === parentId)?.[0];
   if (folder) {
     for (const item of items) {
@@ -79,7 +111,10 @@ async function children(parentId, { fresh = false, reason = 'children-index' } =
       });
     }
   }
-  return items;
+  return { items, fromCache: false, at };
+}
+async function children(parentId, options = {}) {
+  return (await ctx.childrenMeta(parentId, options)).items;
 }
 function invalidateChildren(parentId) {
   if (parentId) S.childrenCache.delete(parentId);
@@ -149,5 +184,5 @@ async function withLayoutRecovery(action) {
     return action();
   }
 }
-  Object.assign(ctx, { saveLayout, clearLayoutCache, cacheItem, cachedItem, knownItem, children, invalidateChildren, appRoot, ensureFolder, ensureLayout, withLayoutRecovery });
+  Object.assign(ctx, { saveLayout, clearLayoutCache, cacheItem, forgetItem, cachedItem, knownItem, children, childrenMeta, invalidateChildren, appRoot, ensureFolder, ensureLayout, withLayoutRecovery });
 }

@@ -4,6 +4,7 @@
 // the review turns into a fresh review, a merge or a conflict.
 import { parsePage } from '../../../core/page.mjs';
 
+// ctx-contract: requires=engine,finish,predictedPushTransition,queueFinish,writeWithAllocation install-requires=- provides=-
 export async function writePage(ctx, S, page, { remoteEntry, basePage, timings }) {
   const remoteBefore = remoteEntry
     ? { page: parsePage(remoteEntry.text), rev: remoteEntry.rev } : null;

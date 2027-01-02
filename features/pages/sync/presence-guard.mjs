@@ -3,6 +3,7 @@
 // mutable session state object). Cross-module calls go through
 // ctx; no module keeps a private copy of another module's state.
 
+// ctx-contract: requires=ACTIVE_WINDOW_MS,deviceId,deviceName,lifecycle,rememberCard,state,syncPresence install-requires=state provides=ensureOwnPresence,readOwnPresence,requireActive
 export function installPresenceGuard(ctx) {
   const S = ctx.state;
 async function readOwnPresence() {

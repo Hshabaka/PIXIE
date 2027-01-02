@@ -5,6 +5,7 @@
 import { parsePage } from '../page.mjs';
 import { assertRecordFilename, recordIdFromPath } from '../schema-registry.mjs';
 
+// ctx-contract: requires=bumpLocal,isDirty,state,store install-requires=state provides=pull
 export function installSyncPull(ctx) {
   const S = ctx.state;
 async function pull({ onOperationSignal = null, onNoFetch = null } = {}) {

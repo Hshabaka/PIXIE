@@ -552,3 +552,169 @@ test('legacy stored tokens are preserved; new writes are registered only', () =>
     /unregistered icon/);
   assert.equal(createTag({ id: 'tag-x', name: 'X', icon: '⭐', color: 'teal' }).color, 'teal');
 });
+
+test('tag fields: schema 1/4 migrate on read, definitions and values round-trip', async () => {
+  const legacyTag = parseTag(JSON.stringify({
+    schema: 1, id: 'tag-work', name: 'Work', icon: null, color: null, deleted: false,
+  }));
+  assert.equal(legacyTag.schema, 2);
+  assert.deepEqual(legacyTag.fields, [], 'schema 1 reads as no fields');
+  const { parsePage, serializePage } = await import('../core/page.mjs');
+  const legacyPage = parsePage(JSON.stringify({
+    schema: 4, id: 'page-1', title: 'Plan', lines: ['Plan'], tags: ['tag-work'],
+    deleted: false,
+  }));
+  assert.equal(legacyPage.schema, 5);
+  assert.deepEqual(legacyPage.fieldValues, {}, 'schema 4 reads as no values');
+
+  const tag = createTag({
+    id: 'tag-work', name: 'Work',
+    fields: [
+      { id: 'field-due', name: 'Due', type: 'date' },
+      { id: 'field-cost', name: 'Cost', type: 'number', futureHint: { unit: 'x' } },
+      { id: 'field-link', name: 'Reference', type: 'link' },
+      { id: 'field-done', name: 'Checked', type: 'checkbox' },
+      { id: 'field-note', name: 'Note', type: 'text' },
+    ],
+    futureDefinitionExtra: 'kept',
+  });
+  assert.deepEqual(parseTag(serializeTag(tag)), tag,
+    'field extras and future tag extras survive a round-trip');
+  assert.throws(() => createTag({
+    id: 'tag-x', name: 'X',
+    fields: [{ id: 'field-a', name: 'A', type: 'sparkle' }],
+  }), (error) => error.code === 'malformed-tag');
+  assert.throws(() => createTag({
+    id: 'tag-x', name: 'X',
+    fields: [
+      { id: 'field-a', name: 'A', type: 'text' },
+      { id: 'field-a', name: 'B', type: 'text' },
+    ],
+  }), (error) => error.code === 'malformed-tag', 'duplicate field id rejected');
+
+  const page = createPage({
+    id: 'page-1', title: 'Plan', lines: ['Plan'], tags: ['tag-work'],
+    fieldValues: {
+      'tag-work': { 'field-cost': 12, 'field-done': true, 'field-gone': 'kept' },
+      'tag-removed': { 'field-old': { nested: 'future' } },
+    },
+    futurePageExtra: 7,
+  });
+  assert.deepEqual(parsePage(serializePage(page)), page,
+    'values for removed fields/tags and future extras are preserved');
+});
+
+test('tag fields merge: independent edits merge, divergence conflicts visibly', () => {
+  const base = createTag({
+    id: 'tag-work', name: 'Work',
+    fields: [{ id: 'field-due', name: 'Due', type: 'date' }],
+  });
+  const added = {
+    ...base,
+    fields: [...base.fields, { id: 'field-cost', name: 'Cost', type: 'number' }],
+  };
+  const renamedField = {
+    ...base, fields: [{ id: 'field-due', name: 'Deadline', type: 'date' }],
+  };
+  const merged = mergeTagDefinitions(base, added, renamedField);
+  assert.equal(merged.ok, true);
+  assert.deepEqual(merged.tag.fields.map((field) => field.name),
+    ['Deadline', 'Cost'], 'independent field add and rename merge');
+
+  const divergent = mergeTagDefinitions(base, renamedField, {
+    ...base, fields: [{ id: 'field-due', name: 'When', type: 'date' }],
+  });
+  assert.equal(divergent.ok, false);
+  assert.equal(divergent.conflicts[0].reason, 'tag-field-conflict');
+
+  const deleteVsEdit = mergeTagDefinitions(
+    base, { ...base, fields: [] }, renamedField);
+  assert.equal(deleteVsEdit.ok, false);
+  assert.equal(deleteVsEdit.conflicts[0].reason, 'tag-field-delete-vs-edit');
+
+  const tagDeleteVsFieldEdit = mergeTagDefinitions(
+    base, { ...base, deleted: true }, added);
+  assert.equal(tagDeleteVsFieldEdit.ok, false);
+  assert.equal(tagDeleteVsFieldEdit.conflicts[0].reason, 'tag-delete-vs-edit',
+    'deleting the tag against adding a field conflicts');
+
+  const sameIdAdded = mergeTagDefinitions(base, added, {
+    ...base,
+    fields: [...base.fields, { id: 'field-cost', name: 'Price', type: 'text' }],
+  });
+  assert.equal(sameIdAdded.ok, false, 'same field id added differently conflicts');
+});
+
+test('field values merge per tag and field; removal never deletes values', () => {
+  const base = createPage({
+    id: 'page-1', title: 'Plan', lines: ['Plan'], tags: ['tag-work'],
+    fieldValues: { 'tag-work': { 'field-due': '2027-01-01', 'field-cost': 1 } },
+  });
+  const independent = mergePages(
+    base,
+    { ...base, fieldValues: { 'tag-work': { 'field-due': '2027-01-02', 'field-cost': 1 } } },
+    { ...base, fieldValues: { 'tag-work': { 'field-due': '2027-01-01', 'field-cost': 2 } } },
+  );
+  assert.equal(independent.ok, true);
+  assert.deepEqual(independent.page.fieldValues,
+    { 'tag-work': { 'field-due': '2027-01-02', 'field-cost': 2 } });
+
+  const divergent = mergePages(
+    base,
+    { ...base, fieldValues: { 'tag-work': { 'field-due': '2027-01-02', 'field-cost': 1 } } },
+    { ...base, fieldValues: { 'tag-work': { 'field-due': '2027-01-03', 'field-cost': 1 } } },
+  );
+  assert.equal(divergent.ok, false);
+  assert.equal(divergent.conflicts[0].reason, 'field-value-conflict');
+  assert.equal(divergent.conflicts[0].field, 'tag-work/field-due');
+
+  const clearVsEdit = mergePages(
+    base,
+    { ...base, fieldValues: { 'tag-work': { 'field-cost': 1 } } },
+    { ...base, fieldValues: { 'tag-work': { 'field-due': '2027-01-03', 'field-cost': 1 } } },
+  );
+  assert.equal(clearVsEdit.ok, false, 'clearing against editing conflicts');
+  assert.equal(clearVsEdit.conflicts[0].reason, 'field-value-conflict');
+
+  const deleteVsFieldEdit = mergePages(
+    base, { ...base, deleted: true },
+    { ...base, fieldValues: { 'tag-work': { 'field-due': '2027-01-02', 'field-cost': 1 } } },
+  );
+  assert.equal(deleteVsFieldEdit.ok, false);
+  assert.equal(deleteVsFieldEdit.conflicts[0].reason, 'delete-vs-edit');
+
+  const unassigned = mergePages(base, { ...base, tags: [] }, base);
+  assert.equal(unassigned.ok, true);
+  assert.deepEqual(unassigned.page.fieldValues, base.fieldValues,
+    'unassigning the tag preserves its stored values');
+});
+
+test('field value edit syncs at the ordinary page-edit request budget', async () => {
+  const store = countingStore();
+  const laptop = device(store, 'device-laptop');
+  await laptop.tags.createTag({
+    id: 'tag-work', name: 'Work',
+    fields: [{ id: 'field-cost', name: 'Cost', type: 'number' }],
+  });
+  const page = laptop.createLocalPage({
+    id: 'page-1', title: 'Plan', lines: ['Plan'], tags: ['tag-work'],
+  });
+  await laptop.syncAll();
+
+  store.ledger.length = 0;
+  laptop.setLocal({
+    ...laptop.getLocal(page.id),
+    fieldValues: { 'tag-work': { 'field-cost': 42 } },
+  });
+  await laptop.syncAll();
+  const fieldEditRequests = store.ledger.length;
+  const stored = JSON.parse((await store.base.read('pages/page-1.json')).text);
+  assert.equal(stored.schema, 5);
+  assert.deepEqual(stored.fieldValues, { 'tag-work': { 'field-cost': 42 } });
+
+  store.ledger.length = 0;
+  laptop.setLocal({ ...laptop.getLocal(page.id), lines: ['Plan', 'word'] });
+  await laptop.syncAll();
+  assert.equal(fieldEditRequests, store.ledger.length,
+    'a field edit costs exactly what a word edit costs');
+});

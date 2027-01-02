@@ -26,8 +26,12 @@ export function compareVersions(left, right) {
   return 0;
 }
 
-export function serializeFence({ minAppVersion, deviceId, at }) {
+export function serializeFence({ minAppVersion, deviceId, at, extras = {} }) {
+  // Future fields a newer build recorded survive a raise by this
+  // build; known fields always win over a same-named extra.
+  const { schema, minAppVersion: _m, updatedAt: _u, updatedBy: _b, ...rest } = extras ?? {};
   return `${JSON.stringify({
+    ...rest,
     schema: FENCE_SCHEMA,
     minAppVersion,
     updatedAt: at,
@@ -35,22 +39,45 @@ export function serializeFence({ minAppVersion, deviceId, at }) {
   }, null, 2)}\n`;
 }
 
-// A record this build cannot read is treated as no record at all:
-// the guard then raises it again from its own version instead of
-// blocking every device on a damaged file.
+// A record this build cannot read is NOT no record: it may be a
+// future build's fence (newer schema, or a version shape this
+// build does not parse), and overwriting it with this build's
+// version would silently downgrade the floor and re-admit old
+// builds. Unreadable records are named as such and the guard
+// fails closed on them; only a genuinely absent record raises.
 export function parseFence(text) {
   let record;
   try {
     record = JSON.parse(text);
   } catch {
-    return null;
+    return { unreadable: true, reason: 'malformed' };
   }
-  if (record?.schema !== FENCE_SCHEMA) return null;
-  if (!parseVersion(record.minAppVersion)) return null;
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    return { unreadable: true, reason: 'malformed' };
+  }
+  if (record.schema !== FENCE_SCHEMA) {
+    return {
+      unreadable: true,
+      reason: Number.isInteger(record.schema) && record.schema > FENCE_SCHEMA
+        ? 'future-schema' : 'malformed',
+      schema: record.schema ?? null,
+      minAppVersion: typeof record.minAppVersion === 'string'
+        ? record.minAppVersion : null,
+    };
+  }
+  if (!parseVersion(record.minAppVersion)) {
+    return {
+      unreadable: true, reason: 'unknown-version-shape',
+      minAppVersion: typeof record.minAppVersion === 'string'
+        ? record.minAppVersion : null,
+    };
+  }
+  const { schema, minAppVersion, updatedAt, updatedBy, ...extras } = record;
   return {
-    minAppVersion: record.minAppVersion,
-    updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : '',
-    updatedBy: typeof record.updatedBy === 'string' ? record.updatedBy : '',
+    minAppVersion,
+    updatedAt: typeof updatedAt === 'string' ? updatedAt : '',
+    updatedBy: typeof updatedBy === 'string' ? updatedBy : '',
+    extras,
   };
 }
 
@@ -58,6 +85,7 @@ export function parseFence(text) {
 // 'raise' means this build is newer and must move the floor up.
 // 'current' means the floor already matches this build.
 export function fenceDecision({ fence, appVersion }) {
+  if (fence?.unreadable) return 'unreadable';
   if (!parseVersion(appVersion)) return 'unknown';
   if (!fence) return 'raise';
   const order = compareVersions(appVersion, fence.minAppVersion);

@@ -4,6 +4,7 @@
 // Installed on shared ctx/S; budgets unchanged.
 import { createTag, mergeTagDefinitions, serializeTag, tagPath } from '../../../core/tag.mjs';
 
+// ctx-contract: requires=adopt,readRemote,requireActive,state,store install-requires=state provides=createInner,prepareDefinition,resolveConflictInner,writeDefinition
 export function installTagWrite(ctx) {
   const S = ctx.state;
 async function prepareDefinition(entry) {
@@ -69,9 +70,10 @@ async function prepareDefinition(entry) {
 
 async function createInner({
     id, name, icon = null, color = null, task = false, personal = false,
+    fields = [],
   }) {
     const tag = createTag({
-      id, name, icon, color, task, personal,
+      id, name, icon, color, task, personal, fields,
     });
     await ctx.store.ensureLayout();
     await ctx.requireActive('Tag definition upload');

@@ -27,6 +27,7 @@ export {
   parsePresence, serializeOperation, parseOperation, parseSnapshot,
 } from './lifecycle/records.mjs';
 
+// ctx-root: initial=now,presenceHeartbeatMs,state,store provides=-
 export function createLifecycle({
   store,
   now = () => new Date().toISOString(),
@@ -43,6 +44,7 @@ export function createLifecycle({
   const S = {
     presenceCache: new Map(), // deviceId -> card with rev
     watermarkCache: null, // { fingerprint, watermark }
+    highestWatermark: 0, // monotonic in-session watermark floor
     sequenceCache: null, // { id, nextSeq, rev } allocation point
     operationCache: new Map(), // path -> { rev, op }
     snapshotCache: new Map(), // path -> { rev, snapshot }

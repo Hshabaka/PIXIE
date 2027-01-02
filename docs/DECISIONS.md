@@ -737,3 +737,15 @@ grid, the rail width and the centred input. Enforcement chain: the two theme
 assertions and the version assertion in tests/app.test.mjs now pin the split
 grid, the wider rail, the toggle in the markup and the centred input.
 Evidence level: local.
+
+
+## 2027-01-02 — Full audit fixes across layers in 0.6.97
+
+The owner ordered every defect from the precise v0.6.96 audit fixed.
+That scope necessarily spans Data, Core, Features, UI, Theme and
+enforcement; it is approved as one release with each part kept in its
+registered layer and file responsibility, declared ctx contracts, and
+clause-by-clause QA/QC evidence. Graph is not part of this decision:
+its design verdict is still the owner's. Snapshot content restore,
+Android and local HTML remain later items, in that recorded order.
+Evidence level: local unit, gate, simulator and browser evidence.

@@ -8,6 +8,7 @@ import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 
 
 
+// ctx-contract: requires=checkSyncMaxAge,clearRetryTimers,el,persist,persistSoon,render,renderSettings,runAutomation,scheduleAutomationTimer,startSyncMaxAgeTimer,state install-requires=el,state provides=-
 export function installSettingsEvents(ctx) {
   const { el } = ctx;
   const S = ctx.state;
@@ -30,7 +31,7 @@ el['device-name'].addEventListener('keydown', (event) => {
 });
 el['device-name'].addEventListener('input', () => {
   S.settings = normalizeSettings({ ...S.settings, deviceName: el['device-name'].value });
-  ctx.persist();
+  ctx.persistSoon();
   ctx.renderSettings();
 });
 el['auto-sync'].addEventListener('change', () => {

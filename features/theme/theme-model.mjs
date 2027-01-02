@@ -2,12 +2,22 @@
 // that keep them valid. This file holds ids only - every colour, font
 // stack, size and zoom value lives in theme/pixie-theme.css and is
 // selected by the data attributes themeAttributes() returns.
-export const THEME_SCHEMA = 1;
+// Colour/icon ids have one source: core/visual-tokens (the stored
+// record contract). This feature re-exports them for UI pickers
+// (UI may not import Core) and derives the accent subset, so no
+// second hand-copied list can drift from the registered tokens.
+import { COLOR_TOKENS, ICON_TOKENS } from '../../core/visual-tokens.mjs';
 
-export const THEME_ACCENTS = Object.freeze([
-  'violet', 'indigo', 'blue', 'sky', 'cyan', 'teal',
-  'mint', 'green', 'lime', 'amber', 'orange', 'rose', 'pink',
-]);
+export const THEME_SCHEMA = 1;
+export const TAG_COLORS = COLOR_TOKENS;
+export const TAG_ICONS = ICON_TOKENS;
+// Stored colours that are not offered as a theme accent: 'accent'
+// means "follow the theme", and sand/brown/red/neutral have no
+// accent ramp in Theme. Everything else registered is an accent.
+const NON_ACCENT_COLORS = new Set(['accent', 'sand', 'brown', 'red', 'neutral']);
+export const THEME_ACCENTS = Object.freeze(
+  COLOR_TOKENS.filter((color) => !NON_ACCENT_COLORS.has(color)),
+);
 export const THEME_SURFACES = Object.freeze([
   'charcoal', 'slate', 'midnight', 'black', 'paper', 'sepia',
 ]);
@@ -21,6 +31,21 @@ export const THEME_SHADOWS = Object.freeze(['off', 'soft', 'medium', 'deep']);
 export const THEME_ZOOM_STEPS = Object.freeze([85, 90, 95, 100, 105, 110, 115, 120]);
 export const THEME_ICON_STROKES = Object.freeze(['thin', 'light', 'regular', 'bold']);
 export const THEME_ICON_SIZES = Object.freeze(['small', 'default', 'large', 'xlarge']);
+// The one option list per theme field, keyed by the stored field
+// name. UI pickers read this; they never restate the values.
+export const THEME_OPTIONS = Object.freeze({
+  accent: THEME_ACCENTS,
+  surface: THEME_SURFACES,
+  font: THEME_FONTS,
+  textSize: THEME_TEXT_SIZES,
+  weight: THEME_WEIGHTS,
+  spacing: THEME_SPACINGS,
+  radius: THEME_RADII,
+  density: THEME_DENSITIES,
+  shadow: THEME_SHADOWS,
+  iconStroke: THEME_ICON_STROKES,
+  iconSize: THEME_ICON_SIZES,
+});
 
 export const DEFAULT_THEME = Object.freeze({
   schema: THEME_SCHEMA,

@@ -677,3 +677,48 @@ test('future-dated snapshot does not suppress weekly automation snapshot', async
     'snapshot dated next week is not this week\'s snapshot');
   assert.ok(result.snapshot?.path, 'this week still creates its snapshot');
 });
+
+test('watermark does not regress to zero after empty-log cleanup', async () => {
+  const store = createMemoryStore();
+  const life = lifecycle(store);
+  await life.upsertPresence({ deviceId: PHONE, name: 'Phone', appliedOp: 0 });
+  const { op } = await seedDeletedPage(store, life);
+  const snapshot = await life.createSnapshot({ deviceId: PHONE });
+  assert.equal(snapshot.snapshot.throughSeq, op.seq);
+  await life.acknowledgeOperationWatermark({ deviceId: PHONE, name: 'Phone' });
+  const cleaned = await life.cleanup();
+  assert.equal(cleaned.status, 'cleaned');
+  assert.deepEqual(await store.list('trash/'), ['trash/sequence.json'],
+    'cleanup emptied the operation log');
+  assert.equal(await life.readOperationWatermark(), op.seq,
+    'empty log still proves the watermark from snapshot coverage');
+  // Retention prunes the snapshot too: presence appliedOp is the
+  // surviving proof, and a fresh lifecycle must not read zero.
+  for (const path of await store.list('backups/')) {
+    const entry = await store.read(path);
+    await store.remove(path, entry.rev);
+  }
+  const fresh = lifecycle(store);
+  assert.equal(await fresh.readOperationWatermark(), op.seq,
+    'watermark survives snapshot pruning via presence accounting');
+  const empty = await fresh.createSnapshot({ deviceId: PHONE });
+  assert.equal(empty.snapshot.throughSeq, op.seq,
+    'a snapshot of an empty log never mints through-0');
+});
+
+test('weekly automation does not skip on a corrupt snapshot filename', async () => {
+  const store = createMemoryStore();
+  const dueAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const stamp = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
+  await store.write(
+    `backups/proof-snapshot-through-0-${stamp}-device01.json`,
+    '{corrupt snapshot content', null);
+  const session = createSyncSession({
+    store, deviceId: PHONE, deviceName: () => 'Phone',
+  });
+  const result = await session.runAutomation({ dueAt });
+  assert.equal(result.snapshotSkipped, null,
+    'corrupt content in this week\'s filename does not skip the weekly snapshot');
+  assert.ok(result.snapshot?.path, 'a fresh verified snapshot is created');
+  assert.equal((await store.list('backups/')).length, 2);
+});

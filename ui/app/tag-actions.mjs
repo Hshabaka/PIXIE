@@ -4,8 +4,10 @@
 // Features and ui components only.
 
 import { createTagAction } from './tags/tag-action.mjs';
+import { cleanTagFieldDraft } from '../../features/tags/tag-flags.mjs';
 
 
+// ctx-contract: requires=describe,el,isSignedIn,render,renderTagChip,session,state,tagPickers install-requires=describe,el,isSignedIn,session,state provides=refreshTags,tagAction
 export function installTagActions(ctx) {
   const { el, session, isSignedIn, describe } = ctx;
   const S = ctx.state;
@@ -49,6 +51,8 @@ function createTag() {
     el['tag-name'].focus();
     return;
   }
+  const fields = cleanedFields();
+  if (!fields) return;
   el['tag-name'].removeAttribute('aria-invalid');
   void tagAction(
     'create',
@@ -60,6 +64,7 @@ function createTag() {
       color: ctx.tagPickers.color.value || null,
       task: S.tagFlagsDraft?.task === true,
       personal: S.tagFlagsDraft?.personal === true,
+      fields,
     }),
     (result) => {
       if (result.status === 'created') {
@@ -81,6 +86,8 @@ function saveTag() {
     el['tag-name'].focus();
     return;
   }
+  const fields = cleanedFields();
+  if (!fields) return;
   el['tag-name'].removeAttribute('aria-invalid');
   void tagAction(
     'edit',
@@ -91,6 +98,7 @@ function saveTag() {
       color: ctx.tagPickers.color.value || null,
       task: S.tagFlagsDraft?.task === true,
       personal: S.tagFlagsDraft?.personal === true,
+      fields,
       deleted: false,
     }),
     (result) => result.status === 'conflict'
@@ -104,6 +112,50 @@ for (const [id, flag] of [['tag-task', 'task'], ['tag-personal', 'personal']]) {
   el[id].addEventListener('change', () => {
     S.tagFlagsDraft = { ...(S.tagFlagsDraft ?? { task: false, personal: false }), [flag]: el[id].checked };
   });
+}
+// Field definitions are draft-only until Save, like the name and
+// flags. Add/remove redraw the rows; name/type edits only touch the
+// draft, so a render never rebuilds the row being edited.
+function fieldDraft() {
+  if (!Array.isArray(S.tagFieldsDraft)) S.tagFieldsDraft = [];
+  return S.tagFieldsDraft;
+}
+el['tag-field-add']?.addEventListener('click', () => {
+  fieldDraft().push({
+    id: `field-${globalThis.crypto.randomUUID()}`, name: '', type: 'text',
+  });
+  ctx.render();
+  const inputs = el['tag-fields']?.querySelectorAll('[data-tag-field-name]');
+  inputs?.[inputs.length - 1]?.focus();
+});
+el['tag-fields']?.addEventListener('input', (event) => {
+  const id = event.target.dataset?.tagFieldName;
+  const field = id && fieldDraft().find((entry) => entry.id === id);
+  if (field) field.name = event.target.value;
+});
+el['tag-fields']?.addEventListener('change', (event) => {
+  const id = event.target.dataset?.tagFieldType;
+  const field = id && fieldDraft().find((entry) => entry.id === id);
+  if (field) field.type = event.target.value;
+});
+el['tag-fields']?.addEventListener('click', (event) => {
+  const id = event.target.closest?.('[data-tag-field-remove]')
+    ?.dataset.tagFieldRemove;
+  if (!id) return;
+  S.tagFieldsDraft = fieldDraft().filter((entry) => entry.id !== id);
+  el['tags-status'].textContent =
+    'Field removed from the draft. Saving removes the definition; values already saved on pages are kept.';
+  ctx.render();
+});
+// The cleaned draft, or null with the reason shown and nothing written.
+function cleanedFields() {
+  const result = cleanTagFieldDraft(fieldDraft());
+  if (result.error) {
+    el['tags-status'].textContent = result.error;
+    el['tag-fields']?.querySelector('input')?.focus();
+    return null;
+  }
+  return result.fields;
 }
 el['tag-save'].addEventListener('click', () => {
   if (S.selectedTagId) saveTag(); else createTag();

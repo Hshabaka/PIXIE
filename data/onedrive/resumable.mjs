@@ -5,6 +5,7 @@
 import { SELECT, ONEDRIVE_CACHE_CONTRACT, OneDriveError } from './paths.mjs';
 import { RevMismatch } from '../provider-contract.mjs';
 
+// ctx-contract: requires=bytesDigest,checkedUploadUrl,fetchFn,graph,invalidateChildren,now,resolveItem,uploadBytes,uploadStatus,verifiedWrite install-requires=- provides=-
 export function createResumableUpload(ctx, S) {
   async function putResumableUpload(path, text, bytes, expectedRev, options, item, parentId, name, kind, reason) {
     const digest = await ctx.bytesDigest(bytes);
@@ -62,13 +63,31 @@ export function createResumableUpload(ctx, S) {
       uploaded = await ctx.uploadBytes(resumable.uploadUrl, bytes, {
         initialOffset,
         onProgress: options.onUploadProgress ?? null,
-        // Graph upload sessions carry If-Match only at creation.
-        // Re-check the reviewed revision immediately before the
-        // final chunk so a concurrent writer during a long upload
-        // is detected and the session aborted instead of silently
-        // replaced. A writer in the final-chunk instant remains a
-        // provider limitation, recorded in the plan.
-        beforeFinalChunk: item ? async () => {
+        // Graph upload sessions carry If-Match only at session
+        // creation; no documented Graph operation atomically
+        // re-checks the destination eTag at final commit for an
+        // existing OneDrive item (deferCommit's explicit commit
+        // differs by account type and its If-Match is not
+        // documented as a same-item commit-time comparison).
+        // Safest guard within the contract: re-check the exact
+        // reviewed revision (or, for a create, fresh absence)
+        // immediately before a minimal final fragment, abort
+        // the session and fail closed on any change, and let
+        // conflictBehavior=fail reject a create that raced the
+        // final instant (Graph returns 409 at commit). The
+        // residual window is the final fragment only.
+        beforeFinalChunk: async () => {
+          const abort = async () => {
+            await ctx.fetchFn(resumable.uploadUrl, { method: 'DELETE', redirect: 'error' }).catch(() => null);
+            S.uploadSessions.delete(path);
+            throw new RevMismatch(path);
+          };
+          if (!item) {
+            ctx.invalidateChildren(parentId);
+            const resolved = await ctx.resolveItem(path, `${kind}-upload-final-guard-index`);
+            if (resolved.item) await abort();
+            return;
+          }
           const current = await ctx.graph.request(
             `/me/drive/items/${encodeURIComponent(item.id)}?${SELECT}`,
             { reason: `${kind}-upload-final-guard` },
@@ -76,12 +95,8 @@ export function createResumableUpload(ctx, S) {
             if (error.status === 404) throw new RevMismatch(path);
             throw error;
           });
-          if (current.eTag !== expectedRev) {
-            await ctx.fetchFn(resumable.uploadUrl, { method: 'DELETE', redirect: 'error' }).catch(() => null);
-            S.uploadSessions.delete(path);
-            throw new RevMismatch(path);
-          }
-        } : null,
+          if (current.eTag !== expectedRev) await abort();
+        },
       });
     } catch (error) {
       if (error.code === 'rev-mismatch' || error.code === 'upload-session-gone') {

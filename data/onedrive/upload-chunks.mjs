@@ -3,6 +3,8 @@
 // status probe are read live at call time.
 import { CHUNK_BYTES, OneDriveError } from './paths.mjs';
 
+// ctx-contract: requires=fetchFn,sleep,uploadStatus install-requires=- provides=-
+const FRAGMENT_UNIT = 320 * 1024; // Graph fragment multiple.
 export function createUploadBytes({ ctx }) {
 async function uploadBytes(uploadUrl, bytes, {
   initialOffset = 0, onProgress = null, beforeFinalChunk = null,
@@ -16,7 +18,18 @@ async function uploadBytes(uploadUrl, bytes, {
   };
   progress();
   while (offset < bytes.length) {
-    const end = Math.min(offset + CHUNK_BYTES, bytes.length);
+    // Keep the final fragment minimal (<= one 320 KiB unit):
+    // it is the only fragment sent after the revision re-check,
+    // so its transfer time is the residual race window. Every
+    // earlier fragment stays a 320 KiB multiple, as Graph
+    // requires, by ending it one unit before the tail.
+    const remaining = bytes.length - offset;
+    const finalSize = remaining % FRAGMENT_UNIT || FRAGMENT_UNIT;
+    const end = remaining <= CHUNK_BYTES
+      ? (remaining > FRAGMENT_UNIT && offset + remaining - finalSize > offset
+        ? offset + remaining - finalSize
+        : bytes.length)
+      : Math.min(offset + CHUNK_BYTES, bytes.length - finalSize);
     if (end === bytes.length && beforeFinalChunk && !finalGuardDone) {
       finalGuardDone = true;
       await beforeFinalChunk();
@@ -43,6 +56,7 @@ async function uploadBytes(uploadUrl, bytes, {
     } catch (error) {
       response = null;
       failures += 1;
+      if (end === bytes.length) finalGuardDone = false;
       if (failures > 3) {
         throw new OneDriveError('upload-network', `Upload stopped: ${error.message}`);
       }
@@ -62,6 +76,10 @@ async function uploadBytes(uploadUrl, bytes, {
       continue;
     }
     if (response) failures += 1;
+    // A failed/ambiguous final fragment will be retried: the
+    // revision guard must run again before that retry, not
+    // trust the check from before the failed attempt.
+    if (end === bytes.length) finalGuardDone = false;
     if (failures > 3) {
       throw new OneDriveError('upload-failed', `Upload failed with HTTP ${response?.status ?? 'network error'}.`);
     }

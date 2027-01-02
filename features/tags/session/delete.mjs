@@ -4,6 +4,7 @@
 // the tombstone write. Installed on shared ctx/S.
 import { planTagDelete } from '../../../core/tag.mjs';
 
+// ctx-contract: requires=analysis,listPages,prepareDefinition,pullPages,pushPage,requireActive,requireEntry,state,writeDefinition install-requires=state provides=deleteInner,unassignFromPages
 export function installTagDelete(ctx) {
   const S = ctx.state;
 async function unassignFromPages(tagId, pageIds, { prepare = null } = {}) {

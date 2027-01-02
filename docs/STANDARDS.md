@@ -84,8 +84,8 @@ standard below exists to protect that horizon or the user's data.
   upgrades old files **on read** (never a mass rewrite of user
   files), and a migration test using an old-shape fixture proving
   old data still loads, edits, and syncs.
-- **JSON files are the truth** (`pages/<stable-id>.json`, page schema 3, in the
-  user's OneDrive app folder); every index is derived and rebuildable.
+- **JSON files are the truth** (`pages/<stable-id>.json`, page schema 5 — schemas 1/2/3/4 still parse and upgrade on write; the registry is `core/schema-registry.mjs` — in the
+  user's OneDrive app folder; tag definitions are schema 2 with schemas 1 still parsing); every index is derived and rebuildable.
   No database, binary format, or server copy may become a second
   source of truth.
 - **Deletes are a deleted flag plus numbered delete/restore
@@ -127,7 +127,11 @@ publish (QA/QC Gate 2), on the real surface where possible:
 - **Enlarged font:** layout holds at large system font sizes —
   nothing clipped, overlapped, or unreachable.
 - **Contrast:** text and meaningful icons meet WCAG AA contrast
-  against their background, in the dark theme as shipped.
+  (4.5:1) against their background on every surface, light
+  Paper/Sepia included, for every accent as text, icon, focus
+  outline and button background. This is mechanical:
+  `tools/theme-gate.mjs` computes it from the Theme tokens in
+  `npm run check`, seeded in the theme tests.
 - **Touch targets:** comfortable size (at least ~44px) with clear
   spacing; no essential action depends on a tiny target.
 - **Small size:** icons and text remain recognisable at 48px.
@@ -175,7 +179,7 @@ publish (QA/QC Gate 2), on the real surface where possible:
 | Releases | tests + check green, version present | release checklist incl. snapshot proof |
 | Data | migration tests in `npm test` | old-shape fixture review |
 | Performance | — (measured, recorded) | before/after numbers in changelog |
-| Accessibility | — | QA/QC Gate 2 visual checklist |
+| Accessibility | contrast gate in `tools/theme-gate.mjs` | QA/QC Gate 2 visual checklist |
 | Dependencies | unjustified dependency fails check | written reason + alternative |
 | Privacy | — | explicit decision before any tracking |
 

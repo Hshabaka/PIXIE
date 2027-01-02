@@ -30,11 +30,13 @@ function bytesOf(body) {
 
 export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploadHost = 'upload.sharepoint.com' } = {}) {
   let counter = 0;
+  let changeSeq = 0;
+  const tombstones = new Map(); // item id -> deleted facet entry
   const items = new Map();
   const sessions = new Map();
   const calls = [];
   const faults = [];
-  const root = { id: 'approot-id', name: 'PIXIE', eTag: 'etag-root', folder: {}, parent: null };
+  const root = { id: 'approot-id', name: 'PIXIE', eTag: 'etag-root', folder: {}, parent: null, seq: 0 };
   items.set(root.id, root);
 
   const view = (item) => ({
@@ -91,7 +93,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
     for (const segment of segments.slice(0, -1)) {
       let folder = childrenOf(parent).find((entry) => entry.name === segment);
       if (!folder) {
-        folder = { id: `item-${++counter}`, name: segment, eTag: `etag-${counter}`, folder: {}, parent };
+        folder = { id: `item-${++counter}`, name: segment, eTag: `etag-${counter}`, folder: {}, parent, seq: ++changeSeq };
         items.set(folder.id, folder);
       }
       parent = folder.id;
@@ -104,6 +106,8 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
     }
     item.text = text;
     item.eTag = `etag-${++counter}`;
+    item.seq = ++changeSeq;
+    tombstones.delete(item.id);
     delete item.folder;
     return view(item);
   }
@@ -157,6 +161,8 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
       }
       item.text = decoder.decode(session.data);
       item.eTag = `etag-${++counter}`;
+      item.seq = ++changeSeq;
+      tombstones.delete(item.id);
       delete item.folder;
       sessions.delete(u.pathname);
       return simulatorJsonResponse(201, view(item));
@@ -167,14 +173,53 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
 
     let match = /\/me\/drive\/items\/([^/]+)\/delta$/.exec(path);
     if (match && method === 'GET') {
-      if (!items.has(match[1])) return error(404, 'itemNotFound', 'Item not found.');
-      const value = [...items.values()]
-        .filter((item) => item.id !== root.id)
-        .map((item) => ({
-          ...view(item),
-          parentReference: { id: item.parent },
-        }));
-      return simulatorJsonResponse(200, { value });
+      const scope = items.get(match[1]);
+      if (!scope) return error(404, 'itemNotFound', 'Item not found.');
+      const inScope = (item) => {
+        let parent = item.parent;
+        const seen = new Set();
+        while (parent && !seen.has(parent)) {
+          if (parent === scope.id) return true;
+          seen.add(parent);
+          parent = items.get(parent)?.parent ?? tombstones.get(parent)?.parent;
+        }
+        return item.id === scope.id;
+      };
+      const top = Math.min(pageSize, Number(u.searchParams.get('$top') ?? pageSize)) || pageSize;
+      const skip = Number(u.searchParams.get('$skiptoken') ?? 0);
+      const token = u.searchParams.get('token');
+      let all;
+      let deltaToken;
+      if (token === null) {
+        // Initial enumeration: snapshot the change sequence on
+        // the first page so changes landing during pagination
+        // are delivered by the next delta call, never skipped.
+        deltaToken = skip === 0 ? changeSeq : Number(u.searchParams.get('deltatoken') ?? changeSeq);
+        all = [...items.values()].filter((item) => item.id !== scope.id && inScope(item))
+          .sort((a, b) => a.id.localeCompare(b.id));
+      } else {
+        const since = Number(token);
+        if (!Number.isInteger(since) || since < 0 || since > changeSeq) {
+          return error(410, 'resyncRequired', 'Delta token expired; resync.');
+        }
+        deltaToken = skip === 0 ? changeSeq : Number(u.searchParams.get('deltatoken') ?? changeSeq);
+        all = [
+          ...[...items.values()].filter((item) => item.id !== scope.id
+            && (item.seq ?? 0) > since && inScope(item)),
+          ...[...tombstones.values()].filter((item) => item.seq > since && inScope(item)),
+        ].sort((a, b) => a.seq - b.seq);
+      }
+      const pageItems = all.slice(skip, skip + top);
+      const base = `${u.origin}${u.pathname}`;
+      const links = skip + top < all.length
+        ? { '@odata.nextLink': `${base}?$top=${top}&$skiptoken=${skip + top}&deltatoken=${deltaToken}${token === null ? '' : `&token=${token}`}` }
+        : { '@odata.deltaLink': `${base}?token=${deltaToken}` };
+      return simulatorJsonResponse(200, {
+        value: pageItems.map((item) => (item.deleted
+          ? { id: item.id, name: item.name, eTag: item.eTag, deleted: {}, parentReference: { id: item.parent } }
+          : { ...view(item), parentReference: { id: item.parent } })),
+        ...links,
+      });
     }
     match = /\/me\/drive\/items\/([^/]+)\/children$/.exec(path);
     if (match && method === 'GET') {
@@ -196,7 +241,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
       }
       const item = {
         id: `item-${++counter}`, name: body.name, eTag: `etag-${counter}`,
-        folder: {}, parent: match[1],
+        folder: {}, parent: match[1], seq: ++changeSeq,
       };
       items.set(item.id, item);
       return simulatorJsonResponse(201, view(item));
@@ -212,7 +257,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
       }
       const item = {
         id: `item-${++counter}`, name: match[2], parent: match[1],
-        text: decoder.decode(bytesOf(options.body)),
+        text: decoder.decode(bytesOf(options.body)), seq: ++changeSeq,
       };
       item.eTag = `etag-${++counter}`;
       items.set(item.id, item);
@@ -253,6 +298,7 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
       }
       item.text = decoder.decode(bytesOf(options.body));
       item.eTag = `etag-${++counter}`;
+      item.seq = ++changeSeq;
       return simulatorJsonResponse(200, view(item));
     }
     if (match && method === 'GET') {
@@ -279,6 +325,10 @@ export function createGraphSimulator({ omitHashes = false, pageSize = 200, uploa
         return error(412, 'preconditionFailed', 'ETag does not match.');
       }
       items.delete(match[1]);
+      tombstones.set(match[1], {
+        id: item.id, name: item.name, eTag: item.eTag, parent: item.parent,
+        deleted: {}, seq: ++changeSeq,
+      });
       return {
         ok: true, status: 204, statusText: '', headers: { get: () => null },
         json: async () => null, text: async () => '',

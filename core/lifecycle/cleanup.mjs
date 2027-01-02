@@ -8,6 +8,7 @@ import { createRemovalEngine, removeInOrder } from './cleanup-removals.mjs';
 import { createCleanupInputs, describeLedger, seedMarkerCache } from './cleanup-inputs.mjs';
 import { selectMarkers, selectRemovableOps } from './cleanup-eligibility.mjs';
 
+// ctx-contract: requires=listEntries,mapBounded,pruneCache,state,store install-requires=state provides=cleanup
 export function installCleanup(ctx) {
   const S = ctx.state;
   const readCleanupInputs = createCleanupInputs(ctx);

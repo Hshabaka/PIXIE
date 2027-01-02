@@ -3,6 +3,7 @@
 // Installed by sync-engine.mjs on one mutable state S + shared ctx.
 import { serializePage } from '../page.mjs';
 
+// ctx-contract: requires=state install-requires=state provides=bumpLocal,conflict,dirtyIds,dirtyPages,isDirty,serializedPage
 export function installSyncState(ctx) {
   const S = ctx.state;
 const bumpLocal = (id) => S.localVersions.set(id, (S.localVersions.get(id) ?? 0) + 1);

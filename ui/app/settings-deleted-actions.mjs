@@ -4,6 +4,7 @@
 import { pageTitle } from '../../features/pages/page-library.mjs';
 import { describeFinalDelete } from '../../features/pages/deleted-pages-model.mjs';
 
+// ctx-contract: requires=describe,deviceId,el,isSignedIn,lifecycleAction,persist,pushSelected,render,scheduleAutoSync,session,state install-requires=describe,deviceId,el,isSignedIn,session,state provides=finalDeletePage,restoreDeletedPage
 export function installSettingsDeletedActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
   const S = ctx.state;

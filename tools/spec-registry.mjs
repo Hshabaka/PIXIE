@@ -49,9 +49,10 @@ function maskNonCode(text) {
   }
   return out.join('');
 }
-function clean(value, limit = 220) {
-  const out = String(value ?? '').replaceAll('|', '\\|').replace(/\s+/g, ' ').trim() || '—';
-  return out.length > limit ? `${out.slice(0, limit - 1)}…` : out;
+// No truncation: a registry row that hides its tail with an
+// ellipsis is not a contract a reader can trace. Long rows wrap.
+function clean(value) {
+  return String(value ?? '').replaceAll('|', '\\|').replace(/\s+/g, ' ').trim() || '—';
 }
 function lineAt(text, index) {
   return text.slice(0, index).split('\n').length;
@@ -105,8 +106,8 @@ function returnsIn(body) {
     if (/^return\b/.test(masked.slice(i, i + 7))
         && !/[\w$]/.test(masked[i - 1] ?? '')) {
       const rest = masked.slice(i + 6);
-      const value = clean(/^\s*([^;\n]{0,140})?/.exec(rest)?.[1]
-        || 'undefined (bare return)', 140);
+      const value = clean(/^\s*([^;\n]*)?/.exec(rest)?.[1]
+        || 'undefined (bare return)');
       if (!found.includes(value)) found.push(value);
       if (found.length >= 4) break;
       i += 6;
@@ -146,6 +147,13 @@ export function functionsIn(text) {
   // const/let/var name = (async) (...) => ... | function (...) {...}
   for (const match of text.matchAll(/^[ \t]*(export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(\(|function\b|[A-Za-z_$][\w$]*\s*=>)/gm)) {
     const tail = match[3];
+    if (tail === '(') {
+      // `const x = (await f(async () => ...))` is a value, not a
+      // function: only a parameter list followed by => counts.
+      const open = text.indexOf('(', match.index + match[0].length - 1);
+      const { end } = paramsAt(text, open);
+      if (!/^\s*=>/.test(text.slice(end, end + 8))) continue;
+    }
     if (tail === '(' || tail === 'function') {
       const open = text.indexOf('(', match.index + match[0].length - (tail === '(' ? 1 : 0));
       const { inputs, end } = paramsAt(text, open);
@@ -153,7 +161,7 @@ export function functionsIn(text) {
       const brace = text.indexOf('{', end);
       const output = tail === 'function' || (brace >= 0 && brace < arrow + 4)
         ? returnsIn(bodyAfter(text, end))
-        : clean(text.slice(arrow + 2, text.indexOf('\n', arrow) < 0 ? text.length : text.indexOf('\n', arrow)), 160);
+        : clean(text.slice(arrow + 2, text.indexOf('\n', arrow) < 0 ? text.length : text.indexOf('\n', arrow)));
       add({
         name: match[2], kind: 'arrow/function value', exported: Boolean(match[1]),
         index: match.index, line: lineAt(text, match.index), inputs, output,
@@ -206,12 +214,12 @@ export function functionsIn(text) {
   }
   // Exported non-function values are registered as values, never
   // disguised as functions.
-  for (const match of text.matchAll(/^export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^\n;]{0,120})/gm)) {
+  for (const match of text.matchAll(/^export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^\n;]*)/gm)) {
     if (found.some((fn) => fn.name === match[1] && fn.index === match.index)) continue;
     add({
       name: match[1], kind: 'exported value', exported: true, index: match.index,
       line: lineAt(text, match.index), inputs: 'none',
-      output: clean(match[2], 140),
+      output: clean(match[2]),
     });
   }
   for (const match of text.matchAll(/^export\s*\{([^}]+)\}/gm)) {
@@ -239,7 +247,28 @@ function specPurpose(specText, file) {
   const row = specText.split('\n').find((line) => line.startsWith(`| \`${file}\` |`));
   if (!row) return null;
   const cells = row.split('|').map((cell) => cell.trim());
-  return clean(cells[2], 320);
+  return clean(cells[2]);
+}
+const FILE_PURPOSES = {
+  '.github/workflows/ci.yml': 'CI workflow: test, publish gate and browser E2E on every pull request and on pushes to the live branch',
+  '.github/CODEOWNERS': 'Code ownership: enforcement paths require the owner review',
+  '.github/pull_request_template.md': 'Pull request template carrying the mandatory QA/QC clauses the PR gate reads',
+  'docs/contracts.json': 'Generated machine-readable contracts: registry bijection, dependency matrix, shell closure, versions, provider and schema contracts',
+  'package.json': 'Package manifest: name, version and the test/check/e2e/verify scripts; zero dependencies',
+  'manifest.webmanifest': 'PWA manifest: install identity, icons and theme colours matching Theme tokens',
+  'assets/pixie-icon.svg': 'PIXIE PWA icon artwork, colours matching Theme tokens',
+};
+function purposeOf(file, specText, text) {
+  return specPurpose(specText, file) ?? FILE_PURPOSES[file]
+    ?? headerPurpose(text)
+    ?? `${file} (no header or SPEC purpose recorded)`;
+}
+function handsFallback(file) {
+  if (file.endsWith('.html')) return 'browser entry point (loaded by URL, no code importer)';
+  if (file.endsWith('.md')) return 'reader of the repository documentation (no code importer)';
+  if (file.endsWith('.yml')) return 'GitHub Actions runner (no code importer)';
+  if (file.endsWith('.css')) return 'entry pages via stylesheet link (no code importer)';
+  return 'entry point or external reader (no code importer in this repository)';
 }
 function headerPurpose(text) {
   const lines = [];
@@ -248,7 +277,7 @@ function headerPurpose(text) {
     if (!match) break;
     lines.push(match[1].replace(/-->$/, '').trim());
   }
-  return lines.length ? clean(lines.join(' '), 320) : 'document / asset (see file)';
+  return lines.length ? clean(lines.join(' ')) : null;
 }
 
 export function buildFunctionRegistry(root) {
@@ -284,9 +313,9 @@ export function buildFunctionRegistry(root) {
     const functions = /\.(mjs|js)$/.test(file) ? functionsIn(text) : [];
     functionCount += functions.length;
     sections.push(`## \`${file}\``, '');
-    sections.push(`- Purpose: ${specPurpose(specText, file) ?? headerPurpose(text)}`);
-    sections.push(`- Listens to: ${clean(listens.join(', ') || 'nothing (leaf / document)', 400)}`);
-    sections.push(`- Hands to: ${clean(importedBy.get(file).join(', ') || 'entry point / reader', 400)}`);
+    sections.push(`- Purpose: ${purposeOf(file, specText, text)}`);
+    sections.push(`- Listens to: ${clean(listens.join(', ') || 'none (no imports, DOM ids, or events)')}`);
+    sections.push(`- Hands to: ${clean(importedBy.get(file).join(', ') || handsFallback(file))}`);
     if (functions.length) {
       sections.push('', '| Line | Name | Kind | Exported | Inputs | Return expressions found |',
         '|---:|---|---|---|---|---|');
@@ -294,7 +323,10 @@ export function buildFunctionRegistry(root) {
         sections.push(`| ${fn.line} | \`${fn.name}\` | ${fn.kind} | ${fn.exported ? 'yes' : 'internal'} | ${clean(fn.inputs, 300)} | ${clean(fn.output, 300)} |`);
       }
     } else {
-      sections.push('- Functions: none (document / asset / markup)');
+      sections.push(`- Functions: none (${file.endsWith('.css') ? 'stylesheet rules, no functions'
+      : file.endsWith('.html') ? 'markup, behaviour lives in its module'
+      : file.endsWith('.md') ? 'documentation'
+      : 'no named functions in this file'})`);
     }
     sections.push('');
   }

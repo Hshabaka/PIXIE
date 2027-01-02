@@ -3,6 +3,7 @@
 // lives in ui/app/update.mjs.
 import { parseLocalStateEnvelope } from '../../features/local-state/local-state.mjs';
 
+// ctx-contract: requires=ACCOUNT_BINDING_KEY,APP_KEY,applyState,localState,render,scheduleAutomationTimer,state install-requires=ACCOUNT_BINDING_KEY,APP_KEY,localState,scheduleAutomationTimer,state provides=applyExternalState
 export function installExternalState(ctx) {
   const { localState, APP_KEY, ACCOUNT_BINDING_KEY } = ctx;
   const S = ctx.state;

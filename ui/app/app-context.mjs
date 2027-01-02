@@ -4,6 +4,7 @@
 import { ACCOUNT_BINDING_KEY } from '../../features/account/account-binding.mjs';
 import { DEVICE_KEY } from './device-id.mjs';
 
+// ctx-contract: requires=persist,render install-requires=- provides=session
 export function createAppContext({ el, store, auth, dropboxAuth, dropboxStore, accountBinding,
   guardedOperation, normalizeMirrorState, createMirror, APP_VERSION, deviceId, localState,
   RETRY_DELAYS_SECONDS, isSignedIn, describe, deps, state }) {

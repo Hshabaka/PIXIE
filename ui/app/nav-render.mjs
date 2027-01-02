@@ -9,16 +9,19 @@ import { renderBottomBar } from '../nav/bottom-bar.mjs';
 import { renderHashtagList } from '../nav/hashtag-list.mjs';
 import { createIcon } from '../icons.mjs';
 import { createPicker } from '../settings/picker.mjs';
-import { TAG_ICONS } from './settings-tags-render.mjs';
+import { TAG_ICONS } from '../../features/theme/theme-model.mjs';
 
+// ctx-contract: requires=auth,currentStatus,deletePage,el,isSignedIn,persist,renameLine,render,renderSettings,renderViewChrome,scheduleAutoSync,session,state install-requires=el,isSignedIn,session,state provides=closePage,closeSettings,isWide,openPage,openSettings,renderNav
 export function installNavRender(ctx) {
   const { el, session, isSignedIn } = ctx;
   const S = ctx.state;
 
+  // Settings is a popup over the work area: opening or closing it never
+  // touches the open page, the scope, or the search, so the context the
+  // user left is the context they return to.
   function openSettings(section) {
     S.activeSection = section;
     S.settingsOpen = true;
-    S.openPageId = null;
     ctx.renderSettings();
     document.querySelector(`#settings-tab-${section}`)?.focus();
   }
@@ -30,6 +33,8 @@ export function installNavRender(ctx) {
     if (!S.settingsOpen) return;
     S.settingsOpen = false;
     ctx.renderViewChrome();
+    const back = el['page-back'];
+    if (S.openPageId && back && back.offsetParent) { back.focus(); return; }
     const account = document.querySelector('.sb-user');
     if (account && account.offsetParent) account.focus();
     else el['open-nav']?.focus();
@@ -45,18 +50,59 @@ export function installNavRender(ctx) {
     return true;
   }
 
+  const isWide = () => typeof window.matchMedia === 'function'
+    && window.matchMedia('(min-width: 56.25rem)').matches;
+
   function openPage(id) {
+    if (S.openPageId !== id) {
+      S.openPageId = id;
+      // One history entry per opened page, so the phone/browser back
+      // button returns to the list (or the previous page) instead of
+      // leaving the app.
+      try { window.history.pushState({ pixieOpenPage: id }, ''); } catch { /* no history */ }
+    }
+    S.nav.menuId = null;
+    S.lineMenuId = null;
+    if (!isWide()) S.nav.open = false;
+    ctx.render();
+  }
+
+  function closePage() {
+    if (!S.openPageId) return;
+    if (window.history.state?.pixieOpenPage === S.openPageId) {
+      window.history.back();
+      return;
+    }
+    S.openPageId = null;
+    ctx.render();
+  }
+
+  window.addEventListener('popstate', (event) => {
+    const id = event.state?.pixieOpenPage ?? null;
+    if (id === S.openPageId) return;
     S.openPageId = id;
     S.nav.menuId = null;
     S.lineMenuId = null;
     ctx.render();
-  }
+  });
 
   function setScope(scope) {
     S.nav.scope = scope;
     S.nav.menuId = null;
-    S.openPageId = null;
+    if (S.openPageId) {
+      S.openPageId = null;
+      // The scope change already left the page; the history entry must
+      // not resurrect it on a later back press.
+      try {
+        if (window.history.state?.pixieOpenPage) {
+          window.history.replaceState(null, '');
+        }
+      } catch { /* no history */ }
+    }
     if (scope.kind === 'folder') S.nav.lastFolderId = scope.id;
+    // On a phone the drawer has done its job once a scope is picked; the
+    // list it chose must be the thing on screen.
+    if (!isWide()) S.nav.open = false;
     ctx.render();
   }
 
@@ -181,19 +227,22 @@ export function installNavRender(ctx) {
     ctx.renameLine(pageId, value);
   }
 
-  const isWide = () => typeof window.matchMedia === 'function'
-    && window.matchMedia('(min-width: 56.25rem)').matches;
-
   function renderNav(model) {
     const scope = scopeIsValid(model) ? S.nav.scope : { kind: 'home', id: null };
     S.nav.scope = scope;
-    const rows = pagesInScope({ pages: session.listLocal(), model, scope });
+    const searching = Boolean(S.searchQuery?.trim());
+    const rows = pagesInScope({
+      pages: session.listLocal(), model, scope, query: S.searchQuery,
+    });
     if (el['folder-switch']) {
       el['folder-switch'].disabled = false;
       el['folder-switch'].hidden = S.nav.mode !== 'notes';
     }
     const wide = isWide();
     if (wide && !S.nav.open && !S.nav.touched) S.nav.open = true;
+    // Pinned on a wide screen means the column stays open and unfolded,
+    // whatever collapse or drawer state came before it.
+    if (wide && S.nav.pinned) { S.nav.open = true; S.nav.folded = false; }
     if (!wide) S.nav.folded = false;
     if (el['sidebar']) {
       el['sidebar'].hidden = !S.nav.open;
@@ -217,9 +266,12 @@ export function installNavRender(ctx) {
     }
     if (el['sidebar-scrim']) el['sidebar-scrim'].hidden = !(S.nav.open && !wide);
     el['home-view']?.classList.toggle('is-home-empty', scope.kind === 'home' && !rows.length);
+    const status = ctx.currentStatus();
     renderSidebar(el['sidebar-nav'], {
       model, nav: S.nav, scope, editingId: S.editingLineId,
       iconPicker: folderIconPicker, iconPickerId: S.nav.iconForId,
+      account: ctx.auth?.accountProfile?.() ?? null,
+      sync: { kind: status.kind, text: status.pill },
     }, {
       onSelect: selectScope,
       onOpen: openPage,
@@ -243,10 +295,23 @@ export function installNavRender(ctx) {
         reorderPage(fromId, target.scope, target.before);
       },
       onDrop: movePage,
-      onPin: () => { S.nav.pinned = !S.nav.pinned; ctx.persist(); ctx.render(); },
+      onPin: () => {
+        S.nav.pinned = !S.nav.pinned;
+        if (S.nav.pinned && isWide()) { S.nav.open = true; S.nav.folded = false; }
+        ctx.persist();
+        ctx.render();
+      },
       onCollapse: () => {
+        if (S.nav.pinned && isWide()) return;
         S.nav.touched = true;
         if (isWide()) { S.nav.folded = !S.nav.folded; } else { S.nav.open = false; }
+        ctx.render();
+      },
+      onToggleFolder: (id) => {
+        S.nav.collapsed = { ...(S.nav.collapsed ?? {}) };
+        if (S.nav.collapsed[id]) delete S.nav.collapsed[id];
+        else S.nav.collapsed[id] = true;
+        ctx.persist();
         ctx.render();
       },
       onAddFolder: () => {
@@ -267,7 +332,7 @@ export function installNavRender(ctx) {
     renderHashtagList(el['hashtag-lines'], {
       hashtags: model.hashtags, selectedId: scope.id,
     }, (id) => selectScope({ kind: 'hashtag', id }));
-    const hero = scope.kind === 'hashtag';
+    const hero = scope.kind === 'hashtag' && !searching;
     if (el['hero-tile']) {
       el['hero-tile'].hidden = !hero;
       if (hero && !el['hero-tile'].dataset.painted) {
@@ -281,19 +346,30 @@ export function installNavRender(ctx) {
     }
     el['work-head']?.classList.toggle('is-hero', hero);
     if (el['list-title']) {
-      el['list-title'].textContent = scopeTitle({ model, scope });
+      el['list-title'].textContent = searching
+        ? 'Search' : scopeTitle({ model, scope });
       el['list-title'].classList.toggle('is-hero', hero);
     }
     if (el['home-input-mention']) el['home-input-mention'].disabled = false;
     if (el['list-count']) {
-      const shown = scope.kind === 'hashtags' ? model.hashtags.length : rows.length;
+      const shown = !searching && scope.kind === 'hashtags'
+        ? model.hashtags.length : rows.length;
       el['list-count'].textContent = shown ? String(shown) : '';
       el['list-count'].hidden = !shown;
     }
-    if (el['home-lines']) el['home-lines'].hidden = scope.kind === 'hashtags';
-    if (el['hashtag-lines']) el['hashtag-lines'].hidden = scope.kind !== 'hashtags';
+    // One visibility decision for the list area, made here from the scope
+    // (and search) alone. The page pane may cover it on a phone, but no
+    // other render pass rewrites these flags.
+    if (el['home-lines']) {
+      el['home-lines'].hidden = !searching && scope.kind === 'hashtags';
+    }
+    if (el['hashtag-lines']) {
+      el['hashtag-lines'].hidden = searching || scope.kind !== 'hashtags';
+    }
     if (el['home-input']) {
-      el['home-input'].hidden = ['hashtags', 'hashtag', 'tasks'].includes(scope.kind);
+      // Creating is available in every page scope and lands in that scope;
+      // only the hashtag index and an active search have no creation home.
+      el['home-input'].hidden = searching || scope.kind === 'hashtags';
     }
   }
 
@@ -326,11 +402,20 @@ export function installNavRender(ctx) {
     field.setSelectionRange(at + 1, at + 1);
   });
   el['sidebar-scrim']?.addEventListener('click', () => {
-    if (S.nav.pinned) return;
+    if (S.nav.pinned && isWide()) return;
     S.nav.open = false;
     S.nav.menuId = null;
     ctx.render();
   });
 
-  Object.assign(ctx, { renderNav, openPage, openSettings, closeSettings });
+  // Crossing the desktop breakpoint re-decides the panes (three across,
+  // or one) without waiting for the next edit.
+  if (typeof window.matchMedia === 'function') {
+    const query = window.matchMedia('(min-width: 56.25rem)');
+    query.addEventListener?.('change', () => ctx.render());
+  }
+
+  Object.assign(ctx, {
+    renderNav, openPage, closePage, openSettings, closeSettings, isWide,
+  });
 }

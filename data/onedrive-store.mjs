@@ -37,6 +37,7 @@ export {
   ONEDRIVE_FOLDERS, ONEDRIVE_CACHE_CONTRACT, OneDriveError, quickXorHash,
 } from './onedrive/paths.mjs';
 
+// ctx-root: initial=fetchFn,graph,now,sleep,state,storage provides=-
 export function createOneDriveStore({
   graph,
   fetchFn = (...args) => globalThis.fetch(...args),
@@ -53,6 +54,7 @@ export function createOneDriveStore({
     childrenCache: new Map(), // folder id -> { items, fresh, at }
     itemCache: new Map(), // path -> { id, parentId, rev, at }
     uploadSessions: new Map(), // path -> resumable session state
+    pagesDelta: null, // { link, byId: Map<itemId, entry>, promise } scoped delta index
     stats: { childrenRequests: 0, contentReads: 0, writes: 0, removes: 0, layoutRecoveries: 0 },
     layoutPromise: null,
     layoutReady: false,

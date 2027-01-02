@@ -5,6 +5,7 @@
 import { SEQUENCE_PATH, SEQUENCE_ERROR, OPERATION_PATH, presencePath, operationPath, serializeOperation, parseOperation, isRevMismatch, jsonText } from './records.mjs';
 import { assertRecordFilename, SEQUENCE_SCHEMA, RECORD_SCHEMAS, recordIdFromPath } from '../schema-registry.mjs';
 
+// ctx-contract: requires=listEntries,mapBounded,now,pruneCache,readListed,state,store install-requires=state provides=allocateOperation,appendAllocatedOperation,appendOperation,readOperations,warmSequenceCache
 export function installOperations(ctx) {
   const S = ctx.state;
 async function readOperations(prefetchedEntries = null) {

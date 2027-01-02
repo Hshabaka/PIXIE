@@ -5,6 +5,7 @@
 
 import { RevMismatch } from '../provider-contract.mjs';
 
+// ctx-contract: requires=cacheItem,graph,invalidateChildren,resolveItem,state,verifiedWrite install-requires=state provides=conditionalPut,createSmallPut,reconcileCreateOnly
 export function installWriteSmall(ctx) {
   const S = ctx.state;
 async function conditionalPut(itemId, expectedRev, bytes, reason) {

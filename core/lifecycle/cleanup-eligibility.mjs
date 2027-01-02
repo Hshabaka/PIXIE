@@ -6,6 +6,7 @@ import { parseOperation } from './records.mjs';
 import { pagePath, parsePage } from '../page.mjs';
 import { assertRecordFilename } from '../schema-registry.mjs';
 
+// ctx-contract: requires=listEntries,mapBounded,readListed install-requires=- provides=-
 export function selectRemovableOps({ eligible, eligibleBodies, deletedMarkerIds, fullCleanup }) {
   return eligible.filter((op) => {
     if (fullCleanup) return true;

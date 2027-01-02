@@ -32,6 +32,46 @@ export { mergeLocalStates };
 
 const ENVELOPE_KEY = '__pixieStateVersion';
 
+// The browser-storage adapter: the one place UI-facing code gets
+// local/session storage. UI modules never touch localStorage or
+// sessionStorage directly (docs/ARCHITECTURE.md); they ask this
+// feature for a safe handle whose reads/writes report failure
+// instead of throwing through render or startup. `kind` is
+// 'local' or 'session'; an injected storage (tests) is wrapped
+// the same way.
+export function browserStorage(kind = 'local', injected) {
+  let store = injected ?? null;
+  if (injected === undefined) {
+    try {
+      store = (kind === 'session' ? globalThis.sessionStorage : globalThis.localStorage) ?? null;
+    } catch { store = null; }
+  }
+  return {
+    available: Boolean(store),
+    get(key) {
+      if (!store) return null;
+      return store.getItem(key);
+    },
+    // Probe that storage is readable at all (throws when blocked,
+    // unlike get() on a missing handle): restore uses this to tell
+    // "blocked" apart from "nothing saved yet".
+    probe(key) {
+      if (!store) throw new Error('local storage unavailable');
+      return store.getItem(key);
+    },
+    set(key, value) {
+      try { store?.setItem(key, value); return Boolean(store); } catch { return false; }
+    },
+    // Removal is fail-closed: an erase that cannot remove must
+    // stop its caller (account switch), never report success.
+    remove(key) {
+      if (!store) throw new Error('local storage unavailable');
+      store.removeItem(key);
+      return true;
+    },
+  };
+}
+
 export function parseLocalStateEnvelope(raw) {
   if (raw === null || raw === undefined) return null;
   const parsed = JSON.parse(raw);

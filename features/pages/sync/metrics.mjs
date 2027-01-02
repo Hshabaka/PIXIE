@@ -4,6 +4,7 @@
 // ctx; no module keeps a private copy of another module's state.
 import { PROOF_PAGE_ID } from '../page-library.mjs';
 
+// ctx-contract: requires=engine,state,store install-requires=state provides=attachFailure,measured,requestDelta,requestSnapshot
 export function installMetrics(ctx) {
   const S = ctx.state;
 function requestSnapshot() {

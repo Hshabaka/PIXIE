@@ -7,20 +7,27 @@
 
 import { normalizeSyncHistory } from '../../features/pages/sync-history.mjs';
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
+import { browserStorage } from '../../features/local-state/local-state.mjs';
 
 
 
 
+// ctx-contract: requires=APP_KEY,accountBinding,el,guardedOperation,localState,normalizeMirrorState,session,state install-requires=APP_KEY,accountBinding,el,guardedOperation,localState,normalizeMirrorState,session,state provides=applyState,flushPersist,guardedOperationRun,persist,persistSoon,restore
 export function installPersistence(ctx) {
   const { el, session, accountBinding, guardedOperation, normalizeMirrorState, localState, APP_KEY } = ctx;
   const S = ctx.state;
 function persistSoon() {
-  // Coalesce bursts (sync completion + history + S.settings) into
-  // one serialization/write. Explicit persist() stays synchronous
-  // for offline edits and before reload/update.
-  if (S.persistQueued) return;
-  S.persistQueued = true;
-  queueMicrotask(() => { S.persistQueued = false; persist(); });
+  // Trailing debounce: typing must not serialize and rewrite
+  // the whole local-state blob on every keystroke. Bursts
+  // coalesce into one write after a short pause; explicit
+  // persist() (sync completion, update, pagehide flush below)
+  // stays synchronous and cancels any pending debounce, so
+  // durability points are unchanged.
+  clearTimeout(S.persistTimer);
+  S.persistTimer = setTimeout(() => { S.persistTimer = null; persist(); }, 800);
+}
+function flushPersist() {
+  if (S.persistTimer) persist();
 }
 function collectState() {
   return {
@@ -28,6 +35,8 @@ function collectState() {
     selectedId: S.selectedId,
     activeSection: S.activeSection,
     navPinned: S.nav.pinned === true,
+    navCollapsed: Object.keys(S.nav.collapsed ?? {})
+      .filter((id) => S.nav.collapsed[id]),
     session: session.exportState(),
     // Full diagnostics (provider detail, page titles) stay in
     // memory for this session only; the persisted copy is the
@@ -55,6 +64,9 @@ function applyState(saved, { preserveDirtyPages = false } = {}) {
     S.selectedId = saved.selectedId ?? S.selectedId;
     S.activeSection = saved.activeSection ?? S.activeSection;
     S.nav.pinned = saved.navPinned === true;
+    S.nav.collapsed = Object.fromEntries(
+      (Array.isArray(saved.navCollapsed) ? saved.navCollapsed : [])
+        .filter((id) => typeof id === 'string').map((id) => [id, true]));
     S.lastMetrics = saved.lastMetrics ?? S.lastMetrics;
     S.syncHistory = normalizeSyncHistory(saved.syncHistory);
     S.mirrorState = normalizeMirrorState(saved.mirrorState);
@@ -75,17 +87,20 @@ function applyState(saved, { preserveDirtyPages = false } = {}) {
   } catch { S.restoreFailed = true; S.restoreNotice = true; }
 }
 function persist() {
+  clearTimeout(S.persistTimer);
+  S.persistTimer = null;
   if (S.persistFrozen) return false;
   if (S.restoreFailed) {
     // A state blob that failed to restore is preserved once
     // under a backup key before any new state overwrites it;
     // local edits/conflicts/session are never silently reset.
     try {
-      const raw = localStorage.getItem(APP_KEY);
-      if (raw && !localStorage.getItem(`${APP_KEY}.backup`)) {
-        localStorage.setItem(`${APP_KEY}.backup`, raw);
+      const store = browserStorage();
+      const raw = store.get(APP_KEY);
+      if (raw && !store.get(`${APP_KEY}.backup`)) {
+        store.set(`${APP_KEY}.backup`, raw);
       }
-      S.restoreBackupKept = Boolean(raw && localStorage.getItem(`${APP_KEY}.backup`));
+      S.restoreBackupKept = Boolean(raw && store.get(`${APP_KEY}.backup`));
     } catch { S.restoreBackupKept = false; }
     S.restoreFailed = false;
     // The notice is on screen while this runs; it must not keep saying
@@ -118,12 +133,17 @@ function restore() {
   try {
     // A storage that throws is not the same as "nothing saved yet": say so
     // instead of showing a fresh device with no explanation.
-    globalThis.localStorage?.getItem(APP_KEY);
+    browserStorage().probe(APP_KEY);
     envelope = localState.load();
   } catch { S.restoreFailed = true; S.restoreNotice = true; S.restoreBackupKept = false; return; }
   if (envelope?.state) applyState(envelope.state);
 }
 restore();
+// A debounced edit must land before the tab can vanish.
+globalThis.addEventListener?.('pagehide', flushPersist);
+globalThis.document?.addEventListener?.('visibilitychange', () => {
+  if (globalThis.document.visibilityState === 'hidden') flushPersist();
+});
 
 // Account gate: every cloud operation runs through the guarded
 // runner, which rechecks the account INSIDE the cross-tab
@@ -134,5 +154,5 @@ restore();
 async function guardedOperationRun(action, options, providers = ['microsoft']) {
   return guardedOperation.run(action, { ...options, providers });
 }
-  Object.assign(ctx, { applyState, guardedOperationRun, persist, persistSoon, restore });
+  Object.assign(ctx, { applyState, guardedOperationRun, persist, persistSoon, flushPersist, restore });
 }

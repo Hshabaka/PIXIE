@@ -5,6 +5,7 @@
 
 import { deviceLabel } from '../../features/pages/device-label.mjs';
 
+// ctx-contract: requires=el,refreshDevices,session,settingsAction,state install-requires=el,session,state provides=setCardActive
 export function installSettingsDeviceActions(ctx) {
   const { el, session } = ctx;
   const S = ctx.state;

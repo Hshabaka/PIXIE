@@ -10,21 +10,35 @@ function ordered(pages) {
   );
 }
 
-export function pagesInScope({ pages, model, scope } = {}) {
+export function pagesInScope({ pages, model, scope, query = '' } = {}) {
   const live = (pages ?? []).filter((page) => page && !page.deleted);
   const kind = scope?.kind ?? 'home';
   const id = scope?.id ?? null;
+  // Search reads only the pages already on this device (no new sync
+  // reference): title, body lines and hashtag names, case-insensitive.
+  const needle = String(query ?? '').trim().toLowerCase();
+  if (needle) {
+    const tagName = new Map((model?.hashtags ?? []).map((tag) => [tag.id, tag.name]));
+    return ordered(live.filter((page) => [
+      pageTitle(page),
+      ...(page.lines ?? []),
+      ...(page.tags ?? []).map((tagId) => tagName.get(tagId) ?? ''),
+    ].some((text) => String(text).toLowerCase().includes(needle))));
+  }
   if (kind === 'folder') return ordered(live.filter((page) => page.parentId === id));
   if (kind === 'hashtag') {
     return ordered(live.filter((page) => (page.tags ?? []).includes(id)));
   }
   if (kind === 'tasks') {
     const taskIds = model?.taskIds ?? new Set();
-    return ordered(live.filter((page) => {
+    const rows = ordered(live.filter((page) => {
       const tags = page.tags ?? [];
       if (!tags.some((tagId) => taskIds.has(tagId))) return false;
       return !id || tags.includes(id);
     }));
+    // Open tasks first; done pages stay listed so Reopen is one tap away.
+    return [...rows.filter((page) => page.taskDone !== true),
+      ...rows.filter((page) => page.taskDone === true)];
   }
   if (kind === 'hashtags') return [];
   const homeIds = new Set((model?.home ?? []).map((entry) => entry.id));

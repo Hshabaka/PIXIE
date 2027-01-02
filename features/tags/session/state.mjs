@@ -5,6 +5,7 @@
 import { analyzeTagAssignments, normalizeTag, parseTag, tagPath } from '../../../core/tag.mjs';
 import { assertRecordFilename } from '../../../core/schema-registry.mjs';
 
+// ctx-contract: requires=listPages,measured,requestDelta,requestSnapshot,state,store install-requires=state provides=adopt,analysis,queueRefresh,readRemote,requireEntry,run,tags,unknownReferencedIds
 export function installTagState(ctx) {
   const S = ctx.state;
 async function run(operation, action) {

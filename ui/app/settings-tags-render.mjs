@@ -3,24 +3,16 @@
 // and color choices are square drop lists built from one component;
 // this module feeds them the definitions and paints the preview chip.
 import { createPicker } from '../settings/picker.mjs';
-import { tagFlags } from '../../features/tags/tag-flags.mjs';
+import {
+  TAG_FIELD_TYPE_OPTIONS, tagFieldDraft, tagFlags,
+} from '../../features/tags/tag-flags.mjs';
+import { TAG_COLORS, TAG_ICONS } from '../../features/theme/theme-model.mjs';
 
-export const TAG_ICONS = Object.freeze([
-  'star', 'moon', 'heart', 'briefcase', 'check', 'dot', 'tag', 'date',
-  'reminder', 'device', 'sync', 'automation', 'advanced', 'repeat', 'user',
-  'move', 'delete', 'up', 'down', 'indent', 'outdent',
-  'book', 'cart', 'mail', 'camera', 'music', 'home',
-  'money', 'food', 'idea', 'travel', 'call', 'health',
-]);
-export const TAG_COLORS = Object.freeze([
-  'accent', 'violet', 'indigo', 'blue', 'sky', 'cyan', 'teal', 'mint',
-  'green', 'lime', 'amber', 'orange', 'sand', 'brown', 'red', 'rose',
-  'pink', 'neutral',
-]);
 // The tag list offers a new definition as one more choice, so creating
 // a tag never needs a second button next to Save.
 export const NEW_TAG_VALUE = '__new__';
 
+// ctx-contract: requires=accountBinding,el,isSignedIn,render,session,setValue,state install-requires=accountBinding,el,isSignedIn,session,state provides=renderTagChip,renderTagsPanel,tagPickers
 export function installSettingsTagsRender(ctx) {
   const { el, session, accountBinding, isSignedIn } = ctx;
   const S = ctx.state;
@@ -73,6 +65,66 @@ function renderTagCardHead(selected) {
     : 'Not saved yet';
 }
 
+// One row per field definition in the draft: its name, its input
+// type, and a remove button. The rows rebuild only when the set of
+// field ids or the disabled state changes, so typing a name or
+// picking a type (both draft-only until Save, like the flags) is
+// never rebuilt under the user's hands. Removing a row removes the
+// definition on save; stored page values stay where they are.
+function renderTagFields(disabled) {
+  const draft = S.tagFieldsDraft ?? [];
+  const signature = JSON.stringify([
+    S.selectedTagId, draft.map((field) => field.id), disabled,
+  ]);
+  el['tag-field-add'].disabled = disabled;
+  if (signature === S.tagFieldsSignature) return;
+  S.tagFieldsSignature = signature;
+  el['tag-fields'].replaceChildren(...draft.map((field) => {
+    const row = document.createElement('div');
+    row.className = 'settings-field-grid';
+    row.dataset.fieldId = field.id;
+    const nameLabel = document.createElement('label');
+    nameLabel.className = 'settings-field';
+    const nameCaption = document.createElement('span');
+    nameCaption.className = 'settings-field-label';
+    nameCaption.textContent = 'Field name';
+    const name = document.createElement('input');
+    name.type = 'text';
+    name.value = field.name ?? '';
+    name.disabled = disabled;
+    name.dataset.tagFieldName = field.id;
+    name.setAttribute('aria-label', 'Field name');
+    nameLabel.append(nameCaption, name);
+    const typeLabel = document.createElement('label');
+    typeLabel.className = 'settings-field';
+    const typeCaption = document.createElement('span');
+    typeCaption.className = 'settings-field-label';
+    typeCaption.textContent = 'Input type';
+    const type = document.createElement('select');
+    type.disabled = disabled;
+    type.dataset.tagFieldType = field.id;
+    type.setAttribute('aria-label', 'Field input type');
+    for (const option of TAG_FIELD_TYPE_OPTIONS) {
+      const node = document.createElement('option');
+      node.value = option.value;
+      node.textContent = option.label;
+      type.append(node);
+    }
+    type.value = field.type;
+    typeLabel.append(typeCaption, type);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'settings-icon-button';
+    remove.disabled = disabled;
+    remove.dataset.tagFieldRemove = field.id;
+    remove.textContent = 'Remove field';
+    remove.setAttribute('aria-label',
+      `Remove field ${field.name || 'unnamed'} (saved page values are kept)`);
+    row.append(nameLabel, typeLabel, remove);
+    return row;
+  }));
+}
+
 function renderTagsPanel() {
   const list = session.listTags();
   if (S.selectedTagId && !list.some((tag) => tag.id === S.selectedTagId)) {
@@ -100,6 +152,8 @@ function renderTagsPanel() {
     // The flags are part of the draft, not of the painted tag: a render must
     // never undo a switch he just moved before he saves it.
     S.tagFlagsDraft = tagFlags(selected);
+    S.tagFieldsDraft = tagFieldDraft(selected);
+    S.tagFieldsSignature = null;
   }
   renderTagCardHead(selected);
   const signedIn = isSignedIn() && !accountBinding.quarantineFor('microsoft');
@@ -110,6 +164,7 @@ function renderTagsPanel() {
   el['tag-personal'].checked = flags.personal === true;
   el['tag-task'].disabled = !signedIn || S.syncing;
   el['tag-personal'].disabled = !signedIn || S.syncing;
+  renderTagFields(!signedIn || S.syncing);
   el['tag-save'].disabled = !signedIn || S.syncing;
   el['tag-save'].textContent = selected ? 'Save changes' : 'Create tag';
   el['tag-delete'].disabled = !signedIn || S.syncing || !selected || selected.deleted;

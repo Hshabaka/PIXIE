@@ -29,6 +29,7 @@ function optionContent(item) {
 
 export function createPicker({
   id, label, items = [], value = '', columns = 1, onSelect = null, onClose = null,
+  multiple = false,
 }) {
   const root = document.createElement('div');
   root.className = 'picker';
@@ -45,14 +46,32 @@ export function createPicker({
   const panel = document.createElement('div');
   panel.className = `picker-panel picker-columns-${columns}`;
   panel.setAttribute('role', 'listbox');
+  if (multiple) panel.setAttribute('aria-multiselectable', 'true');
   panel.setAttribute('aria-label', label);
   panel.hidden = true;
   root.append(button, panel);
 
   let current = value;
+  // Multiple mode toggles values in place and stays open, so a page can
+  // carry several tags chosen one after another; the owner remains the
+  // authority and confirms each toggle through setValue.
+  let selected = new Set(multiple && Array.isArray(value) ? value : []);
   let options = [];
 
   function renderShown() {
+    if (multiple) {
+      const names = items.filter((entry) => selected.has(entry.value))
+        .map((entry) => entry.label);
+      shown.replaceChildren(document.createTextNode(
+        names.length ? names.join(', ') : 'None'));
+      button.setAttribute('aria-label',
+        `${label}: ${names.length ? names.join(', ') : 'none'}`);
+      for (const option of options) {
+        option.setAttribute('aria-selected',
+          String(selected.has(option.dataset.pickerValue)));
+      }
+      return;
+    }
     const item = items.find((entry) => entry.value === current);
     shown.replaceChildren(...(item ? optionContent(item) : [document.createTextNode('None')]));
     button.setAttribute('aria-label', `${label}: ${item ? item.label : 'none'}`);
@@ -77,6 +96,12 @@ export function createPicker({
   }
 
   function choose(next) {
+    if (multiple) {
+      if (selected.has(next)) selected.delete(next); else selected.add(next);
+      renderShown();
+      onSelect?.(next);
+      return;
+    }
     current = next;
     renderShown();
     // The choice is reported before the close: a close clears the owner's
@@ -118,9 +143,10 @@ export function createPicker({
     placePanel();
     button.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onOutside, true);
-    const selected = options.find((node) => node.dataset.pickerValue === current)
-      ?? options[0];
-    selected?.focus();
+    const first = options.find((node) => (multiple
+      ? selected.has(node.dataset.pickerValue)
+      : node.dataset.pickerValue === current)) ?? options[0];
+    first?.focus();
   }
 
   function moveFocus(event) {
@@ -136,7 +162,8 @@ export function createPicker({
 
   function setItems(nextItems, nextValue = current) {
     items = nextItems;
-    current = nextValue;
+    if (multiple) selected = new Set(Array.isArray(nextValue) ? nextValue : []);
+    else current = nextValue;
     options = items.map((item) => {
       const option = document.createElement('button');
       option.type = 'button';
@@ -144,7 +171,8 @@ export function createPicker({
       option.setAttribute('role', 'option');
       option.dataset.pickerValue = item.value;
       option.dataset.pickerKind = item.kind ?? 'option';
-      option.setAttribute('aria-selected', String(item.value === current));
+      option.setAttribute('aria-selected', String(multiple
+        ? selected.has(item.value) : item.value === current));
       option.append(...optionContent(item));
       option.addEventListener('click', () => choose(item.value));
       option.addEventListener('keydown', (event) => {
@@ -176,9 +204,13 @@ export function createPicker({
 
   return {
     element: root,
-    get value() { return current; },
+    get value() { return multiple ? [...selected] : current; },
     setItems,
-    setValue: (next) => { current = next; renderShown(); },
+    setValue: (next) => {
+      if (multiple) selected = new Set(Array.isArray(next) ? next : []);
+      else current = next;
+      renderShown();
+    },
     open,
     close,
   };

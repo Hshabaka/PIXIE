@@ -6,7 +6,11 @@ import { join } from 'node:path';
 import { buildFunctionRegistry, functionsIn, importSpecifiers, listRepoFiles } from './spec-registry.mjs';
 import { buildContracts, contractsText } from './contracts.mjs';
 import { analyzeMitigation } from './mitigation-gate.mjs';
-import { analyzePr, QA_QC_LABELS } from './pr-gate.mjs';
+import { analyzePr, analyzePush, QA_QC_LABELS } from './pr-gate.mjs';
+import { analyzeTheme } from './theme-gate.mjs';
+import { analyzeCtxContracts } from './ctx-contracts.mjs';
+import { THEME_ACCENTS, THEME_SURFACES } from '../features/theme/theme-model.mjs';
+import { PAGE_SCHEMA } from '../core/schema-registry.mjs';
 import { execFileSync } from 'node:child_process';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -102,7 +106,12 @@ for (const file of [...sources.filter((f) => f.startsWith('ui/') || f.startsWith
     problems.push(`hardcoded visual value outside Theme: ${file}`);
   }
 }
-const themeToken = (name) => theme.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim();
+problems.push(...analyzeTheme(theme, { accents: THEME_ACCENTS, surfaces: THEME_SURFACES }));
+const themeToken = (name, seen = new Set()) => {
+  const value = theme.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim();
+  const ref = /^var\((--pixie-[a-z0-9-]+)\)$/.exec(value ?? '');
+  return ref && !seen.has(name) ? themeToken(ref[1], new Set([...seen, name])) : value;
+};
 const manifest = readFileSync(join(root, 'manifest.webmanifest'), 'utf8');
 const entry = readFileSync(join(root, 'index.html'), 'utf8');
 const icon = readFileSync(join(root, 'assets/pixie-icon.svg'), 'utf8');
@@ -190,6 +199,16 @@ for (const [moduleFile, pageFile] of Object.entries(domPages)) {
   }
 }
 
+{
+  const page = readFileSync(join(root, 'index.html'), 'utf8');
+  const elements = readFileSync(join(root, 'ui/app/elements.mjs'), 'utf8');
+  for (const match of elements.matchAll(/'([a-z][\w-]*)'/g)) {
+    if (!page.includes(`id="${match[1]}"`)) {
+      problems.push(`DOM id #${match[1]} in ui/app/elements.mjs missing from index.html`);
+    }
+  }
+}
+
 // Machine-readable contracts: generated file must match code, the
 // SPEC registry must be a bijection with shell/source files, the
 // dependency matrix must be acyclic and layer-downward, and the
@@ -263,9 +282,10 @@ const contracts = buildContracts(root);
 // the same change must fail here. CI content, package scripts,
 // seeded gate tests, and binding references are exact.
 {
-  const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  const ci = existsSync(join(root, '.github/workflows/ci.yml')) ? readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8') : '';
   for (const needle of ['pull_request:', 'branches: [live-0.6.57]',
-    'test-and-check:', 'run: npm run verify']) {
+    'test-and-check:', 'run: npm run verify', 'run: npm run e2e',
+    'permissions:', 'contents: read']) {
     if (!ci.includes(needle)) problems.push(`CI enforcement weakened: missing ${needle}`);
   }
   const expectedScripts = {
@@ -287,18 +307,18 @@ const contracts = buildContracts(root);
   if (!prSeedTests.includes('analyzePr')) {
     problems.push('PR gate seeded-violation tests missing');
   }
-  const template = readFileSync(join(root, '.github/pull_request_template.md'), 'utf8');
+  const template = existsSync(join(root, '.github/pull_request_template.md')) ? readFileSync(join(root, '.github/pull_request_template.md'), 'utf8') : '';
   for (const needle of ['Mitigation:', 'Evidence:', 'Gate change:', 'QA/QC gate']) {
     if (!template.includes(needle)) problems.push(`PR template missing enforced clause: ${needle}`);
   }
   for (const doc of ['AGENTS.md', 'CONTRIBUTING.md', 'docs/QA-QC.md']) {
-    if (!readFileSync(join(root, doc), 'utf8').includes('MITIGATION-PLAN')) {
+    if (!existsSync(join(root, doc)) || !readFileSync(join(root, doc), 'utf8').includes('MITIGATION-PLAN')) {
       problems.push(`mitigation plan not bound from ${doc}`);
     }
   }
   const owners = existsSync(join(root, '.github/CODEOWNERS'))
     ? readFileSync(join(root, '.github/CODEOWNERS'), 'utf8') : '';
-  for (const path of ['/tools/', '/.github/', '/package.json', '/docs/MITIGATION-PLAN.md']) {
+  for (const path of ['/tools/', '/.github/', '/package.json', '/docs/MITIGATION-PLAN.md', '/docs/QA-QC.md', '/AGENTS.md']) {
     if (!owners.includes(path)) problems.push(`enforcement path without CODEOWNERS: ${path}`);
   }
 }
@@ -307,7 +327,7 @@ const contracts = buildContracts(root);
 // Documentation quality: latest changelog template, no personal
 // names, HOW-TO order, canonical PR template, SPEC row quality.
 {
-  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const changelog = existsSync(join(root, 'CHANGELOG.md')) ? readFileSync(join(root, 'CHANGELOG.md'), 'utf8') : '';
   const latest = changelog.split(/^## /m)[1] ?? '';
   if (!latest.startsWith(`${pkg.version} `)) {
     problems.push(`latest CHANGELOG entry does not match package version ${pkg.version}`);
@@ -322,15 +342,40 @@ const contracts = buildContracts(root);
       problems.push(`personal name in repository file: ${file}`);
     }
   }
-  const howTo = readFileSync(join(root, 'docs/HOW-TO-CHANGE.md'), 'utf8');
+  const howTo = existsSync(join(root, 'docs/HOW-TO-CHANGE.md')) ? readFileSync(join(root, 'docs/HOW-TO-CHANGE.md'), 'utf8') : '';
   const steps = [...howTo.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]));
   if (steps.join(',') !== steps.map((_, i) => i + 1).join(',')
       || !howTo.includes('1. **Mitigation plan first.**')) {
     problems.push('HOW-TO-CHANGE steps must start with mitigation and number sequentially');
   }
-  const template = readFileSync(join(root, '.github/pull_request_template.md'), 'utf8');
+  const template = existsSync(join(root, '.github/pull_request_template.md')) ? readFileSync(join(root, '.github/pull_request_template.md'), 'utf8') : '';
   for (const label of QA_QC_LABELS) {
     if (!template.includes(label)) problems.push(`PR template missing canonical QA/QC clause: ${label}`);
+  }
+  // Registry rows must be semantic and complete: no truncation
+  // ellipsis, no generic purpose/hands-to filler.
+  for (const generic of ['…', 'document / asset (see file)', 'entry point / reader',
+    'nothing (leaf / document)', 'layer behavior owned by this module']) {
+    if (registryText.includes(generic)) {
+      problems.push(`function registry contains generic/truncated text: ${generic}`);
+    }
+  }
+  if (spec.includes('layer behavior owned by this module')) {
+    problems.push('SPEC row has generic affects text');
+  }
+  // Docs truth: schema version and current navigation/ctx shape.
+  const standards = existsSync(join(root, 'docs/STANDARDS.md')) ? readFileSync(join(root, 'docs/STANDARDS.md'), 'utf8') : '';
+  if (!standards.includes(`page schema ${PAGE_SCHEMA}`)) {
+    problems.push(`docs/STANDARDS.md does not state current page schema ${PAGE_SCHEMA}`);
+  }
+  const architecture = existsSync(join(root, 'docs/ARCHITECTURE.md')) ? readFileSync(join(root, 'docs/ARCHITECTURE.md'), 'utf8') : '';
+  for (const needle of ['sidebar', 'bottom bar', 'ctx-contract', 'browserStorage']) {
+    if (!architecture.toLowerCase().includes(needle.toLowerCase())) {
+      problems.push(`docs/ARCHITECTURE.md does not describe current ${needle}`);
+    }
+  }
+  if (/top-right\s+user icon/i.test(architecture)) {
+    problems.push('docs/ARCHITECTURE.md still describes the removed top-right user icon');
   }
   const specRows = [...spec.matchAll(/^\| `([^`]+)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
   const rank = { data: 0, core: 1, features: 2, ui: 3, theme: 4, app: 5, tools: 6, tests: 7 };
@@ -352,6 +397,7 @@ const contracts = buildContracts(root);
   const texts = new Map(listRepoFiles(root)
     .map((file) => [file, readFileSync(join(root, file), 'utf8')]));
   problems.push(...analyzeMitigation(texts));
+  problems.push(...analyzeCtxContracts(texts));
 }
 
 // Test integrity: no skipped, focused, or todo tests may merge.
@@ -366,6 +412,16 @@ for (const file of sources.filter((f) => f.startsWith('tests/'))) {
 // itself reads the PR body and diff, so forgetting the clauses
 // fails merge. Local runs without a PR event rely on the
 // seeded analyzer tests above.
+if (process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_EVENT_PATH) {
+  try {
+    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+    problems.push(...analyzePush({
+      ref: event.ref ?? '', message: event.head_commit?.message ?? '',
+    }).map((problem) => `push gate: ${problem}`));
+  } catch (error) {
+    problems.push(`push gate could not verify this push: ${error.message}`);
+  }
+}
 if (process.env.GITHUB_EVENT_NAME === 'pull_request' && process.env.GITHUB_EVENT_PATH) {
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));

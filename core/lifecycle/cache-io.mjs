@@ -4,6 +4,7 @@ import { mapBounded } from '../bounded-map.mjs';
 // mutable lifecycle state object). Cross-module calls go through
 // ctx; cleanup guards are unchanged by this division.
 
+// ctx-contract: requires=state,store install-requires=state provides=listEntries,mapBounded,pruneCache,readListed
 export function installCacheIo(ctx) {
   const S = ctx.state;
 const markerCache = new Map(); // page path -> { rev, deleted }

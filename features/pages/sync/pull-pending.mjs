@@ -2,6 +2,7 @@
 // Pull owes before it reads. Appending is a write, so it takes a fresh active
 // guard first and a deactivated device writes nothing; a failure becomes a
 // named warning on the Pull result instead of failing the whole Pull.
+// ctx-contract: requires=appendPending,requireActive install-requires=- provides=-
 export async function retryPendingOps(ctx, S) {
   if (!S.pendingOps.length) return { appended: [], warning: '', ms: 0 };
   const started = performance.now();

@@ -4,6 +4,7 @@
 // Exact base revisions the session already synced prove a page's deleted flag
 // at that revision, so cleanup need not re-read those page contents merely to
 // prove no marker exists.
+// ctx-contract: requires=listEntries,readOperationIndex,readPresenceCards,readSnapshots,revalidateSnapshotCoverage install-requires=- provides=-
 export function seedMarkerCache({ S, knownPages, pagePath }) {
   for (const known of knownPages ?? []) {
     if (known?.id && known.rev && typeof known.deleted === 'boolean') {

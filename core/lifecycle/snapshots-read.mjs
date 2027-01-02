@@ -5,6 +5,7 @@
 import { SEQUENCE_PATH, SEQUENCE_ERROR, OPERATION_PATH, SNAPSHOT_PATH, snapshotIndexEntry, parseSnapshot } from './records.mjs';
 import { RECORD_SCHEMAS } from '../schema-registry.mjs';
 
+// ctx-contract: requires=listEntries,mapBounded,pruneCache,readListed,state install-requires=state provides=readOperationIndex,readSnapshotIndex,readSnapshots
 export function installSnapshotsRead(ctx) {
   const S = ctx.state;
 // Filename/revision index of prior snapshots: no content reads.

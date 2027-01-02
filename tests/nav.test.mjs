@@ -120,3 +120,34 @@ test('orphan and cycle pages stay reachable without rewriting parents', () => {
   assert.equal(broken[0].parentId, 'page-missing');
   assert.equal(broken[2].parentId, 'page-cycle-b');
 });
+
+test('task counter counts open task pages, not task tags or done pages', () => {
+  const twoTaskTags = [
+    { id: 'tag-a', name: 'a', task: true },
+    { id: 'tag-b', name: 'b', task: true },
+  ];
+  const taskPages = [
+    { id: 'page-1', title: 'One', order: 1, tags: ['tag-a', 'tag-b'] },
+    { id: 'page-2', title: 'Two', order: 2, tags: ['tag-a'], taskDone: true },
+    { id: 'page-3', title: 'Three', order: 3, tags: ['tag-b'] },
+  ];
+  const model = buildNavModel({ pages: taskPages, tags: twoTaskTags });
+  assert.equal(model.taskCount, 2, 'two open pages, three open tag assignments');
+  const rows = pagesInScope({
+    pages: taskPages, model, scope: { kind: 'tasks', id: null },
+  });
+  assert.deepEqual(rows.map((page) => page.id),
+    ['page-1', 'page-3', 'page-2'], 'open tasks first, done stays for Reopen');
+});
+
+test('search matches title, body and hashtag name on this device only', () => {
+  const model = buildNavModel({ pages, tags });
+  const search = (query) => pagesInScope({
+    pages, model, scope: { kind: 'hashtags', id: null }, query,
+  }).map((page) => page.id);
+  assert.deepEqual(search('child a'), ['page-child-a']);
+  assert.deepEqual(search('PIXIE'), ['page-folder', 'page-child-b'],
+    'hashtag name matches across scopes');
+  assert.deepEqual(search('gone'), [], 'deleted pages never search back in');
+  assert.deepEqual(search('  '), [], 'blank search is the scope itself');
+});

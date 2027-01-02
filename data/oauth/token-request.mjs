@@ -5,6 +5,7 @@ export function createTokenRequest({
   store, requireConfigured, readEpoch, bumpEpoch, getGeneration,
   fetchFn, now, tokenUrl, tokenParams, tokenTimeoutMs,
   ErrorClass, providerLabel, validateScope, accountIdFromPayload, defaultExpiresIn,
+  accountProfileFromPayload = () => null,
   signedOutMessage, missingIdentityMessage,
 }) {
   const { readTokens, saveTokens, clearTokens } = store;
@@ -19,6 +20,8 @@ export function createTokenRequest({
       ? startTokens?.accountId ?? null : null;
     const boundScope = isRefresh && startTokens?.refreshToken === boundRefreshToken
       ? startTokens?.scope ?? '' : '';
+    const boundProfile = isRefresh && startTokens?.refreshToken === boundRefreshToken
+      ? startTokens?.accountProfile ?? null : null;
     const epochCurrent = () => generation === getGeneration() && readEpoch() === epochAtStart;
     const exactBoundSession = () => epochCurrent()
       && readTokens()?.refreshToken === boundRefreshToken;
@@ -65,12 +68,16 @@ export function createTokenRequest({
       throw new ErrorClass('sign-in-required', signedOutMessage);
     }
     const accountId = payloadAccountId ?? boundAccountId;
+    // Display identity only (name/mailbox for the avatar); it never takes
+    // part in binding, sync, or any authorization decision.
+    const accountProfile = accountProfileFromPayload(payload) ?? boundProfile;
     const tokens = {
       accessToken: payload.access_token,
       refreshToken: payload.refresh_token ?? boundRefreshToken ?? null,
       expiresAt: now() + Number(payload.expires_in ?? defaultExpiresIn) * 1000,
       scope: payload.scope ?? boundScope,
       accountId,
+      accountProfile,
     };
     if (!isRefresh) {
       if (!epochCurrent()) throw new ErrorClass('sign-in-required', signedOutMessage);

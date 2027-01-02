@@ -46,8 +46,7 @@ export function createDropboxStore({
   } = createListing({ rpc, serializeWrite, withWriteRetry });
 
   // The mirror's own listing stays here: one recursive app-folder
-  // listing filtered to the known folders, instead of one per folder.
-  // One recursive app-folder listing for the mirror, filtered to
+  // listing for the mirror, filtered to
   // the known folders, instead of one listing per folder.
   async function listMirrorEntries(folders) {
     const allowed = new Set(folders);

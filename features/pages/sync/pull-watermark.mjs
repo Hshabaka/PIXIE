@@ -2,6 +2,7 @@
 // starts as soon as it proves a delete, restore or absent signal, overlapped
 // with the remaining page fetches instead of paid serially after Pull.
 // Read-only accounting: acknowledgement still waits for the clean/held call.
+// ctx-contract: requires=cleanForAcknowledgement,lifecycle,startPresenceIdentity,startPresenceRefresh install-requires=- provides=-
 export function makeWatermarkStarter(ctx) {
   let promise = null;
   const start = () => {

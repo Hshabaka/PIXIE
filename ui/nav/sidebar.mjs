@@ -6,6 +6,8 @@
 // folder, between rows, or on Home. Rendering only: the model, the current
 // scope and the callbacks come from ui/app/nav-render.
 import { createIcon } from '../icons.mjs';
+import { rowsSignature, windowLimit, windowSentinel } from '../windowed-list.mjs';
+import { enableSidebarDrag } from './sidebar-drag.mjs';
 
 function glyph(name) {
   const holder = document.createElement('span');
@@ -50,7 +52,10 @@ function headRow(nav, handlers) {
   const collapse = document.createElement('button');
   collapse.type = 'button';
   collapse.className = 'sb-icon';
-  collapse.setAttribute('aria-label', 'Collapse the sidebar');
+  // Pinned means pinned: collapse waits until the pin is lifted.
+  collapse.disabled = Boolean(nav.pinned);
+  collapse.setAttribute('aria-label', nav.pinned
+    ? 'Sidebar is pinned open' : 'Collapse the sidebar');
   collapse.append(glyph('panel'));
   collapse.addEventListener('click', () => handlers.onCollapse());
   tools.append(pin, collapse);
@@ -146,6 +151,24 @@ function rowItem(row, { scope, nav, editingId, iconPickerId, iconPicker }, handl
     holder.append(renameField(row, handlers));
     return holder;
   }
+  // The chevron folds the subtree without changing the scope.
+  const folded = Boolean(nav.collapsed?.[row.id]);
+  if (row.kind === 'folder' && row.hasChildren) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'sb-tree-toggle';
+    if (folded) toggle.classList.add('is-folded');
+    toggle.setAttribute('aria-expanded', String(!folded));
+    toggle.setAttribute('aria-label',
+      `${folded ? 'Expand' : 'Collapse'} ${row.name}`);
+    toggle.append(glyph('chevron'));
+    toggle.addEventListener('click', () => handlers.onToggleFolder(row.id));
+    holder.append(toggle);
+  } else {
+    const spacer = document.createElement('span');
+    spacer.className = 'sb-tree-spacer';
+    holder.append(spacer);
+  }
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'sb-row';
@@ -154,12 +177,6 @@ function rowItem(row, { scope, nav, editingId, iconPickerId, iconPicker }, handl
   button.setAttribute('aria-label', row.name);
   if (row.kind === 'folder') button.draggable = true;
   if (scope.kind === 'folder' && scope.id === row.id) button.classList.add('is-active');
-  if (row.kind === 'folder') {
-    const lead = document.createElement('span');
-    lead.className = 'sb-chevron';
-    if (row.hasChildren) lead.append(glyph('chevron'));
-    button.append(lead);
-  }
   button.append(glyph(row.icon ?? 'book'));
   const name = document.createElement('span');
   name.className = 'sb-name';
@@ -243,20 +260,39 @@ function hashtagRow(tag, scope, onSelect) {
   return row;
 }
 
-function footRow(handlers) {
+// Initials from the signed-in identity (name, then mailbox); unknown
+// identity gets a neutral person glyph, never invented initials.
+function avatarNode(account) {
+  const avatar = document.createElement('span');
+  avatar.className = 'sb-avatar';
+  const name = String(account?.name ?? '').trim();
+  const email = String(account?.email ?? '').trim();
+  const words = name.split(/\s+/).filter(Boolean);
+  let initials = '';
+  if (words.length >= 2) initials = `${words[0][0]}${words[words.length - 1][0]}`;
+  else if (words.length === 1) initials = words[0].slice(0, 2);
+  else if (email) {
+    const local = email.split('@')[0].split(/[._-]+/).filter(Boolean);
+    initials = local.length >= 2 ? `${local[0][0]}${local[1][0]}`
+      : (local[0] ?? '').slice(0, 2);
+  }
+  if (initials) avatar.textContent = initials.toUpperCase();
+  else avatar.append(glyph('user'));
+  return avatar;
+}
+
+function footRow(handlers, account) {
   const foot = document.createElement('div');
   foot.className = 'sb-foot';
   const user = document.createElement('button');
   user.type = 'button';
   user.className = 'sb-user';
   user.setAttribute('aria-label', 'Account');
-  const avatar = document.createElement('span');
-  avatar.className = 'sb-avatar';
-  avatar.textContent = 'HS';
   const accountName = document.createElement('span');
   accountName.className = 'sb-name';
-  accountName.textContent = 'Account';
-  user.append(avatar, accountName);
+  accountName.textContent = String(account?.name ?? '').trim()
+    || String(account?.email ?? '').trim() || 'Account';
+  user.append(avatarNode(account), accountName);
   user.addEventListener('click', () => handlers.onUser());
   const theme = document.createElement('button');
   theme.type = 'button';
@@ -269,22 +305,88 @@ function footRow(handlers) {
 }
 
 export function renderSidebar(container, {
-  model, nav, scope, editingId, iconPicker, iconPickerId,
+  model, nav, scope, editingId, iconPicker, iconPickerId, account = null,
+  sync = null,
 }, handlers) {
   if (!container) return;
-  const signature = JSON.stringify([model, scope, nav.menuId, nav.pinned, editingId, iconPickerId]);
-  if (container.dataset.signature === signature) return;
+  const args = {
+    model, nav, scope, editingId, iconPicker, iconPickerId, account, sync,
+  };
+  const rerender = () => renderSidebar(container, args, handlers);
+  // A collapsed folder hides its subtree; its own row and count stay.
+  // Windowing applies to the visible rows, so collapse and reveal
+  // compose instead of fighting over hidden rows.
+  const visibleRows = [];
+  let hiddenBelow = null;
+  for (const row of model.folderRows) {
+    if (hiddenBelow !== null && (row.depth ?? 0) > hiddenBelow) continue;
+    hiddenBelow = null;
+    visibleRows.push(row);
+    if (row.kind === 'folder' && nav.collapsed?.[row.id]) {
+      hiddenBelow = row.depth ?? 0;
+    }
+  }
+  const anchorId = editingId ?? iconPickerId ?? nav.menuId
+    ?? (scope.kind === 'folder' ? scope.id : null);
+  const folderLimit = windowLimit(
+    container, 'sidebar-folders', 'sidebar-folders', visibleRows.length, {
+      ensureIndex: visibleRows.findIndex((row) => row.id === anchorId),
+      rerender,
+    });
+  const hashtagLimit = windowLimit(
+    container, 'sidebar-hashtags', 'sidebar-hashtags', model.hashtags.length, {
+      ensureIndex: model.hashtags.findIndex((tag) => tag.id === scope.id),
+      rerender,
+    });
+  const signature = [
+    rowsSignature(model.folderRows, (row) => [
+      row.id, row.name, row.icon ?? '', row.count ?? '', row.kind,
+      row.depth ?? 0, row.hasChildren ? 'kids' : '', row.parentId ?? '',
+    ].join('\u0001')),
+    rowsSignature(model.hashtags, (tag) => [
+      tag.id, tag.name, tag.color ?? '', tag.count,
+    ].join('\u0001')),
+    model.homeCount, model.taskCount, scope.kind, scope.id ?? '',
+    nav.menuId ?? '', nav.pinned ? 'pinned' : '',
+    rowsSignature(Object.entries(nav.collapsed ?? {}).sort(),
+      ([id, folded]) => `${id}:${folded ? 1 : 0}`),
+    editingId ?? '', iconPickerId ?? '', folderLimit, hashtagLimit,
+    account?.name ?? '', account?.email ?? '',
+  ].join('|');
+  if (container.dataset.signature === signature) {
+    // Sync state changes far more often than the tree; update its line in
+    // place so a sync render never rebuilds the row holding focus.
+    const line = container.querySelector('.sb-sync');
+    if (line && sync) {
+      if (line.textContent !== sync.text) line.textContent = sync.text;
+      line.dataset.syncKind = sync.kind ?? 'checking';
+    }
+    return;
+  }
   container.dataset.signature = signature;
+  const active = document.activeElement;
+  const focusedRow = active && container.contains?.(active)
+    ? active.closest?.('.sb-tree, .sb-row') : null;
+  const focusMark = focusedRow ? {
+    scope: focusedRow.dataset?.scope
+      ?? focusedRow.querySelector?.('.sb-row')?.dataset?.scope ?? null,
+    className: active.className,
+    value: active.tagName === 'INPUT' ? active.value : null,
+  } : null;
   const list = document.createElement('div');
   list.className = 'sb-list';
   list.append(homeRow(model, scope, handlers.onSelect, handlers.onDrop));
   list.append(labelRow('Folders', 'Add a folder', handlers.onAddFolder));
-  if (!model.folderRows.length) {
-    const none = named('sb-empty', 'No folders yet.');
-    list.append(none);
+  if (!visibleRows.length) {
+    list.append(named('sb-empty', 'No folders yet.'));
   }
-  for (const row of model.folderRows) {
+  for (const row of visibleRows.slice(0, folderLimit)) {
     list.append(rowItem(row, { scope, nav, editingId, iconPicker, iconPickerId }, handlers));
+  }
+  if (folderLimit < visibleRows.length) {
+    list.append(windowSentinel(container, 'sidebar-folders', {
+      shown: folderLimit, total: visibleRows.length, label: 'folders',
+    }));
   }
   const gap = document.createElement('span');
   gap.className = 'sb-gap';
@@ -292,97 +394,40 @@ export function renderSidebar(container, {
   list.append(tasksRow(model, scope, handlers.onSelect));
   list.append(labelRow('Hashtags', 'Add a hashtag', handlers.onAddTag));
   if (!model.hashtags.length) {
-    const none = named('sb-empty', 'No hashtags yet.');
-    list.append(none);
+    list.append(named('sb-empty', 'No hashtags yet.'));
   }
-  for (const tag of model.hashtags) list.append(hashtagRow(tag, scope, handlers.onSelect));
-  container.replaceChildren(headRow(nav, handlers), list, footRow(handlers));
+  for (const tag of model.hashtags.slice(0, hashtagLimit)) {
+    list.append(hashtagRow(tag, scope, handlers.onSelect));
+  }
+  if (hashtagLimit < model.hashtags.length) {
+    list.append(windowSentinel(container, 'sidebar-hashtags', {
+      shown: hashtagLimit, total: model.hashtags.length, label: 'hashtags',
+    }));
+  }
+  // Live sync state, visible outside Settings, from the one derivation.
+  const syncLine = document.createElement('p');
+  syncLine.className = 'sb-sync';
+  syncLine.setAttribute('role', 'status');
+  syncLine.dataset.syncKind = sync?.kind ?? 'checking';
+  syncLine.textContent = sync?.text ?? 'Checking…';
+  container.replaceChildren(headRow(nav, handlers), list, syncLine,
+    footRow(handlers, account));
+  if (focusMark && document.activeElement === document.body) {
+    const candidates = [...container.querySelectorAll('button, input')];
+    const control = candidates.find((node) => node.className === focusMark.className
+      && (node.dataset?.scope === focusMark.scope
+        || node.closest?.('.sb-tree')?.querySelector?.('.sb-row')?.dataset?.scope === focusMark.scope
+        || focusMark.scope === null));
+    if (control) {
+      if (focusMark.value !== null && control.tagName === 'INPUT') {
+        control.value = focusMark.value;
+      }
+      control.focus();
+    }
+  }
   if (!container.dataset.drag) {
     container.dataset.drag = '1';
-    enableLongPressDrag(container, handlers);
+    enableSidebarDrag(container, handlers);
   }
 }
 
-// Long press picks a row up; moving it over another row shows where it will
-// land: on a folder to move the page in, between rows to set its order, on
-// Home to take it back out. A press that moves before the hold elapses is a
-// scroll, and the click that follows a drop is swallowed so the drop does not
-// also change the scope.
-const HOLD_MS = 400;
-function enableLongPressDrag(container, handlers) {
-  let timer = null;
-  let dragged = null;
-  let startX = 0;
-  let startY = 0;
-  const clearMarks = () => {
-    for (const node of container.querySelectorAll(
-      '.is-dragging, .is-drop-target, .is-insert-before, .is-insert-after',
-    )) node.classList.remove('is-dragging', 'is-drop-target', 'is-insert-before', 'is-insert-after');
-  };
-  const stop = () => {
-    if (timer) { clearTimeout(timer); timer = null; }
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('pointerup', onUp);
-    window.removeEventListener('pointercancel', onUp);
-    clearMarks();
-    dragged = null;
-  };
-  const targetAt = (x, y) => {
-    const node = document.elementFromPoint(x, y);
-    const row = node?.closest?.('.sb-row');
-    if (!row || !container.contains(row)) return null;
-    const box = row.getBoundingClientRect();
-    return { row, before: y < box.top + box.height / 2 };
-  };
-  function onMove(event) {
-    if (!dragged) return;
-    clearMarks();
-    dragged.classList.add('is-dragging');
-    const hit = targetAt(event.clientX, event.clientY);
-    if (!hit || hit.row.dataset.scope === dragged.dataset.scope) return;
-    if (hit.row.dataset.kind === 'folder' || hit.row.dataset.kind === 'home') {
-      hit.row.classList.add('is-drop-target');
-    } else if (hit.before) {
-      hit.row.classList.add('is-insert-before');
-    } else {
-      hit.row.classList.add('is-insert-after');
-    }
-  }
-  function onUp(event) {
-    const from = dragged?.dataset.scope ?? null;
-    const hit = dragged ? targetAt(event.clientX, event.clientY) : null;
-    const target = hit && hit.row.dataset.scope !== from
-      ? { scope: hit.row.dataset.scope, kind: hit.row.dataset.kind, before: hit.before }
-      : null;
-    const moved = Boolean(dragged);
-    stop();
-    if (!moved) return;
-    container.addEventListener('click', (click) => {
-      click.stopPropagation();
-      click.preventDefault();
-    }, { capture: true, once: true });
-    if (target) handlers.onDragEnd(from, target);
-  }
-  container.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    const row = event.target.closest?.('.sb-row');
-    if (!row || !container.contains(row) || event.target.closest('.sb-dots')) return;
-    startX = event.clientX;
-    startY = event.clientY;
-    timer = setTimeout(() => {
-      timer = null;
-      dragged = row;
-      row.classList.add('is-dragging');
-    }, HOLD_MS);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-  });
-  container.addEventListener('pointermove', (event) => {
-    if (!timer) return;
-    if (Math.abs(event.clientX - startX) > 8 || Math.abs(event.clientY - startY) > 8) {
-      clearTimeout(timer);
-      timer = null;
-    }
-  });
-}

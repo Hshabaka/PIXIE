@@ -85,6 +85,18 @@ export function summarizePageConflict(local, remote, { pages = [], tags = [] } =
     ['Deleted', (page) => page.deleted ? 'Yes' : 'No',
       (a, b) => Boolean(a.deleted) === Boolean(b.deleted)],
     ['Links', (page) => list(page.links, pageName), (a, b) => sameSet(a.links, b.links)],
+    ['Field values', (page) => {
+      const parts = [];
+      for (const [tagId, bucket] of Object.entries(page.fieldValues ?? {})) {
+        for (const [fieldId, value] of Object.entries(bucket ?? {})) {
+          const field = (tagById.get(tagId)?.fields ?? [])
+            .find((entry) => entry.id === fieldId);
+          const label = field ? `${tagName(tagId)} ${field.name}` : `${tagName(tagId)} saved value`;
+          parts.push(`${label}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`);
+        }
+      }
+      return parts.length ? parts.sort().join(', ') : '(none)';
+    }, (a, b) => JSON.stringify(a.fieldValues ?? {}) === JSON.stringify(b.fieldValues ?? {})],
   ];
 
   let differing = definitions.filter(([, , equal]) => !equal(local, remote));

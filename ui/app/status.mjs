@@ -13,6 +13,7 @@ import { appendSyncHistory, formatSyncHistoryEntry } from '../../features/pages/
 import { formatFailure, formatLedger } from './status/format.mjs';
 
 
+// ctx-contract: requires=APP_VERSION,RETRY_DELAYS_SECONDS,describe,dropboxAuth,el,isSignedIn,session,state install-requires=APP_VERSION,RETRY_DELAYS_SECONDS,describe,dropboxAuth,el,isSignedIn,session,state provides=currentStatus,failureDiagnostics,formatLedger,recordSyncHistory,renderSyncHistory,renderSyncState,renderViewChrome,selectedPage,setDiagnostics,setText,setValue
 export function installStatus(ctx) {
   const { el, session, dropboxAuth, APP_VERSION, RETRY_DELAYS_SECONDS, isSignedIn, describe } = ctx;
   const S = ctx.state;
@@ -83,11 +84,16 @@ function failureDiagnostics(label, error, started) {
     pendingOps: detail?.pendingOps?.length,
   });
 }
-// Sync state is not drawn anywhere outside Settings; the root element
-// carries it as a data attribute so the app and its tests can read it.
+// Sync state is drawn outside Settings (the work-head line and the
+// sidebar line, both from this same derivation) and mirrored on the root
+// element as data attributes so the app and its tests can read it.
 function renderSyncState(status = currentStatus()) {
   document.documentElement.dataset.sync = status.kind ?? 'unknown';
   document.documentElement.dataset.syncText = status.pill ?? '';
+  if (el['sync-status']) {
+    setText(el['sync-status'], status.pill ?? 'Checking…');
+    el['sync-status'].dataset.syncKind = status.kind ?? 'checking';
+  }
 }
 
 // Navigation chrome is independent of sync state. Opening the

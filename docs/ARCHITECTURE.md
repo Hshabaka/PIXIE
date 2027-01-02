@@ -30,16 +30,47 @@ Theme / Assets
   `app/registry.mjs`. A feature talks to Core only, never to a
   sibling feature; cross-feature ports are injected by the registry/
   composition root. Deleting a feature is deleting its folder plus
-  its registry line; nothing else may break.
-- **UI** — one shared shell and view codebase. Views receive
-  feature facades from the composition root; they never mutate data
-  directly and never import or talk to a storage provider or Core.
+  its registry line; nothing else may break. Feature models that
+  UI renders from (page scope, nav model, settings/theme models,
+  sync status/history) are pure: no DOM, no storage, no network.
+- **UI** — one shared shell and view codebase. UI imports Features
+  (pure models and feature facades such as the local-state
+  `browserStorage` adapter) and UI components only; it never
+  imports Core or Data, never calls fetch, and never touches
+  `localStorage`/`sessionStorage` directly — the mitigation gate
+  fails on each. Storage providers, auth, mirror, the account
+  gate and the guarded operation runner reach UI only as ports
+  injected by the composition root through `ctx`. UI never
+  mutates stored records directly; it asks the session facade.
 - **Composition (`app/`)** — the one wiring layer. It constructs
   providers, auth, mirror, and feature sessions and injects facades
   into UI. It holds no product rules of its own.
 - **Theme / Assets** — colors, icons, fonts, spacing, and sizes
   owned once as tokens. One shape, differing only in color
-  degrees, across themes.
+  degrees, across themes. Colour/icon ids have one source
+  (`core/visual-tokens.mjs`); `features/theme` re-exports them for
+  UI pickers and derives the accent subset, and Theme holds one
+  ramp value per accent/surface id that selectors and swatches
+  read. Paper/Sepia redefine the accent ramp darker so accent
+  text, icons and focus meet WCAG AA; `tools/theme-gate.mjs`
+  proves every accent/surface pairing, that no token is unused,
+  and that density/spacing/zoom reach layout.
+
+## Composition and the shared ctx
+
+Each composition root (lifecycle, sync engine, OneDrive store,
+pages sync session, tag session, UI app) builds one mutable state
+object and one shared `ctx`, then installs one responsibility
+module per file in a fixed order. That order and every hidden
+dependency are declared, not implied: each module carries a
+`ctx-contract: requires=... install-requires=... provides=...`
+line beside its install/helper entry, each root carries
+`ctx-root: initial=... provides=...`, and
+`tools/ctx-contracts.mjs` re-derives the truth from code —
+drift, an undeclared ctx property, a duplicate provider (a wrap
+that also requires the property is the one allowed override), or
+an install-requires read before its provider is installed all
+fail `npm run check`.
 
 ## Surfaces
 
@@ -51,37 +82,39 @@ secondary, both later), and Android then generated local HTML last,
 after the app itself. Hosting stays on free GitHub Pages (no custom
 domain); the shared-origin trust boundary and account-binding
 quarantine apply.
-The core surface is one responsive source. Home today is a flat
-line list (`ui/home/home-lines.mjs`) with one notification/status
-line. The planned shape phase replaces it with a clean outline
-(quarter-circle elbow connectors, tag-colored row dots, hollow
-selection circle right of each row, arrow beside it, right-side
-tag/date/reminder/repeat metadata, centered selected-row edit bar);
-title/text/date/reminder edit only inside the focused page, above
-its children. None of that exists yet: the outline parts
-(`ui/outline/` components over `features/pages/outline-model.mjs`)
-are the planned shape, not shipped files; icon
-shapes live once in `ui/icons.mjs`; connector/dot/selection/
-arrow/meta visuals are single Theme tokens. the top-right
-user icon shows OneDrive/Dropbox connection state and opens
-Settings; Settings keeps tabs on the left and selected content on
-the right. Settings parts stay in their places: section registry
-and persisted model in `features/settings/`, tab/status/control/
-Deleted rendering in `ui/app/settings-render.mjs` (Tags panel in
-`settings-tags-render.mjs`, Deleted list component in
-`ui/settings/deleted-pages.mjs`), per-tab actions in
-`ui/app/settings-*-actions.mjs` over the shared action runner,
-input wiring in `settings-events.mjs`, tab icons in
-`ui/icons.mjs`, and all Settings visuals in the one Settings
-section of Theme. Status pills and switch labels derive from live
-state at render; they are never hardcoded in `index.html`.
+The core surface is one responsive source. Navigation today is a
+sidebar (Home, folders with child counts, Tasks/hashtags, account
+row opening Settings; a drawer on mobile, foldable on wide
+screens) plus a small bottom bar, over a Home line list and a
+focused page view; the nav model is derived from live pages and
+tag definitions (`features/pages/nav-model.mjs`, rendered by
+`ui/app/nav-render.mjs`). The planned shape phase (indented
+outliner primary, relationship graph secondary) is not shipped:
+no outline/graph files exist yet. Icon shapes live once in
+`ui/icons.mjs`; connector/dot/selection/arrow/meta visuals are
+single Theme tokens. Settings is a popup with tabs on the left
+and selected content on the right. Settings parts stay in their
+places: section registry and persisted model in
+`features/settings/`, tab/status/control/Deleted rendering in
+`ui/app/settings-render.mjs` (Tags panel in
+`settings-tags-render.mjs`, Theme panel in `theme-tab.mjs`,
+Deleted list component in `ui/settings/deleted-pages.mjs`),
+per-tab actions in `ui/app/settings-*-actions.mjs` over the
+shared action runner, input wiring in `settings-events.mjs`, tab
+icons in `ui/icons.mjs`, and all Settings visuals in the one
+Settings section of Theme. The saved theme is applied by a
+render-blocking module load in `index.html` before first paint,
+so a light surface never flashes the dark default. Status pills
+and switch labels derive from live state at render; they are
+never hardcoded in `index.html`.
 Advanced is one removable tab: removing it means its panel in
 `index.html`, `settings-advanced-actions.mjs`, the Advanced
 section row, and its named shared-service hooks (manual
 snapshot/cleanup, app-folder/write checks in `app/sign-in.mjs`,
 update check in `ui/app/update.mjs`, diagnostics/history in
-`ui/app/status.mjs`, sync-delay input in `settings-events.mjs`). Laptop uses a wide layout, mobile a compact touch
-layout, with Theme-owned breakpoints and no per-device logic fork.
+`ui/app/status.mjs`, sync-delay input in `settings-events.mjs`).
+Laptop uses a wide layout, mobile a compact touch layout, with
+Theme-owned breakpoints and no per-device logic fork.
 
 ## Storage direction
 

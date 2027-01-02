@@ -48,38 +48,5 @@ export function createReadObjects({
     if (entry && knownRev && entry.rev !== knownRev) throw new RevMismatch(path);
     return entry;
   }
-  async function uploadOnce(path, text, expectedRev) {
-    stats.writes += 1;
-    return request('https://content.dropboxapi.com/2/files/upload', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'Dropbox-API-Arg': apiArg({
-          path: dropboxPath(path),
-          mode: expectedRev ? { '.tag': 'update', update: expectedRev } : 'add',
-          autorename: false,
-          mute: true,
-          strict_conflict: true,
-        }),
-      },
-      body: new TextEncoder().encode(text),
-    }, true, async (response) => {
-      if (!response.ok) {
-        const parsed = await parseError(response);
-        // Only a real path conflict is a revision mismatch; a missing
-        // parent, quota, scope, or lock refusal keeps its own reason.
-        if (response.status === 409 && parsed.reason.startsWith('path/conflict')) {
-          throw new RevMismatch(path);
-        }
-        const error = new DropboxError(parsed.code,
-          `Dropbox upload failed for ${path}: ${parsed.detail}`, response.status);
-        error.reason = parsed.reason;
-        error.retryAfter = parsed.retryAfter;
-        throw error;
-      }
-      return response.json().catch(() => ({}));
-    });
-  }
-
   return { read, stat, readContent };
 }

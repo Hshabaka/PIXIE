@@ -5,6 +5,7 @@
 import { SELECT, OneDriveError, pathKind, splitPath, ONEDRIVE_FOLDERS } from './paths.mjs';
 
 
+// ctx-contract: requires=appRoot,cacheItem,cachedItem,children,childrenMeta,ensureFolder,ensureLayout,graph,invalidateChildren,now,state,withLayoutRecovery install-requires=state provides=list,listEntries,listMirrorEntries,read,readContent,readContentOnce,readOnce,resolveItem,stat,statOnce
 export function installRead(ctx) {
   const S = ctx.state;
 async function resolveItem(path, reason = `${pathKind(path)}-resolve-index`) {
@@ -13,12 +14,19 @@ async function resolveItem(path, reason = `${pathKind(path)}-resolve-index`) {
     ? await ctx.ensureFolder(segments.slice(0, -1))
     : await ctx.appRoot();
   const name = segments.at(-1);
-  let item = (await ctx.children(parentId, { reason })).find((entry) => entry.name === name) ?? null;
-  if (!item && !S.childrenCache.get(parentId)?.fresh) {
-    item = (await ctx.children(parentId, { fresh: true, reason })).find((entry) => entry.name === name) ?? null;
+  let listing = await ctx.childrenMeta(parentId, { reason });
+  let item = listing.items.find((entry) => entry.name === name) ?? null;
+  // Absence from a cached listing is never proof: another device
+  // may have created the record (operation, sequence, presence,
+  // fence, page) inside the cache TTL, and trusting the stale
+  // absence corrupts delete accounting and the watermark.
+  // Presence is safe from cache (conditional writes guard the
+  // revision); absence is re-proved with one fresh listing.
+  if (!item && listing.fromCache) {
+    listing = await ctx.childrenMeta(parentId, { fresh: true, reason });
+    item = listing.items.find((entry) => entry.name === name) ?? null;
   }
-  const listedAt = S.childrenCache.get(parentId)?.at ?? 0;
-  return { item, parentId, name, listingAgeMs: ctx.now() - listedAt };
+  return { item, parentId, name, listingAgeMs: ctx.now() - listing.at };
 }
 
 // A listing fetched moments ago (pages index before a changed
@@ -123,12 +131,104 @@ async function stat(path, options = {}) {
   return ctx.withLayoutRecovery(() => ctx.statOnce(path, options));
 }
 
+// Scoped delta index for pages/: the app-folder delta feed
+// (already the mirror's provider contract) enumerates once,
+// then each Pull pays one delta request for changes since the
+// saved deltaLink instead of one children page per 200 pages
+// (25 requests at 5000 pages). The returned index is the full
+// pages/ entry list, so callers keep exact absence semantics:
+// deleted/moved/renamed items leave the index by item id, and
+// a 410/malformed feed falls back to a full fresh enumeration
+// rather than trusting a partial index. Own writes update the
+// index through cacheItem/forgetItem, so a just-written page is
+// never absent from its own next index.
+async function pagesDeltaEntries(reason) {
+  await ctx.ensureLayout();
+  const pagesId = S.folderIds.get('pages');
+  if (!pagesId || !S.rootId) throw new OneDriveError('no-layout', 'PIXIE layout is not ready.');
+  if (!S.pagesDelta) S.pagesDelta = { link: null, byId: new Map(), promise: null };
+  const state = S.pagesDelta;
+  if (state.promise) return state.promise;
+  state.promise = (async () => {
+    const apply = (item) => {
+      if (!item?.id) return;
+      if (item.folder && item.name === 'pages'
+        && item.parentReference?.id === S.rootId) {
+        S.folderIds.set('pages', item.id);
+        return;
+      }
+      const inPages = !item.folder && !item.deleted
+        && item.parentReference?.id === S.folderIds.get('pages')
+        && typeof item.name === 'string' && item.name;
+      if (!inPages) { state.byId.delete(item.id); return; }
+      const path = `pages/${item.name}`;
+      state.byId.set(item.id, {
+        path, rev: item.eTag ?? null, id: item.id,
+        ...(Number.isFinite(item.size) ? { size: item.size } : {}),
+      });
+      ctx.cacheItem(path, {
+        id: item.id, parentId: item.parentReference.id, rev: item.eTag ?? null,
+      });
+    };
+    let next = state.link
+      ?? `/me/drive/items/${encodeURIComponent(S.rootId)}/delta`
+        + '?$select=id,name,eTag,file,folder,deleted,parentReference,size&$top=200';
+    const enumerating = !state.link;
+    if (enumerating) state.byId.clear();
+    let deltaLink = null;
+    while (next) {
+      const page = await ctx.graph.request(next, { reason });
+      if (!Array.isArray(page?.value)) {
+        throw new OneDriveError('delta-malformed', 'Microsoft returned a malformed delta feed.');
+      }
+      for (const item of page.value) apply(item);
+      next = page['@odata.nextLink'] ?? null;
+      deltaLink = page['@odata.deltaLink'] ?? deltaLink;
+    }
+    if (!deltaLink) {
+      throw new OneDriveError('delta-malformed', 'Microsoft returned no delta token.');
+    }
+    state.link = deltaLink;
+    // The delta index is also the pages children listing a
+    // following page read resolves against, so that read stays
+    // content-only instead of paying a resolve listing.
+    S.childrenCache.set(S.folderIds.get('pages'), {
+      items: [...state.byId.values()].map((entry) => ({
+        id: entry.id, name: entry.path.slice('pages/'.length), eTag: entry.rev,
+      })),
+      at: ctx.now(),
+    });
+    return [...state.byId.values()]
+      .map((entry) => ({ ...entry }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  })().finally(() => { state.promise = null; });
+  return state.promise;
+}
+
 async function listEntries(prefix, { reason = null } = {}) {
   // Scoped index only: one known folder, names + revisions. This
   // is the normal-sync change check; it never searches the drive
   // or scans every app folder.
   const clean = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
   if (!clean) throw new OneDriveError('bad-path', 'list requires a folder prefix.');
+  if (clean === 'pages') {
+    try {
+      return await ctx.withLayoutRecovery(
+        () => pagesDeltaEntries(reason ?? 'pages-index'));
+    } catch (error) {
+      // Expired token (410) or a malformed feed: discard the
+      // index and re-enumerate fresh below. Any other failure
+      // fails closed instead of returning a stale index.
+      if (error?.status !== 410 && error?.code !== 'delta-malformed') throw error;
+      S.pagesDelta = null;
+      try {
+        return await pagesDeltaEntries(reason ?? 'pages-index');
+      } catch (retryError) {
+        if (retryError?.code !== 'delta-malformed') throw retryError;
+        S.pagesDelta = null;
+      }
+    }
+  }
   const folderId = await ctx.ensureFolder(splitPath(clean));
   return (await ctx.withLayoutRecovery(() => ctx.children(folderId, {
     fresh: true,

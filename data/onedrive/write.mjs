@@ -9,6 +9,7 @@ import { SIMPLE_PUT_MAX_BYTES, OneDriveError, pathKind, splitPath } from './path
 import { createResumableUpload } from './resumable.mjs';
 import { RevMismatch } from '../provider-contract.mjs';
 
+// ctx-contract: requires=appRoot,cachedItem,conditionalPut,createSmallPut,ensureFolder,invalidateChildren,resolveItem,state,verifiedWrite,withLayoutRecovery install-requires=state provides=write,writeOnce
 export function installWrite(ctx) {
   // S is declared below; bind on first use so the factory sees the live state.
   let resumableUpload = null;

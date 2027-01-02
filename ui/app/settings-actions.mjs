@@ -7,6 +7,7 @@ import { failureSummary, summarizeLedger } from '../../features/pages/sync-histo
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 import { deviceSyncedLabel } from './settings-render.mjs';
 
+// ctx-contract: requires=beginSyncAttempt,describe,deviceId,drainQueuedOperation,el,failureDiagnostics,finishSyncAttempt,formatLedger,guardedOperationRun,isSignedIn,persist,recordSyncHistory,render,scheduleRetry,session,setDiagnostics,settleAutoSync,state install-requires=describe,deviceId,el,isSignedIn,session,state provides=lifecycleAction,refreshDevices,renderDevices,settingsAction,syncedLabel
 export function installSettingsActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
   const S = ctx.state;

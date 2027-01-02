@@ -12,6 +12,7 @@ import { installSyncPull } from './sync/pull.mjs';
 import { installSyncPush } from './sync/push.mjs';
 import { createSyncApi } from './sync/api.mjs';
 
+// ctx-root: initial=deviceId,state,store provides=-
 export function createSyncEngine({ store, deviceId }) {
   const ctx = {
     store, deviceId,

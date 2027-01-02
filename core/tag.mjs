@@ -6,8 +6,16 @@
 // writes a tombstone (deleted: true) in the same file instead of
 // removing it: a concurrent assignment on another device then
 // meets a visible held state, never a silent orphan or cascade.
+// Schema 2 adds fields[]: the inputs this tag asks every page
+// carrying it for. Each field has a stable id (values on pages are
+// keyed by it, so renaming a field rewrites no page), a name, and
+// an input type. Schema 1 records parse with no fields and upgrade
+// on their next write; schema 2 stops an older build dropping the
+// definitions on a later write. Removing a field definition never
+// touches stored page values.
 import { TAG_SCHEMA, RECORD_SCHEMAS, isStableId } from './schema-registry.mjs';
 import { assertRegisteredVisualTokens, normalizeColorToken, normalizeIconToken } from './visual-tokens.mjs';
+import { mergeExtras, extrasChanged } from './merge.mjs';
 
 export { TAG_SCHEMA };
 
@@ -28,12 +36,51 @@ function normalizeToken(value, label, { required = false, max = 80 } = {}) {
   return value.trim();
 }
 
+export const TAG_FIELD_TYPES = Object.freeze(
+  ['text', 'number', 'date', 'link', 'checkbox']);
+
+const TAG_KNOWN = new Set(['schema', 'id', 'name', 'icon', 'color',
+  'deleted', 'task', 'personal', 'fields']);
+const FIELD_KNOWN = new Set(['id', 'name', 'type']);
+
+function normalizeTagFields(fields) {
+  if (fields === null || fields === undefined) return [];
+  if (!Array.isArray(fields) || fields.length > 64) {
+    throw tagError('malformed-tag', 'malformed tag fields');
+  }
+  const seen = new Set();
+  return fields.map((field) => {
+    if (!field || typeof field !== 'object' || Array.isArray(field)) {
+      throw tagError('malformed-tag', 'malformed tag field');
+    }
+    const id = normalizeToken(field.id, 'field id', { required: true, max: 128 });
+    if (!isStableId(id) || seen.has(id)) {
+      throw tagError('malformed-tag', 'malformed tag field id');
+    }
+    seen.add(id);
+    if (!TAG_FIELD_TYPES.includes(field.type)) {
+      throw tagError('malformed-tag', 'malformed tag field type');
+    }
+    // Unknown per-field keys are future extras: preserved verbatim
+    // (deep copied), never dropped on a rewrite by this build.
+    const extras = Object.fromEntries(Object.entries(field)
+      .filter(([key]) => !FIELD_KNOWN.has(key))
+      .map(([key, value]) => [key, value && typeof value === 'object'
+        ? JSON.parse(JSON.stringify(value)) : value]));
+    return {
+      ...extras,
+      id,
+      name: normalizeToken(field.name, 'field name', { required: true }),
+      type: field.type,
+    };
+  });
+}
+
 export function normalizeTag(tag) {
   const id = normalizeToken(tag?.id, 'id', { required: true, max: 128 });
   if (!isStableId(id)) throw tagError('malformed-tag', 'malformed tag id');
-  const known = new Set(['schema', 'id', 'name', 'icon', 'color', 'deleted', 'task', 'personal']);
   const extras = Object.fromEntries(
-    Object.entries(tag).filter(([key]) => !known.has(key)));
+    Object.entries(tag).filter(([key]) => !TAG_KNOWN.has(key)));
   return {
     ...extras,
     schema: TAG_SCHEMA,
@@ -48,26 +95,28 @@ export function normalizeTag(tag) {
     // as neither, which is what it meant.
     task: tag.task === true,
     personal: tag.personal === true,
+    fields: normalizeTagFields(tag.fields ?? []),
     deleted: tag.deleted === true,
   };
 }
 
 export function createTag({
   id, name, icon = null, color = null, task = false, personal = false,
+  fields = [],
 }) {
   assertRegisteredVisualTokens({ icon, color }, (m) => tagError('malformed-tag', m));
   return normalizeTag({
-    id, name, icon, color, task, personal, deleted: false,
+    id, name, icon, color, task, personal, fields, deleted: false,
   });
 }
 
 export function serializeTag(tag) {
   const normalized = normalizeTag(tag);
   const {
-    schema, id, name, icon, color, task, personal, deleted, ...extras
+    schema, id, name, icon, color, task, personal, fields, deleted, ...extras
   } = normalized;
   return JSON.stringify({
-    ...extras, schema, id, name, icon, color, task, personal, deleted,
+    ...extras, schema, id, name, icon, color, task, personal, fields, deleted,
   }, null, 2) + '\n';
 }
 
@@ -94,12 +143,71 @@ export function tagPath(id) {
 // field edits made while deleted merge into the restored tag
 // (divergent same-field edits still conflict) instead of the
 // restore and the edit silently cancelling each other.
+// Field definitions merge by stable id, per key inside a field:
+// independent additions and edits merge, a divergent edit of the
+// same field (including delete-versus-edit and both sides adding
+// different definitions under one id) conflicts visibly. Order is
+// the base order, then local additions, then remote additions.
+function mergeTagFields(base, local, remote, conflicts) {
+  const byId = (tag) => new Map(tag.fields.map((field) => [field.id, field]));
+  const [baseById, localById, remoteById] = [byId(base), byId(local), byId(remote)];
+  const ids = [...new Set([
+    ...base.fields.map((field) => field.id),
+    ...local.fields.map((field) => field.id),
+    ...remote.fields.map((field) => field.id),
+  ])];
+  const merged = [];
+  for (const id of ids) {
+    const [b, l, r] = [baseById.get(id), localById.get(id), remoteById.get(id)];
+    const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+    if (same(l, r)) { if (l) merged.push(l); continue; }
+    if (same(l, b)) { if (r) merged.push(r); continue; }
+    if (same(r, b)) { if (l) merged.push(l); continue; }
+    if (!l || !r) {
+      conflicts.push({
+        field: `fields/${id}`, reason: 'tag-field-delete-vs-edit',
+        base: b, local: l, remote: r,
+      });
+      continue;
+    }
+    // Both edited the same field: merge key by key so an extra one
+    // side added survives the other side's rename.
+    const field = { id };
+    const keys = new Set([
+      ...Object.keys(b ?? {}), ...Object.keys(l), ...Object.keys(r),
+    ]);
+    keys.delete('id');
+    let conflicted = false;
+    for (const key of keys) {
+      const [bv, lv, rv] = [b?.[key], l[key], r[key]];
+      if (JSON.stringify(lv ?? null) === JSON.stringify(rv ?? null)) {
+        if (lv !== undefined) field[key] = lv;
+      } else if (JSON.stringify(lv ?? null) === JSON.stringify(bv ?? null)) {
+        if (rv !== undefined) field[key] = rv;
+      } else if (JSON.stringify(rv ?? null) === JSON.stringify(bv ?? null)) {
+        if (lv !== undefined) field[key] = lv;
+      } else {
+        conflicted = true;
+        conflicts.push({
+          field: `fields/${id}`, reason: 'tag-field-conflict',
+          base: b, local: l, remote: r,
+        });
+        break;
+      }
+    }
+    if (!conflicted) merged.push(field);
+  }
+  return merged;
+}
+
 export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
   const base = normalizeTag(baseInput);
   const local = normalizeTag(localInput);
   const remote = normalizeTag(remoteInput);
   const fieldsChanged = (tag) => ['name', 'icon', 'color', 'task', 'personal']
-    .some((field) => tag[field] !== base[field]);
+    .some((field) => tag[field] !== base[field])
+    || JSON.stringify(tag.fields) !== JSON.stringify(base.fields)
+    || extrasChanged(tag, base, TAG_KNOWN);
   if (local.deleted !== remote.deleted && !base.deleted) {
     const deleter = local.deleted ? local : remote;
     const editor = local.deleted ? remote : local;
@@ -109,11 +217,20 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
         conflicts: [{ field: 'deleted', reason: 'tag-delete-vs-edit' }],
       };
     }
-    return { ok: true, tag: { ...deleter, deleted: true } };
+    const extraConflicts = [];
+    const extras = mergeExtras(base, local, remote, TAG_KNOWN, extraConflicts, 'tag');
+    if (extraConflicts.length) {
+      return { ok: false, local, remote, conflicts: extraConflicts };
+    }
+    return { ok: true, tag: normalizeTag({ ...deleter, ...extras, deleted: true }) };
   }
   const conflicts = [];
+  // Future keys are decided by mergeExtras alone: spreading
+  // local would resurrect a key remote deleted and drop a
+  // remote-only future field.
   const merged = {
-    ...local,
+    ...mergeExtras(base, local, remote, TAG_KNOWN, conflicts, 'tag'),
+    schema: local.schema, id: local.id,
     deleted: local.deleted === remote.deleted ? local.deleted : false,
   };
   for (const field of ['name', 'icon', 'color', 'task', 'personal']) {
@@ -127,6 +244,7 @@ export function mergeTagDefinitions(baseInput, localInput, remoteInput) {
       });
     }
   }
+  merged.fields = mergeTagFields(base, local, remote, conflicts);
   if (conflicts.length) return { ok: false, conflicts, local, remote };
   return { ok: true, tag: normalizeTag(merged) };
 }
