@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.6.90 — 2027-01-02
+
+- What: the shell is edge to edge. No outer page padding, no app card border
+  or radius, no band above the title; the page fills the screen and respects
+  the device safe areas. The top bar is gone: the title is a small muted
+  label, the user button is a plain icon with no circle frame, and panel
+  headings (Theme, Account, ...) are small muted labels instead of big titles.
+- Why: his markups - no top bar, no big title, no framed icon, and no dead
+  space above the header or around the app card.
+- Layer: Theme only (body, main, header, title and panel-head rules).
+- Affects: theme/pixie-theme.css, package.json, app/app-version.mjs,
+  service-worker.js, CHANGELOG.md, docs/DECISIONS.md, tests/app.test.mjs.
+- User impact: the interface fills the screen with no outer gap; same
+  controls and 44px touch targets.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
+## 0.6.89 — 2027-01-02
+
+- What: the top bar is smaller - shorter header, smaller title, 44px user
+  button with a 20px icon inside - and the user icon is now exactly centred in
+  its circle. It sat 3px high because the icon's slot was a text box with a
+  line-height; the slot is a centred grid now and the icon is a block.
+- Why: his note - smaller user icon and top bar, and make sure the icon is in
+  the middle of the circle.
+- Layer: Theme only (header and icon-button rules, header icon token).
+- Affects: theme/pixie-theme.css, package.json, app/app-version.mjs,
+  service-worker.js, CHANGELOG.md, docs/DECISIONS.md, tests/app.test.mjs.
+- User impact: a slimmer header and a centred user icon; the button keeps its
+  44px touch target.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
+## 0.6.88 — 2027-01-02
+
+- What: the same compact pass applied to every Settings tab (Account, Tags,
+  Deleted pages, Sync & backup, Automation, Advanced, Diagnostics): smaller row
+  padding and margins, tighter panel padding, no fixed panel height so a short
+  tab no longer sits in a tall empty card, and a tighter footnote. Row padding
+  stays a Theme token, so the Density choice still scales it.
+- Why: his note after the compact Theme tab - apply the same treatment to all
+  the Settings tabs.
+- Layer: Theme only (Settings spacing tokens and rules).
+- Affects: theme/pixie-theme.css, package.json, app/app-version.mjs,
+  service-worker.js, CHANGELOG.md, docs/DECISIONS.md, tests/app.test.mjs.
+- User impact: every Settings tab is shorter and tighter; controls and their
+  44px touch targets are unchanged.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
+## 0.6.87 — 2027-01-02
+
+- What: the Theme tab is compact. All eleven drop lists sit in one tight
+  three-column grid (two columns on a phone) with a short label over each,
+  the zoom slider and Reset share one row under them, and the section
+  headings, helper lines and the footnote are gone. The icon fields share the
+  same grid so the row is full.
+- Why: his notes after using 0.6.86 - make every list compact, delete any
+  extra writing, use the icon space smartly, and show before/after pictures.
+- Layer: Theme (compact Theme tab styles) and UI markup (theme panel).
+- Affects: index.html, theme/pixie-theme.css.
+- User impact: the Theme card is about half its height; same controls, same
+  44px touch targets, no prose.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.86 — 2027-01-02
 
 - What: the Theme tab is all drop lists now - accent, surface, font, text

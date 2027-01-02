@@ -550,3 +550,49 @@ Gate change: none. The enforcement chain is untouched.
 Gate change approved: nothing in the gate to approve; the owner approved
 publishing this tree ("go ahead", Telegram 338642596).
 Evidence level: local.
+
+## 2027-01-02 — Theme tab, compact
+
+The Theme tab drops its section headings, helper lines and footnote: the eleven
+drop lists sit in one three-column grid (two on a phone) with short labels, and
+the zoom slider and Reset share one row under them. Same controls, same 44px
+touch targets. Version line in package.json moves to 0.6.87.
+Gate change: none. The enforcement chain is untouched.
+Gate change approved: nothing in the gate to approve; the owner approved
+showing before/after pictures first (Telegram 338793110).
+Evidence level: local.
+
+## 2027-01-02 — All Settings tabs compact
+
+The compact treatment of the Theme tab applied to the rest of Settings: row
+padding and margin, panel padding, panel head gap and footnotes are tighter,
+and the panel no longer has a fixed minimum height. Row padding remains the
+Theme density token. Version line in package.json moves to 0.6.88.
+Gate change: none. The enforcement chain is untouched.
+Gate change approved: nothing in the gate to approve; the owner asked for this
+pass (Telegram 338856113).
+Evidence level: local.
+
+## 2027-01-02 — Smaller top bar, centred user icon
+
+The header is shorter, the title smaller and the user button 44px with a 20px
+icon (a header token, not the general icon size). The icon slot is a centred
+grid so the icon sits exactly in the middle of the circle. Version line in
+package.json moves to 0.6.89.
+Gate change: none. The enforcement chain is untouched.
+Gate change approved: nothing in the gate to approve; the owner asked for this
+edit (Telegram 338891773).
+Evidence level: local.
+
+## 2027-01-02 — Edge-to-edge shell, no top bar
+
+Body padding is zero and main is a full-width surface with no border or
+radius, so the app fills the screen and only the device safe areas inset it.
+The header loses its rule and its large title: the title is a small muted
+label, the user button a plain icon without a circle frame, and Settings
+panel headings are small muted labels. Version line in package.json moves to
+0.6.90.
+Gate change: none. The enforcement chain is untouched.
+Gate change approved: nothing in the gate to approve; the owner marked the
+dead space and the header up himself (Telegram 338919411, 338922580).
+Evidence level: local.
