@@ -72,7 +72,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 6 | `APP_VERSION` | exported value | yes | none | '0.6.86' |
+| 6 | `APP_VERSION` | exported value | yes | none | '0.6.90' |
 
 ## `app/auth-warmup.mjs`
 

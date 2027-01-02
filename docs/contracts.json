@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.86",
-    "appVersion": "0.6.86",
-    "serviceWorkerCache": "pixie-shell-v0.6.86",
-    "expectedCache": "pixie-shell-v0.6.86"
+    "package": "0.6.90",
+    "appVersion": "0.6.90",
+    "serviceWorkerCache": "pixie-shell-v0.6.90",
+    "expectedCache": "pixie-shell-v0.6.90"
   },
   "registry": {
     "specRows": [
@@ -1767,7 +1767,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.86",
+      "name": "pixie-shell-v0.6.90",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

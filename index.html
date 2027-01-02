@@ -135,8 +135,7 @@
         <section class="settings-panel" id="settings-panel-theme" data-settings-panel="theme" role="tabpanel" tabindex="0" aria-labelledby="theme-h" hidden>
           <div class="settings-panel-head"><h3 id="theme-h">Theme</h3></div>
           <div class="settings-card theme-card">
-            <p class="theme-section">Colour</p>
-            <div class="settings-field-grid">
+            <div class="theme-grid">
               <div class="settings-field">
                 <span class="settings-field-label">Accent</span>
                 <div id="theme-accent-picker"></div>
@@ -145,9 +144,6 @@
                 <span class="settings-field-label">Surface</span>
                 <div id="theme-surface-picker"></div>
               </div>
-            </div>
-            <p class="theme-section">Type</p>
-            <div class="settings-field-grid">
               <div class="settings-field">
                 <span class="settings-field-label">Font</span>
                 <div id="theme-font-picker"></div>
@@ -157,16 +153,13 @@
                 <div id="theme-textsize-picker"></div>
               </div>
               <div class="settings-field">
-                <span class="settings-field-label">Text weight</span>
+                <span class="settings-field-label">Weight</span>
                 <div id="theme-weight-picker"></div>
               </div>
               <div class="settings-field">
-                <span class="settings-field-label">Line spacing</span>
+                <span class="settings-field-label">Spacing</span>
                 <div id="theme-spacing-picker"></div>
               </div>
-            </div>
-            <p class="theme-section">Shape</p>
-            <div class="settings-field-grid">
               <div class="settings-field">
                 <span class="settings-field-label">Corners</span>
                 <div id="theme-radius-picker"></div>
@@ -179,36 +172,28 @@
                 <span class="settings-field-label">Shadow</span>
                 <div id="theme-shadow-picker"></div>
               </div>
-            </div>
-            <p class="theme-section">Icons</p>
-            <div class="settings-field-grid">
               <div class="settings-field">
                 <span class="settings-field-label">Stroke</span>
                 <div id="theme-stroke-picker"></div>
               </div>
               <div class="settings-field">
-                <span class="settings-field-label">Size</span>
+                <span class="settings-field-label">Icon size</span>
                 <div id="theme-iconsize-picker"></div>
               </div>
               <div class="settings-field">
-                <span class="settings-field-label">Set</span>
+                <span class="settings-field-label">Icon set</span>
                 <div id="theme-iconset-picker"></div>
               </div>
             </div>
-            <p class="theme-section">Zoom</p>
             <div class="theme-zoom-row">
-              <div class="settings-row-text"><h4>Interface zoom</h4><p>The whole app, type and controls together</p></div>
-              <div class="theme-zoom">
-                <button type="button" disabled id="theme-zoom-out" class="theme-step" aria-label="Zoom out">-</button>
-                <input type="range" id="theme-zoom-range" min="0" max="7" step="1" aria-label="Interface zoom">
-                <button type="button" disabled id="theme-zoom-in" class="theme-step" aria-label="Zoom in">+</button>
-                <span id="theme-zoom-value" class="theme-zoom-value" aria-live="polite"></span>
-              </div>
+              <span class="settings-field-label">Zoom</span>
+              <button type="button" disabled id="theme-zoom-out" class="theme-step" aria-label="Zoom out">-</button>
+              <input type="range" id="theme-zoom-range" min="0" max="7" step="1" aria-label="Zoom">
+              <button type="button" disabled id="theme-zoom-in" class="theme-step" aria-label="Zoom in">+</button>
+              <span id="theme-zoom-value" class="theme-zoom-value" aria-live="polite"></span>
+              <button type="button" disabled id="theme-reset" class="theme-reset">Reset</button>
             </div>
-            <div class="theme-foot">
-              <button type="button" disabled id="theme-reset">Reset theme</button>
-              <p id="theme-status" class="settings-footnote" role="status" aria-live="polite">Saved on this device only. Your other devices keep their own theme.</p>
-            </div>
+            <p id="theme-status" class="settings-sr" role="status" aria-live="polite"></p>
           </div>
         </section>
         <section class="settings-panel" id="settings-panel-deleted" data-settings-panel="deleted" role="tabpanel" tabindex="0" aria-labelledby="deleted-h" hidden>
