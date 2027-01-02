@@ -264,7 +264,7 @@ const contracts = buildContracts(root);
 // seeded gate tests, and binding references are exact.
 {
   const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
-  for (const needle of ['pull_request:', 'branches: [main]',
+  for (const needle of ['pull_request:', 'branches: [live-0.6.57]',
     'test-and-check:', 'run: npm run verify']) {
     if (!ci.includes(needle)) problems.push(`CI enforcement weakened: missing ${needle}`);
   }

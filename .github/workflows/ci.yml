@@ -2,7 +2,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [live-0.6.57]
 jobs:
   test-and-check:
     runs-on: ubuntu-latest

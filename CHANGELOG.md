@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.96 — 2027-01-02
+
+- What: the live line (`live-0.6.57`) becomes the official protected
+  line by owner decision. CI now runs on pushes to `live-0.6.57` (the
+  gate asserts the trigger), and the decision record supersedes the
+  promotion-to-`main` plan. The old preview line is archived and
+  closed, not merged forward.
+- Why: two diverging lines meant the shipped code was not the guarded
+  code; one official line removes the ambiguity.
+- Layer: Docs and CI enforcement only; no app behaviour change.
+- User impact: none visible; the same live build keeps shipping.
+- Tests/QA: full verify and browser E2E on this head; CI on the PR
+  and on the merge push to the live line.
+- Evidence level: local unit, gate and browser evidence; GitHub CI,
+  ruleset and Pages settings verified or handed to the owner where
+  settings are owner-only.
+
 ## 0.6.95 — 2027-01-02
 
 - What: four audit fixes. Typing in the opened page now saves on every
