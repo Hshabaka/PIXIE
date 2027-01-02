@@ -75,8 +75,11 @@ export function installNavRender(ctx) {
     if (mode === 'hashtags') { setScope({ kind: 'hashtags', id: null }); return; }
     if (mode === 'tasks') { setScope({ kind: 'tasks', id: null }); return; }
     const folderId = S.nav.lastFolderId;
-    const hasFolder = folderId && session.listLocal()
-      .some((page) => page && !page.deleted && page.parentId === folderId);
+    const local = session.listLocal();
+    const folder = folderId
+      ? local.find((page) => page && !page.deleted && page.id === folderId) : null;
+    const hasFolder = Boolean(folder && (folder.isFolder === true
+      || local.some((page) => page && !page.deleted && page.parentId === folderId)));
     setScope(hasFolder ? { kind: 'folder', id: folderId } : { kind: 'home', id: null });
   }
 

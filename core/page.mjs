@@ -96,7 +96,7 @@ export function normalizePage(page) {
   }
   const known = new Set(['schema', 'id', 'title', 'lines', 'tags', 'date',
     'icon', 'color', 'parentId', 'order', 'tabId', 'links', 'taskDone',
-    'reminderAt', 'repeat', 'editedAt', 'deleted']);
+    'reminderAt', 'repeat', 'editedAt', 'deleted', 'isFolder']);
   const extras = Object.fromEntries(
     Object.entries(page).filter(([key]) => !known.has(key)));
   return {
@@ -118,19 +118,20 @@ export function normalizePage(page) {
     repeat: normalizeToken(page.repeat ?? null, 'repeat'),
     editedAt: normalizeDate(page.editedAt ?? null),
     deleted: page.deleted === true,
+    isFolder: page.isFolder === true,
   };
 }
 
-export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null, editedAt = null }) {
+export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null, editedAt = null, isFolder = false }) {
   requireStableId(id, 'page id');
   assertRegisteredVisualTokens({ icon, color }, (m) => pageError('malformed-page', m));
-  return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, editedAt, deleted: false });
+  return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, editedAt, deleted: false, isFolder });
 }
 
 export function serializePage(page) {
   const normalized = normalizePage(page);
   const { schema, id, title, lines, tags, date, icon, color, parentId,
-    order, tabId, links, taskDone, reminderAt, repeat, editedAt, deleted,
+    order, tabId, links, taskDone, reminderAt, repeat, editedAt, deleted, isFolder,
     ...extras } = normalized;
   return JSON.stringify({
     ...extras,
@@ -141,7 +142,7 @@ export function serializePage(page) {
     links, taskDone,
     reminderAt, repeat,
     editedAt,
-    deleted,
+    deleted, isFolder,
   }, null, 2) + '\n';
 }
 
@@ -152,10 +153,12 @@ export function parsePage(text) {
   } catch {
     throw pageError('malformed-page-json', 'malformed page JSON');
   }
-  // Schema 1/2 pages predate relation fields. They parse with
+  // Schema 1/2 pages predate relation fields and schema 3
+  // predates the registered folder flag (it travelled as an extra).
+  // They parse with
   // root/no-icon/default-order metadata and are upgraded only when
-  // that page is next written; schema 3 prevents an older build
-  // silently dropping icon/parent/order on a later write. The
+  // that page is next written; schema 4 prevents an older build
+  // silently dropping icon/parent/order/isFolder on a later write. The
   // coded error lets that older shell's sync history say exactly
   // this instead of an unexplained failed attempt.
   if (!RECORD_SCHEMAS.page.readable.includes(raw?.schema)) {

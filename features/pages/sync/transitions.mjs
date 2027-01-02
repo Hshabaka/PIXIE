@@ -83,7 +83,7 @@ function predictedPushTransition(page, remoteBefore, hadBaseBefore) {
     const ancestor = ctx.engine.basePage(page.id) ?? {
       ...local, title: '', lines: [], tags: [], date: null, icon: null,
       color: null, parentId: null, order: 0, tabId: null, links: [],
-      taskDone: false, reminderAt: null, repeat: null, deleted: false,
+      taskDone: false, reminderAt: null, repeat: null, deleted: false, isFolder: false,
     };
     const merged = mergePages(ancestor, local, remoteBefore.page);
     if (!merged.ok) return null;

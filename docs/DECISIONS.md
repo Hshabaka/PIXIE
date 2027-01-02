@@ -1,5 +1,20 @@
 # PIXIE — Decisions
 
+## 2027-01-02 — One code line: the live line becomes main
+
+The live line (`live-0.6.57`, through 0.6.94) is the chosen product line.
+It is promoted to `main` so the existing branch protection and CI on
+`main` guard the code that actually ships; the superseded preview line
+stays reachable on its own branch and is not merged forward. From this
+version, work branches from and merges back to `main` only. The owner
+still has to point GitHub Pages at `main` if it is not already, because
+repository settings are owner-only.
+
+The folder flag is part of the page record from schema 4. Schema 3
+records that already carry it as an extra field parse unchanged and are
+upgraded on their next write; older builds meet schema 4 as an
+unsupported-schema error instead of silently dropping the flag in merge.
+
 ## 2027-01-02 — Navigation is a view over the synced pages and tags
 
 Folders are pages that hold other pages, not a second record type: a folder

@@ -15,67 +15,71 @@ function byOrder(left, right) {
 
 export function buildNavModel({ pages, tags } = {}) {
   const live = livePages(pages);
+  const byId = new Map(live.map((page) => [page.id, page]));
   const children = new Map();
   for (const page of live) {
-    if (!page.parentId) continue;
+    if (!page.parentId || !byId.has(page.parentId)) continue;
     const list = children.get(page.parentId) ?? [];
     list.push(page);
     children.set(page.parentId, list);
   }
-  const folders = live
-    .filter((page) => !page.parentId && (children.has(page.id) || page.isFolder === true))
-    .map((page) => ({
-      id: page.id,
-      name: pageTitle(page),
-      icon: page.icon ?? null,
-      order: page.order ?? 0,
-      count: (children.get(page.id) ?? []).length,
-    }))
-    .sort(byOrder);
-  // The sidebar shows the whole tree under each folder: a row per folder and
-  // a row per page it holds, each with its depth so nesting reads at a
-  // glance. Every row carries its kind, so the row's own menu knows whether
-  // it may change an icon (folders) or only rename and delete (pages).
+  const isFolder = (page) => page.isFolder === true || children.has(page.id);
+  const entry = (page) => ({
+    id: page.id,
+    name: pageTitle(page),
+    icon: page.icon ?? null,
+    order: page.order ?? 0,
+    count: (children.get(page.id) ?? []).length,
+  });
+  // Every folder is addressable as a scope, nested or not; the sidebar
+  // tree below starts only from effective roots.
+  const folders = live.filter(isFolder).map(entry).sort(byOrder);
+  // A missing or deleted parent makes the page an effective root, so it
+  // stays reachable instead of vanishing. A parent cycle has no root:
+  // break it deterministically at its first page in sibling order and
+  // walk the rest under it; stored parent links are never rewritten here.
+  const roots = live.filter((page) => !page.parentId || !byId.has(page.parentId));
+  const reached = new Set();
+  const mark = (page) => {
+    if (reached.has(page.id)) return;
+    reached.add(page.id);
+    for (const kid of children.get(page.id) ?? []) mark(kid);
+  };
+  for (const root of roots) mark(root);
+  const cycleRoots = live.filter((page) => !reached.has(page.id))
+    .map(entry).sort(byOrder);
+  for (const candidate of cycleRoots) {
+    if (reached.has(candidate.id)) continue;
+    roots.push(byId.get(candidate.id));
+    mark(byId.get(candidate.id));
+  }
   const folderRows = [];
+  const walked = new Set();
   const walk = (page, depth) => {
-    const kids = (children.get(page.id) ?? []).slice().sort(byOrder);
+    if (walked.has(page.id)) return;
+    walked.add(page.id);
+    const kids = (children.get(page.id) ?? []).slice()
+      .map(entry).sort(byOrder).map((kid) => byId.get(kid.id));
     folderRows.push({
-      id: page.id,
-      kind: 'folder',
-      name: pageTitle(page),
-      icon: page.icon ?? null,
-      depth,
-      count: kids.length,
-      hasChildren: kids.length > 0,
+      ...entry(page), kind: 'folder', depth, hasChildren: kids.length > 0,
     });
     for (const kid of kids) {
-      if (children.has(kid.id)) walk(kid, depth + 1);
-      else {
+      if (isFolder(kid)) walk(kid, depth + 1);
+      else if (!walked.has(kid.id)) {
+        walked.add(kid.id);
         folderRows.push({
-          id: kid.id,
-          kind: 'page',
-          parentId: kid.parentId ?? null,
-          name: pageTitle(kid),
-          icon: kid.icon ?? null,
-          depth: depth + 1,
-          count: 0,
-          hasChildren: false,
+          ...entry(kid), kind: 'page', parentId: kid.parentId ?? null,
+          depth: depth + 1, count: 0, hasChildren: false,
         });
       }
     }
   };
-  for (const folder of folders) walk(live.find((page) => page.id === folder.id), 0);
-  // Home is the inbox: a page that is not inside a folder and does not hold
-  // pages of its own. A page with children has become a folder and lives in
-  // the sidebar instead, so the two lists never show the same page twice.
-  const home = live
-    .filter((page) => !page.parentId && !children.has(page.id) && page.isFolder !== true)
-    .map((page) => ({
-      id: page.id,
-      name: pageTitle(page),
-      order: page.order ?? 0,
-    }))
-    .sort(byOrder);
+  for (const root of roots.filter(isFolder).map(entry).sort(byOrder)) {
+    walk(byId.get(root.id), 0);
+  }
+  // Home is the inbox: an effective-root page that is not a folder. A
+  // folder lives in the sidebar instead, so no page shows twice.
+  const home = roots.filter((page) => !isFolder(page)).map(entry).sort(byOrder);
   const hashtags = (tags ?? [])
     .filter((tag) => tag && !tag.deleted)
     .map((tag) => ({

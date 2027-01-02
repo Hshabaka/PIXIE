@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { homeLines, lineFromText, createLinePage } from '../features/pages/home-lines.mjs';
+import { homeLines, lineFromText, createLinePage, pageBodyText, pageWithBodyText } from '../features/pages/home-lines.mjs';
 import { assertRegisteredVisualTokens } from '../core/visual-tokens.mjs';
 
 const page = (id, extra = {}) => ({
@@ -139,4 +139,14 @@ test('every tag icon and colour the picker offers is a registered token', () => 
   for (const icon of icons) {
     assert.doesNotThrow(() => assertRegisteredVisualTokens({ icon, color: colors[0] }, fail));
   }
+});
+
+
+test('page body text round-trips without touching the title line', () => {
+  const original = page('p1', { title: 'Notes', lines: ['Notes', 'old body'] });
+  assert.equal(pageBodyText(original), 'old body');
+  const edited = pageWithBodyText(original, 'first\nsecond');
+  assert.deepEqual(edited.lines, ['Notes', 'first', 'second']);
+  assert.equal(pageBodyText(edited), 'first\nsecond');
+  assert.deepEqual(pageWithBodyText(edited, '').lines, ['Notes']);
 });

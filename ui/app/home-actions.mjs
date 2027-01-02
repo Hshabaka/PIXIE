@@ -1,7 +1,7 @@
 // PIXIE ui/app/home-actions: the Home input row. A typed line becomes a page;
 // renaming rewrites that page's first line. Deletion goes through the normal
 // page delete path so the line lands in Settings > Deleted pages.
-import { createLinePage, lineFromText } from '../../features/pages/home-lines.mjs';
+import { createLinePage, lineFromText, pageWithBodyText } from '../../features/pages/home-lines.mjs';
 import { createPicker } from '../settings/picker.mjs';
 
 export function installHomeActions(ctx) {
@@ -97,6 +97,16 @@ function setLineTag(id, tagId) {
   ctx.render();
   if (isSignedIn()) ctx.scheduleAutoSync();
 }
+// Typing in the opened page saves on every input, without a render
+// that would move the caret. Persist first, then the normal autosync.
+el['page-body']?.addEventListener('input', () => {
+  const page = S.openPageId ? session.getLocal(S.openPageId) : null;
+  if (!page || page.deleted) return;
+  const body = el['page-body'];
+  session.setLocal(pageWithBodyText(page, body.innerText ?? body.textContent ?? ''));
+  ctx.persist();
+  if (isSignedIn()) ctx.scheduleAutoSync();
+});
 el['home-input']?.addEventListener('submit', (event) => {
   event.preventDefault();
   const field = el['home-new-line'];
