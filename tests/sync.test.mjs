@@ -127,8 +127,8 @@ test('mergeLines uses diff hunks, so insertions do not shift later edits', () =>
 });
 
 test('schema registry owns versions and stable-id filenames', async () => {
-  assert.equal(RECORD_SCHEMAS.page.current, 3);
-  assert.deepEqual(RECORD_SCHEMAS.page.readable, [1, 2, 3]);
+  assert.equal(RECORD_SCHEMAS.page.current, 4);
+  assert.deepEqual(RECORD_SCHEMAS.page.readable, [1, 2, 3, 4]);
   assert.equal(recordIdFromPath('page', 'pages/page-1.json'), 'page-1');
   assert.equal(recordIdFromPath('page', 'pages/bad/id.json'), null);
   assert.throws(() => createPage({ id: '../escape' }), /malformed page id/);
@@ -194,7 +194,7 @@ test('page metadata: schema 1 parses, tags merge as a set, date conflicts visibl
   }));
   assert.deepEqual(legacy.tags, []);
   assert.equal(legacy.date, null);
-  assert.equal(JSON.parse(serializePage(legacy)).schema, 3);
+  assert.equal(JSON.parse(serializePage(legacy)).schema, 4);
   assert.equal(legacy.parentId, null);
   assert.equal(legacy.icon, null);
 
@@ -378,4 +378,22 @@ test('export dedupes clean pages and import is atomic on malformed state', async
     absent: [],
   }));
   assert.equal(restored.getLocal('p1').lines[0], 'one');
+});
+
+
+test('folder flag is schema-registered and merges three-way', () => {
+  const legacy = parsePage(JSON.stringify({
+    schema: 3, id: 'p1', title: 'Folder', lines: ['Folder'], isFolder: true,
+  }));
+  assert.equal(legacy.isFolder, true);
+  assert.equal(JSON.parse(serializePage(legacy)).schema, 4);
+  assert.equal(JSON.parse(serializePage(legacy)).isFolder, true);
+  const base = createPage({ id: 'p1', title: 'Folder', lines: ['Folder'] });
+  const marked = { ...base, isFolder: true };
+  const edited = { ...base, lines: ['Folder', 'remote body'] };
+  const merged = mergePages(base, marked, edited);
+  assert.equal(merged.ok, true);
+  assert.equal(merged.page.isFolder, true);
+  assert.deepEqual(merged.page.lines, ['Folder', 'remote body']);
+  assert.equal(mergePages(base, marked, { ...base, deleted: true }).ok, false);
 });

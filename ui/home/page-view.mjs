@@ -1,7 +1,9 @@
 // PIXIE ui/home/page-view: the opened page. A clean writing surface: the
 // page name, the day it was created under it, its tags under the name, and
-// an empty body that grows as it is typed into. Rendering only; the page
+// a body that grows as it is typed into. Rendering only; the page
 // and the tag names come from ui/app.
+import { pageBodyText } from '../../features/pages/home-lines.mjs';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function createdLabel(iso) {
@@ -28,6 +30,5 @@ export function renderPageView(container, { page, tags }) {
     return chip;
   }));
   tagRow.hidden = !(tags ?? []).length;
-  const lines = (page.lines ?? []).filter((line, index) => !(index === 0 && line.trim() === String(page.title ?? '').trim()));
-  if (document.activeElement !== body) body.textContent = lines.join('\n');
+  if (document.activeElement !== body) body.textContent = pageBodyText(page);
 }

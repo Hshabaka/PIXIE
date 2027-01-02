@@ -76,7 +76,7 @@ function pageContentChanged(editor, base) {
   const fields = (page) => ({
     title: page.title, lines: page.lines, tags: page.tags, date: page.date,
     icon: page.icon, color: page.color, parentId: page.parentId, order: page.order,
-    tabId: page.tabId, links: page.links, taskDone: page.taskDone,
+    tabId: page.tabId, links: page.links, taskDone: page.taskDone, isFolder: page.isFolder,
     reminderAt: page.reminderAt, repeat: page.repeat,
   });
   return JSON.stringify(fields(editor)) !== JSON.stringify(fields(base));
@@ -117,6 +117,7 @@ export function mergePages(baseInput, localInput, remoteInput) {
   const taskDone = mergeScalar('task-done', base.taskDone, local.taskDone, remote.taskDone, conflicts);
   const reminderAt = mergeScalar('reminder', base.reminderAt, local.reminderAt, remote.reminderAt, conflicts);
   const repeat = mergeScalar('repeat', base.repeat, local.repeat, remote.repeat, conflicts);
+  const isFolder = mergeScalar('folder', base.isFolder, local.isFolder, remote.isFolder, conflicts);
   if (conflicts.length) return { ok: false, conflicts, local, remote };
   return {
     ok: true,
@@ -136,6 +137,7 @@ export function mergePages(baseInput, localInput, remoteInput) {
       taskDone,
       reminderAt,
       repeat,
+      isFolder,
       tags: mergeSet(base.tags, local.tags, remote.tags),
       lines: result.lines,
     },

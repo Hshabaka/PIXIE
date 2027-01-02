@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.6.95 — 2027-01-02
+
+- What: four audit fixes. Typing in the opened page now saves on every
+  input through the normal local persist and autosync path, preserving
+  the title line; tapping a Home row actually opens its page, and using
+  its tag picker no longer opens it behind the list. A nested folder is
+  a valid navigation scope with its own children and title, and orphan
+  or parent-cycle pages stay reachable as effective roots without
+  rewriting stored parent links. The folder flag is registered in page
+  schema 4 (schema 3 records carrying it as an extra parse unchanged)
+  and merges three-way, including delete-versus-folder conflict. The
+  live code line is promoted to `main` so branch protection and CI guard
+  the shipped code; the superseded preview line stays on its branch.
+- Why: the 0.6.94 audit found page writing was lost, nested folders
+  bounced to Home, orphan pages vanished from navigation, the folder
+  flag could drop silently in merge, and the shipped line was not the
+  protected line.
+- Layer: Core (page schema, merge), Features (nav model, page body),
+  UI (home actions, home lines, page view, nav render), Docs.
+- User impact: writing in a page is kept and synced; folders work at
+  any depth; no live page is hidden by a missing parent; one official
+  code line.
+- Tests/QA: regression tests for body round-trip, nested folder scope,
+  orphan/cycle reachability, and schema-4 folder merge; browser E2E
+  types in the opened page, leaves, reopens, and verifies the uploaded
+  lines at laptop, mobile and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head;
+  GitHub CI and merge evidence recorded in the pull requests.
+
 ## 0.6.94 — 2027-01-02
 
 - What: two batches in one version. First, the picker dropdown: the Settings

@@ -4,7 +4,7 @@
 // that a record id is exactly the id encoded by its filename, so a
 // copied/renamed file can never impersonate another record.
 
-export const PAGE_SCHEMA = 3;
+export const PAGE_SCHEMA = 4;
 export const TAG_SCHEMA = 1;
 export const PRESENCE_SCHEMA = 1;
 export const OPERATION_SCHEMA = 1;
@@ -22,7 +22,7 @@ export const DEVICE_ID_PATTERN = /^device-[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/;
 export const RECORD_SCHEMAS = Object.freeze({
   page: Object.freeze({
     kind: 'page', folder: 'pages', current: PAGE_SCHEMA,
-    readable: Object.freeze([1, 2, PAGE_SCHEMA]), idField: 'id',
+    readable: Object.freeze([1, 2, 3, PAGE_SCHEMA]), idField: 'id',
     filename: '<stable-id>.json',
   }),
   tag: Object.freeze({

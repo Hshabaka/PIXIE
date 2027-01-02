@@ -290,6 +290,31 @@ async function run() {
   document.querySelector('.sb-row[data-scope="home"]').click();
   await sleep(80);
   check('home row returns the inbox list', Boolean(lineItem(looseId)) && !lineItem(childId));
+  lineItem(looseId).click();
+  await sleep(80);
+  check('opened page shows its body', !$('page-view').hidden
+    && $('page-body').textContent === 'loose line', $('page-body').textContent);
+  $('page-body').focus();
+  $('page-body').innerText = 'typed body\nsecond line';
+  $('page-body').dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor('page body uploaded', () => {
+    const saved = JSON.parse(simulator.readPath(`pages/${looseId}.json`));
+    return saved.title === 'Loose page'
+      && saved.lines.join('|') === 'Loose page|typed body|second line';
+  });
+  await synced('page body sync');
+  if ($('sidebar').hidden) $('open-nav').click();
+  await sleep(60);
+  document.querySelector('.sb-row[data-scope="home"]').click();
+  await sleep(80);
+  lineItem(looseId).click();
+  await sleep(80);
+  check('typed body survives leaving and reopening the page',
+    $('page-body').textContent === 'typed body\nsecond line', $('page-body').textContent);
+  if ($('sidebar').hidden) $('open-nav').click();
+  await sleep(60);
+  document.querySelector('.sb-row[data-scope="home"]').click();
+  await sleep(80);
   check('line shows its words, its meta line and one kebab',
     lineItem(looseId).querySelector('.home-line-text').textContent === 'Loose page'
     && /Home · edited /.test(lineItem(looseId).querySelector('.home-line-meta').textContent)
@@ -467,7 +492,7 @@ async function run() {
   await openLineTag(looseId);
   check('opening the line tag list focuses an option',
     document.activeElement?.closest?.('.picker-panel') !== null,
-    document.activeElement?.className ?? document.activeElement?.tagName);
+    `${document.activeElement?.id}/${document.activeElement?.className} panel=${document.querySelector('#line-tag-picker')?.parentElement?.querySelector('.picker-panel')?.hidden}`);
   document.querySelector('#line-tag-picker').click();
   await sleep(60);
   // Closing removes the mounted list with the row, so absence is the

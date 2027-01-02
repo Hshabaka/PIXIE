@@ -28,3 +28,24 @@ export function createLinePage({ id, text, order }) {
   if (!spec) return null;
   return createPage({ id, title: spec.title, lines: spec.lines, order });
 }
+
+// The opened page body is every line after the title line. Writing it
+// back keeps that title line and replaces only the body, so typing in
+// the page can never rename it or lose the first line.
+export function pageBodyText(page) {
+  const lines = page?.lines ?? [];
+  const body = lines.length && lines[0].trim() === String(page?.title ?? '').trim()
+    ? lines.slice(1) : lines;
+  return body.join('\n');
+}
+
+export function pageWithBodyText(page, text) {
+  const value = String(text ?? '').replace(/\r\n?/g, '\n');
+  const body = value === '' ? [] : value.split('\n');
+  const lines = page?.lines ?? [];
+  const hasTitleLine = lines.length
+    && lines[0].trim() === String(page?.title ?? '').trim();
+  const next = hasTitleLine || page?.title
+    ? [page.title, ...body] : body;
+  return { ...page, lines: next };
+}

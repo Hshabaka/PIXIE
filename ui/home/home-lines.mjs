@@ -26,7 +26,7 @@ function lineItem(line, handlers) {
     return item;
   }
   item.addEventListener('click', (event) => {
-    if (event.target.closest('.home-line-menu, .home-line-menu-list, .home-line-actions')) return;
+    if (event.target.closest('.home-line-menu, .home-line-menu-list, .home-line-actions, .home-line-tag-picker')) return;
     handlers.onOpen?.(line.id);
   });
   const lead = document.createElement('span');
@@ -93,7 +93,7 @@ function lineItem(line, handlers) {
 }
 
 export function renderHomeLines(container, lines, {
-  editingId, onEdit, onDelete, onRename, onTag, tagPicker, tagPickerLineId, menuId, onMenu,
+  editingId, onOpen, onEdit, onDelete, onRename, onTag, tagPicker, tagPickerLineId, menuId, onMenu,
 }) {
   const signature = JSON.stringify([lines, editingId, tagPickerLineId, menuId]);
   if (container.dataset.signature === signature) return;
@@ -108,7 +108,7 @@ export function renderHomeLines(container, lines, {
   const list = document.createDocumentFragment();
   for (const line of lines) {
     list.append(lineItem(line, {
-      editingId, onEdit, onDelete, onRename, onTag, tagPicker, tagPickerLineId, menuId, onMenu,
+      editingId, onOpen, onEdit, onDelete, onRename, onTag, tagPicker, tagPickerLineId, menuId, onMenu,
     }));
   }
   container.replaceChildren(list);

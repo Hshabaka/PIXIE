@@ -87,3 +87,36 @@ test('the list header names each scope', () => {
   assert.equal(scopeTitle({ model, scope: { kind: 'tasks', id: null } }), 'Tasks');
   assert.equal(scopeTitle({ model, scope: { kind: 'hashtags', id: null } }), 'Hashtags');
 });
+
+test('a nested folder is a valid scope and lists its own children', () => {
+  const nested = [
+    { id: 'page-outer', title: 'Outer', order: 1, isFolder: true, tags: [] },
+    { id: 'page-inner', title: 'Inner', parentId: 'page-outer', order: 1, isFolder: true, tags: [] },
+    { id: 'page-leaf', title: 'Leaf', parentId: 'page-inner', order: 1, tags: [] },
+  ];
+  const model = buildNavModel({ pages: nested, tags });
+  assert.deepEqual(model.folders.map((folder) => folder.id), ['page-inner', 'page-outer']);
+  assert.deepEqual(model.folderRows.map((row) => [row.id, row.kind, row.depth]),
+    [['page-outer', 'folder', 0], ['page-inner', 'folder', 1], ['page-leaf', 'page', 2]]);
+  assert.deepEqual(
+    pagesInScope({ pages: nested, model, scope: { kind: 'folder', id: 'page-inner' } })
+      .map((page) => page.id),
+    ['page-leaf'],
+  );
+  assert.equal(scopeTitle({ model, scope: { kind: 'folder', id: 'page-inner' } }), 'Inner');
+});
+
+test('orphan and cycle pages stay reachable without rewriting parents', () => {
+  const broken = [
+    { id: 'page-orphan', title: 'Orphan', parentId: 'page-missing', order: 1, tags: [] },
+    { id: 'page-orphan-folder', title: 'Orphan folder', parentId: 'page-gone', order: 2, isFolder: true, tags: [] },
+    { id: 'page-cycle-a', title: 'Cycle A', parentId: 'page-cycle-b', order: 3, tags: [] },
+    { id: 'page-cycle-b', title: 'Cycle B', parentId: 'page-cycle-a', order: 4, tags: [] },
+  ];
+  const model = buildNavModel({ pages: broken, tags });
+  assert.deepEqual(model.home.map((page) => page.id), ['page-orphan']);
+  assert.deepEqual(model.folderRows.map((row) => row.id),
+    ['page-orphan-folder', 'page-cycle-a', 'page-cycle-b']);
+  assert.equal(broken[0].parentId, 'page-missing');
+  assert.equal(broken[2].parentId, 'page-cycle-b');
+});
