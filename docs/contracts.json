@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.92",
-    "appVersion": "0.6.92",
-    "serviceWorkerCache": "pixie-shell-v0.6.92",
-    "expectedCache": "pixie-shell-v0.6.92"
+    "package": "0.6.93",
+    "appVersion": "0.6.93",
+    "serviceWorkerCache": "pixie-shell-v0.6.93",
+    "expectedCache": "pixie-shell-v0.6.93"
   },
   "registry": {
     "specRows": [
@@ -164,6 +164,7 @@
       "ui/app/tag-actions.mjs",
       "ui/app/update.mjs",
       "ui/home/home-lines.mjs",
+      "ui/home/page-view.mjs",
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs",
       "ui/settings/picker.mjs",
@@ -440,6 +441,7 @@
       "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
       "ui/home/home-lines.mjs",
+      "ui/home/page-view.mjs",
       "ui/icons.mjs",
       "ui/nav/bottom-bar.mjs",
       "ui/nav/hashtag-list.mjs",
@@ -448,10 +450,10 @@
       "ui/settings/picker.mjs"
     ],
     "audit": {
-      "repositoryFiles": 237,
-      "functionRegistryFiles": 236,
-      "namedFunctionsMethodsValues": 1424,
-      "specRows": 218,
+      "repositoryFiles": 238,
+      "functionRegistryFiles": 237,
+      "namedFunctionsMethodsValues": 1438,
+      "specRows": 219,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -687,6 +689,7 @@
     "ui/app/theme-tab.mjs": "ui",
     "ui/app/update.mjs": "ui",
     "ui/home/home-lines.mjs": "ui",
+    "ui/home/page-view.mjs": "ui",
     "ui/icons.mjs": "ui",
     "ui/nav/bottom-bar.mjs": "ui",
     "ui/nav/hashtag-list.mjs": "ui",
@@ -1114,6 +1117,7 @@
       "core/sync-engine.mjs",
       "features/pages/conflict-summary.mjs",
       "features/pages/deleted-pages-model.mjs",
+      "features/pages/nav-model.mjs",
       "features/pages/operation-lock.mjs",
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -1121,7 +1125,8 @@
       "features/settings/automation-controller.mjs",
       "features/settings/settings-model.mjs",
       "tests/helpers.mjs",
-      "tests/memory-store.mjs"
+      "tests/memory-store.mjs",
+      "ui/home/page-view.mjs"
     ],
     "tests/capture/harness.mjs": [
       "app/registry.mjs",
@@ -1383,7 +1388,8 @@
       "features/pages/page-library.mjs",
       "features/pages/page-meta.mjs",
       "features/pages/page-scope.mjs",
-      "ui/home/home-lines.mjs"
+      "ui/home/home-lines.mjs",
+      "ui/home/page-view.mjs"
     ],
     "ui/app/nav-render.mjs": [
       "features/pages/page-scope.mjs",
@@ -1477,6 +1483,7 @@
     "ui/home/home-lines.mjs": [
       "ui/icons.mjs"
     ],
+    "ui/home/page-view.mjs": [],
     "ui/icons.mjs": [],
     "ui/nav/bottom-bar.mjs": [
       "ui/icons.mjs"
@@ -1539,6 +1546,7 @@
       "./ui/app/external-state.mjs",
       "./ui/icons.mjs",
       "./ui/home/home-lines.mjs",
+      "./ui/home/page-view.mjs",
       "./ui/nav/sidebar.mjs",
       "./ui/nav/bottom-bar.mjs",
       "./ui/nav/hashtag-list.mjs",
@@ -1835,6 +1843,7 @@
       "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
       "ui/home/home-lines.mjs",
+      "ui/home/page-view.mjs",
       "ui/icons.mjs",
       "ui/nav/bottom-bar.mjs",
       "ui/nav/hashtag-list.mjs",
@@ -1870,7 +1879,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.92",
+      "name": "pixie-shell-v0.6.93",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

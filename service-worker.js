@@ -2,7 +2,7 @@
 // Private OneDrive/Dropbox data, auth responses, and API calls are
 // never cached here. Page data lives in local app state and in the
 // user's OneDrive app folder, not in Cache Storage.
-const CACHE = 'pixie-shell-v0.6.92';
+const CACHE = 'pixie-shell-v0.6.93';
 const SHELL = [
   './',
   './index.html',
@@ -17,7 +17,7 @@ const SHELL = [
   './app/registry.mjs',
   './ui/app.mjs',
   './ui/app/persistence.mjs', './ui/app/status/format.mjs', './ui/app/status.mjs', './ui/app/sync/attempt.mjs', './ui/app/app-context.mjs', './ui/app/elements.mjs', './ui/app/static-icons.mjs', './ui/app/app-state.mjs', './ui/app/settings-render.mjs', './ui/app/home-render.mjs', './ui/app/sync-operations.mjs', './ui/app/sync/scheduling.mjs', './ui/app/sync/delete-line.mjs', './ui/app/sync/mirror.mjs', './ui/app/sync/report-text.mjs', './ui/app/sync/run.mjs', './ui/app/sync/events.mjs', './ui/app/settings-actions.mjs', './ui/app/settings-device-actions.mjs', './ui/app/settings-deleted-actions.mjs', './ui/app/settings-automation-actions.mjs', './ui/app/settings-advanced-actions.mjs', './ui/app/settings-tags-render.mjs', './ui/app/theme-tab.mjs', './features/theme/theme-model.mjs', './ui/app/tags/tag-action.mjs', './ui/app/tag-actions.mjs', './ui/app/settings-events.mjs', './ui/app/quarantine.mjs', './ui/app/update.mjs', './ui/app/external-state.mjs',
-  './ui/icons.mjs', './ui/home/home-lines.mjs', './ui/nav/sidebar.mjs', './ui/nav/bottom-bar.mjs', './ui/nav/hashtag-list.mjs', './features/pages/nav-model.mjs', './features/pages/page-scope.mjs',
+  './ui/icons.mjs', './ui/home/home-lines.mjs', './ui/home/page-view.mjs', './ui/nav/sidebar.mjs', './ui/nav/bottom-bar.mjs', './ui/nav/hashtag-list.mjs', './features/pages/nav-model.mjs', './features/pages/page-scope.mjs',
   './features/pages/page-meta.mjs',
   './features/pages/page-edit-stamp.mjs', './ui/app/nav-render.mjs', './ui/app/home-actions.mjs', './features/pages/home-lines.mjs', './features/device/clear-local-data.mjs', './features/pages/deleted-pages-model.mjs', './ui/settings/deleted-pages.mjs', './ui/settings/picker.mjs',
   './features/local-state/restore-notice.mjs',

@@ -48,7 +48,7 @@ test('home markup is one list and one input row, with no outline left', () => {
   assert.ok(index.includes('id="home-input"'));
   assert.ok(index.includes('id="home-new-line"'));
   for (const gone of ['id="home-outline"', 'id="focused-editor"', 'id="focused-page-bar"',
-      'id="page-title"', 'id="page-text"', 'id="page-date"', 'id="page-reminder"']) {
+      'id="page-text"', 'id="page-date"', 'id="page-reminder"']) {
     assert.ok(!index.includes(gone), gone);
   }
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
@@ -95,7 +95,7 @@ test('settings division: one theme section, derived pills, owned controls', () =
   // One top bar for both views: the title names the view and the
   // provider dots carry connection state, so no static pill claims it.
   assert.match(index, /<h1 id="app-title" class="settings-sr">PIXIE<\/h1>/);
-  assert.match(index, /id="app-bar" hidden/);
+  assert.match(index, /id="settings-popup"[^>]*hidden/);
   for (const id of ['account-status', 'dropbox-account-status']) {
     assert.match(index, new RegExp(`id="${id}" role="status"`),
       'connection state is a live status line, never a static pill');
@@ -105,7 +105,7 @@ test('settings division: one theme section, derived pills, owned controls', () =
   // state is the two live status lines in Settings, asserted above.
   assert.doesNotMatch(status, /userDots/);
   assert.doesNotMatch(read('index.html'), /id="open-settings"|id="toggle-sidebar"/);
-  assert.match(status, /el\['app-bar'\]\.hidden = !settingsView/);
+  assert.match(status, /el\['settings-popup'\]\.hidden = !settingsOpen/);
   const render = read('ui/app/settings-render.mjs');
   assert.match(render, /renderDeletedPages\(el\['deleted-list'\]/);
   assert.match(render, /previousElementSibling[\s\S]*?'On' : 'Off'/);

@@ -23,7 +23,7 @@ const THEME_PICKERS = [
   ['theme-surface-picker-button', 'surface', 'Surface', 1, [
     ['charcoal', 'Charcoal'], ['slate', 'Slate'], ['midnight', 'Midnight'],
     ['black', 'Black'], ['paper', 'Paper'], ['sepia', 'Sepia'],
-  ]],
+  ], 'themeSwatch'],
   ['theme-font-picker-button', 'font', 'Font', 1, [
     ['system', 'System'], ['serif', 'Serif'], ['mono', 'Mono'],
     ['rounded', 'Rounded'], ['sans', 'Sans'], ['verdana', 'Verdana'],

@@ -17,9 +17,22 @@ export function installNavRender(ctx) {
 
   function openSettings(section) {
     S.activeSection = section;
-    S.activeView = 'settings';
+    S.settingsOpen = true;
+    S.openPageId = null;
     ctx.renderSettings();
     document.querySelector(`#settings-tab-${section}`)?.focus();
+  }
+
+  // The popup closes on its own button, on Escape and on a press outside it.
+  // Focus returns to the Account row it was opened from, or to the list
+  // title when the drawer that holds it is closed.
+  function closeSettings() {
+    if (!S.settingsOpen) return;
+    S.settingsOpen = false;
+    ctx.renderViewChrome();
+    const account = document.querySelector('.sb-user');
+    if (account && account.offsetParent) account.focus();
+    else el['open-nav']?.focus();
   }
 
   function scopeIsValid(model) {
@@ -32,9 +45,17 @@ export function installNavRender(ctx) {
     return true;
   }
 
+  function openPage(id) {
+    S.openPageId = id;
+    S.nav.menuId = null;
+    S.lineMenuId = null;
+    ctx.render();
+  }
+
   function setScope(scope) {
     S.nav.scope = scope;
     S.nav.menuId = null;
+    S.openPageId = null;
     if (scope.kind === 'folder') S.nav.lastFolderId = scope.id;
     ctx.render();
   }
@@ -174,6 +195,7 @@ export function installNavRender(ctx) {
     if (el['sidebar']) {
       el['sidebar'].hidden = !S.nav.open;
       el['sidebar'].classList.toggle('is-folded', Boolean(S.nav.folded));
+      el['sidebar'].classList.toggle('is-pinned', Boolean(S.nav.pinned));
     }
     if (el['open-nav']) {
       // The shell has no chrome buttons: on a phone the list title is the
@@ -188,6 +210,7 @@ export function installNavRender(ctx) {
       iconPicker: folderIconPicker, iconPickerId: S.nav.iconForId,
     }, {
       onSelect: selectScope,
+      onOpen: openPage,
       onMenu: (id) => {
         S.nav.menuId = S.nav.menuId === id ? null : id;
         ctx.render();
@@ -208,7 +231,7 @@ export function installNavRender(ctx) {
         reorderPage(fromId, target.scope, target.before);
       },
       onDrop: movePage,
-      onPin: () => { S.nav.pinned = !S.nav.pinned; ctx.render(); },
+      onPin: () => { S.nav.pinned = !S.nav.pinned; ctx.persist(); ctx.render(); },
       onCollapse: () => {
         S.nav.touched = true;
         if (isWide()) { S.nav.folded = !S.nav.folded; } else { S.nav.open = false; }
@@ -216,6 +239,7 @@ export function installNavRender(ctx) {
       },
       onAddFolder: () => {
         const page = session.createLocalPage({ title: 'New folder' });
+        session.setLocal({ ...page, isFolder: true });
         S.editingLineId = page.id;
         S.nav.scope = { kind: 'home', id: null };
         S.nav.mode = 'notes';
@@ -283,10 +307,11 @@ export function installNavRender(ctx) {
     field.setSelectionRange(at + 1, at + 1);
   });
   el['sidebar-scrim']?.addEventListener('click', () => {
+    if (S.nav.pinned) return;
     S.nav.open = false;
     S.nav.menuId = null;
     ctx.render();
   });
 
-  Object.assign(ctx, { renderNav });
+  Object.assign(ctx, { renderNav, openPage, openSettings, closeSettings });
 }

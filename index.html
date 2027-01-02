@@ -42,7 +42,7 @@
       </aside>
       <div id="sidebar-scrim" class="sidebar-scrim" hidden></div>
       <div class="work">
-        <div class="work-head">
+        <div id="work-head" class="work-head">
           <span id="hero-tile" class="hero-tile" aria-hidden="true" hidden></span>
           <button disabled id="open-nav" class="work-title" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
             <span class="work-title-line"><span id="list-title" class="list-title"></span><span id="list-count" class="list-count"></span></span>
@@ -52,6 +52,14 @@
             <span id="folder-icon-slot" aria-hidden="true"></span>
           </button>
         </div>
+        <section id="page-view" class="page-view" aria-label="Page" hidden>
+          <div class="page-head">
+            <h2 id="page-title" class="page-title"></h2>
+            <p id="page-created" class="page-created"></p>
+            <div id="page-tags" class="page-tags"></div>
+          </div>
+          <div id="page-body" class="page-body" role="textbox" aria-multiline="true" aria-label="Page text" contenteditable="true"></div>
+        </section>
         <ul id="home-lines" class="home-lines" aria-label="Lines"></ul>
         <ul id="hashtag-lines" class="hashtag-lines" aria-label="Hashtags" hidden></ul>
         <form id="home-input" class="home-input" autocomplete="off">
@@ -75,8 +83,11 @@
     <nav id="bottom-bar" class="bottom-bar" aria-label="Modes"></nav>
   </section>
 
-  <section id="settings-view" class="settings-view" aria-label="Settings" hidden>
-    <div class="settings-shell">
+  <div id="settings-popup" class="settings-popup" role="dialog" aria-modal="false" aria-labelledby="settings-popup-title" hidden>
+    <div class="settings-popup-head">
+      <span id="settings-popup-title" class="settings-popup-title">Settings</span>
+      <button disabled id="close-settings" class="settings-close" type="button" aria-label="Close settings"></button>
+    </div>
       <nav id="settings-list" class="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical"></nav>
       <div id="settings-content" class="settings-content">
         <section class="settings-panel" id="settings-panel-account" data-settings-panel="account" role="tabpanel" tabindex="0" aria-labelledby="account-h">
@@ -255,12 +266,8 @@
           <div class="settings-row settings-row-stack"><div class="settings-row-text"><h4>Recent syncs (last 5)</h4><p>Timing, requests and result history</p></div><ol id="sync-history"></ol></div>
         </section>
       </div>
-    </div>
-  </section>
+  </div>
 </main>
-<div class="app-bar" id="app-bar" hidden>
-  <button disabled id="close-settings" type="button" aria-label="Back to Home"></button>
-</div>
 <script type="module" src="./app/sign-in.mjs"></script>
 </body>
 </html>

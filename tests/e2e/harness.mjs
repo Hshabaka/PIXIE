@@ -224,7 +224,7 @@ async function run() {
   // Seven switches now: the five Settings rows plus the two tag flags on the
   // Tags card, which carry the same switch and the same role.
   check('settings panels use sample row cards', document.querySelectorAll('.settings-panel .settings-row').length >= 14 && document.querySelectorAll('.settings-switch input[role="switch"]').length === 7);
-  check('one top bar names the view', $('app-title').textContent === 'Settings' && !$('app-bar').hidden);
+  check('settings opens as a popup with a close button', !$('settings-popup').hidden && $('app-title').textContent === 'PIXIE' && Boolean($('close-settings')));
   for (const tab of document.querySelectorAll('#settings-list [role="tab"]')) {
     tab.click();
     const panel = document.querySelector(`[data-settings-panel="${tab.id.replace('settings-tab-','')}"]`);
@@ -260,7 +260,7 @@ async function run() {
       && document.documentElement.getAttribute('data-theme-zoom') === '100'
       && $('theme-reset').disabled === true);
   $('close-settings').click();
-  check('Home title and no bottom bar', $('app-title').textContent === 'PIXIE' && $('app-bar').hidden);
+  check('popup closed, no bottom bar', $('settings-popup').hidden && !$('app-bar'));
 
   // Home is a flat list of lines and one input row: no page editor, no
   // outline rows, dots, connectors or edit bar.

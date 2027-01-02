@@ -682,3 +682,18 @@ scrollbar-width/scrollbar-color properties carry it everywhere; WebKit
 pseudo-element rules cover engines without them. The owner chose this option (C) from
 the three proposals (message 339752980). Theme layer only; no UI module changed.
 Evidence level: local.
+
+## 2027-01-02 — Settings is a popup; the sheet's remaining items land in 0.6.93
+
+Settings leaves the page: `#settings-popup` opens from the Account row beside
+the sidebar, holds the eight tabs and their panels, and closes on its close
+button, Escape or a press outside it; focus returns to the Account row. The
+old settings page markup, its `app-bar` back bar and its Theme rules are
+deleted. The collapsed rail gets a single centred column (pin and collapse side
+by side inside 56px, chevrons hidden, foot stacked). Theme gains a sidebar
+surface and strong border per surface plus swatch colours for both drop lists;
+pickers inside the popup open as a fixed sheet under their button so the popup
+scroll box cannot cut them. A folder is a page with `isFolder`, so add-folder
+makes a real row. A page opens in `ui/home/page-view.mjs` (name, created date,
+tag chips, writing body). Layer placement: UI components draw, ui/app wires,
+Theme owns every value. Evidence level: local.

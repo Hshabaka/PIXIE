@@ -166,14 +166,13 @@ function rowItem(row, { scope, nav, editingId, iconPickerId, iconPicker }, handl
   name.textContent = row.name;
   button.append(name);
   if (row.kind === 'folder') {
-    const count = document.createElement('span');
-    count.className = 'sb-count';
-    count.textContent = String(row.count);
-    button.append(count);
+    const count = countNode(row.count);
+    if (count) button.append(count);
   }
-  button.addEventListener('click', () => handlers.onSelect({
-    kind: 'folder', id: row.kind === 'folder' ? row.id : row.parentId,
-  }));
+  button.addEventListener('click', () => {
+    if (row.kind === 'page' && handlers.onOpen) { handlers.onOpen(row.id); return; }
+    handlers.onSelect({ kind: 'folder', id: row.kind === 'folder' ? row.id : row.parentId });
+  });
   if (row.kind === 'folder') {
     button.addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', row.id));
     button.addEventListener('dragover', (event) => { event.preventDefault(); holder.classList.add('is-drop'); });
