@@ -254,9 +254,6 @@ p { color: var(--pixie-muted); line-height: 1.55; }
 #sync-pill {
   margin: 0; min-height: calc(var(--pixie-font-size-body) * var(--pixie-line-height));
 }
-.header-actions {
-  margin-inline-start: auto; display: flex; align-items: center; gap: 0.625rem;
-}
 .actions { display: flex; flex-wrap: wrap; gap: 0.625rem; margin: 1rem 0; }
 button {
   font: inherit; font-size: var(--pixie-font-size-input);
@@ -301,10 +298,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
 }
 .icon-button > span { display: grid; place-items: center; }
 .icon-button svg { display: block; }
-.user-icon {
-  width: var(--pixie-header-icon-size); height: var(--pixie-header-icon-size); fill: none; stroke: currentColor;
-  stroke-width: var(--pixie-icon-stroke); stroke-linecap: round; stroke-linejoin: round;
-}
 
 #status, #devices-status, #dropbox-status, #diagnostics, #account-status,
 #snapshot-status, #sync-pill, .conflict-panel p,
@@ -326,8 +319,6 @@ input[aria-invalid="true"] { border-color: var(--pixie-disconnected); }
   header { gap: 0.5rem; }
   h1 { font-size: var(--pixie-font-size-title-mobile); }
   #sync-pill { order: 3; width: 100%; }
-  .header-actions { gap: 0.5rem; }
-  .header-actions > button { padding-inline: 0.75rem; }
   .home-view { margin-top: 1.375rem; }
   /* One column that may shrink below its content's min-content width:
      at 200% root font a date/time input's intrinsic width otherwise
@@ -555,10 +546,6 @@ button.primary:disabled { opacity: 1; background: var(--pixie-settings-pill-bg);
 .picker-option[data-picker-value=""] .picker-option-label { display: block; }
 
 /* Top-right user icon: one dot per connected provider. */
-.user-dots { position: absolute; inset-block-end: 0.1875rem; inset-inline-start: 50%; transform: translateX(-50%); display: flex; gap: 0.1875rem; }
-.user-dot { width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--pixie-muted); }
-.user-dot[data-on="true"] { background: var(--pixie-connected); }
-.user-dot[data-provider="dropbox"][data-on="true"] { background: var(--pixie-accent); }
 
 /* One small bottom bar, Settings only: the way back to Home. */
 .app-bar { position: fixed; inset-inline: 0; bottom: 0; z-index: var(--pixie-z-header); display: flex; padding: 0.375rem 0.875rem; background: var(--pixie-surface); border-top: 1px solid var(--pixie-border); }
@@ -710,14 +697,14 @@ main[data-view="settings"] { padding-bottom: 4.5rem; }
 .work { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .shell { display: flex; align-items: stretch; gap: var(--pixie-space-2); flex: 1 1 auto; min-height: 0; }
 .work-head { display: flex; align-items: center; justify-content: space-between; gap: var(--pixie-space-2); min-height: var(--pixie-touch-target); }
-.work-title { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; min-width: 0; } .work-title-line { display: flex; align-items: baseline; gap: var(--pixie-space-2); min-width: 0; } .work-head.is-hero { align-items: flex-start; }
+.work-title { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; } .work-title-line { display: flex; align-items: baseline; gap: var(--pixie-space-2); min-width: 0; } .work-head.is-hero { align-items: flex-start; }
 .list-title { font-size: var(--pixie-nav-label); letter-spacing: 0.14em; text-transform: uppercase; color: var(--pixie-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-title.is-hero { font-size: calc(1.625rem * var(--pixie-type-scale)); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--pixie-text); }
 .list-count { font-size: var(--pixie-nav-label); color: var(--pixie-muted); } .hero-tile { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; margin-bottom: 0.375rem; border-radius: 0.5rem; background: var(--pixie-settings-selected-bg); color: var(--pixie-accent); }
 .hero-tile svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: var(--pixie-meta-icon-stroke); stroke-linecap: round; }
 .hero-sub { font-size: var(--pixie-nav-label); color: var(--pixie-muted); } .hero-tile[hidden], .hero-sub[hidden] { display: none; }
 .home-view.is-home-empty .work { justify-content: center; } .home-view.is-home-empty .home-input { width: 100%; max-width: 32.5rem; margin: 0 auto; }
-.home-view.is-home-empty .home-lines { display: none; } header .icon-button { width: 1.75rem; height: 1.75rem; min-height: 0; padding: 0; border: var(--pixie-hairline-width) solid var(--pixie-border); border-radius: 0.5rem; }
+.home-view.is-home-empty .home-lines { display: none; } 
 .icon-button-icon { width: var(--pixie-header-icon-size); height: var(--pixie-header-icon-size); fill: none; stroke: currentColor; stroke-width: var(--pixie-icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .bottom-row { display: flex; align-items: center; justify-content: center; gap: 1.25rem; }
 .bottom-tab { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.25rem; padding: 0; border: 0; background: transparent; color: var(--pixie-muted); }
@@ -729,6 +716,9 @@ main[data-view="settings"] { padding-bottom: 4.5rem; }
   .work { padding-bottom: var(--pixie-bottom-height); }
   .shell { display: block; }
   .home-view.is-home-empty .shell { display: flex; flex-direction: column; }
+  /* With no chrome button the phone needs a visible way into the drawer, so
+     the list title stays on an empty Home here and opens it. */
+  .home-view.is-home-empty .work-head { display: flex; }
   .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: calc(var(--pixie-z-menu) + 1); width: min(19.5rem, 78vw); padding: 0; background: var(--pixie-sidebar-surface); border-inline-end: 0; box-shadow: var(--pixie-shadow-menu); }
   .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: var(--pixie-z-menu); background: rgb(0 0 0 / 0.55); }
   .sidebar-scrim[hidden] { display: none; }

@@ -6,19 +6,12 @@ export function installSyncEvents(ctx) {
   const { el, session } = ctx;
   const S = ctx.state;
 el['sync-now'].addEventListener('click', () => { void ctx.syncNow(); });
-el['open-settings'].addEventListener('click', () => {
-  S.activeView = 'settings';
-  // Signature-stable, so this is cheap; it guarantees the
-  // left tabs exist even if an earlier full render stopped
-  // before Settings, instead of showing offset content with
-  // an empty rail. Still independent of sync state.
-  ctx.renderSettings();
-  document.querySelector(`#settings-tab-${S.activeSection}`)?.focus();
-});
 el['close-settings'].addEventListener('click', () => {
   S.activeView = 'home';
   ctx.renderViewChrome();
-  el['open-settings'].focus();
+  // Settings is reached from the sidebar's Account row, so that is where
+  // focus goes back to; the shell itself carries no settings button.
+  document.querySelector('.sb-user')?.focus();
 });
 
 el['conflict-mine'].addEventListener('click', () => {

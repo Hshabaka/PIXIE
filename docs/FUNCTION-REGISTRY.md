@@ -72,7 +72,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 6 | `APP_VERSION` | exported value | yes | none | '0.6.91' |
+| 6 | `APP_VERSION` | exported value | yes | none | '0.6.92' |
 
 ## `app/auth-warmup.mjs`
 
@@ -2114,52 +2114,52 @@ and the return expressions literally found in its body.
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
 | 26 | `read` | property function | internal | path | store.read(path) |
-| 248 | `at` | arrow/function value | internal | second | `2026-12-26T13:26:${String(second).padStart(2, '0')}.000Z`; |
-| 313 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 314 | `list` | property function | internal | prefix | base.list(prefix) |
-| 315 | `read` | property function | internal | path | base.read(path) |
-| 316 | `write` | property function | internal | ...args | base.write(...args) |
-| 371 | `list` | property function | internal | prefix | base.list(prefix) |
-| 372 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 451 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 452 | `read` | property function | internal | path | base.read(path) |
-| 453 | `write` | property function | internal | ...args | base.write(...args) |
-| 454 | `stat` | property function | internal | path | base.stat(path) |
-| 476 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
-| 477 | `read` | property function | internal | path | base.read(path) |
-| 478 | `write` | property function | internal | ...args | base.write(...args) |
-| 479 | `stat` | property function | internal | path | base.stat(path) |
-| 663 | `request` | property function | internal | name, options, callback | callback(null) ; await callback({ name }) |
-| 694 | `networkError` | arrow/function value | internal | reason | Object.assign( |
-| 707 | `listEntries` | property function | internal | ...args | base.listEntries(...args) |
-| 711 | `stat` | property function | internal | ...args | base.stat(...args) |
-| 715 | `write` | property function | internal | ...args | base.write(...args) |
-| 721 | `stats` | property function | internal | none | ({ |
-| 903 | `isEnabled` | property function | internal | none | true |
-| 904 | `isSignedIn` | property function | internal | none | true |
-| 905 | `isOnline` | property function | internal | none | true |
-| 906 | `getState` | property function | internal | none | state |
-| 907 | `setState` | property function | internal | next | none (side effect) |
-| 908 | `describeResult` | property function | internal | result | `status ${result.status}` |
-| 909 | `execute` | property function | internal | none | outcome |
-| 912 | `runLifecycle` | property function | internal | action, { onSettled } | null |
-| 916 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
-| 917 | `setTimer` | property function | internal | fn, ms | timers.length |
-| 918 | `clearTimer` | property function | internal | none | none (side effect) |
-| 933 | `isEnabled` | property function | internal | none | true |
-| 934 | `isSignedIn` | property function | internal | none | true |
-| 935 | `isOnline` | property function | internal | none | true |
-| 936 | `getState` | property function | internal | none | state |
-| 937 | `setState` | property function | internal | next | none (side effect) |
-| 938 | `describeResult` | property function | internal | result | `status ${result.status}` |
-| 939 | `execute` | property function | internal | none | outcome |
-| 940 | `runLifecycle` | property function | internal | action, { onSettled } | result |
-| 945 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
-| 946 | `setTimer` | property function | internal | fn, ms | timers.length |
-| 947 | `clearTimer` | property function | internal | none | none (side effect) |
-| 960 | `backgroundGuard` | property function | internal | none | none (side effect) |
-| 980 | `read` | arrow/function value | internal | path | readFileSync(new URL(path, import.meta.url), 'utf8'); |
-| 1005 | `backgroundGuard` | property function | internal | none | none (side effect) |
+| 250 | `at` | arrow/function value | internal | second | `2026-12-26T13:26:${String(second).padStart(2, '0')}.000Z`; |
+| 315 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 316 | `list` | property function | internal | prefix | base.list(prefix) |
+| 317 | `read` | property function | internal | path | base.read(path) |
+| 318 | `write` | property function | internal | ...args | base.write(...args) |
+| 373 | `list` | property function | internal | prefix | base.list(prefix) |
+| 374 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 453 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 454 | `read` | property function | internal | path | base.read(path) |
+| 455 | `write` | property function | internal | ...args | base.write(...args) |
+| 456 | `stat` | property function | internal | path | base.stat(path) |
+| 478 | `listEntries` | property function | internal | prefix | base.listEntries(prefix) |
+| 479 | `read` | property function | internal | path | base.read(path) |
+| 480 | `write` | property function | internal | ...args | base.write(...args) |
+| 481 | `stat` | property function | internal | path | base.stat(path) |
+| 665 | `request` | property function | internal | name, options, callback | callback(null) ; await callback({ name }) |
+| 696 | `networkError` | arrow/function value | internal | reason | Object.assign( |
+| 709 | `listEntries` | property function | internal | ...args | base.listEntries(...args) |
+| 713 | `stat` | property function | internal | ...args | base.stat(...args) |
+| 717 | `write` | property function | internal | ...args | base.write(...args) |
+| 723 | `stats` | property function | internal | none | ({ |
+| 905 | `isEnabled` | property function | internal | none | true |
+| 906 | `isSignedIn` | property function | internal | none | true |
+| 907 | `isOnline` | property function | internal | none | true |
+| 908 | `getState` | property function | internal | none | state |
+| 909 | `setState` | property function | internal | next | none (side effect) |
+| 910 | `describeResult` | property function | internal | result | `status ${result.status}` |
+| 911 | `execute` | property function | internal | none | outcome |
+| 914 | `runLifecycle` | property function | internal | action, { onSettled } | null |
+| 918 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
+| 919 | `setTimer` | property function | internal | fn, ms | timers.length |
+| 920 | `clearTimer` | property function | internal | none | none (side effect) |
+| 935 | `isEnabled` | property function | internal | none | true |
+| 936 | `isSignedIn` | property function | internal | none | true |
+| 937 | `isOnline` | property function | internal | none | true |
+| 938 | `getState` | property function | internal | none | state |
+| 939 | `setState` | property function | internal | next | none (side effect) |
+| 940 | `describeResult` | property function | internal | result | `status ${result.status}` |
+| 941 | `execute` | property function | internal | none | outcome |
+| 942 | `runLifecycle` | property function | internal | action, { onSettled } | result |
+| 947 | `now` | property function | internal | none | new Date(2026, 11, 25, 10, 0, 0).getTime() |
+| 948 | `setTimer` | property function | internal | fn, ms | timers.length |
+| 949 | `clearTimer` | property function | internal | none | none (side effect) |
+| 962 | `backgroundGuard` | property function | internal | none | none (side effect) |
+| 982 | `read` | arrow/function value | internal | path | readFileSync(new URL(path, import.meta.url), 'utf8'); |
+| 1007 | `backgroundGuard` | property function | internal | none | none (side effect) |
 
 ## `tests/capture/harness.mjs`
 
@@ -2182,14 +2182,14 @@ and the return expressions literally found in its body.
 | 82 | `describe` | property function | internal | error | `${error.code ?? 'error'} ${error.message}` |
 | 91 | `el` | arrow/function value | internal | id | document.getElementById(id); |
 | 92 | `wide` | arrow/function value | internal | none | window.matchMedia('(min-width: 56.25rem)').matches; |
-| 93 | `openSidebar` | arrow/function value | internal | none | none (side effect) |
-| 96 | `closeSidebar` | arrow/function value | internal | none | none (side effect) |
-| 100 | `home` | method | internal | none | none (side effect) |
-| 104 | `hashtag` | method | internal | id | none (side effect) |
-| 110 | `menu` | method | internal | scopeId | none (side effect) |
-| 117 | `drag` | method | internal | fromId, toScope | undefined (bare return) |
-| 125 | `point` | arrow/function value | internal | x, y | ({ |
-| 134 | `mobileDrawer` | method | internal | none | none (side effect) |
+| 95 | `openSidebar` | arrow/function value | internal | none | none (side effect) |
+| 98 | `closeSidebar` | arrow/function value | internal | none | none (side effect) |
+| 102 | `home` | method | internal | none | none (side effect) |
+| 106 | `hashtag` | method | internal | id | none (side effect) |
+| 112 | `menu` | method | internal | scopeId | none (side effect) |
+| 119 | `drag` | method | internal | fromId, toScope | undefined (bare return) |
+| 127 | `point` | arrow/function value | internal | x, y | ({ |
+| 136 | `mobileDrawer` | method | internal | none | none (side effect) |
 
 ## `tests/connect.test.mjs`
 
@@ -2288,31 +2288,32 @@ and the return expressions literally found in its body.
 | 34 | `syncKind` | arrow/function value | internal | none | document.documentElement.dataset.sync; |
 | 35 | `syncText` | arrow/function value | internal | none | document.documentElement.dataset.syncText ?? ''; |
 | 36 | `synced` | function | internal | name | none (side effect) |
-| 43 | `syncNow` | function | internal | none | none (side effect) |
-| 47 | `lineItem` | arrow/function value | internal | pageId | document.querySelector(`.home-line[data-page-id="${pageId}"]`); |
-| 50 | `revealHome` | function | internal | none | none (side effect) |
-| 54 | `revealPage` | function | internal | pageId | undefined (bare return) |
-| 64 | `openFolderMenu` | function | internal | pageId | none (side effect) |
-| 72 | `renameFolder` | function | internal | pageId, text | none (side effect) |
-| 81 | `deleteFolder` | function | internal | pageId | none (side effect) |
-| 86 | `openLineMenu` | function | internal | pageId | none (side effect) |
-| 91 | `openLineTag` | function | internal | pageId | none (side effect) |
-| 97 | `renameLine` | function | internal | pageId, text | undefined (bare return) |
-| 109 | `deleteLine` | function | internal | pageId | undefined (bare return) |
-| 119 | `longPressDrag` | function | internal | fromId, toScope, { before = true } = {} | none (side effect) |
-| 125 | `point` | arrow/function value | internal | x, y | ({ |
-| 138 | `addLine` | function | internal | text | none (side effect) |
-| 147 | `run` | function | internal | none | { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() } |
-| 168 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
-| 171 | `sleep` | property function | internal | none | none (side effect) |
-| 388 | `pickOption` | arrow/function value | internal | buttonId, value | none (side effect) |
-| 688 | `remoteRow` | arrow/function value | internal | none | document.querySelector('#device-rows .settings-device-row[data-device-id="device-remote"]'); |
-| 741 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
-| 751 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
-| 839 | `restoreSteps` | arrow/function value | internal | () => { try { return JSON.parse(sessionStorage.getItem(RESTORE_KEY) ?? '[]'); } catch { return []; } } | none (side effect) |
-| 842 | `restoreCheck` | function | internal | name, condition, detail = '' | none (side effect) |
-| 845 | `noticePhase` | function | internal | none | none (side effect) |
-| 848 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
+| 45 | `openSettingsPanel` | function | internal | section = 'account' | none (side effect) |
+| 55 | `syncNow` | function | internal | none | none (side effect) |
+| 59 | `lineItem` | arrow/function value | internal | pageId | document.querySelector(`.home-line[data-page-id="${pageId}"]`); |
+| 62 | `revealHome` | function | internal | none | none (side effect) |
+| 66 | `revealPage` | function | internal | pageId | undefined (bare return) |
+| 76 | `openFolderMenu` | function | internal | pageId | none (side effect) |
+| 84 | `renameFolder` | function | internal | pageId, text | none (side effect) |
+| 93 | `deleteFolder` | function | internal | pageId | none (side effect) |
+| 98 | `openLineMenu` | function | internal | pageId | none (side effect) |
+| 103 | `openLineTag` | function | internal | pageId | none (side effect) |
+| 109 | `renameLine` | function | internal | pageId, text | undefined (bare return) |
+| 121 | `deleteLine` | function | internal | pageId | undefined (bare return) |
+| 131 | `longPressDrag` | function | internal | fromId, toScope, { before = true } = {} | none (side effect) |
+| 137 | `point` | arrow/function value | internal | x, y | ({ |
+| 150 | `addLine` | function | internal | text | none (side effect) |
+| 159 | `run` | function | internal | none | { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() } |
+| 180 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
+| 183 | `sleep` | property function | internal | none | none (side effect) |
+| 400 | `pickOption` | arrow/function value | internal | buttonId, value | none (side effect) |
+| 700 | `remoteRow` | arrow/function value | internal | none | document.querySelector('#device-rows .settings-device-row[data-device-id="device-remote"]'); |
+| 753 | `noOverflow` | arrow/function value | internal | none | document.scrollingElement.scrollWidth <= window.innerWidth + 1; |
+| 763 | `measureTargets` | arrow/function value | internal | scope | [...document.querySelectorAll( |
+| 851 | `restoreSteps` | arrow/function value | internal | () => { try { return JSON.parse(sessionStorage.getItem(RESTORE_KEY) ?? '[]'); } catch { return []; } } | none (side effect) |
+| 854 | `restoreCheck` | function | internal | name, condition, detail = '' | none (side effect) |
+| 857 | `noticePhase` | function | internal | none | none (side effect) |
+| 860 | `makeStore` | arrow/function value | internal | none | createOneDriveStore({ |
 
 ## `tests/edit-stamp.test.mjs`
 
@@ -2405,9 +2406,9 @@ and the return expressions literally found in its body.
 | 10 | `page` | arrow/function value | internal | id, extra = {} | ({ |
 | 72 | `read` | arrow/function value | internal | path | readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'); |
 | 86 | `read` | arrow/function value | internal | path | readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'); |
-| 121 | `read` | arrow/function value | internal | path | readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'); |
-| 123 | `list` | arrow/function value | internal | name | [...body.matchAll(/ ]+) |
-| 134 | `fail` | arrow/function value | internal | message | none (side effect) |
+| 123 | `read` | arrow/function value | internal | path | readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'); |
+| 125 | `list` | arrow/function value | internal | name | [...body.matchAll(/ ]+) |
+| 136 | `fail` | arrow/function value | internal | message | none (side effect) |
 
 ## `tests/lifecycle.test.mjs`
 
@@ -2927,7 +2928,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 8 | `createAppState` | function | yes | { userDots } | { |
+| 8 | `createAppState` | function | yes | none | { |
 
 ## `ui/app/device-id.mjs`
 
@@ -3026,17 +3027,17 @@ and the return expressions literally found in its body.
 | 154 | `renameDone` | function | internal | pageId, value | undefined (bare return) |
 | 160 | `isWide` | arrow/function value | internal | none | typeof window.matchMedia === 'function' |
 | 163 | `renderNav` | function | internal | model | none (side effect) |
-| 189 | `onMenu` | property function | internal | id | none (side effect) |
-| 193 | `onRename` | property function | internal | id | none (side effect) |
-| 196 | `onDelete` | property function | internal | id | none (side effect) |
-| 197 | `onIcon` | property function | internal | id | none (side effect) |
-| 202 | `onDragEnd` | property function | internal | fromId, target | undefined (bare return) |
-| 209 | `onPin` | property function | internal | none | none (side effect) |
-| 210 | `onCollapse` | property function | internal | none | none (side effect) |
-| 215 | `onAddFolder` | property function | internal | none | none (side effect) |
-| 224 | `onAddTag` | property function | internal | none | openSettings('tags') |
-| 225 | `onUser` | property function | internal | none | openSettings('account') |
-| 226 | `onTheme` | property function | internal | none | openSettings('theme') |
+| 191 | `onMenu` | property function | internal | id | none (side effect) |
+| 195 | `onRename` | property function | internal | id | none (side effect) |
+| 198 | `onDelete` | property function | internal | id | none (side effect) |
+| 199 | `onIcon` | property function | internal | id | none (side effect) |
+| 204 | `onDragEnd` | property function | internal | fromId, target | undefined (bare return) |
+| 211 | `onPin` | property function | internal | none | none (side effect) |
+| 212 | `onCollapse` | property function | internal | none | none (side effect) |
+| 217 | `onAddFolder` | property function | internal | none | none (side effect) |
+| 226 | `onAddTag` | property function | internal | none | openSettings('tags') |
+| 227 | `onUser` | property function | internal | none | openSettings('account') |
+| 228 | `onTheme` | property function | internal | none | openSettings('theme') |
 
 ## `ui/app/persistence.mjs`
 
@@ -3388,8 +3389,7 @@ and the return expressions literally found in its body.
 
 | Line | Name | Kind | Exported | Inputs | Return expressions found |
 |---:|---|---|---|---|---|
-| 4 | `buildUserDots` | function | yes | { slot, createIcon, providers = ['microsoft', 'dropbox'] } | dots |
-| 21 | `paintStaticIcons` | function | yes | { el, createIcon } | none (side effect) |
+| 4 | `paintStaticIcons` | function | yes | { el, createIcon } | none (side effect) |
 
 ## `ui/home/home-lines.mjs`
 

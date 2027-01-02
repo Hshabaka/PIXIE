@@ -40,6 +40,18 @@ async function synced(name) {
     throw new Error(`${error.message} || diag=${($('diagnostics')?.textContent ?? '').slice(-400)}`);
   }
 }
+// Settings is reached from the sidebar's Account row now that the shell
+// carries no chrome button. On a phone the drawer opens from the list title.
+async function openSettingsPanel(section = 'account') {
+  if ($('sidebar').hidden) { $('open-nav').click(); await sleep(90); }
+  document.querySelector('.sb-user').click();
+  await sleep(140);
+  if (section !== 'account') {
+    document.querySelector(`#settings-tab-${section}`)?.click();
+    await sleep(60);
+  }
+}
+
 async function syncNow() {
   window.dispatchEvent(new Event('online'));
   await sleep(80);
@@ -62,7 +74,7 @@ async function revealPage(pageId) {
   }
 }
 async function openFolderMenu(pageId) {
-  if ($('sidebar').hidden) $('toggle-sidebar').click();
+  if ($('sidebar').hidden) $('open-nav').click();
   await sleep(60);
   const row = document.querySelector(`.sb-tree .sb-row[data-scope="${pageId}"]`);
   const dots = row.parentElement.querySelector('.sb-dots');
@@ -190,7 +202,7 @@ async function run() {
   await synced('startup sync settles');
 
   // User menu, settings tabs, version, update control presence.
-  $('open-settings').click();
+  await openSettingsPanel();
   check('settings tabs built', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
   // No second word under a tab, and no kind pill on the page it opens.
   check('settings tabs carry no sub-label', document.querySelectorAll('.settings-tab-summary').length === 0
@@ -265,7 +277,7 @@ async function run() {
     document.querySelectorAll('#home-lines .home-line').length);
   // The child lives inside its folder: open the sidebar, open the folder
   // row, and the child is the list. Home is one tap back.
-  $('toggle-sidebar').click();
+  $('open-nav').click();
   await sleep(60);
   const folderRow = document.querySelector(`.sb-tree .sb-row[data-scope="${parentId}"]`);
   check('folder row carries its child count',
@@ -319,9 +331,9 @@ async function run() {
   await synced('folder icon sync');
   // Long-press drag: a root page dropped on a folder moves in, and dropped
   // on Home it comes back out. Both are ordinary page writes, so both sync.
-  $('toggle-sidebar').click();
+  $('open-nav').click();
   await sleep(60);
-  if (document.querySelector('#sidebar').hidden) { $('toggle-sidebar').click(); await sleep(60); }
+  if (document.querySelector('#sidebar').hidden) { $('open-nav').click(); await sleep(60); }
   // The gesture itself: a hold lifts the row, a move marks the drop target,
   // and the release lands it. Dropped back on its own folder it is a no-op,
   // and the click the release produces must not also change the scope.
@@ -380,7 +392,7 @@ async function run() {
   await syncNow();
   await synced('line rename back');
 
-  $('open-settings').click();
+  await openSettingsPanel();
   document.querySelector('#settings-tab-tags').click();
   // Opening Tags asks the cloud for definitions this device has not
   // seen, so a tag made on another device arrives on its own.
@@ -476,7 +488,7 @@ async function run() {
     () => !lineItem(looseId).querySelector('.home-line-pill'));
   await waitFor('tag unassignment uploaded',
     () => (JSON.parse(simulator.readPath(`pages/${looseId}.json`)).tags ?? []).length === 0);
-  $('open-settings').click();
+  await openSettingsPanel();
   document.querySelector('#settings-tab-tags').click();
   await sleep(200);
   createdTag.click();
@@ -502,7 +514,7 @@ async function run() {
   check('auto off is not offline', syncKind() !== 'offline', syncKind());
   // Manual sync is one Account quick action; with Auto sync off it is
   // the only way work leaves the device.
-  $('open-settings').click();
+  await openSettingsPanel();
   document.querySelector('#settings-tab-account').click();
   $('sync-now').click();
   await synced('manual sync from Settings');
@@ -534,9 +546,9 @@ async function run() {
   check('conflict summary names both titles',
     $('conflict-local').textContent.includes('Local Title')
     && $('conflict-cloud').textContent.includes('Remote Title'));
-  $('open-settings').click();
-  check('settings reachable during conflict', !$('open-settings').disabled);
-  $('open-settings').click();
+  await openSettingsPanel();
+  check('settings reachable during conflict', Boolean(document.querySelector('.sb-user')));
+  await openSettingsPanel();
   check('diagnostics reachable during conflict', document.querySelectorAll('#settings-list [role="tab"]').length === 8);
   $('close-settings').click();
   $('conflict-mine').focus();
@@ -593,7 +605,7 @@ async function run() {
   // visible guard reason, restore, then a guarded final delete.
   await deleteLine(childId);
   await synced('delete child for deleted-pages panel');
-  $('open-settings').click();
+  await openSettingsPanel();
   document.querySelector('#settings-tab-deleted').click();
   check('deleted page listed in settings',
     Boolean(document.querySelector(`.deleted-item[data-page-id="${childId}"]`)));
@@ -615,7 +627,7 @@ async function run() {
   await deleteLine(parentId);
   await synced('delete parent for final delete');
   await remote.syncAll();
-  $('open-settings').click();
+  await openSettingsPanel();
   document.querySelector('#settings-tab-advanced').click();
   // Opening the tab fills the device list; let that settle before the
   // next explicit operation so the snapshot is not queued behind it.
@@ -638,7 +650,7 @@ async function run() {
 
   // Devices, snapshot, cleanup, connect/disconnect remote.
   await remote.syncAll();
-  $('open-settings').click();
+  await openSettingsPanel();
   document.querySelector('#settings-tab-account').click();
   $('device-name-edit').click();
   await sleep(20);
@@ -709,7 +721,7 @@ async function run() {
   // Dropbox mirror live in-browser: connected state explicit,
   // Mirror now copies the reference into the app-folder simulator,
   // and a warm second run copies nothing. OneDrive stays Synced.
-  $('open-settings').click();
+  await openSettingsPanel();
   document.querySelector('#settings-tab-account').click();
   check('dropbox connected explicit', /connected|mirror updated/i.test($('dropbox-status').textContent),
     $('dropbox-status').textContent + ' paths=' + dropboxSimulator.listPaths().join(','));
@@ -783,7 +795,7 @@ async function run() {
   document.documentElement.style.fontSize = '32px';
   check('200% root font: no horizontal overflow on home', noOverflow(),
     `${document.scrollingElement.scrollWidth} > ${window.innerWidth}`);
-  $('open-settings').click();
+  await openSettingsPanel();
   check('200% root font: no horizontal overflow in settings', noOverflow(),
     `${document.scrollingElement.scrollWidth} > ${window.innerWidth}`);
   document.documentElement.style.fontSize = '';
@@ -792,16 +804,16 @@ async function run() {
   check('input font at least 16px', inputFont >= 16, inputFont);
   $('close-settings').click();
   check('no horizontal overflow on home', noOverflow());
-  check('header keeps only the settings opener',
-    Boolean($('open-settings'))
-    && !document.querySelector('header #sync-now, header #install, header #user-menu, header #sync-pill'));
+  check('the shell carries no chrome buttons of its own',
+    !document.querySelector('header button, header #open-settings, header #toggle-sidebar')
+    && Boolean($('open-nav')));
   check('sync now is one of the Account quick actions',
     Boolean(document.querySelector('#settings-panel-account #sync-now')));
   check('no horizontal overflow with settings closed', noOverflow());
-  $('open-settings').focus();
+  document.querySelector('.sb-user').focus();
   await syncNow();
   await synced('focus retention sync');
-  check('focus retained on the settings opener', document.activeElement?.id === 'open-settings',
+  check('focus retained on the account row', document.activeElement?.classList.contains('sb-user'),
     document.activeElement?.id || document.activeElement?.tagName);
   // The restore must never take focus back from a control the user
   // deliberately moved to while the run was still going.

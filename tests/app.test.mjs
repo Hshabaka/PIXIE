@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.91');
+  assert.equal(pkg.version, '0.6.92');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -185,8 +185,10 @@ test('PWA shell caches app files only, never provider data', () => {
   for (const origin of ['https://*.sharepoint.com', 'https://*.1drv.com', 'https://my.microsoftpersonalcontent.com']) {
     assert.ok(index.includes(origin), `CSP must allow Graph content redirect host ${origin}`);
   }
-  assert.match(index, /id="open-settings"/);
-  assert.match(index, /aria-label="Settings"/);
+  assert.match(index, /id="open-nav"/);
+  // The shell carries no chrome buttons of its own: the drawer opens from
+  // the list title, and Settings from the sidebar's Account row.
+  assert.doesNotMatch(index, /id="open-settings"|id="toggle-sidebar"/);
   assert.doesNotMatch(index, /id="user-menu-button"|id="menu-onedrive-status"/);
   assert.ok(index.indexOf('id="home-view"') < index.indexOf('id="settings-view"'));
   assert.doesNotMatch(index.slice(index.indexOf('id="home-view"'), index.indexOf('id="settings-view"')), /settings-list|diagnostics/);
@@ -603,7 +605,7 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   assert.match(theme, /min-height: 100svh/);
   assert.match(theme, /font-size: var\(--pixie-font-size-input\)/);
   assert.match(ui, /function renderViewChrome/);
-  assert.match(ui, /el\['open-settings'\]\.disabled = false/);
+  assert.match(ui, /el\['open-nav'\]\.disabled = wide/);
   assert.match(ui, /activeView = 'settings';[\s\S]*?renderSettings\(\);/);
   assert.match(theme, /--pixie-z-menu/);
 });
@@ -760,7 +762,7 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   // Opening Settings rebuilds tabs if the rail is empty/mismatched,
   // even during sync/conflict; navigation stays enabled.
   assert.match(ui, /childElementCount !== sections\.length/);
-  assert.match(ui, /el\['open-settings'\]\.disabled = false/);
+  assert.match(ui, /el\['open-nav'\]\.disabled = wide/);
   // Current version is visible in Settings only: the header keeps just
   // the control that opens Settings.
   assert.match(index, /id="settings-app-version"/);

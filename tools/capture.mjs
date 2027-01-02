@@ -123,7 +123,7 @@ async function capture(binary, viewport) {
       return JSON.stringify({ scroll: [document.documentElement.scrollHeight, window.innerHeight],
         header: box('header'), home: box('#home-view'), shell: box('.shell'), sidebar: box('#sidebar'),
         work: box('.work'), head: box('.work-head'), lines: box('#home-lines'),
-        input: box('.home-input'), bottom: box('#bottom-bar'), toggle: box('#toggle-sidebar'),
+        input: box('.home-input'), bottom: box('#bottom-bar'), nav: box('#open-nav'),
         rowH: (() => { const n = document.querySelector('.sb-row'); return n ? Math.round(n.getBoundingClientRect().height) : null; })(),
         listH: (() => { const n = document.querySelector('.sb-list'); return n ? [Math.round(n.getBoundingClientRect().height), n.scrollHeight] : null; })(),
         rows: document.querySelectorAll('#home-lines .home-line').length,

@@ -10,7 +10,7 @@ import { createVersionedLocalState } from '../features/local-state/local-state.m
 import { createIcon } from './icons.mjs';
 import { createAppState } from './app/app-state.mjs';
 import { collectElements } from './app/elements.mjs';
-import { buildUserDots, paintStaticIcons } from './app/user-dots.mjs';
+import { paintStaticIcons } from './app/user-dots.mjs';
 import { createAppContext } from './app/app-context.mjs';
 import { installPersistence } from './app/persistence.mjs';
 import { installStatus } from './app/status.mjs';
@@ -52,13 +52,12 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   // The top-right control is the user icon with one dot per provider;
   // both dots and the two icon buttons are built here, once, so no
   // module has to know how they are drawn.
-  const userDots = buildUserDots({ slot: el['user-icon-slot'], createIcon });
   paintStaticIcons({ el, createIcon });
 
   const deviceId = stableDeviceId();
   // The one mutable UI state object. Modules read/write S.<field>;
   // no module keeps a private copy of another module's state.
-  const S = createAppState({ userDots });
+  const S = createAppState();
   const RETRY_DELAYS_SECONDS = [5, 15, 30, 60];
   const localState = createVersionedLocalState({ key: APP_KEY });
   const ctx = createAppContext({

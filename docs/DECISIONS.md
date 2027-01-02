@@ -649,3 +649,20 @@ Gate change: none. The enforcement chain is untouched.
 Gate change approved: nothing in the gate to approve; the owner approved the
 two proposal images and approved the build (message 339418795, 5:38 AM).
 Evidence level: local.
+
+## 2027-01-02 — No chrome buttons in the shell
+
+The header's panel glyph and user avatar are removed outright: elements, icon
+slots, the Settings opener handler, the focus return, the provider dots that
+sat inside the user button, the Theme rules for the header buttons and the
+dots, and every test that drove them. Settings is reached from the sidebar's
+Account row; on a phone the list title is the drawer opener (a button with the
+label Open navigation, disabled on a wide screen where the column is already
+open). The sidebar keeps its own pin and collapse controls. Connection state
+is unchanged in substance: it is the two live status lines in Settings, which
+the header dots only duplicated. Version line moves to 0.6.92.
+Gate change: tools/capture.mjs probe and the e2e and capture harness helpers
+follow the new controls, so the seeded checks keep driving real elements.
+Gate change approved: the owner marked both buttons red on the live build and
+asked for real removal, code and assets included (message 339617909).
+Evidence level: local.
