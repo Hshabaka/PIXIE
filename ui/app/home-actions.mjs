@@ -21,6 +21,9 @@ function addLine(text) {
   if (!page) return false;
   session.setLocal(page);
   S.selectedId = page.id;
+  // A typed page always lands in the Home list, whatever scope is open.
+  S.nav.scope = { kind: 'home', id: null };
+  S.nav.mode = 'notes';
   ctx.persist();
   ctx.render();
   if (isSignedIn()) ctx.scheduleAutoSync();

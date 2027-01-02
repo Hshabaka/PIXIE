@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.6.91 — 2027-01-02
+
+- What: the shell gains a navigation layer on top of the existing pages and
+  tags. Home is a permanent root list with one input bar; a sidebar holds
+  Home, folders (any page that holds other pages, with counts and a dots
+  menu for rename, move and delete), the Tasks row with All hashtags, and
+  every hashtag that already exists in Settings with its colour dot and
+  count. Tapping a hashtag filters the list; tapping it in Tasks filters the
+  tasks. A page dropped on a folder moves into it. Mobile gets a bottom bar
+  with Hashtags, Notes and Tasks, a dot under the active mode and the active
+  name in stretched caps, with the same sidebar as a drawer.
+- What else: the page record carries editedAt, stamped on create, on any
+  visible edit, and on delete (with its cascaded children), so the meta line
+  under a page name ("Folder · edited 2h ago") is a real synced value rather
+  than a paint-time guess. The Home list, navigation column and mobile drawer
+  were rebuilt to the measured mockup values in a pixel-fidelity pass, and the
+  tag colour token map is restored for dots, swatches, chips and pills.
+- What else: every folder and page row in the sidebar has its own dots menu
+  (rename, change a folder's icon, delete), the tree lists the pages inside
+  each folder, and holding a row picks it up to be dropped into a folder,
+  between rows, or on Home. A move is one page write (parentId plus an order
+  between its new neighbours) through the normal sync, backup and delete path.
+- Why: his approved layout - a permanent Home list, folders and hashtags in
+  one column, hashtag filtering, tasks by hashtag, and a three mode bottom
+  bar on the phone. Pages, folders and tags stay the existing synced
+  records, so nothing bypasses the sync and backup path.
+- Layer: Features (nav-model, page-scope), UI (sidebar, bottom bar, hashtag
+  list, nav-render), Theme (navigation rules), index.html.
+- Affects: features/pages/nav-model.mjs, features/pages/page-scope.mjs,
+  ui/nav/sidebar.mjs, ui/nav/bottom-bar.mjs, ui/nav/hashtag-list.mjs,
+  ui/app/nav-render.mjs, ui/app/home-render.mjs, ui/app.mjs,
+  ui/app/app-state.mjs, ui/app/elements.mjs, ui/app/user-dots.mjs,
+  features/pages/page-edit-stamp.mjs, features/pages/page-meta.mjs,
+  features/pages/sync-session.mjs, core/page.mjs, ui/home/home-lines.mjs,
+  features/pages/nav-model.mjs, ui/nav/sidebar.mjs, ui/app/nav-render.mjs,
+  tests/edit-stamp.test.mjs, tests/e2e/harness.mjs,
+  ui/icons.mjs, index.html, theme/pixie-theme.css, service-worker.js,
+  package.json, app/app-version.mjs, SPEC.md, CHANGELOG.md, docs/DECISIONS.md,
+  docs/FUNCTION-REGISTRY.md, docs/contracts.json.
+- User impact: one place to see folders, hashtags and tasks; Home stays empty
+  until a page is typed; every folder, page and hashtag is the same synced
+  record as before.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.90 — 2027-01-02
 
 - What: the shell is edge to edge. No outer page padding, no app card border

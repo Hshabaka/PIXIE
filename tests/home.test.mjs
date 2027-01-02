@@ -94,7 +94,7 @@ test('settings division: one theme section, derived pills, owned controls', () =
   const index = read('index.html');
   // One top bar for both views: the title names the view and the
   // provider dots carry connection state, so no static pill claims it.
-  assert.match(index, /<h1 id="app-title">PIXIE<\/h1>/);
+  assert.match(index, /<h1 id="app-title" class="settings-sr">PIXIE<\/h1>/);
   assert.match(index, /id="app-bar" hidden/);
   for (const id of ['account-status', 'dropbox-account-status']) {
     assert.match(index, new RegExp(`id="${id}" role="status"`),

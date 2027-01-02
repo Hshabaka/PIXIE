@@ -1,5 +1,17 @@
 # PIXIE — Decisions
 
+## 2027-01-02 — Navigation is a view over the synced pages and tags
+
+Folders are pages that hold other pages, not a second record type: a folder
+row is a page with a child count, its name is the page title, and deleting it
+goes through the existing page delete, deletion log, backup and sync path.
+Hashtags are the tag definitions that already live in Settings, read through
+the same tag session, so the sidebar cannot drift from the tag list and no
+parallel list exists. Tasks are pages carrying a tag marked as a task tag.
+The navigation layer (ui/app/nav-render) owns only the view state: which
+scope the list shows, whether the sidebar is open, and which mobile mode is
+active. Every visual value still comes from Theme tokens.
+
 ## 2026-12-26 — Fresh start, foundation first
 
 The project restarts in a clean repository under the same binding
@@ -595,4 +607,45 @@ panel headings are small muted labels. Version line in package.json moves to
 Gate change: none. The enforcement chain is untouched.
 Gate change approved: nothing in the gate to approve; the owner marked the
 dead space and the header up himself (Telegram 338919411, 338922580).
+Evidence level: local.
+
+## 2027-01-02 — Pixel-fidelity pass, and the edited time on the page record
+
+The owner rejected the first 0.6.91 build against his approved mockups: the
+screens had to match the images exactly in type, size, spacing, row structure
+and page layout. The Home list, the navigation column and the mobile drawer
+were rebuilt to the measured mockup values (249px sidebar on #070912, 32px
+rows, 52px page cards, a 36px hero tile, 26px hero title, a 520x48 New page
+bar with a 16px plus and an @ chip, a 78vw drawer, an 84px bottom bar with a
+dot under the active icon and a hairline either side of the stretched word),
+and the navigation and home chrome controls follow the mockup at 28-32px
+instead of the previous 44px floor; Settings keeps its 44px floor.
+The meta line under a page name ("Folder · edited 2h ago") needs a real
+timestamp, so editedAt is now a field on the page record: createLocalPage
+stamps it, setLocal restamps it only when a visible field changed, and
+deletePage stamps the page and its cascaded descendants. It therefore rides
+the same sync session and the same backup and delete records as the page, so
+nothing bypasses or breaks PIXIE sync. The tag colour map is back as one
+token map read by dots, swatches, chips and pills.
+Gate change: none. The enforcement chain is untouched.
+Gate change approved: nothing in the gate to approve; the owner asked for the
+fidelity pass and for the edited time himself (5:15:04 and 5:15:46).
+Evidence level: local.
+
+## 2027-01-02 — Sidebar row menus and long-press drag
+
+Every folder and page row in the navigation column now carries its own dots
+menu: Rename, Change icon on a folder, Delete. The sidebar tree also lists the
+pages a folder holds, so a page can be renamed or deleted from the sidebar
+without opening its list. A row held for 400ms is picked up and dropped on a
+folder (move in), between rows (order) or on Home (back to the root). A move
+is one page write - the new parentId, plus an order that sits between the new
+neighbours, so no other page is rewritten - and then the ordinary persist and
+auto-sync, so it syncs, backs up and deletes like any other page edit. The
+same parent-chain guard that stops a folder moving inside its own tree covers
+the reorder path. Move up/down left the folder menu because the approved menu
+does not show them; reordering is the drag.
+Gate change: none. The enforcement chain is untouched.
+Gate change approved: nothing in the gate to approve; the owner approved the
+two proposal images and approved the build (message 339418795, 5:38 AM).
 Evidence level: local.

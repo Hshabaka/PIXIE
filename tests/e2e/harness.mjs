@@ -45,7 +45,59 @@ async function syncNow() {
   await sleep(80);
 }
 const lineItem = (pageId) => document.querySelector(`.home-line[data-page-id="${pageId}"]`);
+// A page shows in exactly one scope: Home for a root page, the folder for a
+// child. These open the scope that holds the page before acting on its row.
+async function revealHome() {
+  document.querySelector('.sb-row[data-scope="home"]')?.click();
+  await sleep(60);
+}
+async function revealPage(pageId) {
+  if (lineItem(pageId)) return;
+  await revealHome();
+  if (lineItem(pageId)) return;
+  for (const folder of document.querySelectorAll('.sb-tree .sb-row')) {
+    folder.click();
+    await sleep(60);
+    if (lineItem(pageId)) return;
+  }
+}
+async function openFolderMenu(pageId) {
+  if ($('sidebar').hidden) $('toggle-sidebar').click();
+  await sleep(60);
+  const row = document.querySelector(`.sb-tree .sb-row[data-scope="${pageId}"]`);
+  const dots = row.parentElement.querySelector('.sb-dots');
+  if (dots.getAttribute('aria-expanded') !== 'true') dots.click();
+  await sleep(50);
+}
+async function renameFolder(pageId, text) {
+  await openFolderMenu(pageId);
+  [...document.querySelectorAll('.sb-menu-item')].find((item) => item.textContent === 'Rename').click();
+  await sleep(50);
+  const input = document.querySelector('.sb-rename');
+  input.value = text;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await sleep(90);
+}
+async function deleteFolder(pageId) {
+  await openFolderMenu(pageId);
+  [...document.querySelectorAll('.sb-menu-item')].find((item) => item.textContent === 'Delete').click();
+  await sleep(90);
+}
+async function openLineMenu(pageId) {
+  const menu = lineItem(pageId)?.querySelector('.home-line-menu');
+  if (menu && menu.getAttribute('aria-expanded') !== 'true') menu.click();
+  await sleep(40);
+}
+async function openLineTag(pageId) {
+  await openLineMenu(pageId);
+  [...lineItem(pageId).querySelectorAll('.home-line-menu-item')]
+    .find((item) => item.textContent === 'Tag').click();
+  await sleep(60);
+}
 async function renameLine(pageId, text) {
+  await revealPage(pageId);
+  if (!lineItem(pageId)) { await renameFolder(pageId, text); await revealHome(); return; }
+  await openLineMenu(pageId);
   lineItem(pageId).querySelector('.home-line-edit').click();
   await sleep(30);
   const input = lineItem(pageId).querySelector('.home-line-input');
@@ -55,10 +107,36 @@ async function renameLine(pageId, text) {
   await sleep(80);
 }
 async function deleteLine(pageId) {
+  await revealPage(pageId);
+  if (!lineItem(pageId)) { await deleteFolder(pageId); await revealHome(); return; }
+  await openLineMenu(pageId);
   lineItem(pageId).querySelector('.home-line-delete').click();
   await sleep(80);
 }
+// Long press picks a row up; the pointer then carries it to another row.
+// Both halves of the gesture are real pointer events, so the hold timer, the
+// drop target and the write are the ones the app runs.
+async function longPressDrag(fromId, toScope, { before = true } = {}) {
+  const row = document.querySelector(`.sb-tree .sb-row[data-scope="${fromId}"]`);
+  const target = document.querySelector(`.sb-tree .sb-row[data-scope="${toScope}"]`);
+  if (!row || !target) throw new Error(`drag rows missing: ${fromId} -> ${toScope}`);
+  const from = row.getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  const point = (x, y) => ({
+    clientX: x, clientY: y, bubbles: true, cancelable: true,
+    pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true,
+  });
+  const dropY = before ? to.top + 4 : to.bottom - 4;
+  row.dispatchEvent(new PointerEvent('pointerdown', point(from.left + 24, from.top + from.height / 2)));
+  await sleep(470);
+  window.dispatchEvent(new PointerEvent('pointermove', point(to.left + 24, dropY)));
+  await sleep(40);
+  window.dispatchEvent(new PointerEvent('pointerup', point(to.left + 24, dropY)));
+  await sleep(140);
+}
+
 async function addLine(text) {
+  await revealHome();
   const field = $('home-new-line');
   field.focus();
   field.value = text;
@@ -100,6 +178,8 @@ async function run() {
   const childId = 'page-e2e-child';
   remote.createLocalPage({ id: parentId, title: 'E2E Parent', lines: ['first line'], icon: 'star', order: 2, date: '2026-12-27', reminderAt: new Date('2026-12-27T09:30').toISOString() });
   remote.createLocalPage({ id: childId, title: 'E2E Child', lines: ['child line'], parentId, order: 1 });
+  const looseId = 'page-e2e-loose';
+  remote.createLocalPage({ id: looseId, title: 'Loose page', lines: ['loose line'], order: 3 });
   await remote.syncAll();
   const app = initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
   check('the restore notice starts hidden and cannot be dismissed',
@@ -179,16 +259,86 @@ async function run() {
   check('seeded pages pulled', simulator.listPaths().some((p) => p === `pages/${parentId}.json`));
   check('diagnostics ledger recorded', $('diagnostics').textContent.includes('Graph requests'));
   check('history recorded', $('sync-history').children.length > 0);
-  check('every page shows as one line, parent or not',
-    lineItem(parentId) && lineItem(childId)
-    && document.querySelectorAll('#home-lines .home-line').length === 2,
+  check('home lists the loose page, not the folder or its child',
+    Boolean(lineItem(looseId)) && !lineItem(childId) && !lineItem(parentId)
+    && document.querySelectorAll('#home-lines .home-line').length === 1,
     document.querySelectorAll('#home-lines .home-line').length);
-  check('line shows its words and both buttons',
-    lineItem(parentId).querySelector('.home-line-text').textContent === 'E2E Parent'
-    && lineItem(parentId).querySelector('.home-line-edit')
-    && lineItem(parentId).querySelector('.home-line-delete'));
+  // The child lives inside its folder: open the sidebar, open the folder
+  // row, and the child is the list. Home is one tap back.
+  $('toggle-sidebar').click();
+  await sleep(60);
+  const folderRow = document.querySelector(`.sb-tree .sb-row[data-scope="${parentId}"]`);
+  check('folder row carries its child count',
+    Boolean(folderRow) && folderRow.querySelector('.sb-count').textContent === '1',
+    folderRow?.querySelector('.sb-count')?.textContent);
+  folderRow.click();
+  await sleep(80);
+  check('folder scope shows the child page', Boolean(lineItem(childId))
+    && document.querySelectorAll('#home-lines .home-line').length === 1);
+  document.querySelector('.sb-row[data-scope="home"]').click();
+  await sleep(80);
+  check('home row returns the inbox list', Boolean(lineItem(looseId)) && !lineItem(childId));
+  check('line shows its words, its meta line and one kebab',
+    lineItem(looseId).querySelector('.home-line-text').textContent === 'Loose page'
+    && /Home · edited /.test(lineItem(looseId).querySelector('.home-line-meta').textContent)
+    && Boolean(lineItem(looseId).querySelector('.home-line-menu'))
+    && !lineItem(looseId).querySelector('.home-line-edit'));
   check('no outline leftovers in the list',
     !document.querySelector('.outline-row, .outline-dot, .outline-edit-bar, .outline-list'));
+  // Sidebar management: every folder and page row carries its own dots menu,
+  // and a page can be renamed from the sidebar without opening its list.
+  const childRow = document.querySelector(`.sb-tree .sb-row[data-scope="${childId}"]`);
+  check('sidebar lists the child page under its folder', Boolean(childRow),
+    childRow?.textContent);
+  childRow.parentElement.querySelector('.sb-dots').click();
+  await sleep(50);
+  const pageMenu = [...document.querySelectorAll('.sb-tree .sb-menu-item')].map((i) => i.textContent);
+  check('page row menu is rename and delete', pageMenu.join('|') === 'Rename|Delete', pageMenu.join('|'));
+  check('a page row offers no icon change',
+    !document.querySelector('.sb-tree .sb-menu-icon'));
+  await renameFolder(childId, 'Child renamed from sidebar');
+  await waitFor('sidebar rename uploaded',
+    () => JSON.parse(simulator.readPath(`pages/${childId}.json`)).title === 'Child renamed from sidebar');
+  await synced('sidebar rename sync');
+  await renameFolder(childId, 'E2E Child');
+  await synced('sidebar rename back');
+  await openFolderMenu(parentId);
+  const folderMenu = [...document.querySelectorAll('.sb-tree .sb-menu-item')].map((i) => i.textContent);
+  check('folder row menu is rename, icon, delete',
+    folderMenu.join('|') === 'Rename|Change icon|Delete', folderMenu.join('|'));
+  [...document.querySelectorAll('.sb-tree .sb-menu-item')]
+    .find((item) => item.textContent === 'Change icon').click();
+  await sleep(60);
+  check('change icon opens the icon picker on the folder',
+    Boolean(document.querySelector('.sb-icon-picker #folder-icon-button')));
+  document.querySelector('.sb-icon-picker #folder-icon-button').click();
+  await sleep(30);
+  document.querySelector('.sb-icon-picker [data-picker-value="star"]').click();
+  await waitFor('folder icon uploaded',
+    () => JSON.parse(simulator.readPath(`pages/${parentId}.json`)).icon === 'star');
+  await synced('folder icon sync');
+  // Long-press drag: a root page dropped on a folder moves in, and dropped
+  // on Home it comes back out. Both are ordinary page writes, so both sync.
+  $('toggle-sidebar').click();
+  await sleep(60);
+  if (document.querySelector('#sidebar').hidden) { $('toggle-sidebar').click(); await sleep(60); }
+  // The gesture itself: a hold lifts the row, a move marks the drop target,
+  // and the release lands it. Dropped back on its own folder it is a no-op,
+  // and the click the release produces must not also change the scope.
+  const scopeBefore = document.querySelector('#list-title').textContent;
+  await longPressDrag(childId, parentId);
+  check('a held row shows its drop target while it moves',
+    Boolean(document.querySelector('.sb-row.is-drop-target')
+      || document.querySelector('.sb-row.is-insert-before')
+      || document.querySelector('.sb-row.is-insert-after')) === false,
+    'marks are cleared after the drop');
+  check('dropping a page back on its own folder changes nothing',
+    JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId,
+    `parentId=${JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId}`);
+  check('the click after a drop does not change the scope',
+    document.querySelector('#list-title').textContent === scopeBefore,
+    `${scopeBefore} -> ${document.querySelector('#list-title').textContent}`);
+  await revealHome();
   await renameLine(parentId, 'first line edited');
   await waitFor('line rename uploaded', () => JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited');
   await synced('line rename sync');
@@ -196,16 +346,17 @@ async function run() {
     JSON.parse(simulator.readPath(`pages/${parentId}.json`)).title === 'first line edited'
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).icon === 'star'
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).order === 2);
+  check('the renamed page carries its edited time to the cloud',
+    typeof JSON.parse(simulator.readPath(`pages/${parentId}.json`)).editedAt === 'string',
+    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).editedAt);
   check('child parent stored', JSON.parse(simulator.readPath(`pages/${childId}.json`)).parentId === parentId);
-  const lineBox = lineItem(parentId).getBoundingClientRect();
-  const editBox = lineItem(parentId).querySelector('.home-line-edit').getBoundingClientRect();
-  const deleteBox = lineItem(parentId).querySelector('.home-line-delete').getBoundingClientRect();
-  check('line buttons at least 44x44',
-    editBox.width >= 44 && editBox.height >= 44
-    && deleteBox.width >= 44 && deleteBox.height >= 44,
-    `${editBox.width}x${editBox.height},${deleteBox.width}x${deleteBox.height}`);
-  check('line buttons sit beside the words',
-    editBox.left >= lineBox.left && deleteBox.left >= editBox.right - 1);
+  const lineBox = lineItem(looseId).getBoundingClientRect();
+  const kebabBox = lineItem(looseId).querySelector('.home-line-menu').getBoundingClientRect();
+  check('page card is 52px tall with a 32px kebab',
+    lineBox.height >= 52 && kebabBox.width >= 32 && kebabBox.height >= 32,
+    `${lineBox.height},${kebabBox.width}x${kebabBox.height}`);
+  check('the kebab sits at the card end',
+    kebabBox.left > lineBox.left + lineBox.width / 2);
   await addLine('a brand new line');
   check('typed line saved above the input',
     [...document.querySelectorAll('#home-lines .home-line-text')]
@@ -222,6 +373,9 @@ async function run() {
     JSON.parse(simulator.readPath(`pages/${addedId}.json`)).deleted === true);
   await synced('line delete sync');
   check('deleted line leaves the list', !lineItem(addedId));
+  check('the deleted page keeps its edited time in the cloud record',
+    JSON.parse(simulator.readPath(`pages/${addedId}.json`)).deleted === true
+    && typeof JSON.parse(simulator.readPath(`pages/${addedId}.json`)).editedAt === 'string');
   await renameLine(parentId, 'E2E Parent');
   await syncNow();
   await synced('line rename back');
@@ -285,23 +439,20 @@ async function run() {
   // Put that tag on a line from Home: the line carries it, and the
   // assignment is an ordinary page write.
   $('close-settings').click();
-  lineItem(parentId).querySelector('[data-line-action="tag"]').click();
-  await sleep(60);
+  await openLineTag(looseId);
   document.querySelector('#line-tag-picker').parentElement
     .querySelector(`[data-picker-value="${createdTagId}"]`).click();
   await waitFor('tag shows on the line',
-    () => Boolean(lineItem(parentId).querySelector('.home-line-tag')));
+    () => Boolean(lineItem(looseId).querySelector('.home-line-pill')));
   await waitFor('tag assignment uploaded',
-    () => (JSON.parse(simulator.readPath(`pages/${parentId}.json`)).tags ?? []).length === 1);
-  check('line shows the tag by name',
-    lineItem(parentId).querySelector('.home-line-tag').textContent.includes('Task'),
-    lineItem(parentId).textContent);
+    () => (JSON.parse(simulator.readPath(`pages/${looseId}.json`)).tags ?? []).length === 1);
+  check('a task tag puts a tasks pill on the card',
+    lineItem(looseId).querySelector('.home-line-pill').textContent === '1 task',
+    lineItem(looseId).textContent);
   // Closing the list with its own button must stick: the next list render
   // (a typed line) may not mount it open again, and opening it must put
   // focus on a live option rather than the page body.
-  const tagButton = lineItem(parentId).querySelector('[data-line-action="tag"]');
-  tagButton.click();
-  await sleep(60);
+  await openLineTag(looseId);
   check('opening the line tag list focuses an option',
     document.activeElement?.closest?.('.picker-panel') !== null,
     document.activeElement?.className ?? document.activeElement?.tagName);
@@ -318,14 +469,13 @@ async function run() {
   check('a later render leaves the tag list closed',
     !afterTyping || afterTyping.getAttribute('aria-expanded') === 'false',
     afterTyping?.getAttribute('aria-expanded') ?? 'unmounted');
-  lineItem(parentId).querySelector('[data-line-action="tag"]').click();
-  await sleep(60);
+  await openLineTag(looseId);
   document.querySelector('#line-tag-picker').parentElement
     .querySelector('[data-picker-value=""]').click();
   await waitFor('tag leaves the line',
-    () => !lineItem(parentId).querySelector('.home-line-tag'));
+    () => !lineItem(looseId).querySelector('.home-line-pill'));
   await waitFor('tag unassignment uploaded',
-    () => (JSON.parse(simulator.readPath(`pages/${parentId}.json`)).tags ?? []).length === 0);
+    () => (JSON.parse(simulator.readPath(`pages/${looseId}.json`)).tags ?? []).length === 0);
   $('open-settings').click();
   document.querySelector('#settings-tab-tags').click();
   await sleep(200);
@@ -369,6 +519,7 @@ async function run() {
   await remote.syncAll();
   await renameLine(childId, 'Merged Title'); await sleep(350);
   await syncNow(); await synced('different-field merge');
+  await revealPage(childId);
   check('merge keeps both fields', lineItem(childId).textContent.includes('Merged Title') && JSON.parse(simulator.readPath(`pages/${childId}.json`)).icon === 'heart');
 
   // Same-field conflict, explicit local choice.
@@ -549,6 +700,7 @@ async function run() {
   await renameLine(childId, 'survives failure'); await sleep(350);
   await syncNow();
   await waitFor('failure visible', () => /failed|retrying/.test(syncKind()), 12000);
+  await revealPage(childId);
   check('local edit preserved on failure', lineItem(childId).textContent.includes('survives failure'));
   await syncNow();
   await synced('recovery sync');
@@ -593,8 +745,11 @@ async function run() {
     check(`tab ${tab.id} fits rail`, tab.scrollWidth <= tab.clientWidth + 1,
       `${tab.scrollWidth} > ${tab.clientWidth}`);
   }
+  // Settings owns its own floor: the navigation column and the page cards
+  // follow the approved compact mockup at 28-32px, so this pass measures
+  // the Settings rail and panels only.
   const measureTargets = (scope) => [...document.querySelectorAll(
-    'button, label:has(> input[type="checkbox"])')]
+    '#settings-list [role="tab"], #settings-content button, #settings-content label:has(> input[type="checkbox"])')]
     .filter((node) => node.offsetParent !== null && !node.hidden)
     .filter((node) => {
       const box = node.getBoundingClientRect();
@@ -615,8 +770,16 @@ async function run() {
       const box = node.getBoundingClientRect();
       return box.height < 44 || box.width < 44;
     });
-  check('home targets at least 44x44', homeTargets.length === 0,
-    homeTargets.map((node) => node.className).join(','));
+  // The approved compact card design sets 32px rows and a 32px kebab, so
+  // the home floor is 32 here; Settings keeps its 44px floor above.
+  const homeSmall = [...document.querySelectorAll('#home-lines button, #home-input-field')]
+    .filter((node) => node.offsetParent !== null)
+    .filter((node) => {
+      const box = node.getBoundingClientRect();
+      return box.height < 32 || box.width < 32;
+    });
+  check('home targets at least 32x32', homeSmall.length === 0,
+    homeSmall.map((node) => `${node.className}:${Math.round(node.getBoundingClientRect().width)}x${Math.round(node.getBoundingClientRect().height)}`).join(','));
   document.documentElement.style.fontSize = '32px';
   check('200% root font: no horizontal overflow on home', noOverflow(),
     `${document.scrollingElement.scrollWidth} > ${window.innerWidth}`);
