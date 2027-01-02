@@ -164,7 +164,6 @@ export function installNavRender(ctx) {
     const scope = scopeIsValid(model) ? S.nav.scope : { kind: 'home', id: null };
     S.nav.scope = scope;
     const rows = pagesInScope({ pages: session.listLocal(), model, scope });
-    if (el['toggle-sidebar']) el['toggle-sidebar'].disabled = false;
     if (el['folder-switch']) {
       el['folder-switch'].disabled = false;
       el['folder-switch'].hidden = S.nav.mode !== 'notes';
@@ -176,8 +175,11 @@ export function installNavRender(ctx) {
       el['sidebar'].hidden = !S.nav.open;
       el['sidebar'].classList.toggle('is-folded', Boolean(S.nav.folded));
     }
-    if (el['toggle-sidebar']) {
-      el['toggle-sidebar'].setAttribute('aria-expanded', String(Boolean(S.nav.open && !S.nav.folded)));
+    if (el['open-nav']) {
+      // The shell has no chrome buttons: on a phone the list title is the
+      // way into the drawer, and on a wide screen the column is simply open.
+      el['open-nav'].disabled = wide;
+      el['open-nav'].setAttribute('aria-expanded', String(Boolean(S.nav.open && !S.nav.folded)));
     }
     if (el['sidebar-scrim']) el['sidebar-scrim'].hidden = !(S.nav.open && !wide);
     el['home-view']?.classList.toggle('is-home-empty', scope.kind === 'home' && !rows.length);
@@ -248,9 +250,9 @@ export function installNavRender(ctx) {
     }
     if (el['home-input-mention']) el['home-input-mention'].disabled = false;
     if (el['list-count']) {
-      el['list-count'].textContent = String(
-        scope.kind === 'hashtags' ? model.hashtags.length : rows.length,
-      );
+      const shown = scope.kind === 'hashtags' ? model.hashtags.length : rows.length;
+      el['list-count'].textContent = shown ? String(shown) : '';
+      el['list-count'].hidden = !shown;
     }
     if (el['home-lines']) el['home-lines'].hidden = scope.kind === 'hashtags';
     if (el['hashtag-lines']) el['hashtag-lines'].hidden = scope.kind !== 'hashtags';
@@ -259,14 +261,11 @@ export function installNavRender(ctx) {
     }
   }
 
-  el['toggle-sidebar']?.addEventListener('click', () => {
+  el['open-nav']?.addEventListener('click', () => {
+    if (isWide()) return;
     S.nav.touched = true;
     S.nav.menuId = null;
-    if (isWide()) {
-      if (!S.nav.open) { S.nav.open = true; S.nav.folded = false; } else { S.nav.folded = !S.nav.folded; }
-    } else {
-      S.nav.open = !S.nav.open;
-    }
+    S.nav.open = !S.nav.open;
     ctx.render();
   });
   el['folder-switch']?.addEventListener('click', () => {

@@ -101,8 +101,10 @@ test('settings division: one theme section, derived pills, owned controls', () =
       'connection state is a live status line, never a static pill');
   }
   const status = read('ui/app/status.mjs');
-  assert.match(status, /S\.userDots\.microsoft\.dataset\.on/);
-  assert.match(status, /S\.userDots\.dropbox\.dataset\.on/);
+  // The header user button and its provider dots are gone; connection
+  // state is the two live status lines in Settings, asserted above.
+  assert.doesNotMatch(status, /userDots/);
+  assert.doesNotMatch(read('index.html'), /id="open-settings"|id="toggle-sidebar"/);
   assert.match(status, /el\['app-bar'\]\.hidden = !settingsView/);
   const render = read('ui/app/settings-render.mjs');
   assert.match(render, /renderDeletedPages\(el\['deleted-list'\]/);

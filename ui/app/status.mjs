@@ -115,10 +115,7 @@ function renderViewChrome(status = session.status()) {
   document.querySelector('main').dataset.view = S.activeView;
   ctx.setText(el['app-title'], settingsView ? 'Settings' : 'PIXIE');
   el['app-bar'].hidden = !settingsView;
-  el['open-settings'].disabled = false;
   el['close-settings'].disabled = false;
-  S.userDots.microsoft.dataset.on = String(isSignedIn());
-  S.userDots.dropbox.dataset.on = String(Boolean(dropboxAuth?.isSignedIn()));
   el['advanced-update'].disabled = false;
   setText(el['settings-app-version'], `Version ${APP_VERSION}.`);
   renderSyncState();

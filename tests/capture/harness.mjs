@@ -90,11 +90,13 @@ async function run() {
   }
   const el = (id) => document.getElementById(id);
   const wide = () => window.matchMedia('(min-width: 56.25rem)').matches;
+  // The shell has no chrome button: the list title opens the drawer on a
+  // phone, and on a wide screen the column is open already.
   const openSidebar = () => {
-    if (el('sidebar').hidden) el('toggle-sidebar').click();
+    if (el('sidebar').hidden) el('open-nav').click();
   };
   const closeSidebar = () => {
-    if (!el('sidebar').hidden) el('toggle-sidebar').click();
+    if (!el('sidebar').hidden) el('open-nav').click();
   };
   window.__capture = {
     home() {

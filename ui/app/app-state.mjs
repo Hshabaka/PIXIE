@@ -5,7 +5,7 @@
 import { normalizeSettings } from '../../features/settings/settings-model.mjs';
 import { normalizeTheme } from '../../features/theme/theme-model.mjs';
 
-export function createAppState({ userDots }) {
+export function createAppState() {
   return {
     settings: normalizeSettings(),
     theme: normalizeTheme(),
@@ -25,7 +25,6 @@ export function createAppState({ userDots }) {
     },
     userMenuOpen: false,
     cards: [],
-    userDots,
     deviceNameEditing: false,
     deviceRefreshRequested: false,
     tagRefreshVisit: false,

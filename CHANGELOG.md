@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.6.92 — 2027-01-02
+
+- What: the shell loses its two chrome buttons. The panel glyph at the top
+  left and the user avatar at the top right are gone with their code: the
+  elements and their icon slots, the Settings opener handler and its focus
+  return, the provider dots that lived inside the user button, the icon set
+  entries only they used, and the Theme rules for the header buttons, the
+  header actions row and the dots. Settings is reached from the sidebar's
+  Account row, the way in on a phone is the list title (a real button now,
+  labelled Open navigation), and the sidebar keeps its own pin and collapse
+  controls.
+- Why: the account lives in the sidebar foot, so two shell buttons above it
+  were leftover chrome he marked red on the live build.
+- What: the sidebar scrollbar is redesigned. It is 5px wide, has no track, and
+  its thumb is transparent at rest; it takes the theme's scroll colour while the
+  list is hovered or holds focus. Three tokens (size, thumb, hover thumb) carry
+  it for the dark, slate and paper surfaces. Standard scrollbar properties carry
+  it (thin, transparent at rest, coloured on hover or focus) and WebKit
+  pseudo-element rules cover engines that lack them.
+- Layer: Theme (scrollbar tokens and rules only).
+- Affects: index.html, ui/app.mjs, ui/app/elements.mjs,
+  ui/app/static-icons.mjs (renamed from user-dots.mjs, which no longer owns
+  dots), ui/app/app-state.mjs, ui/app/status.mjs, ui/app/nav-render.mjs,
+  ui/app/sync/events.mjs, theme/pixie-theme.css, service-worker.js,
+  package.json, app/app-version.mjs, tools/capture.mjs, tests/app.test.mjs,
+  tests/home.test.mjs, tests/e2e/harness.mjs, tests/capture/harness.mjs,
+  SPEC.md, CHANGELOG.md, docs/DECISIONS.md, docs/FUNCTION-REGISTRY.md,
+  docs/contracts.json.
+- User impact: a clean shell with nothing floating over the list; Settings and
+  the drawer open from the sidebar and the list title instead of chrome.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.91 — 2027-01-02
 
 - What: the shell gains a navigation layer on top of the existing pages and
