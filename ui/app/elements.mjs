@@ -3,7 +3,7 @@
 // composition root just calls collectElements().
 export const ELEMENT_IDS = [
     'app-title', 'sync-now',
-    'open-nav', 'sidebar', 'sidebar-nav',
+    'open-nav', 'nav-toggle', 'nav-toggle-slot', 'sidebar', 'sidebar-nav',
     'sidebar-scrim', 'list-title', 'list-count', 'folder-switch', 'work-head', 'hero-tile', 'hero-sub', 'home-input-mention', 'home-input-plus-slot',
     'hashtag-lines', 'bottom-bar',
     'settings-app-version', 'home-view', 'settings-popup',

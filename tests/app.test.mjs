@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.93');
+  assert.equal(pkg.version, '0.6.94');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -188,15 +188,20 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(index, /id="open-nav"/);
   // The shell carries no chrome buttons of its own: the drawer opens from
   // the list title, and Settings from the sidebar's Account row.
+  assert.match(index, /id="nav-toggle"/);
+  assert.match(index, /aria-controls="sidebar"/);
   assert.doesNotMatch(index, /id="open-settings"|id="toggle-sidebar"/);
   assert.doesNotMatch(index, /id="user-menu-button"|id="menu-onedrive-status"/);
   assert.ok(index.indexOf('id="home-view"') < index.indexOf('id="settings-popup"'));
   assert.doesNotMatch(index.slice(index.indexOf('id="home-view"'), index.indexOf('id="settings-popup"')), /settings-list|diagnostics/);
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
   assert.match(theme, /--pixie-page-max: 73.75rem/);
-  assert.match(theme, /\.settings-tabs \{ display: grid; gap: 0\.125rem;/);
+  assert.match(theme, /\.settings-tabs \{ grid-column: 1; grid-row: 2; display: grid;/);
+  // Settings is a split popup: a tab rail on the left, content on the right.
+  assert.match(theme, /\.settings-popup \{ position: fixed;[^}]*display: grid; grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
+  assert.match(theme, /\.settings-content \{ grid-column: 2; grid-row: 2;/);
   assert.match(theme, /@media \(max-width: 700px\)/);
-  assert.match(theme, /--pixie-settings-rail: 4.625rem/);
+  assert.match(theme, /--pixie-settings-rail: 5.5rem/);
   // Sidebar scrollbar: theme-owned, hidden at rest, shown while the list is used.
   assert.match(theme, /--pixie-scroll-size: 0\.3125rem/);
   assert.equal((theme.match(/--pixie-scroll-thumb: #/g) ?? []).length, 3, 'dark, slate and paper each own a scroll thumb');
@@ -765,7 +770,7 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
   // Laptop rail and mobile rail both keep tabs left, content right.
   assert.match(theme, /--pixie-settings-rail: 11.875rem/);
-  assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 4.625rem/);
+  assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 5.5rem/);
   assert.match(theme, /\.settings-popup \{[\s\S]*?max-height: min\(33rem, calc\(100svh - 2\.5rem\)\)/);
   // Opening Settings rebuilds tabs if the rail is empty/mismatched,
   // even during sync/conflict; navigation stays enabled.

@@ -697,3 +697,25 @@ scroll box cannot cut them. A folder is a page with `isFolder`, so add-folder
 makes a real row. A page opens in `ui/home/page-view.mjs` (name, created date,
 tag chips, writing body). Layer placement: UI components draw, ui/app wires,
 Theme owns every value. Evidence level: local.
+
+## 2027-01-02 — Drop lists stay inside the popup; a phone gets a nav toggle
+
+Two decisions in 0.6.94. First, the Settings drop lists stop opening as a
+sheet pinned to the trigger's width: `placePanel` places the panel inside the
+popup's own box, sized to the wider of the trigger and 176px and clamped to the
+popup, with its height stopping at the popup edge and the list scrolling inside
+it. A trigger-width sheet broke labels per character and ran over the work
+area. The theme zoom row wraps and its range input can shrink, because that row
+was wider than its card and pushed the popup into a horizontal scrollbar.
+Second, the shell gains one navigation toggle in the work head for a phone:
+`#nav-toggle` (menu glyph from the icon registry, 44px, aria-expanded, label
+flipping between Open and Close navigation) opens and closes the drawer, and it
+is hidden on a wide screen where the sidebar keeps its pin and collapse
+buttons. Settings becomes a two-column grid, tab rail on the left and content
+on the right, on both sizes, and Home centres its input bar with the list under
+it. Layer placement: UI (index.html, ui/app, ui/settings/picker.mjs,
+ui/icons.mjs) for the toggle and the panel placement; Theme only for the split
+grid, the rail width and the centred input. Enforcement chain: the two theme
+assertions and the version assertion in tests/app.test.mjs now pin the split
+grid, the wider rail, the toggle in the markup and the centred input.
+Evidence level: local.

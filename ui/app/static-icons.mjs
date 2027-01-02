@@ -4,6 +4,7 @@
 export function paintStaticIcons({ el, createIcon }) {
   el['device-name-edit']?.replaceChildren(createIcon('edit'));
   el['close-settings']?.replaceChildren(createIcon('close'));
+  el['nav-toggle-slot']?.replaceChildren(createIcon('menu', { className: 'icon-button-icon' }));
   el['folder-icon-slot']?.replaceChildren(createIcon('chevron', { className: 'icon-button-icon' }));
   el['home-input-plus-slot']?.replaceChildren(createIcon('plus'));
 }
