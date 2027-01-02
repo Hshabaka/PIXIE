@@ -1,14 +1,17 @@
 # PIXIE — Decisions
 
-## 2027-01-02 — One code line: the live line becomes main
+## 2027-01-02 — One code line: the live line is the official line
 
-The live line (`live-0.6.57`, through 0.6.94) is the chosen product line.
-It is promoted to `main` so the existing branch protection and CI on
-`main` guard the code that actually ships; the superseded preview line
-stays reachable on its own branch and is not merged forward. From this
-version, work branches from and merges back to `main` only. The owner
-still has to point GitHub Pages at `main` if it is not already, because
-repository settings are owner-only.
+The live line (`live-0.6.57`) is the official, protected product line by
+owner decision, superseding the earlier promotion-to-`main` plan in the
+same release cycle. CI runs on every push to `live-0.6.57` and on every
+pull request, and the gate asserts that trigger exactly. The superseded
+preview line that held the `main` name is closed: it is preserved on an
+archive branch, is not merged forward, and receives no new work. Work
+branches from and merges back to `live-0.6.57` only. Repository settings
+are owner-only: the owner points the default branch (which the existing
+protection ruleset targets) and GitHub Pages at `live-0.6.57`, then
+deletes the old `main` branch.
 
 The folder flag is part of the page record from schema 4. Schema 3
 records that already carry it as an extra field parse unchanged and are
