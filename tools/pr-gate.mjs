@@ -25,6 +25,17 @@ function field(body, label) {
   const match = body.match(new RegExp(`^[-*]?\\s*${label}:\\s*(.+)$`, 'im'));
   return match?.[1]?.trim() ?? '';
 }
+// A push to the live branch must be a merged pull request, never
+// a direct push that skipped the PR gate. GitHub merge commits
+// say "Merge pull request #N"; squash merges end "(#N)".
+export function analyzePush({ ref = '', message = '' } = {}) {
+  if (ref !== 'refs/heads/live-0.6.57') return [];
+  const firstLine = String(message).split('\n')[0];
+  if (/^Merge pull request #\d+\b/.test(firstLine) || /\(#\d+\)\s*$/.test(firstLine)) return [];
+  return ['direct push to live-0.6.57 without a merged pull request: '
+    + 'the QA/QC PR gate was bypassed (owner ruleset should also block this)'];
+}
+
 export function analyzePr({ body = '', changed = [], baseVersion = '', headVersion = '' }) {
   const problems = [];
   const text = String(body ?? '');
@@ -50,6 +61,37 @@ export function analyzePr({ body = '', changed = [], baseVersion = '', headVersi
     } else if (box[1] === ' ' && !/N\/A:\s*\S.{2,}/.test(box[2])) {
       problems.push(`PR body: unchecked QA/QC box without N/A reason: ${required}`);
     }
+  }
+  // Self-attestation is checked against the diff: a ticked box
+  // claiming a file moved must name a file that actually moved,
+  // and the verify box can never be N/A (CI itself runs it).
+  const boxState = (label) => {
+    const box = boxes.find(([, , text2]) => text2.trim().startsWith(label));
+    if (!box) return 'missing';
+    if (box[1] !== ' ') return 'checked';
+    return /N\/A:\s*\S.{2,}/.test(box[2]) ? 'na' : 'unchecked';
+  };
+  const changedPaths = changed.map((entry) => entry.path);
+  const claims = [
+    [QA_QC_LABELS[4], changedPaths.includes('SPEC.md'), 'SPEC.md'],
+    [QA_QC_LABELS[5], changedPaths.includes('docs/FUNCTION-REGISTRY.md')
+      && changedPaths.includes('docs/contracts.json'), 'function registry and contracts'],
+    [QA_QC_LABELS[6], changedPaths.includes('CHANGELOG.md')
+      && versionGreater(headVersion, baseVersion), 'CHANGELOG.md and a version bump'],
+    [QA_QC_LABELS[7], changedPaths.some((path) => path.startsWith('tests/')), 'an accompanying test'],
+  ];
+  for (const [label, holds, what] of claims) {
+    if (boxState(label) === 'checked' && !holds) {
+      problems.push(`PR body claims "${label}" but the diff has no ${what}`);
+    }
+  }
+  if (boxState(QA_QC_LABELS[0]) === 'na') {
+    problems.push('PR body marks "`npm run verify` green" N/A: CI runs it on every PR, it is never N/A');
+  }
+  if (changedPaths.some((path) => ENFORCEMENT.test(path))
+    && boxState(QA_QC_LABELS[8]) !== 'checked') {
+    problems.push('enforcement-chain change without the seeded-guard box checked: '
+      + 'a new or changed guard must be proven to fail');
   }
   if (/Mitigation:\s*M15\b/.test(text)) {
     for (const label of ['Unknown provisional', 'Why existing categories do not cover it',

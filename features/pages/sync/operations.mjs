@@ -6,6 +6,7 @@ import { PROOF_PAGE_ID } from '../page-library.mjs';
 
 import { refreshDevices } from './refresh-devices.mjs';
 
+// ctx-contract: requires=acknowledgementDebt,blockingRelationIssues,cleanForAcknowledgement,engine,finish,predictedTransition,pull,pushDirty,queueFinish,relationConflict,rememberLocallyAuthoredUnknownTags,reparentChildrenAfterDelete,requestDelta,requestSnapshot,requireActive,scheduleBackgroundAck,scheduleBackgroundTagRefresh,state,store,tagSession,withRelatedResults,writeWithAllocation install-requires=state provides=refreshDevicesInner,resolvePageInner,syncAllInner
 export function installOperations(ctx) {
   const S = ctx.state;
 // One measured sync: Pull then Push of dirty pages. Diagnostics

@@ -6,6 +6,9 @@
 
 
 
+import { browserStorage } from '../../features/local-state/local-state.mjs';
+
+// ctx-contract: requires=APP_KEY,DEVICE_KEY,accountBinding,auth,clearRetryTimers,describe,drainQueuedOperation,dropboxAuth,el,guardedOperation,isSignedIn,localState,mirrorInBackground,persist,render,scheduleAutomationTimer,setDiagnostics,settleAutoSync,state,store,syncNow install-requires=APP_KEY,DEVICE_KEY,accountBinding,auth,describe,dropboxAuth,el,guardedOperation,isSignedIn,localState,state,store provides=-
 export function installQuarantine(ctx) {
   const { el, store, auth, dropboxAuth, accountBinding, guardedOperation, localState, isSignedIn, describe, APP_KEY, DEVICE_KEY } = ctx;
   const S = ctx.state;
@@ -82,9 +85,10 @@ async function resolveQuarantine(choice, captured) {
       S.queuedResolvePage = null;
       S.queuedExplicitOperations.length = 0;
       S.persistFrozen = true;
-      localStorage.removeItem(APP_KEY);
-      localStorage.removeItem(`${APP_KEY}.backup`);
-      localStorage.removeItem(DEVICE_KEY);
+      const store = browserStorage();
+      store.remove(APP_KEY);
+      store.remove(`${APP_KEY}.backup`);
+      store.remove(DEVICE_KEY);
       localState.reset();
       accountBinding.continueWithNewAccount(captured.provider, captured.seenId);
       try { accountBinding.clearProvider('dropbox'); } catch { /* signed out below; a different Dropbox account will quarantine */ }

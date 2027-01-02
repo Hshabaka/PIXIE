@@ -132,6 +132,12 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     if (file.startsWith('ui/') && /\bfetch\s*\(/.test(bare)) {
       add('M01', file, 'UI must not call the network directly; Data owns fetch');
     }
+    if (file.startsWith('ui/') && /\b(localStorage|sessionStorage)\b/.test(bare)) {
+      add('M01', file, 'UI must not touch browser storage directly; the local-state feature adapter owns it');
+    }
+    if (file.startsWith('ui/') && /from\s+['"][^'"]*\/(core|data)\//.test(text)) {
+      add('M01', file, 'UI must not import Core or Data; composition injects ports, Features own models');
+    }
     if (file.startsWith('data/') && /\b(document|window)\b/.test(bare)) {
       add('M01', file, 'Data must not own DOM access');
     }
@@ -201,14 +207,44 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
       }
     }
   }
-  // Exact duplicated long function bodies in production.
+  // Exact duplicated long function bodies in production, nested
+  // ones included: scan each function body's balanced braces so
+  // indentation cannot hide a copy. Raw text, not stripped: the
+  // stripper would swallow code after a // inside a URL string.
   const bodies = new Map();
+  const stringLists = new Map();
   for (const [file, text] of texts) {
     if (!PRODUCTION.test(file) || !CODE.test(file)) continue;
-    for (const match of text.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{([\s\S]{180,}?)\n\}/g)) {
-      const key = match[2].replace(/\s+/g, ' ').trim();
-      if (bodies.has(key)) add('M02', file, `function ${match[1]} duplicates body in ${bodies.get(key)}`);
-      else bodies.set(key, file);
+    const bare = text;
+    for (const match of bare.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/g)) {
+      let depth = 0; let end = match.index + match[0].length - 1;
+      for (; end < bare.length; end += 1) {
+        if (bare[end] === '{') depth += 1;
+        else if (bare[end] === '}') { depth -= 1; if (!depth) break; }
+      }
+      const body = bare.slice(match.index + match[0].length, end)
+        .replace(/\s+/g, ' ').trim();
+      if (body.length < 180) continue;
+      if (bodies.has(body) && bodies.get(body) !== file) {
+        add('M02', file, `function ${match[1]} duplicates body in ${bodies.get(body)}`);
+      } else bodies.set(body, file);
+      // A named internal function nothing in its file calls is dead,
+      // even when it is not exported (the duplicate-copy residue).
+      const uses = bare.match(new RegExp(`\\b${match[1]}\\b`, 'g'))?.length ?? 0;
+      const exported = new RegExp(`(?:export|return)\\s+(?:async\\s+)?function\\s+${match[1]}\\b`).test(bare);
+      if (uses <= 1 && !exported) {
+        add('M03', file, `internal function never called: ${match[1]}`);
+      }
+    }
+    // One option/token list, one source: the same long string list
+    // restated in a second production file is a drift copy.
+    for (const match of text.matchAll(/\[\s*((?:'[^']+'\s*,\s*){4,}'[^']+'\s*,?)\]/g)) {
+      const items = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+      if (new Set(items).size !== items.length) continue;
+      const key = items.join(',');
+      if (stringLists.has(key) && stringLists.get(key) !== file) {
+        add('M02', file, `string list duplicates the list in ${stringLists.get(key)}: ${items.slice(0, 3).join(',')}...`);
+      } else stringLists.set(key, file);
     }
   }
 
@@ -370,6 +406,9 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
     if (file.startsWith('tests/') && CODE.test(file) && lines > 1100) {
       add('M11', file, `test module is ${lines} lines; split by domain`);
     }
+    if (file.startsWith('tools/') && CODE.test(file) && lines > 600) {
+      add('M11', file, `enforcement/tool module is ${lines} lines; split the gate by family before adding`);
+    }
   }
 
   // M17 static accessibility contract.
@@ -494,21 +533,40 @@ export function analyzeMitigation(input, { now = new Date() } = {}) {
       add('M10', doc, 'does not bind the reader to docs/MITIGATION-PLAN.md');
     }
   }
+  // A waiver suppresses exactly one documented issue: same file,
+  // same code, and its reason slug must appear in that issue's
+  // detail. A waiver matching nothing is stale and fails; one
+  // matching several is ambiguous and fails; neither suppresses.
+  const waivers = [];
   for (const [file, text] of texts) {
-    if (!CODE.test(file) || file === 'tools/mitigation-gate.mjs') continue;
+    if (!/\.(mjs|js|css|html)$/.test(file) || file === 'tools/mitigation-gate.mjs') continue;
     for (const match of text.matchAll(/mitigation-waiver:\s*([^\n]+)/g)) {
       const waiver = match[1];
       const expiry = /expiry=(\d{4}-\d{2}-\d{2})/.exec(waiver)?.[1];
       const code = /code=(M\d{2})/.exec(waiver)?.[1];
+      const reason = /reason=([a-z0-9]+(?:-[a-z0-9]+)*)/.exec(waiver)?.[1];
       const expiryDate = expiry ? new Date(`${expiry}T23:59:59Z`) : null;
       if (!code || !/^M(0[1-9]|1[0-7])$/.test(code) || ['M06', 'M08'].includes(code)
-        || !/reason=\S+/.test(waiver) || !expiry || Number.isNaN(expiryDate.getTime())
+        || !reason || !expiry || Number.isNaN(expiryDate.getTime())
         || expiryDate.toISOString().slice(0, 10) !== expiry) {
-        add('M15', file, 'waiver must carry a waivable M01-M17 code (never M06/M08), reason=, and a real expiry=YYYY-MM-DD');
+        add('M15', file, 'waiver must carry a waivable M01-M17 code (never M06/M08), reason=<slug>, and a real expiry=YYYY-MM-DD');
       } else if (expiryDate < now) {
         add('M15', file, `expired mitigation waiver: ${waiver.trim()}`);
-      }
+      } else waivers.push({ file, code, reason });
     }
   }
-  return problems.sort();
+  const slug = (detail) => detail.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const suppressed = new Set();
+  for (const waiver of waivers) {
+    const matches = problems.filter((problem, index) => !suppressed.has(index)
+      && problem.startsWith(`${waiver.code} ${waiver.file}: `)
+      && slug(problem).includes(waiver.reason));
+    if (matches.length === 1) suppressed.add(problems.indexOf(matches[0]));
+    else {
+      add('M15', waiver.file, matches.length
+        ? `waiver reason=${waiver.reason} matches ${matches.length} ${waiver.code} issues; scope it to one`
+        : `stale waiver reason=${waiver.reason} matches no ${waiver.code} issue in this file`);
+    }
+  }
+  return problems.filter((_, index) => !suppressed.has(index)).sort();
 }

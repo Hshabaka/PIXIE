@@ -3,6 +3,7 @@
 // mutable session state object). Cross-module calls go through
 // ctx; no module keeps a private copy of another module's state.
 
+// ctx-contract: requires=acknowledgementDebt,backgroundGuard,backgroundMaxRetries,backgroundRetryMs,cleanForAcknowledgement,deviceId,deviceName,lifecycle,onBackgroundSettled,rememberCard,startPresenceIdentity,startPresenceRefresh,state,tagSession install-requires=state provides=runBackgroundGuarded,scheduleBackgroundAck,scheduleBackgroundTagRefresh,syncPresence
 export function installBackground(ctx) {
   const S = ctx.state;
 async function syncPresence({ lastSyncAt = null, acknowledgeWatermark = false, knownWatermark = null, fresh = false, knownExisting = undefined } = {}) {

@@ -2,6 +2,7 @@
 // Installed last by sync-operations.mjs, after every operation it
 // can trigger exists on ctx. Installed on shared ctx/S.
 
+// ctx-contract: requires=closeSettings,currentEditedPage,el,persist,resolve,selectedPage,session,state,syncNow install-requires=el,session,state provides=-
 export function installSyncEvents(ctx) {
   const { el, session } = ctx;
   const S = ctx.state;

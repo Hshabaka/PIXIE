@@ -5,6 +5,7 @@
 // unassign unblocks it. A pre-existing assignment never traps editing.
 import { normalizePage } from '../../../core/page.mjs';
 
+// ctx-contract: requires=blockingRelationIssues,engine,relationConflict,tagSession install-requires=- provides=-
 export function relationGuard(ctx, S, page) {
   const blocked = ctx.blockingRelationIssues(page);
   if (!blocked.length) return null;

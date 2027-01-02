@@ -262,3 +262,31 @@ test('account gate is rechecked inside the operation lock', async () => {
     (e) => e.code === 'account-quarantined',
   );
 });
+
+test('microsoft display profile comes from the id_token claims', async () => {
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const token = `${enc({ alg: 'none' })}.${enc({
+    oid: 'u7', tid: 't7', name: 'Ada Lovelace',
+    preferred_username: 'ada@example.com',
+  })}.sig`;
+  const storage = memoryStorage();
+  storage.setItem('pixie.microsoft.tokens.v1', JSON.stringify({
+    accessToken: 'old', refreshToken: 'r1', expiresAt: Date.now() + 3600e3, scope: '',
+  }));
+  const auth = createMicrosoftAuth({
+    storage, pendingStorage: memoryStorage(),
+    fetchFn: async () => ({
+      ok: true,
+      json: async () => ({
+        access_token: 'new', refresh_token: 'r2', expires_in: 3600,
+        token_type: 'Bearer',
+        scope: 'openid profile offline_access Files.ReadWrite.AppFolder',
+        id_token: token,
+      }),
+    }),
+  });
+  assert.equal(auth.accountProfile(), null, 'unknown identity stays neutral');
+  await auth.verifyAccountId();
+  assert.deepEqual(auth.accountProfile(),
+    { name: 'Ada Lovelace', email: 'ada@example.com' });
+});

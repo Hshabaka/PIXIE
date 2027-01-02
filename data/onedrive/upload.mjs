@@ -6,6 +6,7 @@ import { createUploadBytes } from './upload-chunks.mjs';
 import { createUploadVerify } from './upload-verify.mjs';
 
 
+// ctx-contract: requires=fetchFn,state install-requires=state provides=bytesDigest,checkedUploadUrl,uploadBytes,uploadStatus,verifiedByHash,verifiedWrite
 export function installUpload(ctx) {
   const S = ctx.state;
 function checkedUploadUrl(uploadUrl) {

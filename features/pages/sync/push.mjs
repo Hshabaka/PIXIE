@@ -9,6 +9,7 @@ import {
   withRelatedResults as relatedWithState,
 } from './push-related.mjs';
 
+// ctx-contract: requires=requestSnapshot,state install-requires=state provides=pushDirty,pushOnePageInner,pushPageInner,reparentChildrenAfterDelete,withRelatedResults
 export function installPush(ctx) {
   const S = ctx.state;
 const pushOnePageInner = createPushOnePageInner(ctx, S);

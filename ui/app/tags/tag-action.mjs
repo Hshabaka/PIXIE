@@ -4,6 +4,7 @@
 // definition.
 import { failureSummary, summarizeLedger } from '../../../features/pages/sync-history.mjs';
 
+// ctx-contract: requires=beginSyncAttempt,drainQueuedOperation,failureDiagnostics,finishSyncAttempt,formatLedger,guardedOperationRun,persist,recordSyncHistory,render,scheduleRetry,setDiagnostics,settleAutoSync install-requires=- provides=-
 export function createTagAction({
   ctx, el, S, session, isSignedIn, describe,
 }) {

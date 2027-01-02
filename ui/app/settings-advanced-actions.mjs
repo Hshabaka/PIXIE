@@ -6,6 +6,7 @@
 import { clearPixieLocalData } from '../../features/device/clear-local-data.mjs';
 import { deviceLabel } from '../../features/pages/device-label.mjs';
 
+// ctx-contract: requires=describe,deviceId,el,isSignedIn,lifecycleAction,renderDevices,session,state install-requires=describe,deviceId,el,isSignedIn,session,state provides=-
 export function installSettingsAdvancedActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
   const S = ctx.state;
@@ -70,13 +71,7 @@ el['advanced-clear-data'].addEventListener('click', () => {
   void (async () => {
     status.textContent = 'Clearing…';
     try {
-      const done = await clearPixieLocalData({
-        localStorage: window.localStorage,
-        sessionStorage: window.sessionStorage,
-        caches: window.caches,
-        serviceWorker: navigator.serviceWorker,
-        pagePath: location.pathname,
-      });
+      const done = await clearPixieLocalData();
       status.textContent = `Cleared ${done.keys.length} keys, ${done.cachesGone.length} `
         + `offline copies and ${done.swGone.length} worker. Reload to start clean.`;
     } catch (error) {

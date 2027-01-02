@@ -11,6 +11,7 @@ import { createIcon } from '../icons.mjs';
 import { renderDeletedPages } from '../settings/deleted-pages.mjs';
 
 
+// ctx-contract: requires=accountBinding,deviceId,dropboxAuth,el,finalDeletePage,isSignedIn,persistSoon,refreshDevices,refreshTags,renderTheme,renderViewChrome,restoreDeletedPage,session,setText,setValue,settingsAction,state install-requires=accountBinding,dropboxAuth,el,isSignedIn,session,state provides=maybeRefreshDevices,maybeRefreshTags,renderSettings
 export function installSettingsRender(ctx) {
   const { el, session, dropboxAuth, accountBinding, isSignedIn } = ctx;
   const S = ctx.state;

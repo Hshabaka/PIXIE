@@ -6,6 +6,7 @@ import { retryPendingOps } from './pull-pending.mjs';
 import { makeWatermarkStarter, resolveWatermark } from './pull-watermark.mjs';
 
 
+// ctx-contract: requires=acknowledgementDebt,cleanForAcknowledgement,deviceName,dirtyPageIds,engine,ensureOwnPresence,requestDelta,requestSnapshot,state,store,syncPresence,tagSession install-requires=state provides=pullInner
 export function installPull(ctx) {
   const S = ctx.state;
 async function pullInner() {

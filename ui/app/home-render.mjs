@@ -13,6 +13,7 @@ import { REMOVED_FROM_CLOUD, summarizePageConflict } from '../../features/pages/
 import { restoreNoticeText, shouldShowRestoreNotice } from '../../features/local-state/restore-notice.mjs';
 
 
+// ctx-contract: requires=accountBinding,addChildPage,closePage,currentStatus,deletePage,el,isSignedIn,isWide,lineTagPicker,openPage,renameLine,renderNav,renderSettings,renderSyncHistory,renderSyncState,renderTagsPanel,selectedPage,session,setFieldValue,setText,state,toggleLineTag,toggleTaskDone install-requires=accountBinding,el,session,state provides=currentEditedPage,render
 export function installHomeRender(ctx) {
   const { el, session, accountBinding } = ctx;
   const S = ctx.state;
@@ -32,22 +33,30 @@ function render() {
   const tags = session.listTags();
   const model = buildNavModel({ pages: localPages, tags });
   ctx.renderNav(model);
-  const scoped = pagesInScope({ pages: localPages, model, scope: S.nav.scope });
+  const scoped = pagesInScope({
+    pages: localPages, model, scope: S.nav.scope, query: S.searchQuery,
+  });
   const tagById = new Map(tags.map((tag) => [tag.id, tag]));
   const byId = new Map(localPages.map((entry) => [entry.id, entry]));
   const rows = homeLines(scoped).map((line) => {
-    const tag = tagById.get((line.tags ?? [])[0]);
     const page = byId.get(line.id) ?? line;
-    const tasks = (line.tags ?? []).filter((id) => model.taskIds.has(id)).length;
     return {
       ...line,
       icon: page.icon ?? null,
       meta: pageMeta({ page, pages: localPages }),
-      tasks,
-      tag: tag ? { name: tag.name, icon: tag.icon, color: tag.color } : null,
+      // One page is one task however many task tags it carries.
+      isTask: (line.tags ?? []).some((id) => model.taskIds.has(id)),
+      taskDone: page.taskDone === true,
+      tagNames: (line.tags ?? []).map((id) => tagById.get(id)).filter(Boolean)
+        .map((tag) => ({ name: tag.name, color: tag.color })),
     };
   });
+  if (el['home-lines']) {
+    el['home-lines'].dataset.emptyText = S.searchQuery?.trim()
+      ? 'No pages match that search.' : '';
+  }
   renderHomeLines(el['home-lines'], rows, {
+    windowKey: `${S.nav.scope?.kind ?? 'home'}:${S.nav.scope?.id ?? ''}:${S.searchQuery ?? ''}`,
     onOpen: (id) => ctx.openPage(id),
     editingId: S.editingLineId,
     menuId: S.lineMenuId,
@@ -56,6 +65,7 @@ function render() {
     tagPicker: ctx.lineTagPicker,
     tagPickerLineId: S.tagPickerLineId,
     onEdit: (id) => { S.editingLineId = id; render(); },
+    onToggleDone: (id) => ctx.toggleTaskDone(id),
     onDelete: (id) => { S.editingLineId = null; ctx.deletePage(id); },
     onRename: (id, text) => {
       S.editingLineId = null;
@@ -65,21 +75,41 @@ function render() {
   const openPage = S.openPageId ? localPages.find((entry) => entry.id === S.openPageId && !entry.deleted) : null;
   if (S.openPageId && !openPage) S.openPageId = null;
   if (el['page-view']) {
+    // Desktop keeps three panes (folders, pages, content): opening a page
+    // adds the content pane and leaves the list exactly as the scope made
+    // it. A phone shows one pane, so the page covers the list until Back.
+    // Nothing here resets the scope visibility nav-render decided; that
+    // reset was the list-visibility bug across every scope.
+    const wide = ctx.isWide ? ctx.isWide() : false;
     el['page-view'].hidden = !openPage;
-    for (const node of [el['work-head'], el['home-lines'], el['hashtag-lines'], el['home-input']]) {
-      if (node) node.hidden = Boolean(openPage) || node.hidden === true && false;
-    }
-    if (openPage) {
+    document.querySelector('.work')?.classList.toggle(
+      'has-open-page', Boolean(openPage));
+    if (openPage && !wide) {
       el['home-lines'].hidden = true;
       el['hashtag-lines'].hidden = true;
       el['home-input'].hidden = true;
       if (el['work-head']) el['work-head'].hidden = true;
+    } else if (el['work-head']) {
+      el['work-head'].hidden = false;
+    }
+    if (openPage) {
+      const children = localPages
+        .filter((entry) => entry && !entry.deleted
+          && entry.parentId === openPage.id)
+        .sort((left, right) => ((left.order ?? 0) - (right.order ?? 0))
+          || String(left.title).localeCompare(String(right.title)));
       renderPageView(el['page-view'], {
         page: openPage,
         tags: (openPage.tags ?? []).map((id) => tagById.get(id)).filter(Boolean),
+        children,
+        isTask: (openPage.tags ?? []).some((id) => model.taskIds.has(id)),
+        onBack: () => ctx.closePage(),
+        onOpenChild: (id) => ctx.openPage(id),
+        onAddChild: (text) => ctx.addChildPage(openPage.id, text),
+        onToggleDone: (id) => ctx.toggleTaskDone(id),
+        onFieldValue: (tagId, field, value) => ctx.setFieldValue(
+          openPage.id, tagId, field, value),
       });
-    } else if (el['work-head']) {
-      el['work-head'].hidden = false;
     }
   }
   const status = ctx.currentStatus();

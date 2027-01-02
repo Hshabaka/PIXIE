@@ -10,6 +10,7 @@ import { deleteParentPlan } from '../../../core/page-tree.mjs';
 // its own conditional page write so a concurrent child edit
 // merges and a concurrent child move conflicts visibly. Cascade
 // happens only through deletePage(..., { cascade: true }).
+// ctx-contract: requires=candidatePages,engine,pushOnePageInner,requestDelta install-requires=- provides=-
 export async function reparentChildrenAfterDelete(ctx, S, finalPage) {
   if (!finalPage?.deleted) return [];
   const plan = deleteParentPlan(ctx.candidatePages(finalPage), finalPage.id);

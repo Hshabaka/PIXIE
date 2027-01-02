@@ -7,6 +7,7 @@
 import { pagePath, serializePage } from '../../../core/page.mjs';
 
 // The decision that costs no request: what this session already proved.
+// ctx-contract: requires=engine,store install-requires=- provides=-
 export function planReview(ctx, S, page, { basePage, baseRev, baseItemId }) {
   if (S.pullIndex && basePage && S.pullIndex.get(page.id) === baseRev) {
     return { entry: { text: serializePage(basePage), rev: baseRev, id: baseItemId }, reason: 'pull-index-reused' };

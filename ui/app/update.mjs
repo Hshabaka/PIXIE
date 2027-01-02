@@ -5,6 +5,9 @@
 
 
 
+import { browserStorage } from '../../features/local-state/local-state.mjs';
+
+// ctx-contract: requires=APP_VERSION,deps,describe,el,persist,session,setDiagnostics,setText,state install-requires=APP_VERSION,deps,describe,el,session,state provides=setUpdateStatus
 export function installUpdate(ctx) {
   const { el, session, APP_VERSION, describe, deps } = ctx;
   const S = ctx.state;
@@ -22,9 +25,10 @@ function setUpdateStatus(text) {
 function reloadForUpdate() {
   if (updateReloading) return;
   try {
-    const last = Number(sessionStorage.getItem('pixie.update-reload.v1') ?? 0);
+    const store = browserStorage('session');
+    const last = Number(store.get('pixie.update-reload.v1') ?? 0);
     if (Date.now() - last < 10000) return;
-    sessionStorage.setItem('pixie.update-reload.v1', String(Date.now()));
+    store.set('pixie.update-reload.v1', String(Date.now()));
   } catch { /* reload once below regardless */ }
   updateReloading = true;
   ctx.persist();

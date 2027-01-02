@@ -90,6 +90,24 @@ export function createMicrosoftAuth({
       throw new AuthError('missing-scope', `Sign-in did not grant ${config.requiredScope}.`);
     }
   }
+  // The same id_token carries the display name and mailbox under the
+  // already-granted openid/profile scopes; reading them widens nothing.
+  const accountProfileFromPayload = (payload) => {
+    const idToken = payload?.id_token;
+    if (typeof idToken !== 'string') return null;
+    const parts = idToken.split('.');
+    if (parts.length !== 3) return null;
+    try {
+      const json = atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')
+        .padEnd(Math.ceil(parts[1].length / 4) * 4, '='));
+      const claims = JSON.parse(json);
+      const clean = (value) => (typeof value === 'string' && value.trim()
+        ? value.trim().slice(0, 120) : null);
+      const name = clean(claims.name);
+      const email = clean(claims.email) ?? clean(claims.preferred_username);
+      return name || email ? { name, email } : null;
+    } catch { return null; }
+  };
   const session = createOAuthSession({
     config, storage, pendingStorage, fetchFn, now, cryptoObj,
     lockManager, tokenTimeoutMs, ErrorClass: AuthError,
@@ -105,6 +123,7 @@ export function createMicrosoftAuth({
     tokenParams: { scope: config.scopes.join(' ') },
     validateScope,
     accountIdFromPayload: (payload) => microsoftAccountIdFromIdToken(payload.id_token),
+    accountProfileFromPayload,
     defaultExpiresIn: 3600,
     signedOutMessage: 'Signed out on this device.',
     signInRequiredMessage: 'Sign in with Microsoft first.',
@@ -122,6 +141,7 @@ export function createMicrosoftAuth({
     msUntilRefresh: () => session.msUntilRefresh(MICROSOFT_REFRESH_LEAD_MS),
     isSignedIn: session.isSignedIn,
     accountId: session.accountId,
+    accountProfile: session.accountProfile,
     // Sessions stored before account binding have no identity.
     // One refresh (openid scope returns an id_token) establishes
     // it before any sync may run; failure fails closed.

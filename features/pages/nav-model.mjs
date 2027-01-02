@@ -80,6 +80,14 @@ export function buildNavModel({ pages, tags } = {}) {
   // Home is the inbox: an effective-root page that is not a folder. A
   // folder lives in the sidebar instead, so no page shows twice.
   const home = roots.filter((page) => !isFolder(page)).map(entry).sort(byOrder);
+  // One pass over pages counting every tag assignment:
+  // O(pages + assignments + tags), never O(tags x pages).
+  const tagCounts = new Map();
+  for (const page of live) {
+    for (const tagId of new Set(page.tags ?? [])) {
+      tagCounts.set(tagId, (tagCounts.get(tagId) ?? 0) + 1);
+    }
+  }
   const hashtags = (tags ?? [])
     .filter((tag) => tag && !tag.deleted)
     .map((tag) => ({
@@ -88,12 +96,15 @@ export function buildNavModel({ pages, tags } = {}) {
       color: tag.color ?? null,
       icon: tag.icon ?? null,
       task: tag.task === true,
-      count: live.filter((page) => (page.tags ?? []).includes(tag.id)).length,
+      count: tagCounts.get(tag.id) ?? 0,
     }))
     .sort((left, right) => left.name.localeCompare(right.name));
   const taskIds = new Set(hashtags.filter((tag) => tag.task).map((tag) => tag.id));
+  // The counter counts open task pages, never task tags: a page carrying
+  // two task tags is one task, and a done page is no longer open work.
   const taskCount = live.filter(
-    (page) => (page.tags ?? []).some((id) => taskIds.has(id)),
+    (page) => page.taskDone !== true
+      && (page.tags ?? []).some((id) => taskIds.has(id)),
   ).length;
   return {
     home, folders, folderRows, hashtags, taskIds, taskCount,

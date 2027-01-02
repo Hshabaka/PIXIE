@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.96",
-    "appVersion": "0.6.96",
-    "serviceWorkerCache": "pixie-shell-v0.6.96",
-    "expectedCache": "pixie-shell-v0.6.96"
+    "package": "0.6.97",
+    "appVersion": "0.6.97",
+    "serviceWorkerCache": "pixie-shell-v0.6.97",
+    "expectedCache": "pixie-shell-v0.6.97"
   },
   "registry": {
     "specRows": [
@@ -135,6 +135,7 @@
       "ui/app/theme-tab.mjs",
       "ui/app/home-actions.mjs",
       "ui/nav/sidebar.mjs",
+      "ui/nav/sidebar-drag.mjs",
       "ui/nav/bottom-bar.mjs",
       "ui/nav/hashtag-list.mjs",
       "ui/app/nav-render.mjs",
@@ -164,6 +165,7 @@
       "ui/app/tag-actions.mjs",
       "ui/app/update.mjs",
       "ui/home/home-lines.mjs",
+      "ui/windowed-list.mjs",
       "ui/home/page-view.mjs",
       "ui/icons.mjs",
       "ui/settings/deleted-pages.mjs",
@@ -183,6 +185,8 @@
       "tools/capture.mjs",
       "tools/mitigation-gate.mjs",
       "tools/pr-gate.mjs",
+      "tools/theme-gate.mjs",
+      "tools/ctx-contracts.mjs",
       "tools/spec-registry.mjs",
       "tests/restore-and-reads.test.mjs",
       "tests/memory-store.mjs",
@@ -211,6 +215,7 @@
       "tests/devices-and-age.test.mjs",
       "tests/sync-settle.test.mjs",
       "tests/pr-gate.test.mjs",
+      "tests/check-gate.test.mjs",
       "tests/request-audit.test.mjs",
       "tests/security.test.mjs",
       "tests/simulator.test.mjs",
@@ -365,6 +370,7 @@
       "tests/age-timer.test.mjs",
       "tests/app.test.mjs",
       "tests/capture/harness.mjs",
+      "tests/check-gate.test.mjs",
       "tests/connect.test.mjs",
       "tests/contracts.test.mjs",
       "tests/devices-and-age.test.mjs",
@@ -402,10 +408,12 @@
       "tools/capture.mjs",
       "tools/check.mjs",
       "tools/contracts.mjs",
+      "tools/ctx-contracts.mjs",
       "tools/e2e.mjs",
       "tools/mitigation-gate.mjs",
       "tools/pr-gate.mjs",
       "tools/spec-registry.mjs",
+      "tools/theme-gate.mjs",
       "ui/app.mjs",
       "ui/app/app-context.mjs",
       "ui/app/app-state.mjs",
@@ -445,15 +453,17 @@
       "ui/icons.mjs",
       "ui/nav/bottom-bar.mjs",
       "ui/nav/hashtag-list.mjs",
+      "ui/nav/sidebar-drag.mjs",
       "ui/nav/sidebar.mjs",
       "ui/settings/deleted-pages.mjs",
-      "ui/settings/picker.mjs"
+      "ui/settings/picker.mjs",
+      "ui/windowed-list.mjs"
     ],
     "audit": {
-      "repositoryFiles": 238,
-      "functionRegistryFiles": 237,
-      "namedFunctionsMethodsValues": 1442,
-      "specRows": 219,
+      "repositoryFiles": 243,
+      "functionRegistryFiles": 242,
+      "namedFunctionsMethodsValues": 1569,
+      "specRows": 224,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
   },
@@ -613,6 +623,7 @@
     "tests/age-timer.test.mjs": "tests",
     "tests/app.test.mjs": "tests",
     "tests/capture/harness.mjs": "tests",
+    "tests/check-gate.test.mjs": "tests",
     "tests/connect.test.mjs": "tests",
     "tests/contracts.test.mjs": "tests",
     "tests/devices-and-age.test.mjs": "tests",
@@ -650,10 +661,12 @@
     "tools/capture.mjs": "tools",
     "tools/check.mjs": "tools",
     "tools/contracts.mjs": "tools",
+    "tools/ctx-contracts.mjs": "tools",
     "tools/e2e.mjs": "tools",
     "tools/mitigation-gate.mjs": "tools",
     "tools/pr-gate.mjs": "tools",
     "tools/spec-registry.mjs": "tools",
+    "tools/theme-gate.mjs": "tools",
     "ui/app.mjs": "ui",
     "ui/app/app-context.mjs": "ui",
     "ui/app/app-state.mjs": "ui",
@@ -693,9 +706,11 @@
     "ui/icons.mjs": "ui",
     "ui/nav/bottom-bar.mjs": "ui",
     "ui/nav/hashtag-list.mjs": "ui",
+    "ui/nav/sidebar-drag.mjs": "ui",
     "ui/nav/sidebar.mjs": "ui",
     "ui/settings/deleted-pages.mjs": "ui",
-    "ui/settings/picker.mjs": "ui"
+    "ui/settings/picker.mjs": "ui",
+    "ui/windowed-list.mjs": "ui"
   },
   "dependencies": {
     "app/app-version.mjs": [],
@@ -832,6 +847,7 @@
       "core/page.mjs"
     ],
     "core/tag.mjs": [
+      "core/merge.mjs",
       "core/schema-registry.mjs",
       "core/visual-tokens.mjs"
     ],
@@ -1091,7 +1107,9 @@
     "features/tags/session/write.mjs": [
       "core/tag.mjs"
     ],
-    "features/tags/tag-flags.mjs": [],
+    "features/tags/tag-flags.mjs": [
+      "core/tag.mjs"
+    ],
     "features/tags/tag-session.mjs": [
       "features/tags/session/api.mjs",
       "features/tags/session/delete.mjs",
@@ -1099,7 +1117,9 @@
       "features/tags/session/state.mjs",
       "features/tags/session/write.mjs"
     ],
-    "features/theme/theme-model.mjs": [],
+    "features/theme/theme-model.mjs": [
+      "core/visual-tokens.mjs"
+    ],
     "service-worker.js": [],
     "tests/account-binding.test.mjs": [
       "data/dropbox-auth.mjs",
@@ -1135,6 +1155,11 @@
       "data/onedrive-store.mjs",
       "tests/simulator/graph-simulator.mjs",
       "ui/app.mjs"
+    ],
+    "tests/check-gate.test.mjs": [
+      "core/page.mjs",
+      "tools/ctx-contracts.mjs",
+      "tools/spec-registry.mjs"
     ],
     "tests/connect.test.mjs": [
       "data/graph-client.mjs",
@@ -1207,7 +1232,13 @@
     ],
     "tests/home.test.mjs": [
       "core/visual-tokens.mjs",
-      "features/pages/home-lines.mjs"
+      "features/pages/home-lines.mjs",
+      "features/theme/theme-model.mjs",
+      "ui/home/home-lines.mjs",
+      "ui/home/page-view.mjs",
+      "ui/icons.mjs",
+      "ui/nav/hashtag-list.mjs",
+      "ui/nav/sidebar.mjs"
     ],
     "tests/lifecycle.test.mjs": [
       "app/registry.mjs",
@@ -1310,7 +1341,10 @@
       "tests/memory-store.mjs"
     ],
     "tests/theme.test.mjs": [
-      "features/theme/theme-model.mjs"
+      "features/local-state/local-state.mjs",
+      "features/theme/theme-model.mjs",
+      "tools/theme-gate.mjs",
+      "ui/icons.mjs"
     ],
     "tests/version-fence.test.mjs": [
       "app/registry.mjs",
@@ -1319,10 +1353,14 @@
     ],
     "tools/capture.mjs": [],
     "tools/check.mjs": [
+      "core/schema-registry.mjs",
+      "features/theme/theme-model.mjs",
       "tools/contracts.mjs",
+      "tools/ctx-contracts.mjs",
       "tools/mitigation-gate.mjs",
       "tools/pr-gate.mjs",
-      "tools/spec-registry.mjs"
+      "tools/spec-registry.mjs",
+      "tools/theme-gate.mjs"
     ],
     "tools/contracts.mjs": [
       "core/schema-registry.mjs",
@@ -1330,10 +1368,12 @@
       "data/provider-contract.mjs",
       "tools/spec-registry.mjs"
     ],
+    "tools/ctx-contracts.mjs": [],
     "tools/e2e.mjs": [],
     "tools/mitigation-gate.mjs": [],
     "tools/pr-gate.mjs": [],
     "tools/spec-registry.mjs": [],
+    "tools/theme-gate.mjs": [],
     "ui/app.mjs": [
       "features/local-state/local-state.mjs",
       "ui/app/app-context.mjs",
@@ -1371,7 +1411,9 @@
       "features/settings/settings-model.mjs",
       "features/theme/theme-model.mjs"
     ],
-    "ui/app/device-id.mjs": [],
+    "ui/app/device-id.mjs": [
+      "features/local-state/local-state.mjs"
+    ],
     "ui/app/elements.mjs": [],
     "ui/app/external-state.mjs": [
       "features/local-state/local-state.mjs"
@@ -1393,7 +1435,7 @@
     ],
     "ui/app/nav-render.mjs": [
       "features/pages/page-scope.mjs",
-      "ui/app/settings-tags-render.mjs",
+      "features/theme/theme-model.mjs",
       "ui/icons.mjs",
       "ui/nav/bottom-bar.mjs",
       "ui/nav/hashtag-list.mjs",
@@ -1401,10 +1443,13 @@
       "ui/settings/picker.mjs"
     ],
     "ui/app/persistence.mjs": [
+      "features/local-state/local-state.mjs",
       "features/pages/sync-history.mjs",
       "features/settings/settings-model.mjs"
     ],
-    "ui/app/quarantine.mjs": [],
+    "ui/app/quarantine.mjs": [
+      "features/local-state/local-state.mjs"
+    ],
     "ui/app/settings-actions.mjs": [
       "features/pages/sync-history.mjs",
       "features/settings/settings-model.mjs",
@@ -1436,6 +1481,7 @@
     ],
     "ui/app/settings-tags-render.mjs": [
       "features/tags/tag-flags.mjs",
+      "features/theme/theme-model.mjs",
       "ui/settings/picker.mjs"
     ],
     "ui/app/static-icons.mjs": [],
@@ -1456,7 +1502,9 @@
     "ui/app/sync/attempt.mjs": [
       "features/pages/sync-status.mjs"
     ],
-    "ui/app/sync/delete-line.mjs": [],
+    "ui/app/sync/delete-line.mjs": [
+      "features/pages/page-library.mjs"
+    ],
     "ui/app/sync/events.mjs": [],
     "ui/app/sync/mirror.mjs": [],
     "ui/app/sync/report-text.mjs": [],
@@ -1470,34 +1518,46 @@
       "features/pages/sync-status.mjs"
     ],
     "ui/app/tag-actions.mjs": [
+      "features/tags/tag-flags.mjs",
       "ui/app/tags/tag-action.mjs"
     ],
     "ui/app/tags/tag-action.mjs": [
       "features/pages/sync-history.mjs"
     ],
     "ui/app/theme-tab.mjs": [
+      "features/local-state/local-state.mjs",
       "features/theme/theme-model.mjs",
       "ui/settings/picker.mjs"
     ],
-    "ui/app/update.mjs": [],
+    "ui/app/update.mjs": [
+      "features/local-state/local-state.mjs"
+    ],
     "ui/home/home-lines.mjs": [
-      "ui/icons.mjs"
+      "ui/icons.mjs",
+      "ui/windowed-list.mjs"
     ],
     "ui/home/page-view.mjs": [
-      "features/pages/home-lines.mjs"
+      "features/pages/home-lines.mjs",
+      "ui/icons.mjs"
     ],
     "ui/icons.mjs": [],
     "ui/nav/bottom-bar.mjs": [
       "ui/icons.mjs"
     ],
-    "ui/nav/hashtag-list.mjs": [],
+    "ui/nav/hashtag-list.mjs": [
+      "ui/windowed-list.mjs"
+    ],
+    "ui/nav/sidebar-drag.mjs": [],
     "ui/nav/sidebar.mjs": [
-      "ui/icons.mjs"
+      "ui/icons.mjs",
+      "ui/nav/sidebar-drag.mjs",
+      "ui/windowed-list.mjs"
     ],
     "ui/settings/deleted-pages.mjs": [],
     "ui/settings/picker.mjs": [
       "ui/icons.mjs"
-    ]
+    ],
+    "ui/windowed-list.mjs": []
   },
   "shell": {
     "entries": [
@@ -1552,6 +1612,8 @@
       "./ui/nav/sidebar.mjs",
       "./ui/nav/bottom-bar.mjs",
       "./ui/nav/hashtag-list.mjs",
+      "./ui/nav/sidebar-drag.mjs",
+      "./ui/windowed-list.mjs",
       "./features/pages/nav-model.mjs",
       "./features/pages/page-scope.mjs",
       "./features/pages/page-meta.mjs",
@@ -1849,9 +1911,11 @@
       "ui/icons.mjs",
       "ui/nav/bottom-bar.mjs",
       "ui/nav/hashtag-list.mjs",
+      "ui/nav/sidebar-drag.mjs",
       "ui/nav/sidebar.mjs",
       "ui/settings/deleted-pages.mjs",
-      "ui/settings/picker.mjs"
+      "ui/settings/picker.mjs",
+      "ui/windowed-list.mjs"
     ]
   },
   "provider": {
@@ -1881,7 +1945,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.96",
+      "name": "pixie-shell-v0.6.97",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {
@@ -1908,12 +1972,13 @@
     "page": {
       "kind": "page",
       "folder": "pages",
-      "current": 4,
+      "current": 5,
       "readable": [
         1,
         2,
         3,
-        4
+        4,
+        5
       ],
       "idField": "id",
       "filename": "<stable-id>.json"
@@ -1921,9 +1986,10 @@
     "tag": {
       "kind": "tag",
       "folder": "tags",
-      "current": 1,
+      "current": 2,
       "readable": [
-        1
+        1,
+        2
       ],
       "idField": "id",
       "filename": "<stable-id>.json"

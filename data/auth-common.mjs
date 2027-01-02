@@ -22,6 +22,7 @@ export function createOAuthSession({
   tokenKey, pendingKey, epochKey, signedOutKey, lockName,
   tokenUrl, authorizeUrl, authorizeParams = {}, tokenParams = {},
   validateScope, accountIdFromPayload, defaultExpiresIn,
+  accountProfileFromPayload,
   requireConfigured = () => {}, signedOutMessage,
   signInRequiredMessage, expiredMessage, missingIdentityMessage,
   providerErrorMessage, missingCodeMessage, stateMismatchMessage,
@@ -47,6 +48,7 @@ export function createOAuthSession({
     store, requireConfigured, readEpoch, bumpEpoch, getGeneration,
     fetchFn, now, tokenUrl, tokenParams, tokenTimeoutMs,
     ErrorClass, providerLabel, validateScope, accountIdFromPayload, defaultExpiresIn,
+    accountProfileFromPayload,
     signedOutMessage, missingIdentityMessage,
   });
 
@@ -73,6 +75,7 @@ export function createOAuthSession({
     generation: getGeneration,
     isSignedIn: () => Boolean(readTokens()?.accessToken || readTokens()?.refreshToken),
     accountId: () => readTokens()?.accountId ?? null,
+    accountProfile: () => readTokens()?.accountProfile ?? null,
     async refreshIfNeeded(leadMs) {
       if (!readTokens()?.refreshToken && !readTokens()?.accessToken) return false;
       await ensureFresh(leadMs);

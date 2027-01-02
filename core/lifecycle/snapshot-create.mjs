@@ -5,6 +5,7 @@
 import { snapshotIndexEntry, presencePath, parseSnapshot, isRevMismatch, jsonText } from './records.mjs';
 import { SNAPSHOT_SCHEMA } from '../schema-registry.mjs';
 
+// ctx-contract: requires=now,readListed,readOperationIndex,readPresenceCards,readSnapshotIndex,readSnapshots,state,store install-requires=state provides=createSnapshot
 export function installSnapshotCreate(ctx) {
   const S = ctx.state;
 async function createSnapshot({ deviceId, page = null, operations = null, presenceCards = null }) {
@@ -63,11 +64,18 @@ async function createSnapshot({ deviceId, page = null, operations = null, presen
   // the log (or prior verified coverage after cleanup emptied
   // it). An allocated-but-not-appended sequence number is not
   // covered: its record and page transition may not have landed.
-  const throughSeq = ops
-    ? ops.at(-1)?.seq ?? 0
-    : operationIndex.length
-      ? operationIndex.at(-1).seq
-      : indexWatermark;
+  // An empty log after cleanup must not mint a through-0
+  // snapshot that regresses accounting: prior proved coverage /
+  // the session watermark floor is the minimum claim.
+  const throughSeq = Math.max(
+    ops
+      ? ops.at(-1)?.seq ?? 0
+      : operationIndex.length
+        ? operationIndex.at(-1).seq
+        : indexWatermark,
+    S.highestWatermark ?? 0,
+  );
+  S.highestWatermark = Math.max(S.highestWatermark ?? 0, throughSeq);
   const createdAt = ctx.now();
   const stamp = createdAt.replace(/[^0-9]/g, '').slice(0, 14) || 'snapshot';
   const snapshot = {

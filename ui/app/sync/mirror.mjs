@@ -2,6 +2,7 @@
 // Automatic mirrors coalesce; explicit Mirror now queues visibly.
 // OneDrive remains the reference. Installed on shared ctx/S.
 
+// ctx-contract: requires=createMirror,describe,drainQueuedOperation,dropboxAuth,dropboxStore,el,guardedOperationRun,normalizeMirrorState,persist,render,settleAutoSync,state,store install-requires=createMirror,describe,dropboxAuth,dropboxStore,el,normalizeMirrorState,state,store provides=mirrorInBackground
 export function installSyncMirror(ctx) {
   const { el, store, dropboxAuth, dropboxStore, normalizeMirrorState, createMirror, describe } = ctx;
   const S = ctx.state;

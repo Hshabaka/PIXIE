@@ -36,6 +36,7 @@ import { stableDeviceId } from './app/device-id.mjs';
 
 const APP_KEY = 'pixie.app.v1';
 
+// ctx-root: initial=ACCOUNT_BINDING_KEY,APP_KEY,APP_VERSION,RETRY_DELAYS_SECONDS,accountBinding,auth,createMirror,deps,describe,deviceId,DEVICE_KEY,dropboxAuth,dropboxStore,el,guardedOperation,isSignedIn,localState,normalizeMirrorState,session,state,store provides=-
 export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg = null, deps } = {}) {
   if (!deps?.createSession || !deps?.guardedOperation || !deps?.accountBinding) {
     throw new Error('initApp requires composition-root deps (app/registry)');

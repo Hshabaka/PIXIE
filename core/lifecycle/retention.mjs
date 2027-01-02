@@ -5,6 +5,7 @@
 import { isRevMismatch } from './records.mjs';
 import { snapshotRetentionPlan } from '../deletion-log.mjs';
 
+// ctx-contract: requires=listEntries,mapBounded,readOperationIndex,readPresenceCards,readSnapshotIndex,readSnapshots,state,store install-requires=state provides=previewSnapshotRetention,pruneSnapshotRetention,revalidateSnapshotCoverage,snapshotRetentionState
 export function installRetention(ctx) {
   const S = ctx.state;
 // Approved retention plan over content-verified snapshots.

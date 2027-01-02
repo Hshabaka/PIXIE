@@ -5,6 +5,7 @@ import {
   nextAgeCheckDelayMs, shouldScheduleAutoSync, shouldSettleAutoSync, shouldSyncOnAge,
 } from '../../../features/pages/sync-status.mjs';
 
+// ctx-contract: requires=clearRetryTimers,currentEditedPage,isSignedIn,persistSoon,render,session,state,syncNow install-requires=isSignedIn,session,state provides=checkSyncMaxAge,saveLocal,scheduleAutoSync,settleAutoSync,startSyncMaxAgeTimer
 export function installSyncScheduling(ctx) {
   const { session, isSignedIn } = ctx;
   const S = ctx.state;
@@ -29,7 +30,7 @@ function scheduleAutoSync() {
 function saveLocal({ schedule = true } = {}) {
   const page = ctx.currentEditedPage();
   if (page) session.setLocal(page);
-  ctx.persist();
+  ctx.persistSoon();
   if (schedule) ctx.scheduleAutoSync();
   else clearTimeout(S.syncTimer);
   ctx.render();

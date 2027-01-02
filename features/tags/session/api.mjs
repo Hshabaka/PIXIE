@@ -4,6 +4,7 @@
 import { normalizeTag } from '../../../core/tag.mjs';
 import { assertRegisteredVisualTokens } from '../../../core/visual-tokens.mjs';
 
+// ctx-contract: requires=analysis,createInner,deleteInner,noteUnknown,readRemote,refresh,refreshForUnknown,requireEntry,resolveConflictInner,run,state,tags,unassignFromPages,unknownReferencedIds,writeDefinition install-requires=- provides=-
 export function createTagApi(ctx) {
   const S = ctx.state;
 return {

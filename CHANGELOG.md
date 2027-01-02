@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.97 — 2027-01-02
+
+- What: the full audit-fix release. Home/panels: one scope-visibility
+  decision across Home/Folder/Hashtags/Hashtag/Tasks, scoped creation
+  without jumping, legacy/emoji icons never crash rendering, rename
+  and multi-tag picker lose nothing, mobile back, Settings preserves
+  the open page, open-task counting with Mark done/Reopen, account
+  avatar, visible sync status, delete Undo, working pin and folder
+  collapse, keyboard opening, one responsive breakpoint, desktop
+  three panes, editable page title, children under the page, search,
+  and windowed lists at large counts. Tag-defined fields end to end:
+  tag schema 2 field definitions in Settings, page schema 5
+  fieldValues, generated page inputs, three-way merge and visible
+  conflicts, values preserved when a field or tag is removed.
+  Sync/data: cached absence re-proved fresh, future-field merge,
+  large-upload final-fragment guard, monotonic watermark, weekly
+  snapshot content verification, version-fence repairs, scoped pages
+  delta index, debounced local persist, linear tag counting.
+  Theme/architecture: Paper/Sepia accent contrast at WCAG AA with a
+  theme gate, density/spacing/zoom reaching layout, no unused tokens
+  or duplicated option lists, fake Icon set control removed, light
+  flash prevented, browserStorage facade, declared ctx contracts
+  with install-order gate, truthful registry/SPEC/docs, dead Dropbox
+  duplicate removed, scoped waivers, PR claim-vs-diff checks,
+  direct-push CI analysis, seeded check-gate tests.
+- Why: the precise v0.6.96 audit reproduced list, loss, contrast,
+  sync-accounting, scale and hidden-dependency defects; the owner
+  ordered all of them fixed.
+- Layer: Data, Core, Features, UI, Theme and enforcement, by owner
+  decision recorded in docs/DECISIONS.md; each part stays in its
+  registered layer and file responsibility.
+- User impact: no silent loss in rename/tags/fields/merge; folders,
+  tasks, search and three panes work as approved; large libraries
+  stay bounded; ordinary sync budgets unchanged, 5000-page warm
+  Pull index drops from 25 requests to 1 delta request.
+- Tests/QA: regression tests for every reproduced defect; full
+  verify and browser E2E at laptop, narrow-desktop, tablet, mobile
+  and small-mobile on this head; CI on the PR and merge push.
+- Evidence level: local unit, gate, simulator and browser evidence;
+  live account/device confirmation remains for avatar initials and
+  phone back behaviour. Graph remains unimplemented pending the
+  owner's design verdict; snapshot content restore, Android and
+  local HTML remain later recorded items.
+
 ## 0.6.96 — 2027-01-02
 
 - What: the live line (`live-0.6.57`) becomes the official protected

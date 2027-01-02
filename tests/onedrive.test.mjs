@@ -200,8 +200,13 @@ test('known layout is cached across loads and normal index stays scoped', async 
   await reloaded.listEntries('pages/');
   const indexCalls = fake.calls.slice(afterLayout);
   assert.equal(indexCalls.length, 1);
-  assert.match(indexCalls[0].url, /\/children\?/);
-  assert.doesNotMatch(indexCalls[0].url, /search|delta/);
+  assert.match(indexCalls[0].url, /\/items\/approot-id\/delta\?/,
+    'pages index is the scoped app-folder delta feed, never a drive search');
+  assert.doesNotMatch(indexCalls[0].url, /search/);
+  await reloaded.listEntries('pages/');
+  const warmCalls = fake.calls.slice(afterLayout + 1);
+  assert.equal(warmCalls.length, 1, 'warm index is one delta-token request');
+  assert.match(warmCalls[0].url, /delta\?token=/);
 });
 
 
@@ -575,4 +580,51 @@ test('mirror index is one scoped delta listing', async () => {
   const entries = await store.listMirrorEntries(ONEDRIVE_FOLDERS);
   assert.deepEqual(entries.map((e) => e.path), ['pages/a.json', 'tags/t.json']);
   assert.equal(fake.calls.length - before, 1, 'one delta request, not eight folder listings');
+});
+
+test('stale cached listing absence is re-proved before trusting it', async () => {
+  const fake = fakeGraph();
+  const store = connectedStore(fake);
+  await store.ensureLayout();
+  // Cache the trash listing while it is still empty of operations.
+  assert.deepEqual(await store.listEntries('trash/'), []);
+  await store.read('trash/op-000001.json'); // caches absence path resolve
+  // Another device appends the operation inside the cache TTL.
+  fake.seed('trash/op-000001.json', '{"seq":1}\n');
+  const entry = await store.read('trash/op-000001.json');
+  assert.equal(entry?.text, '{"seq":1}\n',
+    'absence from a cached listing never hides a concurrent record');
+});
+
+test('delta pages index: 5000 pages warm in one request, changes and deletes apply', async () => {
+  const fake = fakeGraph();
+  const store = connectedStore(fake);
+  await store.ensureLayout();
+  for (let i = 0; i < 5000; i += 1) {
+    fake.seed(`pages/page-${i}.json`, `{"i":${i}}\n`);
+  }
+  const coldBefore = fake.calls.length;
+  const cold = await store.listEntries('pages/');
+  const coldRequests = fake.calls.length - coldBefore;
+  assert.equal(cold.length, 5000);
+  assert.ok(coldRequests <= 26, `cold enumeration ${coldRequests} requests (was 25 children pages)`);
+  const warmBefore = fake.calls.length;
+  const warm = await store.listEntries('pages/');
+  assert.equal(warm.length, 5000);
+  assert.equal(fake.calls.length - warmBefore, 1,
+    'warm 5000-page index is one delta-token request, not 25 children pages');
+  fake.seed('pages/page-7.json', '{"i":7,"edited":true}\n');
+  fake.seed('pages/page-new.json', '{"new":true}\n');
+  const changed = await store.listEntries('pages/');
+  assert.equal(changed.length, 5001);
+  assert.notEqual(
+    changed.find((entry) => entry.path === 'pages/page-7.json').rev,
+    cold.find((entry) => entry.path === 'pages/page-7.json').rev,
+    'delta delivers the changed revision');
+  const doomed = changed.find((entry) => entry.path === 'pages/page-new.json');
+  await store.remove('pages/page-new.json', doomed.rev);
+  const afterDelete = await store.listEntries('pages/');
+  assert.equal(afterDelete.some((entry) => entry.path === 'pages/page-new.json'), false,
+    'deleted item leaves the delta index by id');
+  assert.equal(afterDelete.length, 5000);
 });

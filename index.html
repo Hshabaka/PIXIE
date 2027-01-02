@@ -10,6 +10,7 @@
 <title>PIXIE</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./assets/pixie-icon.svg" type="image/svg+xml">
+<script type="module" blocking="render" src="./ui/app/theme-tab.mjs"></script>
 <link rel="stylesheet" href="./theme/pixie-theme.css">
 </head>
 <body>
@@ -54,14 +55,27 @@
           <button disabled id="folder-switch" class="icon-button" type="button" aria-label="Change folder" hidden>
             <span id="folder-icon-slot" aria-hidden="true"></span>
           </button>
+          <span id="sync-status" class="sync-status" role="status" aria-live="polite">Checking…</span>
+          <label class="search-box">
+            <span class="settings-sr">Search pages</span>
+            <input id="search-input" class="search-input" type="search" placeholder="Search" aria-label="Search pages" autocomplete="off">
+          </label>
         </div>
         <section id="page-view" class="page-view" aria-label="Page" hidden>
           <div class="page-head">
-            <h2 id="page-title" class="page-title"></h2>
+            <button disabled id="page-back" class="page-back" type="button" aria-label="Back to the list"></button>
+            <label class="settings-sr" for="page-title">Page title</label>
+            <input id="page-title" class="page-title" type="text" placeholder="Untitled page" autocomplete="off">
             <p id="page-created" class="page-created"></p>
+            <div id="page-fields" class="page-fields" hidden></div>
             <div id="page-tags" class="page-tags"></div>
+            <button disabled id="page-done" class="page-done" type="button" hidden>Mark done</button>
           </div>
           <div id="page-body" class="page-body" role="textbox" aria-multiline="true" aria-label="Page text" contenteditable="true"></div>
+          <ul id="page-children" class="page-children" aria-label="Child pages" hidden></ul>
+          <form id="page-child-form" class="page-child-form" autocomplete="off">
+            <input id="page-child-new" class="page-child-new" type="text" placeholder="New child page" aria-label="New child page">
+          </form>
         </section>
         <ul id="home-lines" class="home-lines" aria-label="Lines"></ul>
         <ul id="hashtag-lines" class="hashtag-lines" aria-label="Hashtags" hidden></ul>
@@ -84,6 +98,10 @@
       </div>
       </div>
     <nav id="bottom-bar" class="bottom-bar" aria-label="Modes"></nav>
+    <div id="undo-bar" class="undo-bar" role="status" hidden>
+      <span id="undo-text" class="undo-text"></span>
+      <button disabled id="undo-delete" class="undo-delete" type="button">Undo</button>
+    </div>
   </section>
 
   <div id="settings-popup" class="settings-popup" role="dialog" aria-modal="false" aria-labelledby="settings-popup-title" hidden>
@@ -147,6 +165,9 @@
               <label class="tag-flag"><span>Task</span><span class="settings-switch"><input type="checkbox" id="tag-task" role="switch" aria-label="This tag makes its pages tasks"></span></label>
               <label class="tag-flag"><span>Personal</span><span class="settings-switch"><input type="checkbox" id="tag-personal" role="switch" aria-label="This tag is personal"></span></label>
             </div>
+            <p class="tag-card-section">Fields on pages with this tag</p>
+            <div id="tag-fields" class="tag-fields"></div>
+            <button disabled id="tag-field-add" class="tag-field-add" type="button">Add field</button>
             <div class="tag-card-bottom">
               <div class="actions settings-row-actions">
                 <button disabled id="tag-save" class="primary" type="button">Save changes</button>
@@ -155,7 +176,7 @@
               </div>
               <details class="tag-card-foot">
                 <summary>Tag rules<span class="tag-foot-chevron" aria-hidden="true">⌄</span></summary>
-                <p class="settings-footnote">Renaming keeps the tag on its pages. Delete is refused while a page still uses it.</p>
+                <p class="settings-footnote">Renaming keeps the tag on its pages. Delete is refused while a page still uses it. Removing a field keeps the values already saved on pages.</p>
               </details>
             </div>
             <p id="tags-status" role="status" aria-live="polite"></p>
@@ -210,10 +231,6 @@
               <div class="settings-field">
                 <span class="settings-field-label">Icon size</span>
                 <div id="theme-iconsize-picker"></div>
-              </div>
-              <div class="settings-field">
-                <span class="settings-field-label">Icon set</span>
-                <div id="theme-iconset-picker"></div>
               </div>
             </div>
             <div class="theme-zoom-row">

@@ -5,12 +5,39 @@
 import { SEQUENCE_PATH, SEQUENCE_ERROR, OPERATION_PATH, presencePath, serializePresence, isRevMismatch } from './records.mjs';
 import { RECORD_SCHEMAS } from '../schema-registry.mjs';
 
+// ctx-contract: requires=now,readListed,readPresence,readPresenceCards,readSnapshots,state,store,upsertPresence install-requires=state provides=acknowledgeKnownWatermark,acknowledgeOperationWatermark,deleteDevice,knownOperationWatermark,readOperationWatermark,setDeviceActive
 export function installWatermark(ctx) {
   const S = ctx.state;
 // Cleanup empties the operation log, so the latest allocated
 // operation must still be recoverable from the sequence file and
 // snapshot coverage. This watermark is accounting only: reading it
 // never resurrects a page or changes the log.
+// The watermark never regresses inside a session, and an empty
+// log after cleanup is not zero: proved snapshot coverage (any
+// verified snapshot, not only the last row, which may be a
+// malformed or merely filename-claimed entry), then presence
+// appliedOp (devices that already applied the cleaned
+// operations), are the surviving accounting proof.
+function provedSnapshotWatermark(snapshots) {
+  let proved = 0;
+  for (const entry of snapshots ?? []) {
+    const snapshot = entry?.snapshot;
+    if (!snapshot || !Number.isInteger(snapshot.throughSeq)) continue;
+    const operations = Array.isArray(snapshot.operations) ? snapshot.operations : null;
+    const operationIndex = Array.isArray(snapshot.operationIndex) ? snapshot.operationIndex : null;
+    const covers = snapshot.throughSeq === 0
+      || operations?.some((op) => op.seq === snapshot.throughSeq)
+      || operationIndex?.some((op) => op.seq === snapshot.throughSeq)
+      || entry.verified === true;
+    if (covers) proved = Math.max(proved, snapshot.throughSeq);
+  }
+  return proved;
+}
+function rememberWatermark(value) {
+  S.highestWatermark = Math.max(S.highestWatermark ?? 0, value ?? 0);
+  return S.highestWatermark;
+}
+
 async function readOperationWatermark() {
   const trashEntries = ctx.store.listEntries
     ? await ctx.store.listEntries('trash/')
@@ -26,7 +53,7 @@ async function readOperationWatermark() {
     .sort()
     .join('|');
   if (appended > 0 && sequenceListed && S.watermarkCache?.fingerprint === fingerprint) {
-    return S.watermarkCache.watermark;
+    return rememberWatermark(S.watermarkCache.watermark);
   }
   // Refresh the allocation cache, but never acknowledge the
   // allocation point: an allocated record may not be appended yet.
@@ -46,14 +73,22 @@ async function readOperationWatermark() {
   }
   if (appended > 0) {
     S.watermarkCache = { fingerprint, watermark: appended };
-    return appended;
+    return rememberWatermark(appended);
   }
   const snapshots = await ctx.readSnapshots();
-  const latest = snapshots.at(-1)?.snapshot;
-  const proved = latest && (latest.throughSeq === 0
-    || [...(Array.isArray(latest.operations) ? latest.operations : [])]
-      .some((op) => op.seq === latest.throughSeq));
-  return proved ? latest.throughSeq : 0;
+  const proved = provedSnapshotWatermark(snapshots);
+  if (proved > 0) return rememberWatermark(proved);
+  if ((S.highestWatermark ?? 0) > 0) return S.highestWatermark;
+  // Empty log, no proved snapshot (cleanup emptied the log and
+  // retention later pruned its snapshot): presence appliedOp is
+  // the last surviving proof that operations up to there were
+  // applied. Reading cards is paid only in this empty case.
+  if (sequenceListed && (S.sequenceCache?.nextSeq ?? 1) > 1) {
+    const cards = await ctx.readPresenceCards();
+    const applied = Math.max(0, ...cards.map((card) => card.appliedOp ?? 0));
+    if (applied > 0) return rememberWatermark(applied);
+  }
+  return 0;
 }
 
 // Call only after this device has reviewed and accepted current
@@ -79,12 +114,7 @@ async function acknowledgeOperationWatermark({
 // sequence cache readOperations seeded. No request is made here.
 function knownOperationWatermark({ operations = [], snapshots = [] } = {}) {
   const appended = Math.max(0, ...operations.map((op) => op.seq ?? 0));
-  if (appended > 0) return appended;
-  const latest = snapshots.at(-1)?.snapshot;
-  const proved = latest && (latest.throughSeq === 0
-    || [...(Array.isArray(latest.operations) ? latest.operations : [])]
-      .some((op) => op.seq === latest.throughSeq));
-  return proved ? latest.throughSeq : 0;
+  return rememberWatermark(Math.max(appended, provedSnapshotWatermark(snapshots)));
 }
 
 // Acknowledge a watermark the caller already proved. Presence

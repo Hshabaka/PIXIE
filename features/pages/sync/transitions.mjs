@@ -5,6 +5,7 @@
 import { normalizePage, serializePage } from '../../../core/page.mjs';
 import { mergePages } from '../../../core/merge.mjs';
 
+// ctx-contract: requires=cleanForAcknowledgement,cloudPage,deviceId,engine,lifecycle,state,syncPresence install-requires=state provides=appendPending,finish,predictedPushTransition,predictedTransition,queueFinish,transitionType,writeWithAllocation
 export function installTransitions(ctx) {
   const S = ctx.state;
 function queueFinish(action) {

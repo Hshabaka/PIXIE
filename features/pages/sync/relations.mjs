@@ -5,6 +5,7 @@
 import { normalizePage, pagePath, parsePage } from '../../../core/page.mjs';
 import { analyzePageTree } from '../../../core/page-tree.mjs';
 
+// ctx-contract: requires=engine,state,store install-requires=state provides=blockingRelationIssues,candidatePages,cloudPage,relationConflict,relationIssues
 export function installRelations(ctx) {
   const S = ctx.state;
 function candidatePages(proposed = null) {

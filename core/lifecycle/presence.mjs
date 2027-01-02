@@ -5,6 +5,7 @@
 import { presencePath, serializePresence, parsePresence, isRevMismatch } from './records.mjs';
 import { assertRecordFilename } from '../schema-registry.mjs';
 
+// ctx-contract: requires=listEntries,mapBounded,now,presenceHeartbeatMs,readListed,state,store install-requires=state provides=listPresenceEntries,readPresence,readPresenceCards,upsertPresence
 export function installPresence(ctx) {
   const S = ctx.state;
 async function listPresenceEntries() {

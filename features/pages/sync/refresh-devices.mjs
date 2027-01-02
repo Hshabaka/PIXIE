@@ -3,6 +3,7 @@
 // A clean current device acknowledges the exact watermark it just read, with no
 // extra requests; dirty, held, conflict or pending work keeps the old card so
 // cleanup stays guarded. State is passed in.
+// ctx-contract: requires=cleanForAcknowledgement,deviceId,deviceName,lifecycle,rememberCard,store,syncPresence install-requires=- provides=-
 export async function refreshDevices(ctx, S) {
   await ctx.store.ensureLayout();
   const [cards, operations, snapshots] = await Promise.all([

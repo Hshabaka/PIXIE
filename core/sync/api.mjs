@@ -3,6 +3,7 @@
 // state. Installed last on shared ctx/S.
 import { normalizePage } from '../page.mjs';
 
+// ctx-contract: requires=bumpLocal,deviceId,dirtyIds,dirtyPages,isDirty,pull,push,resolveWith,state install-requires=- provides=-
 export function createSyncApi(ctx) {
   const S = ctx.state;
 function exportState() {

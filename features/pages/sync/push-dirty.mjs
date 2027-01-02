@@ -3,6 +3,7 @@
 // and the worker pool read the live state instead of a captured closure.
 import { PROOF_PAGE_ID } from '../page-library.mjs';
 
+// ctx-contract: requires=engine,pushPage install-requires=- provides=-
 export function createPushDirty(ctx, S) {
   return async function pushDirty() {
   const localById = new Map(ctx.engine.listLocal().map((page) => [page.id, page]));

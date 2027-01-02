@@ -33,6 +33,7 @@ import { installTagWrite } from './session/write.mjs';
 import { installTagDelete } from './session/delete.mjs';
 import { createTagApi } from './session/api.mjs';
 
+// ctx-root: initial=listPages,measured,pullPages,pushPage,requestDelta,requestSnapshot,requireActive,state,store provides=-
 export function createTagSession({
   store,
   listPages = () => [],

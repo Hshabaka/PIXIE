@@ -4,6 +4,7 @@
 import { createAutomationController } from '../../features/settings/automation-controller.mjs';
 import { deviceLabel } from '../../features/pages/device-label.mjs';
 
+// ctx-contract: requires=describe,deviceId,el,isSignedIn,lifecycleAction,persist,render,session,state install-requires=describe,deviceId,el,isSignedIn,session,state provides=automation,runAutomation,scheduleAutomationTimer
 export function installSettingsAutomationActions(ctx) {
   const { el, session, deviceId, isSignedIn, describe } = ctx;
   const S = ctx.state;

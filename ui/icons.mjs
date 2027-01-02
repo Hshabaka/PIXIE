@@ -59,9 +59,33 @@ const ICON_PATHS = {
   ],
 };
 
+// Every shape name this registry can draw. Stored icon tokens
+// (core/visual-tokens, re-exported by features/theme) must be a
+// subset; the rest are UI-only chrome icons.
+export const ICON_NAMES = Object.freeze(Object.keys(ICON_PATHS));
+
+// Stored records may carry a legacy icon token or one emoji grapheme
+// (core/visual-tokens preserves both on read). Rendering must never crash
+// on them: an emoji draws as itself, any other unknown token falls back
+// to the plain document shape instead of taking the whole list down.
+const SYMBOL_ICON = /^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*$/u;
+
 export function createIcon(name, { className = '', label = '' } = {}) {
-  const paths = ICON_PATHS[name];
-  if (!paths) throw new Error(`unknown icon: ${name}`);
+  const value = typeof name === 'string' ? name.trim() : '';
+  if (value && !ICON_PATHS[value] && SYMBOL_ICON.test(value)) {
+    const symbol = document.createElement('span');
+    symbol.className = 'icon-symbol';
+    if (className) symbol.classList.add(className);
+    symbol.textContent = value;
+    if (label) {
+      symbol.setAttribute('role', 'img');
+      symbol.setAttribute('aria-label', label);
+    } else {
+      symbol.setAttribute('aria-hidden', 'true');
+    }
+    return symbol;
+  }
+  const paths = ICON_PATHS[value] ?? ICON_PATHS.doc;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('focusable', 'false');

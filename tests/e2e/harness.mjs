@@ -176,7 +176,7 @@ async function run() {
   window.fetch = (url, options) => (String(url).includes('dropboxapi.com')
     ? dropboxSimulator.fetchFn(url, options)
     : realFetch(url, options));
-  const auth = { getAccessToken: async () => 'simulator-token', accountId: () => 'sim:u1', verifyAccountId: async () => 'sim:u1', signOut: () => {} };
+  const auth = { getAccessToken: async () => 'simulator-token', accountId: () => 'sim:u1', verifyAccountId: async () => 'sim:u1', accountProfile: () => ({ name: 'Ada Lovelace', email: 'ada@example.com' }), signOut: () => {} };
   const makeStore = () => createOneDriveStore({
     graph: createGraphClient({ auth, fetchFn: simulator.fetchFn, sleep: async () => {} }),
     fetchFn: simulator.fetchFn,
@@ -234,9 +234,9 @@ async function run() {
   // element, is saved on this device under its own key, and Reset returns
   // every choice to the default.
   document.querySelector('#settings-tab-theme').click();
-  check('theme tab is drop lists and the honest icon set',
-    document.querySelectorAll('#settings-panel-theme .picker').length === 12
-      && document.querySelector('#theme-iconset-button').disabled === true
+  check('theme tab is drop lists with no fake icon set',
+    document.querySelectorAll('#settings-panel-theme .picker').length === 11
+      && document.querySelector('#theme-iconset-button') === null
       && document.querySelector('#theme-accent-picker-button').disabled === false);
   document.querySelector('#theme-accent-picker-button').click();
   const roseOption = document.querySelector('#settings-panel-theme .picker-option[data-picker-value="rose"]');
@@ -379,6 +379,10 @@ async function run() {
   await renameLine(parentId, 'first line edited');
   await waitFor('line rename uploaded', () => JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines[0] === 'first line edited');
   await synced('line rename sync');
+  check('rename never deletes a first line that is not the title',
+    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines
+      .includes('first line'),
+    JSON.parse(simulator.readPath(`pages/${parentId}.json`)).lines.join('|'));
   check('rename stored, icon/order preserved',
     JSON.parse(simulator.readPath(`pages/${parentId}.json`)).title === 'first line edited'
     && JSON.parse(simulator.readPath(`pages/${parentId}.json`)).icon === 'star'
@@ -484,8 +488,151 @@ async function run() {
   await waitFor('tag assignment uploaded',
     () => (JSON.parse(simulator.readPath(`pages/${looseId}.json`)).tags ?? []).length === 1);
   check('a task tag puts a tasks pill on the card',
-    lineItem(looseId).querySelector('.home-line-pill').textContent === '1 task',
+    lineItem(looseId).querySelector('.home-line-pill').textContent === 'Task',
     lineItem(looseId).textContent);
+  // The picker toggles and stays open for more tags; close it explicitly.
+  document.querySelector('#line-tag-picker').click();
+  await sleep(60);
+  // ---- UI/Home/panels audit ----
+  const wideAudit = window.innerWidth >= 900;
+  check('avatar initials come from the account identity', document.querySelector('.sb-avatar')?.textContent === 'AL', document.querySelector('.sb-avatar')?.textContent);
+  check('sync status is visible outside Settings', $('sync-status').textContent.length > 0 && document.querySelector('.sb-sync')?.textContent.length > 0, $('sync-status').textContent);
+  const openButton = lineItem(looseId).querySelector('.home-line-open');
+  openButton.focus();
+  check('a page row is keyboard-focusable with an open label', openButton.tagName === 'BUTTON' && document.activeElement === openButton && openButton.getAttribute('aria-label') === 'Open Loose page');
+  await addLine('Audit parent');
+  const auditParentId = [...document.querySelectorAll('#home-lines .home-line')]
+    .find((node) => node.textContent.includes('Audit parent')).dataset.pageId;
+  lineItem(auditParentId).querySelector('.home-line-open').click(); await sleep(80);
+  check('opened page title is editable in place', $('page-title').value === 'Audit parent', $('page-title').value);
+  if (wideAudit) {
+    check('desktop keeps folders, pages and content panes together', !$('sidebar').hidden && !$('home-lines').hidden && !$('page-view').hidden);
+  } else {
+    check('mobile shows one pane: the page covers the list', !$('page-view').hidden && $('home-lines').hidden);
+  }
+  $('page-child-new').value = 'Audit child';
+  $('page-child-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await sleep(80);
+  check('a child page is added under the opened page', Boolean(document.querySelector('#page-children .page-child')));
+  document.querySelector('#page-children .page-child').click(); await sleep(80);
+  check('child opens from under its parent', $('page-title').value === 'Audit child', $('page-title').value);
+  $('page-back').click(); await sleep(120);
+  check('back returns from the child to its parent page', !$('page-view').hidden && $('page-title').value === 'Audit parent', $('page-title').value);
+  $('page-back').click(); await sleep(120);
+  check('back again returns from the page to the list', $('page-view').hidden && !$('home-lines').hidden);
+  $('search-input').value = 'Audit parent';
+  $('search-input').dispatchEvent(new Event('input', { bubbles: true })); await sleep(80);
+  lineItem(auditParentId).querySelector('.home-line-open').click(); await sleep(80);
+  $('search-input').value = '';
+  $('search-input').dispatchEvent(new Event('input', { bubbles: true })); await sleep(40);
+  if (!$('page-view').hidden) {
+    await openSettingsPanel();
+    check('settings opens over the open page', !$('settings-popup').hidden && !$('page-view').hidden);
+    $('close-settings').click(); await sleep(60);
+    check('closing settings keeps the open page', !$('page-view').hidden && $('page-title').value === 'Audit parent');
+    $('page-back').click(); await sleep(80);
+  }
+  await revealHome();
+  $('search-input').value = 'audit child';
+  $('search-input').dispatchEvent(new Event('input', { bubbles: true })); await sleep(80);
+  check('search finds a page by title across scopes', $('list-title').textContent === 'Search' && [...document.querySelectorAll('#home-lines .home-line-text')] .some((node) => node.textContent === 'Audit child'));
+  $('search-input').value = '';
+  $('search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(80);
+  check('clearing search returns the scope list', $('list-title').textContent === 'Home' && !$('home-lines').hidden);
+  if ($('sidebar').hidden) { $('open-nav').click(); await sleep(60); }
+  const treeToggle = document.querySelector( `.sb-tree .sb-tree-toggle[aria-label$="E2E Parent"]`);
+  check('folder tree carries a collapse control', Boolean(treeToggle));
+  if (treeToggle) {
+    treeToggle.click(); await sleep(60);
+    check('collapsing a folder hides its subtree', !document.querySelector(`.sb-tree .sb-row[data-scope="${childId}"]`));
+    document.querySelector('.sb-tree .sb-tree-toggle[aria-label^="Expand"]').click(); await sleep(60);
+    check('expanding a folder brings its subtree back', Boolean(document.querySelector(`.sb-tree .sb-row[data-scope="${childId}"]`)));
+  }
+  if (wideAudit) {
+    document.querySelector('[aria-label="Pin the sidebar open"]').click(); await sleep(60);
+    check('pin keeps the desktop sidebar open and unfolded', !$('sidebar').hidden && document.querySelector('[aria-label="Sidebar is pinned open"]')?.disabled === true);
+    document.querySelector('[aria-label="Pin the sidebar open"]').click(); await sleep(60);
+  }
+  if (!wideAudit) {
+    document.querySelector('.bottom-tab[data-mode="hashtags"]').click(); await sleep(80);
+    check('hashtags mode shows the hashtag list only', !$('hashtag-lines').hidden && $('home-lines').hidden && $('home-input').hidden);
+    [...document.querySelectorAll('#hashtag-lines .sb-row')]
+      .find((row) => row.textContent.includes('Task')).click(); await sleep(80);
+  } else {
+    document.querySelector(`.sb-row[data-scope="${createdTagId}"]`).click(); await sleep(80);
+  }
+  check('hashtag scope shows its pages and the creation input', $('list-title').textContent === '#Task' && !$('home-lines').hidden && $('hashtag-lines').hidden && !$('home-input').hidden && Boolean(lineItem(looseId)), $('list-title').textContent);
+  $('home-new-line').value = 'scoped hashtag page';
+  $('home-input').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await sleep(80);
+  const scopedRow = [...document.querySelectorAll('#home-lines .home-line')]
+    .find((node) => node.textContent.includes('scoped hashtag page'));
+  check('creating in a hashtag scope stays there, tagged, no jump', $('list-title').textContent === '#Task' && Boolean(scopedRow));
+  const scopedId = scopedRow.dataset.pageId;
+  await waitFor('scoped page uploaded with the hashtag', () => (JSON.parse(simulator.readPath(`pages/${scopedId}.json`) ?? '{}').tags ?? []) .includes(createdTagId));
+  await synced('scoped hashtag page sync');
+  await openLineMenu(scopedId);
+  lineItem(scopedId).querySelector('.home-line-delete').click(); await sleep(80);
+  check('delete offers an immediate Undo', !$('undo-bar').hidden && $('undo-text').textContent.includes('scoped hashtag page'));
+  $('undo-delete').click();
+  await waitFor('undo restores the deleted page', () => JSON.parse(simulator.readPath(`pages/${scopedId}.json`) ?? '{}').deleted === false);
+  await synced('undo delete sync');
+  await waitFor('undone page back in list', () => Boolean(lineItem(scopedId))); check('undone page is back in the list', Boolean(lineItem(scopedId)));
+  await deleteLine(scopedId);
+  await synced('scoped page deleted for tag cleanup');
+  if (!wideAudit) {
+    document.querySelector('.bottom-tab[data-mode="tasks"]').click(); await sleep(80);
+    check('tasks mode lists open task pages', $('list-title').textContent === 'Tasks' && Boolean(lineItem(looseId)) && !$('home-input').hidden);
+  } else {
+    [...document.querySelectorAll('.sb-row')]
+      .find((row) => row.getAttribute('aria-label') === 'Tasks').click(); await sleep(80);
+  }
+  await openLineMenu(looseId);
+  lineItem(looseId).querySelector('.home-line-done').click();
+  await waitFor('mark done uploaded', () => JSON.parse(simulator.readPath(`pages/${looseId}.json`)).taskDone === true);
+  await synced('mark done sync');
+  check('done task reads Done in the list', lineItem(looseId).querySelector('.home-line-pill').textContent === 'Done');
+  await openLineMenu(looseId);
+  lineItem(looseId).querySelector('.home-line-done').click();
+  await waitFor('reopen uploaded', () => JSON.parse(simulator.readPath(`pages/${looseId}.json`)).taskDone === false);
+  await synced('reopen sync');
+  if (!wideAudit) {
+    document.querySelector('.bottom-tab[data-mode="notes"]').click(); await sleep(80);
+    check('notes mode returns to the page list', !$('home-lines').hidden && $('hashtag-lines').hidden);
+  }
+  await revealHome();
+  remote.createLocalPage({ id: 'page-e2e-emoji', title: 'Emoji page', lines: ['Emoji page'], icon: '\u{1F680}', order: 20, });
+  await remote.syncAll();
+  simulator.seed('pages/page-e2e-legacy.json', JSON.stringify({ schema: 4, id: 'page-e2e-legacy', title: 'Legacy page', lines: ['Legacy page'], tags: [], date: null, icon: 'old icon', color: 'old-blue', parentId: null, order: 21, tabId: null, links: [], taskDone: false, reminderAt: null, repeat: null, editedAt: null, deleted: false, isFolder: false, }));
+  await syncNow();
+  await synced('legacy and emoji pages pulled');
+  await revealHome();
+  check('emoji and legacy icon pages render in the list', Boolean(lineItem('page-e2e-emoji')) && Boolean(lineItem('page-e2e-legacy')) && lineItem('page-e2e-emoji').textContent.includes('\u{1F680}'));
+  // ---- end audit ----
+  // Multiple tags: toggling a second tag on preserves the first.
+  await openSettingsPanel();
+  document.querySelector('#settings-tab-tags').click(); await sleep(200);
+  document.querySelector('#tag-picker-button').click(); await sleep(60);
+  document.querySelector('[data-picker-value="__new__"]').click(); await sleep(60);
+  setValue('tag-name', 'Second'); $('tag-save').click();
+  await waitFor('second tag created', () => $('tags-status').textContent.includes('created'));
+  const secondTagId = [...document.querySelector('#tag-picker-button').parentElement.querySelectorAll('[data-picker-value^="tag-"]')].map((node) => node.dataset.pickerValue).find((id) => id !== createdTagId);
+  check('second tag selectable', Boolean(secondTagId), $('tags-status').textContent);
+  $('close-settings').click(); await revealHome(); await openLineTag(looseId);
+  document.querySelector('#line-tag-picker').parentElement.querySelector(`[data-picker-value="${secondTagId}"]`).click();
+  await waitFor('both tags preserved on the page', () => { const tags = JSON.parse(simulator.readPath(`pages/${looseId}.json`) ?? '{}').tags ?? []; return tags.includes(createdTagId) && tags.includes(secondTagId); });
+  await synced('second tag assignment sync');
+  check('tag picker preserves multiple tags', document.querySelector('#line-tag-picker').parentElement.querySelector(`[data-picker-value="${createdTagId}"]`).getAttribute('aria-selected') === 'true');
+  document.querySelector('#line-tag-picker').parentElement.querySelector(`[data-picker-value="${secondTagId}"]`).click();
+  await waitFor('second tag toggled off, first kept', () => { const tags = JSON.parse(simulator.readPath(`pages/${looseId}.json`) ?? '{}').tags ?? []; return tags.length === 1 && tags[0] === createdTagId; });
+  await synced('second tag toggle-off sync');
+  document.querySelector('#line-tag-picker').click(); await sleep(60);
+  check('tag chips show on the line', lineItem(looseId).querySelectorAll('.home-line-tag').length === 1);
+  await openSettingsPanel();
+  document.querySelector('#settings-tab-tags').click(); await sleep(200);
+  document.querySelector('#tag-picker-button').click(); await sleep(60);
+  document.querySelector(`[data-picker-value="${secondTagId}"]`).click(); await sleep(60);
+  $('tag-delete').click();
+  await waitFor('second tag deleted', () => /delet|remov|gone/i.test($('tags-status').textContent));
+  $('close-settings').click(); await revealHome();
   // Closing the list with its own button must stick: the next list render
   // (a typed line) may not mount it open again, and opening it must put
   // focus on a live option rather than the page body.
@@ -508,11 +655,13 @@ async function run() {
     afterTyping?.getAttribute('aria-expanded') ?? 'unmounted');
   await openLineTag(looseId);
   document.querySelector('#line-tag-picker').parentElement
-    .querySelector('[data-picker-value=""]').click();
-  await waitFor('tag leaves the line',
-    () => !lineItem(looseId).querySelector('.home-line-pill'));
+    .querySelector(`[data-picker-value="${createdTagId}"]`).click();
   await waitFor('tag unassignment uploaded',
     () => (JSON.parse(simulator.readPath(`pages/${looseId}.json`)).tags ?? []).length === 0);
+  document.querySelector('#line-tag-picker').click();
+  await sleep(60);
+  check('toggling the tag off leaves the line untagged',
+    !lineItem(looseId).querySelector('.home-line-pill'));
   await openSettingsPanel();
   document.querySelector('#settings-tab-tags').click();
   await sleep(200);
@@ -624,7 +773,6 @@ async function run() {
   await remote.syncAll();
   await syncNow(); await synced('restore page');
   check('restore recorded', JSON.parse(simulator.readPath(`pages/${childId}.json`)).deleted === false);
-
 
   // Settings > Deleted pages: list, blocked final delete with a
   // visible guard reason, restore, then a guarded final delete.
@@ -867,7 +1015,6 @@ async function run() {
   return { ok: true, steps, calls: simulator.calls.length, paths: simulator.listPaths() };
 }
 
-
 // ---- restore-notice phase (Gate 3, item 4) ----
 // An unreadable saved copy is only visible on a real boot, so this runs as
 // two boots that hand their checks to the main run through sessionStorage.
@@ -889,7 +1036,11 @@ async function noticePhase() {
   const store = makeStore();
   await store.ensureLayout();
   initApp({ store, isSignedIn: () => true, describe: (e) => `${e.code ?? 'error'} ${e.message}`, auth, deps: createUiDependencies({ store, auth }) });
-  await sleep(300); // the first persist writes the backup just after boot
+  // The first persist writes the backup just after boot; wait for it
+  // rather than a fixed sleep, which races a slower first sync.
+  for (let i = 0; i < 200 && !localStorage.getItem('pixie.app.v1.backup'); i += 1) {
+    await sleep(25);
+  }
   const panel = document.querySelector('#restore-notice');
   const dismiss = document.querySelector('#restore-notice-dismiss');
   const note = document.querySelector('#restore-notice-note');

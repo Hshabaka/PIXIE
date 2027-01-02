@@ -4,6 +4,7 @@
 // ctx; cleanup guards are unchanged by this division.
 import { SNAPSHOT_PATH, snapshotIndexEntry, presencePath, operationPath } from './records.mjs';
 
+// ctx-contract: requires=listPresenceEntries,state install-requires=state provides=exportOperations,exportPresenceCards,exportSequence,exportSnapshotState,resolvePresenceIdentity,seedOperations,seedPresence,seedPresenceCards,seedSequence,seedSnapshotState
 export function installSeeds(ctx) {
   const S = ctx.state;
 // Seed the own-card cache from persisted session state so the

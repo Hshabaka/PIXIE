@@ -2,6 +2,7 @@
 // Extracted from upload.mjs. ctx, S and the helpers they use are passed in.
 import { OneDriveError, quickXorHash } from './paths.mjs';
 
+// ctx-contract: requires=cacheItem,graph,readOnce,verifiedByHash install-requires=- provides=-
 export function createUploadVerify({ ctx, S }) {
 async function bytesDigest(bytes) {
   if (globalThis.crypto?.subtle) {

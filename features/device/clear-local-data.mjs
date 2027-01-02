@@ -19,9 +19,16 @@ export function ownsScope(scopePath, pagePath) {
   return scopePath.length > 0 && pagePath.startsWith(scopePath);
 }
 
+// Defaults resolve the device stores here, in the feature that
+// owns the erase, so UI never hands raw storage across the layer
+// boundary. Tests inject fakes for every part.
 export async function clearPixieLocalData({
-  localStorage, sessionStorage, caches, serviceWorker, pagePath,
-}) {
+  localStorage = globalThis.localStorage,
+  sessionStorage = globalThis.sessionStorage,
+  caches = globalThis.caches,
+  serviceWorker = globalThis.navigator?.serviceWorker,
+  pagePath = globalThis.location?.pathname ?? '/',
+} = {}) {
   const keys = Object.keys(localStorage).filter(ownsKey);
   keys.forEach((key) => localStorage.removeItem(key));
   const session = Object.keys(sessionStorage).filter(ownsKey);

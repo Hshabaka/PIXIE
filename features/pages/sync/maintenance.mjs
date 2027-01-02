@@ -3,6 +3,7 @@
 // mutable session state object). Cross-module calls go through
 // ctx; no module keeps a private copy of another module's state.
 
+// ctx-contract: requires=attachFailure,cleanForAcknowledgement,deviceId,engine,lifecycle,rememberCard,requestDelta,requestSnapshot,requireActive,state,store,syncPresence install-requires=state provides=cleanup,cleanupInner,createSnapshot,createSnapshotInner,previewSnapshotRetention,pruneSnapshotRetention,runAutomation
 export function installMaintenance(ctx) {
   const S = ctx.state;
 // Snapshot and cleanup are explicit user operations with the
@@ -143,14 +144,31 @@ async function runAutomation({
         // future-dated snapshot must not suppress this week
         // or every later week until its date passes.
         const dueMs = Date.parse(dueAt);
-        const existing = [...index].reverse().find((entry) => {
-          const createdMs = entry.createdAt ? Date.parse(entry.createdAt) : Number.NaN;
-          return Number.isFinite(createdMs)
-            && createdMs >= dueMs
-            && createdMs < dueMs + 7 * 24 * 60 * 60 * 1000
-            && createdMs <= Date.now() + 5 * 60 * 1000;
-        });
-        if (existing) { snapshotSkipped = existing; S.verifiedSnapshotSeq = null; }
+        const inWindow = (createdMs) => Number.isFinite(createdMs)
+          && createdMs >= dueMs
+          && createdMs < dueMs + 7 * 24 * 60 * 60 * 1000
+          && createdMs <= Date.now() + 5 * 60 * 1000;
+        const candidates = [...index].reverse().filter((entry) =>
+          inWindow(entry.createdAt ? Date.parse(entry.createdAt) : Number.NaN));
+        // A filename in this week's window is a claim, not
+        // proof: a corrupt or renamed snapshot must not skip
+        // the weekly snapshot. Verify content (one bounded
+        // read, revision-cached) and the embedded createdAt /
+        // throughSeq against the filename claim; fall through
+        // to an older candidate, then to creating a fresh one.
+        for (const candidate of candidates) {
+          const [checked] = await ctx.lifecycle.readSnapshots({
+            verifyAll: true, index: [candidate],
+          });
+          const snapshot = checked?.snapshot;
+          if (checked?.verified && snapshot
+            && snapshot.throughSeq === candidate.throughSeq
+            && inWindow(Date.parse(snapshot.createdAt))) {
+            snapshotSkipped = candidate;
+            S.verifiedSnapshotSeq = null; // cleanup re-proves coverage fresh
+            break;
+          }
+        }
       }
       if (!snapshotSkipped) {
         snapshot = await ctx.createSnapshotInner({ activeAlreadyChecked: true });

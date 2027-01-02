@@ -2,7 +2,46 @@
 // question a filter asks of them. A tag is a task tag, a personal tag, both or
 // neither; the flags live on the definition, so a page carries the meaning of
 // every tag on it. Nothing here stores state or draws anything: it answers
-// "which pages match these flags" for whatever surface asks next.
+// "which pages match these flags" for whatever surface asks next. It also
+// owns the Settings draft shape for the fields a tag defines: the type
+// options (from the core registry, never a second list) and the draft
+// validation the save path runs before any write.
+import { TAG_FIELD_TYPES } from '../../core/tag.mjs';
+
+const FIELD_TYPE_LABELS = {
+  text: 'Text', number: 'Number', date: 'Date',
+  link: 'Link / reference', checkbox: 'Checkbox',
+};
+export const TAG_FIELD_TYPE_OPTIONS = TAG_FIELD_TYPES.map((value) => ({
+  value, label: FIELD_TYPE_LABELS[value] ?? value,
+}));
+
+// The editable copy of a definition's fields. Extras a newer build
+// wrote ride along untouched so saving from this build keeps them.
+export function tagFieldDraft(tag) {
+  return (tag?.fields ?? []).map((field) => ({ ...field }));
+}
+
+// Clean a draft for saving, or say why it cannot save. Removing a
+// field from the draft removes only the definition; stored page
+// values are never touched by a definition save.
+export function cleanTagFieldDraft(fields) {
+  const cleaned = [];
+  const names = new Set();
+  for (const field of fields ?? []) {
+    const name = String(field?.name ?? '').trim();
+    if (!name) return { error: 'Every field needs a name. Nothing was written.' };
+    if (names.has(name.toLocaleLowerCase())) {
+      return { error: `Two fields are named "${name}". Nothing was written.` };
+    }
+    if (!TAG_FIELD_TYPES.includes(field?.type)) {
+      return { error: `Field "${name}" has an unknown type. Nothing was written.` };
+    }
+    names.add(name.toLocaleLowerCase());
+    cleaned.push({ ...field, name });
+  }
+  return { fields: cleaned };
+}
 
 export function tagFlags(tag) {
   return { task: tag?.task === true, personal: tag?.personal === true };

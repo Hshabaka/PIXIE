@@ -5,6 +5,7 @@
 import { parseTag, tagPath } from '../../../core/tag.mjs';
 import { assertRecordFilename, recordIdFromPath } from '../../../core/schema-registry.mjs';
 
+// ctx-contract: requires=analysis,queueRefresh,run,state,store install-requires=state provides=noteUnknown,refresh,refreshForUnknown
 export function installTagRefresh(ctx) {
   const S = ctx.state;
 async function refreshInner() {

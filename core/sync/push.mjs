@@ -5,6 +5,7 @@ import { normalizePage, pagePath, parsePage, serializePage } from '../page.mjs';
 import { mergePages } from '../merge.mjs';
 import { assertRecordFilename } from '../schema-registry.mjs';
 
+// ctx-contract: requires=conflict,isDirty,serializedPage,state,store install-requires=state provides=push,resolveWith
 export function installSyncPush(ctx) {
   const S = ctx.state;
 async function push(pageInput, { reviewedEntry = undefined } = {}) {

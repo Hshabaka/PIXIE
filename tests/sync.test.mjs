@@ -127,8 +127,10 @@ test('mergeLines uses diff hunks, so insertions do not shift later edits', () =>
 });
 
 test('schema registry owns versions and stable-id filenames', async () => {
-  assert.equal(RECORD_SCHEMAS.page.current, 4);
-  assert.deepEqual(RECORD_SCHEMAS.page.readable, [1, 2, 3, 4]);
+  assert.equal(RECORD_SCHEMAS.page.current, 5);
+  assert.deepEqual(RECORD_SCHEMAS.page.readable, [1, 2, 3, 4, 5]);
+  assert.equal(RECORD_SCHEMAS.tag.current, 2);
+  assert.deepEqual(RECORD_SCHEMAS.tag.readable, [1, 2]);
   assert.equal(recordIdFromPath('page', 'pages/page-1.json'), 'page-1');
   assert.equal(recordIdFromPath('page', 'pages/bad/id.json'), null);
   assert.throws(() => createPage({ id: '../escape' }), /malformed page id/);
@@ -194,7 +196,7 @@ test('page metadata: schema 1 parses, tags merge as a set, date conflicts visibl
   }));
   assert.deepEqual(legacy.tags, []);
   assert.equal(legacy.date, null);
-  assert.equal(JSON.parse(serializePage(legacy)).schema, 4);
+  assert.equal(JSON.parse(serializePage(legacy)).schema, 5);
   assert.equal(legacy.parentId, null);
   assert.equal(legacy.icon, null);
 
@@ -386,7 +388,7 @@ test('folder flag is schema-registered and merges three-way', () => {
     schema: 3, id: 'p1', title: 'Folder', lines: ['Folder'], isFolder: true,
   }));
   assert.equal(legacy.isFolder, true);
-  assert.equal(JSON.parse(serializePage(legacy)).schema, 4);
+  assert.equal(JSON.parse(serializePage(legacy)).schema, 5);
   assert.equal(JSON.parse(serializePage(legacy)).isFolder, true);
   const base = createPage({ id: 'p1', title: 'Folder', lines: ['Folder'] });
   const marked = { ...base, isFolder: true };
@@ -396,4 +398,29 @@ test('folder flag is schema-registered and merges three-way', () => {
   assert.equal(merged.page.isFolder, true);
   assert.deepEqual(merged.page.lines, ['Folder', 'remote body']);
   assert.equal(mergePages(base, marked, { ...base, deleted: true }).ok, false);
+});
+
+test('merge preserves unknown/future fields and conflicts delete-vs-future-edit', () => {
+  const base = { id: 'page-future', title: 'Base', lines: ['x'], future: { n: 1 }, gone: 'yes' };
+  const merged = mergePages(base,
+    { ...base, title: 'Local' },
+    { ...base, future: { n: 2 }, brandNew: 'remote', gone: undefined });
+  // remote deleting a future key by omitting it is also a change:
+  const remoteDeleted = { ...base, future: { n: 2 }, brandNew: 'remote' };
+  delete remoteDeleted.gone;
+  const merged2 = mergePages(base, { ...base, title: 'Local' }, remoteDeleted);
+  assert.equal(merged.ok, true);
+  assert.equal(merged2.ok, true);
+  assert.deepEqual(merged2.page.future, { n: 2 }, 'remote future edit survives');
+  assert.equal(merged2.page.brandNew, 'remote', 'remote-only future field survives');
+  assert.equal('gone' in merged2.page, false, 'remote future-key deletion survives');
+  assert.equal(merged2.page.title, 'Local');
+  const divergent = mergePages(base,
+    { ...base, future: { n: 3 } }, { ...base, future: { n: 2 } });
+  assert.equal(divergent.ok, false, 'both sides editing a future field conflicts visibly');
+  assert.equal(divergent.conflicts[0].reason, 'page-future-field-conflict');
+  const deleteVsFuture = mergePages(base,
+    { ...base, deleted: true }, { ...base, future: { n: 2 } });
+  assert.equal(deleteVsFuture.ok, false, 'delete vs future-field edit conflicts visibly');
+  assert.equal(deleteVsFuture.conflicts[0].reason, 'delete-vs-edit');
 });

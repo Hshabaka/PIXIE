@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.96');
+  assert.equal(pkg.version, '0.6.97');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -195,7 +195,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.ok(index.indexOf('id="home-view"') < index.indexOf('id="settings-popup"'));
   assert.doesNotMatch(index.slice(index.indexOf('id="home-view"'), index.indexOf('id="settings-popup"')), /settings-list|diagnostics/);
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
-  assert.match(theme, /--pixie-page-max: 73.75rem/);
+  assert.match(theme, /--pixie-accent-violet: #a78bfa/);
   assert.match(theme, /\.settings-tabs \{ grid-column: 1; grid-row: 2; display: grid;/);
   // Settings is a split popup: a tab rail on the left, content on the right.
   assert.match(theme, /\.settings-popup \{ position: fixed;[^}]*display: grid; grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);

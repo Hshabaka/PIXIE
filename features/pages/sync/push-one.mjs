@@ -6,6 +6,7 @@ import { deletedTagGuard, relationGuard } from './push-guards.mjs';
 import { planReview, runIndexReview } from './push-review.mjs';
 import { finishWrite, writePage } from './push-write.mjs';
 
+// ctx-contract: requires=engine,pushOnePageInner,requestDelta,requestSnapshot,requireActive,store install-requires=- provides=-
 export function createPushOnePageInner(ctx, S) {
   return async function pushOnePageInner(page, restartDepth = 0) {
   const started = performance.now();

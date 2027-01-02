@@ -7,6 +7,7 @@ import { failureSummary, summarizeLedger } from '../../../features/pages/sync-hi
 import { normalizeSettings } from '../../../features/settings/settings-model.mjs';
 import { syncReportText } from './report-text.mjs';
 
+// ctx-contract: requires=beginSyncAttempt,clearRetryTimers,currentEditedPage,drainQueuedOperation,failureDiagnostics,finishSyncAttempt,formatLedger,guardedOperationRun,isSignedIn,mirrorInBackground,persist,recordSyncHistory,render,scheduleRetry,session,setDiagnostics,settleAutoSync,state install-requires=isSignedIn,session,state provides=pushSelected,resolve,syncNow
 export function installSyncRun(ctx) {
   const { session, isSignedIn } = ctx;
   const S = ctx.state;

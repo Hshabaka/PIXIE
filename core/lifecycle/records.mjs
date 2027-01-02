@@ -48,7 +48,12 @@ export function jsonText(value) {
 }
 
 export function serializePresence(card) {
+  const known = new Set(['schema', 'deviceId', 'name', 'active', 'appliedOp',
+    'lastSyncAt', 'updatedAt', 'deactivatedAt', 'path', 'rev', 'id']);
+  const extras = Object.fromEntries(Object.entries(card ?? {})
+    .filter(([key]) => !known.has(key)));
   return jsonText({
+    ...extras,
     schema: PRESENCE_SCHEMA,
     deviceId: card.deviceId,
     name: card.name,
@@ -65,7 +70,12 @@ export function parsePresence(text) {
   if (!RECORD_SCHEMAS.presence.readable.includes(raw.schema) || !isDeviceId(raw.deviceId)) {
     throw new Error('malformed presence card');
   }
+  const known = new Set(['schema', 'deviceId', 'name', 'active', 'appliedOp',
+    'lastSyncAt', 'updatedAt', 'deactivatedAt']);
+  const extras = Object.fromEntries(Object.entries(raw)
+    .filter(([key]) => !known.has(key)));
   return {
+    ...extras,
     schema: raw.schema,
     deviceId: raw.deviceId,
     name: typeof raw.name === 'string' && raw.name ? raw.name : raw.deviceId,

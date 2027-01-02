@@ -38,6 +38,7 @@ import { installPush } from './sync/push.mjs';
 import { installOperations } from './sync/operations.mjs';
 import { installMaintenance } from './sync/maintenance.mjs';
 
+// ctx-root: initial=ACTIVE_WINDOW_MS,appVersion,backgroundGuard,backgroundMaxRetries,backgroundRetryMs,deviceId,deviceName,engine,lifecycle,onBackgroundSettled,state,store,tagSession provides=pull,pushPage,refreshDevices,resolvePage,syncAll,tagSession
 export function createSyncSession({
   store,
   deviceId,
