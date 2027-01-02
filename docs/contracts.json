@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/contracts.mjs",
   "version": {
-    "package": "0.6.91",
-    "appVersion": "0.6.91",
-    "serviceWorkerCache": "pixie-shell-v0.6.91",
-    "expectedCache": "pixie-shell-v0.6.91"
+    "package": "0.6.92",
+    "appVersion": "0.6.92",
+    "serviceWorkerCache": "pixie-shell-v0.6.92",
+    "expectedCache": "pixie-shell-v0.6.92"
   },
   "registry": {
     "specRows": [
@@ -148,7 +148,7 @@
       "ui/app/settings-device-actions.mjs",
       "ui/app/settings-events.mjs",
       "ui/app/elements.mjs",
-      "ui/app/user-dots.mjs",
+      "ui/app/static-icons.mjs",
       "ui/app/app-state.mjs",
       "ui/app/app-context.mjs",
       "ui/app/settings-render.mjs",
@@ -424,6 +424,7 @@
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
+      "ui/app/static-icons.mjs",
       "ui/app/status.mjs",
       "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
@@ -438,7 +439,6 @@
       "ui/app/tags/tag-action.mjs",
       "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
-      "ui/app/user-dots.mjs",
       "ui/home/home-lines.mjs",
       "ui/icons.mjs",
       "ui/nav/bottom-bar.mjs",
@@ -450,7 +450,7 @@
     "audit": {
       "repositoryFiles": 237,
       "functionRegistryFiles": 236,
-      "namedFunctionsMethodsValues": 1423,
+      "namedFunctionsMethodsValues": 1424,
       "specRows": 218,
       "scope": "SPEC one row per shell/source file; FUNCTION-REGISTRY every repository file except itself; contracts layers/dependencies for every file/code file"
     }
@@ -671,6 +671,7 @@
     "ui/app/settings-events.mjs": "ui",
     "ui/app/settings-render.mjs": "ui",
     "ui/app/settings-tags-render.mjs": "ui",
+    "ui/app/static-icons.mjs": "ui",
     "ui/app/status.mjs": "ui",
     "ui/app/status/format.mjs": "ui",
     "ui/app/sync-operations.mjs": "ui",
@@ -685,7 +686,6 @@
     "ui/app/tags/tag-action.mjs": "ui",
     "ui/app/theme-tab.mjs": "ui",
     "ui/app/update.mjs": "ui",
-    "ui/app/user-dots.mjs": "ui",
     "ui/home/home-lines.mjs": "ui",
     "ui/icons.mjs": "ui",
     "ui/nav/bottom-bar.mjs": "ui",
@@ -1349,13 +1349,13 @@
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
+      "ui/app/static-icons.mjs",
       "ui/app/status.mjs",
       "ui/app/sync-operations.mjs",
       "ui/app/sync/attempt.mjs",
       "ui/app/tag-actions.mjs",
       "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
-      "ui/app/user-dots.mjs",
       "ui/icons.mjs"
     ],
     "ui/app/app-context.mjs": [
@@ -1432,6 +1432,7 @@
       "features/tags/tag-flags.mjs",
       "ui/settings/picker.mjs"
     ],
+    "ui/app/static-icons.mjs": [],
     "ui/app/status.mjs": [
       "features/pages/page-library.mjs",
       "features/pages/sync-history.mjs",
@@ -1473,7 +1474,6 @@
       "ui/settings/picker.mjs"
     ],
     "ui/app/update.mjs": [],
-    "ui/app/user-dots.mjs": [],
     "ui/home/home-lines.mjs": [
       "ui/icons.mjs"
     ],
@@ -1512,7 +1512,7 @@
       "./ui/app/sync/attempt.mjs",
       "./ui/app/app-context.mjs",
       "./ui/app/elements.mjs",
-      "./ui/app/user-dots.mjs",
+      "./ui/app/static-icons.mjs",
       "./ui/app/app-state.mjs",
       "./ui/app/settings-render.mjs",
       "./ui/app/home-render.mjs",
@@ -1819,6 +1819,7 @@
       "ui/app/settings-events.mjs",
       "ui/app/settings-render.mjs",
       "ui/app/settings-tags-render.mjs",
+      "ui/app/static-icons.mjs",
       "ui/app/status.mjs",
       "ui/app/status/format.mjs",
       "ui/app/sync-operations.mjs",
@@ -1833,7 +1834,6 @@
       "ui/app/tags/tag-action.mjs",
       "ui/app/theme-tab.mjs",
       "ui/app/update.mjs",
-      "ui/app/user-dots.mjs",
       "ui/home/home-lines.mjs",
       "ui/icons.mjs",
       "ui/nav/bottom-bar.mjs",
@@ -1870,7 +1870,7 @@
   },
   "caches": {
     "serviceWorker": {
-      "name": "pixie-shell-v0.6.91",
+      "name": "pixie-shell-v0.6.92",
       "policy": "versioned-atomic-shell; activate deletes other caches; provider/auth data never cached"
     },
     "onedrive": {

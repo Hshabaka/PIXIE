@@ -649,3 +649,36 @@ Gate change: none. The enforcement chain is untouched.
 Gate change approved: nothing in the gate to approve; the owner approved the
 two proposal images and approved the build (message 339418795, 5:38 AM).
 Evidence level: local.
+
+## 2027-01-02 — No chrome buttons in the shell
+
+The header's panel glyph and user avatar are removed outright: elements, icon
+slots, the Settings opener handler, the focus return, the provider dots that
+sat inside the user button, the Theme rules for the header buttons and the
+dots, and every test that drove them. Settings is reached from the sidebar's
+Account row; on a phone the list title is the drawer opener (a button with the
+label Open navigation, disabled on a wide screen where the column is already
+open). The sidebar keeps its own pin and collapse controls. Connection state
+is unchanged in substance: it is the two live status lines in Settings, which
+the header dots only duplicated. Version line moves to 0.6.92.
+ui/app/user-dots.mjs is renamed ui/app/static-icons.mjs, since the provider
+dots it was named for are gone and it now only paints the remaining slots; the
+Settings close button returns focus to the Account row when the drawer is open
+and to the list title when it is not, so focus never lands on a hidden element.
+Gate change: tools/capture.mjs probe and the e2e and capture harness helpers
+follow the new controls, so the seeded checks keep driving real elements.
+Gate change approved: the owner marked both buttons red on the live build and
+asked for real removal, code and assets included (message 339617909).
+Evidence level: local.
+
+## 2027-01-02 — Sidebar scrollbar is quiet until used
+
+The sidebar list draws no scrollbar at rest and shows a 5px, trackless thumb
+while the list is hovered or holds keyboard focus, so a long tree no longer
+carries a bright chunky bar. Size and colour are theme tokens
+(--pixie-scroll-size, --pixie-scroll-thumb, --pixie-scroll-thumb-hover) with a
+value per surface (dark, slate, paper), so the bar follows any theme. Standard
+scrollbar-width/scrollbar-color properties carry it everywhere; WebKit
+pseudo-element rules cover engines without them. The owner chose this option (C) from
+the three proposals (message 339752980). Theme layer only; no UI module changed.
+Evidence level: local.

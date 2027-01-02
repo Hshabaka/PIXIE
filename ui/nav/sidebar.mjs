@@ -14,6 +14,15 @@ function glyph(name) {
   return holder;
 }
 
+// A count of zero is never drawn: an empty counter reads as clutter, so the
+// row shows nothing at all instead of a zero.
+function countNode(value) {
+  const count = document.createElement('span');
+  count.className = 'sb-count';
+  count.textContent = String(value);
+  return value > 0 ? count : null;
+}
+
 function named(className, text) {
   const node = document.createElement('span');
   node.className = className;
@@ -74,10 +83,9 @@ function homeRow(model, scope, onSelect, onDrop) {
   const homeName = document.createElement('span');
   homeName.className = 'sb-name';
   homeName.textContent = 'Home';
-  const homeCount = document.createElement('span');
-  homeCount.className = 'sb-count';
-  homeCount.textContent = String(model.homeCount);
-  row.append(glyph('home'), homeName, homeCount);
+  row.append(glyph('home'), homeName);
+  const homeCount = countNode(model.homeCount);
+  if (homeCount) row.append(homeCount);
   row.addEventListener('click', () => onSelect({ kind: 'home', id: null }));
   row.addEventListener('dragover', (event) => { event.preventDefault(); row.classList.add('is-drop'); });
   row.addEventListener('dragleave', () => row.classList.remove('is-drop'));
@@ -207,10 +215,9 @@ function tasksRow(model, scope, onSelect) {
   const tasksSub = document.createElement('span');
   tasksSub.className = 'sb-sub';
   tasksSub.textContent = 'All hashtags';
-  const tasksCount = document.createElement('span');
-  tasksCount.className = 'sb-count';
-  tasksCount.textContent = String(model.taskCount);
-  row.append(glyph('check'), tasksName, tasksSub, tasksCount);
+  row.append(glyph('check'), tasksName, tasksSub);
+  const tasksCount = countNode(model.taskCount);
+  if (tasksCount) row.append(tasksCount);
   row.addEventListener('click', () => onSelect({ kind: 'tasks', id: null }));
   return row;
 }
@@ -230,10 +237,9 @@ function hashtagRow(tag, scope, onSelect) {
   const tagName = document.createElement('span');
   tagName.className = 'sb-name';
   tagName.textContent = `#${tag.name.replace(/^#/, '')}`;
-  const tagCount = document.createElement('span');
-  tagCount.className = 'sb-count';
-  tagCount.textContent = String(tag.count);
-  row.append(dot, tagName, tagCount);
+  row.append(dot, tagName);
+  const tagCount = countNode(tag.count);
+  if (tagCount) row.append(tagCount);
   row.addEventListener('click', () => onSelect({ kind: 'hashtag', id: tag.id }));
   return row;
 }
