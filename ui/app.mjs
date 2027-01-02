@@ -18,6 +18,7 @@ import { installSyncAttempt } from './app/sync/attempt.mjs';
 import { installSettingsRender } from './app/settings-render.mjs';
 import { installSettingsTagsRender } from './app/settings-tags-render.mjs';
 import { installThemeTab } from './app/theme-tab.mjs';
+import { installNavRender } from './app/nav-render.mjs';
 import { installHomeRender } from './app/home-render.mjs';
 import { installHomeActions } from './app/home-actions.mjs';
 import { installSyncOperations } from './app/sync-operations.mjs';
@@ -73,6 +74,7 @@ export function initApp({ store: storeArg, isSignedIn, describe, auth: authArg =
   installSettingsRender(ctx);
   installSettingsTagsRender(ctx);
   installHomeActions(ctx);
+  installNavRender(ctx);
   installHomeRender(ctx);
   installSyncOperations(ctx);
   installSettingsActions(ctx);

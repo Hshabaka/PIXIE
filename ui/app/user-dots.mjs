@@ -21,4 +21,7 @@ export function buildUserDots({ slot, createIcon, providers = ['microsoft', 'dro
 export function paintStaticIcons({ el, createIcon }) {
   el['device-name-edit']?.replaceChildren(createIcon('edit'));
   el['close-settings']?.replaceChildren(createIcon('back'));
+  el['sidebar-icon-slot']?.replaceChildren(createIcon('panel', { className: 'icon-button-icon' }));
+  el['folder-icon-slot']?.replaceChildren(createIcon('chevron', { className: 'icon-button-icon' }));
+  el['home-input-plus-slot']?.replaceChildren(createIcon('plus'));
 }

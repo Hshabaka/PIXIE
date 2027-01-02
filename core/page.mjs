@@ -96,7 +96,7 @@ export function normalizePage(page) {
   }
   const known = new Set(['schema', 'id', 'title', 'lines', 'tags', 'date',
     'icon', 'color', 'parentId', 'order', 'tabId', 'links', 'taskDone',
-    'reminderAt', 'repeat', 'deleted']);
+    'reminderAt', 'repeat', 'editedAt', 'deleted']);
   const extras = Object.fromEntries(
     Object.entries(page).filter(([key]) => !known.has(key)));
   return {
@@ -116,20 +116,21 @@ export function normalizePage(page) {
     taskDone: page.taskDone === true,
     reminderAt: normalizeDate(page.reminderAt ?? null),
     repeat: normalizeToken(page.repeat ?? null, 'repeat'),
+    editedAt: normalizeDate(page.editedAt ?? null),
     deleted: page.deleted === true,
   };
 }
 
-export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) {
+export function createPage({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null, editedAt = null }) {
   requireStableId(id, 'page id');
   assertRegisteredVisualTokens({ icon, color }, (m) => pageError('malformed-page', m));
-  return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, deleted: false });
+  return normalizePage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat, editedAt, deleted: false });
 }
 
 export function serializePage(page) {
   const normalized = normalizePage(page);
   const { schema, id, title, lines, tags, date, icon, color, parentId,
-    order, tabId, links, taskDone, reminderAt, repeat, deleted,
+    order, tabId, links, taskDone, reminderAt, repeat, editedAt, deleted,
     ...extras } = normalized;
   return JSON.stringify({
     ...extras,
@@ -139,6 +140,7 @@ export function serializePage(page) {
     parentId, order, tabId,
     links, taskDone,
     reminderAt, repeat,
+    editedAt,
     deleted,
   }, null, 2) + '\n';
 }

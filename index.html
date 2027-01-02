@@ -15,7 +15,10 @@
 <body>
 <main>
   <header>
-    <h1 id="app-title">PIXIE</h1>
+    <button disabled id="toggle-sidebar" class="icon-button" type="button" aria-label="Folders" aria-controls="sidebar" aria-expanded="false">
+      <span id="sidebar-icon-slot" aria-hidden="true"></span>
+    </button>
+    <h1 id="app-title" class="settings-sr">PIXIE</h1>
     <div class="header-actions">
       <button disabled id="open-settings" class="icon-button" type="button" aria-label="Settings">
         <span id="user-icon-slot" aria-hidden="true"></span>
@@ -41,10 +44,29 @@
   </section>
 
   <section id="home-view" class="home-view" aria-label="Home">
-    <ul id="home-lines" class="home-lines" aria-label="Lines"></ul>
-    <form id="home-input" class="home-input" autocomplete="off">
-      <input id="home-new-line" class="home-input-field" type="text" placeholder="Write a line and press Enter" aria-label="New line">
-    </form>
+    <div class="shell">
+      <aside id="sidebar" class="sidebar" aria-label="Folders and hashtags" hidden>
+        <div id="sidebar-nav" class="sidebar-nav"></div>
+      </aside>
+      <div id="sidebar-scrim" class="sidebar-scrim" hidden></div>
+      <div class="work">
+        <div class="work-head">
+          <span id="hero-tile" class="hero-tile" aria-hidden="true" hidden></span>
+          <div class="work-title">
+            <span class="work-title-line"><span id="list-title" class="list-title"></span><span id="list-count" class="list-count"></span></span>
+            <span id="hero-sub" class="hero-sub" hidden></span>
+          </div>
+          <button disabled id="folder-switch" class="icon-button" type="button" aria-label="Change folder" hidden>
+            <span id="folder-icon-slot" aria-hidden="true"></span>
+          </button>
+        </div>
+        <ul id="home-lines" class="home-lines" aria-label="Lines"></ul>
+        <ul id="hashtag-lines" class="hashtag-lines" aria-label="Hashtags" hidden></ul>
+        <form id="home-input" class="home-input" autocomplete="off">
+          <span id="home-input-plus-slot" class="home-input-plus" aria-hidden="true"></span>
+          <input id="home-new-line" class="home-input-field" type="text" placeholder="New page" aria-label="New page">
+          <button disabled id="home-input-mention" class="home-input-mention" type="button" aria-label="Insert a mention">@</button>
+        </form>
     <section id="conflict-panel" class="conflict-panel" hidden aria-labelledby="conflict-h">
       <h3 id="conflict-h" tabindex="-1">Conflict — choose the final version</h3>
       <p id="conflict-note" role="alert"></p>
@@ -56,6 +78,9 @@
         <button disabled id="conflict-accept-delete" type="button" hidden>Accept permanent deletion</button>
       </div>
     </section>
+      </div>
+      </div>
+    <nav id="bottom-bar" class="bottom-bar" aria-label="Modes"></nav>
   </section>
 
   <section id="settings-view" class="settings-view" aria-label="Settings" hidden>

@@ -23,6 +23,7 @@ import { createPage, normalizePage } from '../../core/page.mjs';
 import { createSyncEngine } from '../../core/sync-engine.mjs';
 import { createLifecycle } from '../../core/lifecycle.mjs';
 import { deleteParentPlan } from '../../core/page-tree.mjs';
+import { stampEdit } from './page-edit-stamp.mjs';
 import { PROOF_PAGE_ID } from './page-library.mjs';
 import { createSessionState } from './sync/state-shape.mjs';
 import { installMetrics } from './sync/metrics.mjs';
@@ -118,22 +119,30 @@ export function createSyncSession({
     runAutomation: ctx.runAutomation,
     cleanup: ctx.cleanup,
     createLocalPage: ({ id, title = '', lines = [], tags = [], date = null, icon = null, color = null, parentId = null, order = 0, tabId = null, links = [], taskDone = false, reminderAt = null, repeat = null }) => {
-      const page = createPage({ id, title, lines, tags, date, icon, color, parentId, order, tabId, links, taskDone, reminderAt, repeat });
+      const page = createPage({
+        id, title, lines, tags, date, icon, color, parentId, order, tabId, links,
+        taskDone, reminderAt, repeat, editedAt: new Date().toISOString(),
+      });
       ctx.engine.setLocal(page);
       return page;
     },
-    setLocal: (page) => ctx.engine.setLocal(normalizePage(page)),
+    setLocal: (page) => {
+      const next = normalizePage(page);
+      const before = ctx.engine.getLocal(next.id);
+      return ctx.engine.setLocal({ ...next, editedAt: stampEdit(before, next) });
+    },
     // Explicit delete intent. Default: children move to the
     // nearest live ancestor/root after the delete syncs. Cascade
     // deletes live descendants locally only when explicitly chosen;
     // each still syncs as its own numbered delete transition.
     deletePage: (page, { cascade = false } = {}) => {
       const plan = deleteParentPlan(ctx.candidatePages(page), page.id, { cascade });
-      ctx.engine.setLocal({ ...normalizePage(page), deleted: true });
+      const stamp = new Date().toISOString();
+      ctx.engine.setLocal({ ...normalizePage(page), editedAt: stamp, deleted: true });
       for (const id of plan.cascadeIds) {
         const descendant = ctx.engine.getLocal(id);
         if (descendant && !descendant.deleted) {
-          ctx.engine.setLocal({ ...descendant, deleted: true });
+          ctx.engine.setLocal({ ...descendant, editedAt: stamp, deleted: true });
         }
       }
       return plan;

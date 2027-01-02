@@ -3,6 +3,9 @@
 // ui/app.mjs with the shared ctx and S. It never writes storage.
 import { partitionVisiblePages } from '../../features/pages/page-library.mjs';
 import { homeLines } from '../../features/pages/home-lines.mjs';
+import { buildNavModel } from '../../features/pages/nav-model.mjs';
+import { pagesInScope } from '../../features/pages/page-scope.mjs';
+import { pageMeta } from '../../features/pages/page-meta.mjs';
 import { renderHomeLines } from '../home/home-lines.mjs';
 
 import { REMOVED_FROM_CLOUD, summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
@@ -25,16 +28,28 @@ function render() {
     (candidate) => candidate.id === S.editingLineId && !candidate.deleted)) {
     S.editingLineId = null;
   }
-  const tagById = new Map(session.listTags().map((tag) => [tag.id, tag]));
-  const rows = homeLines(localPages).map((line) => {
+  const tags = session.listTags();
+  const model = buildNavModel({ pages: localPages, tags });
+  ctx.renderNav(model);
+  const scoped = pagesInScope({ pages: localPages, model, scope: S.nav.scope });
+  const tagById = new Map(tags.map((tag) => [tag.id, tag]));
+  const byId = new Map(localPages.map((entry) => [entry.id, entry]));
+  const rows = homeLines(scoped).map((line) => {
     const tag = tagById.get((line.tags ?? [])[0]);
+    const page = byId.get(line.id) ?? line;
+    const tasks = (line.tags ?? []).filter((id) => model.taskIds.has(id)).length;
     return {
       ...line,
+      icon: page.icon ?? null,
+      meta: pageMeta({ page, pages: localPages }),
+      tasks,
       tag: tag ? { name: tag.name, icon: tag.icon, color: tag.color } : null,
     };
   });
   renderHomeLines(el['home-lines'], rows, {
     editingId: S.editingLineId,
+    menuId: S.lineMenuId,
+    onMenu: (id) => { S.lineMenuId = S.lineMenuId === id ? null : id; render(); },
     onTag: ctx.toggleLineTag,
     tagPicker: ctx.lineTagPicker,
     tagPickerLineId: S.tagPickerLineId,
