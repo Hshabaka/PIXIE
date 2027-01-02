@@ -6,16 +6,16 @@ export function installSyncEvents(ctx) {
   const { el, session } = ctx;
   const S = ctx.state;
 el['sync-now'].addEventListener('click', () => { void ctx.syncNow(); });
-el['close-settings'].addEventListener('click', () => {
-  S.activeView = 'home';
-  ctx.renderViewChrome();
-  // Settings is reached from the sidebar's Account row, so that is where
-  // focus goes back to. On a phone the drawer is closed by then, so the
-  // list title, which opens it, takes the focus instead of the body.
-  const account = document.querySelector('.sb-user');
-  if (account && account.offsetParent) account.focus();
-  else el['open-nav']?.focus();
+el['close-settings'].addEventListener('click', () => ctx.closeSettings());
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && S.settingsOpen) { event.preventDefault(); ctx.closeSettings(); }
 });
+document.addEventListener('pointerdown', (event) => {
+  if (!S.settingsOpen) return;
+  const popup = el['settings-popup'];
+  if (popup.contains(event.target) || event.target.closest('.sb-user')) return;
+  ctx.closeSettings();
+}, true);
 
 el['conflict-mine'].addEventListener('click', () => {
   const page = ctx.currentEditedPage();

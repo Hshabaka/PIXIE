@@ -3,7 +3,7 @@
 // to sit beside it are gone with it; connection state lives in Settings.
 export function paintStaticIcons({ el, createIcon }) {
   el['device-name-edit']?.replaceChildren(createIcon('edit'));
-  el['close-settings']?.replaceChildren(createIcon('back'));
+  el['close-settings']?.replaceChildren(createIcon('close'));
   el['folder-icon-slot']?.replaceChildren(createIcon('chevron', { className: 'icon-button-icon' }));
   el['home-input-plus-slot']?.replaceChildren(createIcon('plus'));
 }

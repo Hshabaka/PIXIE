@@ -177,7 +177,7 @@ test('PWA shell caches app files only, never provider data', () => {
   assert.match(worker, /app\/app-version\.mjs/);
   assert.match(worker, /features\/pages\/sync-history\.mjs/);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '0.6.92');
+  assert.equal(pkg.version, '0.6.93');
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.doesNotMatch(worker, /graph\.microsoft|dropboxapi/);
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -190,11 +190,11 @@ test('PWA shell caches app files only, never provider data', () => {
   // the list title, and Settings from the sidebar's Account row.
   assert.doesNotMatch(index, /id="open-settings"|id="toggle-sidebar"/);
   assert.doesNotMatch(index, /id="user-menu-button"|id="menu-onedrive-status"/);
-  assert.ok(index.indexOf('id="home-view"') < index.indexOf('id="settings-view"'));
-  assert.doesNotMatch(index.slice(index.indexOf('id="home-view"'), index.indexOf('id="settings-view"')), /settings-list|diagnostics/);
+  assert.ok(index.indexOf('id="home-view"') < index.indexOf('id="settings-popup"'));
+  assert.doesNotMatch(index.slice(index.indexOf('id="home-view"'), index.indexOf('id="settings-popup"')), /settings-list|diagnostics/);
   const theme = readFileSync(new URL('../theme/pixie-theme.css', import.meta.url), 'utf8');
   assert.match(theme, /--pixie-page-max: 73.75rem/);
-  assert.match(theme, /grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
+  assert.match(theme, /\.settings-tabs \{ display: grid; gap: 0\.125rem;/);
   assert.match(theme, /@media \(max-width: 700px\)/);
   assert.match(theme, /--pixie-settings-rail: 4.625rem/);
   // Sidebar scrollbar: theme-owned, hidden at rest, shown while the list is used.
@@ -614,7 +614,7 @@ test('mobile render is signature-stable and operations are single-flight', () =>
   assert.match(theme, /font-size: var\(--pixie-font-size-input\)/);
   assert.match(ui, /function renderViewChrome/);
   assert.match(ui, /el\['open-nav'\]\.disabled = wide/);
-  assert.match(ui, /activeView = 'settings';[\s\S]*?renderSettings\(\);/);
+  assert.match(ui, /settingsOpen = true;[\s\S]*?renderSettings\(\);/);
   assert.match(theme, /--pixie-z-menu/);
 });
 
@@ -766,7 +766,7 @@ test('settings tabs, version, and explicit app update survive mixed shell', () =
   // Laptop rail and mobile rail both keep tabs left, content right.
   assert.match(theme, /--pixie-settings-rail: 11.875rem/);
   assert.match(theme, /@media \(max-width: 700px\)[\s\S]*?--pixie-settings-rail: 4.625rem/);
-  assert.match(theme, /\.settings-shell \{[\s\S]*?grid-template-columns: var\(--pixie-settings-rail\) minmax\(0, 1fr\)/);
+  assert.match(theme, /\.settings-popup \{[\s\S]*?max-height: min\(33rem, calc\(100svh - 2\.5rem\)\)/);
   // Opening Settings rebuilds tabs if the rail is empty/mismatched,
   // even during sync/conflict; navigation stays enabled.
   assert.match(ui, /childElementCount !== sections\.length/);
@@ -1048,4 +1048,29 @@ test('deleted pages model lists deleted only and explains final-delete guards', 
     { status: 'nothing', removedPageIds: [], failures: [], blockers: {} },
     { id: 'b', title: 'Gone' },
   ), /sync first/);
+});
+
+test('0.6.93: settings popup, theme-owned nav, folders and page view', async () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  const index = read('index.html');
+  const theme = read('theme/pixie-theme.css');
+  assert.match(index, /id="settings-popup"[^>]*hidden/);
+  assert.match(index, /id="close-settings"[^>]*aria-label="Close settings"/);
+  assert.doesNotMatch(index, /id="app-bar"|id="settings-view"/);
+  assert.match(index, /id="page-view"[^>]*hidden/);
+  assert.equal((theme.match(/--pixie-sidebar-surface: #/g) ?? []).length, 6,
+    'each surface owns the sidebar colour');
+  assert.equal((theme.match(/\[data-theme-swatch="/g) ?? []).length, 19,
+    'every accent and surface draws its swatch');
+  assert.match(theme, /\.settings-popup \{[^}]*max-height: min\(33rem/);
+  assert.match(theme, /\.sidebar\.is-folded \.sb-head \{ flex-direction: column;/);
+  const { buildNavModel } = await import('../features/pages/nav-model.mjs');
+  const model = buildNavModel({
+    pages: [{ id: 'page-f', title: 'Fresh folder', isFolder: true, order: 0 }],
+    tags: [],
+  });
+  assert.deepEqual(model.folders.map((folder) => folder.id), ['page-f']);
+  assert.equal(model.home.length, 0, 'a folder never shows in the inbox list');
+  const { createdLabel } = await import('../ui/home/page-view.mjs');
+  assert.equal(createdLabel('2027-01-02T10:00:00.000Z').startsWith('Created 2 Jan 2027'), true);
 });

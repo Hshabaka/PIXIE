@@ -25,6 +25,10 @@ function lineItem(line, handlers) {
     queueMicrotask(() => { input.focus(); input.select(); });
     return item;
   }
+  item.addEventListener('click', (event) => {
+    if (event.target.closest('.home-line-menu, .home-line-menu-list, .home-line-actions')) return;
+    handlers.onOpen?.(line.id);
+  });
   const lead = document.createElement('span');
   lead.className = 'home-line-lead';
   lead.append(createIcon(line.icon || 'doc'));

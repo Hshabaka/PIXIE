@@ -13,7 +13,8 @@ export function createAppState() {
     editingLineId: null,
     lineMenuId: null,
     activeSection: 'account',
-    activeView: 'home',
+    openPageId: null,
+    settingsOpen: false,
     nav: {
       open: false,
       mode: 'notes',

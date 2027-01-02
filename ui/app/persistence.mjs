@@ -27,6 +27,7 @@ function collectState() {
     settings: S.settings,
     selectedId: S.selectedId,
     activeSection: S.activeSection,
+    navPinned: S.nav.pinned === true,
     session: session.exportState(),
     // Full diagnostics (provider detail, page titles) stay in
     // memory for this session only; the persisted copy is the
@@ -53,6 +54,7 @@ function applyState(saved, { preserveDirtyPages = false } = {}) {
     S.settings = normalizeSettings(saved.settings ?? { deviceName: saved.deviceName ?? '' });
     S.selectedId = saved.selectedId ?? S.selectedId;
     S.activeSection = saved.activeSection ?? S.activeSection;
+    S.nav.pinned = saved.navPinned === true;
     S.lastMetrics = saved.lastMetrics ?? S.lastMetrics;
     S.syncHistory = normalizeSyncHistory(saved.syncHistory);
     S.mirrorState = normalizeMirrorState(saved.mirrorState);

@@ -2,12 +2,13 @@
 // Extracted from app.mjs so the list of ids has one home and the
 // composition root just calls collectElements().
 export const ELEMENT_IDS = [
-    'app-title', 'app-bar', 'sync-now',
+    'app-title', 'sync-now',
     'open-nav', 'sidebar', 'sidebar-nav',
     'sidebar-scrim', 'list-title', 'list-count', 'folder-switch', 'work-head', 'hero-tile', 'hero-sub', 'home-input-mention', 'home-input-plus-slot',
     'hashtag-lines', 'bottom-bar',
-    'settings-app-version', 'home-view', 'settings-view',
+    'settings-app-version', 'home-view', 'settings-popup',
     'close-settings', 'home-lines', 'home-input', 'home-new-line',
+    'page-view', 'page-title', 'page-created', 'page-tags', 'page-body',
     'tag-picker', 'tag-icon-picker', 'tag-color-picker',
     'theme-accent-picker', 'theme-surface-picker', 'theme-font-picker',
     'theme-textsize-picker', 'theme-weight-picker', 'theme-spacing-picker',

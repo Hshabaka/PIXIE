@@ -45,12 +45,17 @@ const VIEWPORTS = {
     ['pc-menu-folder', "window.__capture.menu('page-projects')"],
     ['pc-menu-page', "window.__capture.menu('page-release')"],
     ['pc-drag', "window.__capture.drag('page-release', 'page-projects')"],
+    ['pc-settings', "window.__capture.settings('account')"],
+    ['pc-theme-drop', "window.__capture.themeDrop('accent')"],
+    ['pc-folded', "(document.querySelector('#close-settings')?.click(), window.__capture.folded())"],
+    ['pc-page', "window.__capture.page('page-release-page')"],
   ] },
   mobile: { width: 390, height: 844, mobile: true, shots: [
     ['mobile-home', 'window.__capture.home()'],
     ['mobile-drawer', 'window.__capture.drawer ? window.__capture.drawer() : window.__capture.mobileDrawer()'],
     ['mobile-menu', "(window.__capture.mobileDrawer(), window.__capture.menu('page-projects'))"],
     ['mobile-drag', "(window.__capture.mobileDrawer(), window.__capture.drag('page-release', 'page-projects'))"],
+    ['mobile-settings', "window.__capture.settings('account')"],
   ] },
 };
 

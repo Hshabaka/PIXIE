@@ -23,13 +23,13 @@ export function buildNavModel({ pages, tags } = {}) {
     children.set(page.parentId, list);
   }
   const folders = live
-    .filter((page) => !page.parentId && children.has(page.id))
+    .filter((page) => !page.parentId && (children.has(page.id) || page.isFolder === true))
     .map((page) => ({
       id: page.id,
       name: pageTitle(page),
       icon: page.icon ?? null,
       order: page.order ?? 0,
-      count: children.get(page.id).length,
+      count: (children.get(page.id) ?? []).length,
     }))
     .sort(byOrder);
   // The sidebar shows the whole tree under each folder: a row per folder and
@@ -69,7 +69,7 @@ export function buildNavModel({ pages, tags } = {}) {
   // pages of its own. A page with children has become a folder and lives in
   // the sidebar instead, so the two lists never show the same page twice.
   const home = live
-    .filter((page) => !page.parentId && !children.has(page.id))
+    .filter((page) => !page.parentId && !children.has(page.id) && page.isFolder !== true)
     .map((page) => ({
       id: page.id,
       name: pageTitle(page),

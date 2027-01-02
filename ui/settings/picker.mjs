@@ -85,9 +85,32 @@ export function createPicker({
     close({ focusButton: true });
   }
 
+  // Inside the Settings popup the list is a fixed sheet under its button:
+  // the popup scrolls its own content, and an absolute panel would be cut
+  // by that scroll box.
+  function placePanel() {
+    if (!root.closest('.settings-popup')) return;
+    const box = button.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom - 16;
+    const above = box.top - 16;
+    panel.style.position = 'fixed';
+    panel.style.left = `${box.left}px`;
+    panel.style.width = `${box.width}px`;
+    if (below >= 160 || below >= above) {
+      panel.style.top = `${box.bottom + 4}px`;
+      panel.style.bottom = 'auto';
+      panel.style.maxHeight = `${Math.max(120, below)}px`;
+    } else {
+      panel.style.top = 'auto';
+      panel.style.bottom = `${window.innerHeight - box.top + 4}px`;
+      panel.style.maxHeight = `${Math.max(120, above)}px`;
+    }
+  }
+
   function open() {
     if (!panel.hidden) return;
     panel.hidden = false;
+    placePanel();
     button.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onOutside, true);
     const selected = options.find((node) => node.dataset.pickerValue === current)

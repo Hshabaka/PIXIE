@@ -107,6 +107,30 @@ async function run() {
       openSidebar();
       document.querySelector(`.sb-row[data-scope="${id}"]`)?.click();
     },
+    // 0.6.93 states: the Settings popup, the folded rail and an opened page.
+    settings(section = 'account') {
+      openSidebar();
+      document.querySelector('.sb-user')?.click();
+      document.querySelector(`#settings-tab-${section}`)?.click();
+    },
+    themeDrop(which = 'accent') {
+      document.querySelector('.sb-user')?.click();
+      document.querySelector('#settings-tab-theme')?.click();
+      document.querySelector(`#theme-${which}-picker-button`)?.click();
+    },
+    folded() {
+      openSidebar();
+      document.querySelector('.sb-icon[aria-label="Collapse the sidebar"]')?.click();
+    },
+    page(id) {
+      openSidebar();
+      if (document.querySelector('#sidebar')?.classList.contains('is-folded')) {
+        document.querySelector('.sb-icon[aria-label="Collapse the sidebar"]')?.click();
+      }
+      const row = document.querySelector(`.sb-tree .sb-row[data-scope="${id}"]`)
+        ?? document.querySelector('.home-line');
+      row?.click();
+    },
     // The sidebar row menus and the drag marks, so the proof captures show
     // the real controls rather than a drawing of them.
     menu(scopeId) {

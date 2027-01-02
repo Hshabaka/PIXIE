@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.93 — 2027-01-02
+
+- What: the remaining seven items of the approved sheet. The collapsed rail is
+  fixed (56px: pin and collapse side by side inside the rail, one centred icon
+  axis, the hashtag dots and the Account avatar pinned at the bottom). Settings
+  opens as a popup from the Account row with the eight tabs inside, a close
+  button, Escape and outside-click; the Settings page and the bottom back bar
+  are removed with their code. The new nav parts read theme tokens in every
+  surface (light included) and the theme drop lists draw their colour swatches.
+  The hashtag and Tasks pages carry a fixed, view-only header with no input
+  bar. The sidebar's add-folder creates a real folder, pages list under their
+  folder, and the pin is saved on the device. Tapping a page opens a clean
+  writing view: page name, created date under it, its tags under the name.
+- Why: the owner's remaining notes on the shell and navigation, approved as
+  the proposal sheets (message 340142897).
+- Layer: UI (index.html, ui/app, ui/nav, ui/home, ui/settings), Theme,
+  Features (nav-model folder rule).
+- User impact: one popup for Settings, a working folded rail, theme-driven nav
+  in light mode, read-only hashtag and task pages, folders that can be added,
+  and a page that opens to write in.
+- Tests/QA: gate green; unit suite green; browser E2E green at laptop, mobile
+  and small-mobile.
+- Evidence level: local unit, gate and browser evidence on this head.
+
 ## 0.6.92 — 2027-01-02
 
 - What: the shell loses its two chrome buttons. The panel glyph at the top

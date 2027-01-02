@@ -115,8 +115,18 @@ async function runBrowser(binary, width, height) {
     return { text: '', exceptions, err };
   } finally {
     child.kill('SIGTERM');
-    await sleep(100);
-    rmSync(profile, { recursive: true, force: true });
+    await new Promise((resolve) => {
+      if (child.exitCode !== null || child.signalCode) resolve();
+      else {
+        child.once('exit', resolve);
+        setTimeout(resolve, 2000);
+      }
+    });
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 });
+    } catch {
+      // a leftover temp profile must never fail the run; it lives outside the repo
+    }
   }
 }
 

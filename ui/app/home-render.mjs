@@ -7,6 +7,7 @@ import { buildNavModel } from '../../features/pages/nav-model.mjs';
 import { pagesInScope } from '../../features/pages/page-scope.mjs';
 import { pageMeta } from '../../features/pages/page-meta.mjs';
 import { renderHomeLines } from '../home/home-lines.mjs';
+import { renderPageView } from '../home/page-view.mjs';
 
 import { REMOVED_FROM_CLOUD, summarizePageConflict } from '../../features/pages/conflict-summary.mjs';
 import { restoreNoticeText, shouldShowRestoreNotice } from '../../features/local-state/restore-notice.mjs';
@@ -47,6 +48,7 @@ function render() {
     };
   });
   renderHomeLines(el['home-lines'], rows, {
+    onOpen: (id) => ctx.openPage(id),
     editingId: S.editingLineId,
     menuId: S.lineMenuId,
     onMenu: (id) => { S.lineMenuId = S.lineMenuId === id ? null : id; render(); },
@@ -60,6 +62,26 @@ function render() {
       if (text === null) render(); else ctx.renameLine(id, text);
     },
   });
+  const openPage = S.openPageId ? localPages.find((entry) => entry.id === S.openPageId && !entry.deleted) : null;
+  if (S.openPageId && !openPage) S.openPageId = null;
+  if (el['page-view']) {
+    el['page-view'].hidden = !openPage;
+    for (const node of [el['work-head'], el['home-lines'], el['hashtag-lines'], el['home-input']]) {
+      if (node) node.hidden = Boolean(openPage) || node.hidden === true && false;
+    }
+    if (openPage) {
+      el['home-lines'].hidden = true;
+      el['hashtag-lines'].hidden = true;
+      el['home-input'].hidden = true;
+      if (el['work-head']) el['work-head'].hidden = true;
+      renderPageView(el['page-view'], {
+        page: openPage,
+        tags: (openPage.tags ?? []).map((id) => tagById.get(id)).filter(Boolean),
+      });
+    } else if (el['work-head']) {
+      el['work-head'].hidden = false;
+    }
+  }
   const status = ctx.currentStatus();
   ctx.renderSyncState(status);
   el['sync-now'].disabled = !ctx.isSignedIn() || S.syncing
